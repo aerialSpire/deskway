@@ -153,7 +153,14 @@ wire_struct! {
         /// The last holder was the computer, even if it has since detached.
         #[serde(skip_serializing_if = "Option::is_none")]
         "here" here: Option<bool>,
+        /// It needs someone: the server notifies the owner's browsers when this appears.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "attention" attention: Option<Attention>,
     }
+}
+
+wire_values! {
+    pub enum Attention { "waiting" => Waiting, "done" => Done, "failed" => Failed }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -229,6 +236,20 @@ pub struct TerminalProgress {
     pub reason: Option<ProgressReason>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
+}
+
+impl TerminalProgress {
+    /// What it asks of someone, as the browser's Needs attention counts it: a wait (or a question
+    /// pending while it works) and a result nobody has seen.
+    pub fn attention(&self) -> Option<Attention> {
+        let error = self.reason == Some(ProgressReason::Error);
+        match self.state {
+            ProgressState::Waiting => Some(Attention::Waiting),
+            ProgressState::Working if self.reason == Some(ProgressReason::Question) => Some(Attention::Waiting),
+            ProgressState::Done if self.unread => Some(if error { Attention::Failed } else { Attention::Done }),
+            _ => None,
+        }
+    }
 }
 
 wire_values! {

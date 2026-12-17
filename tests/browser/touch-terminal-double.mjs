@@ -19,6 +19,8 @@ export class FixtureTerminal extends TouchTerminal {
       canUsePaths: () => this.attachment.attached, usePath: (action, path) => s.workspace.offers.useTerminalPath(action, this.selection, path),
       programCopy: { live: () => this.attachment.running, copy: (text) => s.workspace.offers.terminalClipboard(this.attachment.number, text) },
       note: (...args) => s.note(...args), saveFont: (size) => store.set('deskway.terminalTextSize', String(size)),
+      // No workspace and its confirmation here: a paste goes straight in.
+      confirmPaste: (term, text, paste) => paste(text),
       mounted: () => this.setRevealPhase('pending'), scrolled: () => this.notices?.updateEarlier(), wrote: () => this.notices?.updateEarlier(),
       terminal: {
         send: (bytes, options) => this.attachment.send(bytes, options), resize: (size) => this.attachment.resize(size),

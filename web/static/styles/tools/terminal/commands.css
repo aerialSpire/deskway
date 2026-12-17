@@ -1,0 +1,31 @@
+/* Commands as units (js/ui/terminal/terminal-commands.js): a bar in the gutter beside each finished command, the
+   command and its output lit while the bar is pointed at or its menu is open, and the pinned prompt. */
+.command-marks { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.command-mark {
+  /* In the gutter left of the first column. */
+  position: absolute; inset-inline-start: calc(-1 * var(--terminal-gutter)); width: calc(var(--terminal-gutter) + 2px);
+  padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto;
+}
+.command-mark::before {
+  content: ''; position: absolute; inset-block: 2px; inset-inline-start: calc(var(--terminal-gutter) / 2 - 1px); width: 2px;
+  border-radius: var(--r-inline-icon); background: var(--ok);
+}
+.command-mark.failed::before, .command-pinned.failed::before { background: var(--danger); }
+.command-mark::after {
+  content: ''; position: absolute; inset-block: 0; inset-inline-start: calc(var(--terminal-gutter) - 2px); width: 100cqi;
+  border-radius: var(--r-small); background: color-mix(in srgb, var(--dark-ink) 6%, transparent); opacity: 0; pointer-events: none;
+}
+:where(:root:not([data-touch])) .command-mark:hover::after, .command-mark.open::after { opacity: 1; }
+/* A finger gets a wider target; the bar itself stays thin. */
+:root[data-touch] .command-mark { inset-inline-start: calc(-1 * var(--terminal-gutter) - 6px); width: calc(var(--terminal-gutter) + 8px); }
+:root[data-touch] .command-mark::before { inset-inline-start: calc(var(--terminal-gutter) / 2 + 5px); }
+:root[data-touch] .command-mark::after { inset-inline-start: calc(var(--terminal-gutter) + 4px); }
+.command-pinned {
+  position: absolute; z-index: 6; inset-block-start: 0; inset-inline: 0; display: block; padding-block: 1px; padding-inline: var(--terminal-gutter);
+  border: 0; border-block-end: 1px solid color-mix(in srgb, var(--dark-ink) 14%, transparent); background: var(--terminal-screen);
+  box-shadow: var(--shadow-float); color: var(--dark-ink); text-align: start; white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.command-pinned::before {
+  content: ''; position: absolute; inset-block: 4px; inset-inline-start: calc(var(--terminal-gutter) / 2 - 1px); width: 2px;
+  border-radius: var(--r-inline-icon); background: var(--ok);
+}

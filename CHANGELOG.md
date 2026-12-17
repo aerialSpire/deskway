@@ -6,6 +6,20 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Terminal notifications: a system notification when a terminal waits for an answer or finishes
+  while nobody is looking, never while a Deskway page of the browser is in front. Optionally by web
+  push with Deskway closed, through the browser's push service. The app icon counts the terminals
+  that need attention.
+- Commands that the shell marks (OSC 133) show a bar beside them: copy the command or its output,
+  put it back at the prompt, keep the prompt in view while reading the output and jump between commands.
+- Pasting several lines that would each run asks first. The terminal search lists matching actions
+  with their shortcuts.
+- Deskway Host can reopen terminals in their folders after a restart, without running anything.
+  Off by default.
+- A terminal path right after Chinese punctuation, or followed by the rest of the sentence, opens on
+  its own. The terminal search highlights every match without hiding its text. The uninstall page
+  says how many open terminals uninstalling will close.
+
 - Landscape tabs can combine desktops, terminals and folders. Drag a resource to split a pane,
   rename the tab or open a pane in its own window.
 - Needs attention collects waiting terminals and unread results across computers. The floating

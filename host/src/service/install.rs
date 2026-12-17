@@ -991,12 +991,33 @@ pub fn wait_for_terminals(waiting: impl FnOnce() -> bool) -> Result<()> {
         return Ok(());
     }
     let (_panel, messages) = UiClient::connect(false)?;
-    wait_for_idle(waiting, |timeout| match messages.recv_timeout(timeout)? {
+    wait_for_idle(waiting, |timeout| terminal_count(messages.recv_timeout(timeout)))
+}
+
+/// How many terminals are open, as the panel's status lists them; None when that cannot be told in time.
+/// Uninstalling closes them all, so the uninstall page says how many.
+pub fn open_terminals() -> Option<usize> {
+    let (_panel, messages) = super::net::UiClient::connect(false).ok()?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match terminal_count(messages.recv_timeout(deadline.saturating_duration_since(Instant::now()))) {
+            Ok(Some(count)) => return Some(count),
+            Ok(None) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+/// The terminal count a panel message carries: none signed in is none open; other messages say nothing.
+fn terminal_count(
+    message: Result<super::net::ToPanel, std::sync::mpsc::RecvTimeoutError>,
+) -> Result<Option<usize>, std::sync::mpsc::RecvTimeoutError> {
+    match message? {
         super::net::ToPanel::SignedOut(_) => Ok(Some(0)),
         super::net::ToPanel::Status(status) => Ok(status.terminals.map(|rows| rows.len())),
         super::net::ToPanel::Exit => Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
         _ => Ok(None),
-    })
+    }
 }
 
 fn wait_for_idle(

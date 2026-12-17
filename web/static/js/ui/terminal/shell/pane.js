@@ -144,14 +144,14 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     const dimensions = pane.touch && pane.term ? { rows: pane.term.rows, cols: pane.term.cols } : undefined;
     pane.touch?.closeTerminalTools();
     pane.term?.dispose();
-    const { term, fitter } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
+    const { term, fitter, commands } = mountTerminal(pane.screen, { family: prefs().family, shippedFont: pane.shippedFont,
       size: prefs().size, scrollback: prefs().scrollback, dimensions, paletteRoot: document.body,
       scrollbar: true, rightClickSelectsWord: false, WebglAddon: pane.WebglAddon,
       programCopy: { live: () => pane.term === term && pane.terminal.running, copy: (text) => env.programCopy(pane, text) },
     });
     sample.style.fontFamily = term.options.fontFamily;
     paintTerminalGutters(term);
-    Object.assign(pane, { term, fit: fitter, terminalLinks: undefined });
+    Object.assign(pane, { term, fit: fitter, commands, terminalLinks: undefined });
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown' || event.isComposing || event.keyCode === 229 || term.textarea.inert) return true;
       const input = terminalKeyOverride({
@@ -167,6 +167,14 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
     if (pane.touch) env.paneMounted(pane, () => localTerminalLinks(pane.screen, term, env));
     else pane.terminalLinks = localTerminalLinks(pane.screen, term, env);
     term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
+    // The browser's own paste into the terminal (a menu, Cmd+V): lines that would each run are asked about first.
+    term.textarea.addEventListener('paste', (event) => {
+      const text = event.clipboardData?.getData('text/plain');
+      if (!text) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      actions.confirmPaste(term, text, (value) => term.paste(value));
+    }, { capture: true });
     if (!pane.touch) {
       term.onData((value) => pane.terminal?.send(encoder.encode(value)));
       term.onBinary((value) => pane.terminal?.send(Uint8Array.from(value, (char) => char.charCodeAt(0))));
@@ -514,7 +522,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
       if (text) env.copy(text);
     },
     paste(pane) {
-      if (pane?.terminal.running) env.paste(pane.terminal, (text) => pane.term.paste(text));
+      if (pane?.terminal.running) env.paste(pane.terminal, (text) => actions.confirmPaste(pane.term, text, (value) => pane.term.paste(value)));
     },
     showSearch(pane, area) {
       if (pane?.touch?.terminalVisible) pane.touch.openSearch();

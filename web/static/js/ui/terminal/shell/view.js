@@ -85,6 +85,7 @@ export function shellView({ bar, afterTabs, settingsRows, settingsWarnings, root
 <dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
   <h2 id="question"></h2>
   <p id="detail"></p>
+  <pre id="confirm-preview" hidden></pre>
   <div class="dialog-actions">
     <button class="btn compact" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary compact" id="confirm-action" type="button"></button>

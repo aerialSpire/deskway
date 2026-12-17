@@ -149,6 +149,9 @@ const BOXES = new Map(Object.entries({
   'terminal-portrait-picture': 'a terminal’s last screen in the portrait overview',
   'found-box': 'the Host panel’s list of servers found', '#sample': 'the terminal text size sample in Settings',
   'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',
+  '#confirm-preview': 'the lines a paste would send, under its question (ui/terminal/terminal-paste.js)',
+  'command-mark': 'the bar beside a finished terminal command (ui/terminal/terminal-commands.js)',
+  'command-pinned': 'the pinned prompt of the command being read (ui/terminal/terminal-commands.js)',
   'list-icon': 'a list row\'s icon tile', 'dot': 'a state dot', 'signal': 'the signal bars', 'toast': 'a line said in passing (ui/toast.js)',
 }));
 const parts = (selector) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());

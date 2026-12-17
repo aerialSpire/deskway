@@ -18,6 +18,17 @@ test('terminal paths keep their exact clickable span, separate neighbours and st
   assert.deepEqual([...pathTokens('https://example.org/a.md app://foo/a.txt file://server/tmp/a.pdf')], []);
 });
 
+test('a path inside Chinese prose is read without the sentence around it', () => {
+  const readings = (line) => [...pathTokens(line)].map(({ paths }) => paths.map(({ path }) => path));
+  for (const [line, expected] of [
+    ['收到，正面就用这一版定稿：C:\\Temp\\拼图v4\\正面定稿.png', [['C:\\Temp\\拼图v4\\正面定稿.png']]],
+    ['已保存，路径：/tmp/out/a.png。', [['/tmp/out/a.png']]],
+    ['见（C:\\资料（旧）\\a.txt）。', [['C:\\资料（旧）\\a.txt']]],
+    ['文件在：C:\\a.png，请查看「~/notes.md」', [['C:\\a.png，请查看', 'C:\\a.png'], ['~/notes.md']]],
+    ['C:/资料（旧）/a.png', [['C:/资料（旧）/a.png']]],
+  ]) assert.deepEqual(readings(line), expected, line);
+});
+
 test('a path is read whole across a row break, as written, then with padding or spaces removed', () => {
   const read = (text, breaks) => [...pathTokens(text, undefined, breaks)].map(({ path, paths }) => [path, paths.map(p => p.path)]);
   const broken = 'see C:\\Temp\\shots\\2.png then';

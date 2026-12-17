@@ -21,7 +21,7 @@ import { closeAiClient, renderAiClient } from './pages/ai-client.js';
 import { renderMcpApproval } from './pages/mcp-approval.js';
 import { showNextApproval } from './pages/approvals.js';
 import './pages/settings.js';
-import { nameOwnWindow } from './frames/workspace/open.js';
+import { nameOwnWindow, openWorkspace } from './frames/workspace/open.js';
 import { frameBar, mountFrame } from './frames/app/frame.js';
 import { startPwa } from './core/pwa.js';
 import { locate } from './core/here.js';
@@ -30,6 +30,7 @@ import { installAppFeel } from './ui/app-feel.js';
 import { installFocusRule, isTypingPlace } from './ui/focus.js';
 import { installClipTips } from './ui/tip.js';
 import { Signal } from './core/proto.js';
+import { onDevices, onNotificationClick, onNotify, reportVisible } from './core/notifications.js';
 import { finishOwnLaunch, startOwnLaunch } from './core/own-launch.js';
 import { versionNote } from './ui/version-note.js';
 
@@ -95,6 +96,7 @@ socket.onUp = async () => {
     if (followsServer()) render();
   }
   updateWatch();
+  reportVisible(socket);
   locate();
   // A connection outlives the socket: it claims it again on the new one.
   connections.onSocketUp();
@@ -122,6 +124,7 @@ socket.onMessage = (m) => {
     case Signal.DEVICES: {
       const previous = state.view === 'detail' && device();
       setDevices(m.devices || []);
+      onDevices(m.devices || []);
       renderFromServer(previous);
       nameOwnWindow();
       break;
@@ -138,8 +141,12 @@ socket.onMessage = (m) => {
     case Signal.AUDIT:
       onAudit(m);
       break;
+    case Signal.NOTIFY:
+      void onNotify(m);
+      break;
   }
 };
+onNotificationClick(({ device, terminal }) => { if (state.me) void openWorkspace({ type: 'open', tool: 'terminal', computer: device, at: terminal }); });
 
 document.addEventListener('fullscreenchange', showNextApproval);
 // Back after a while in the background, or the network is back: the socket may have died without

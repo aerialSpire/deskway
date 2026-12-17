@@ -29,6 +29,8 @@ const (
 	TypeApprovals       = "approvals"        // server -> browser: AI clients waiting for approval
 	TypeICE             = "ice"              // a session's ICE configuration, or a refresh request before an ICE restart
 	TypeWatch           = "watch"            // browser -> server: overview open or closed
+	TypeVisible         = "visible"          // browser -> server: a page is in front or not
+	TypeNotify          = "notify"           // server -> browser: a terminal needs attention; the hidden page shows it
 	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
 	TypeVitals          = "vitals"           // host -> server: requested load
 	TypeThumb           = "thumb"            // host -> browser, via server
@@ -197,6 +199,20 @@ type TerminalStatus struct {
 	Attached bool   `json:"attached"`
 	Left     int64  `json:"left,omitempty"`
 	Here     bool   `json:"here,omitempty"` // the last holder was the computer
+	// Attention: AttentionWaiting, AttentionDone or AttentionFailed while it needs someone; empty otherwise.
+	Attention string `json:"attention,omitempty"`
+}
+
+// A terminal's attention (TerminalStatus.Attention).
+const (
+	AttentionWaiting = "waiting" // it waits for an answer
+	AttentionDone    = "done"    // a result nobody has seen
+	AttentionFailed  = "failed"  // a failed result nobody has seen
+)
+
+// ValidAttention says whether a host's attention value is one the server knows; others count as none.
+func ValidAttention(attention string) bool {
+	return attention == AttentionWaiting || attention == AttentionDone || attention == AttentionFailed
 }
 
 // Controller is who holds a computer, as one browser of its account sees it.
@@ -259,11 +275,15 @@ type Msg struct {
 	Nonce      string          `json:"nonce,omitempty"`
 	Auth       json.RawMessage `json:"auth,omitempty"`
 	Displays   json.RawMessage `json:"displays,omitempty"`
-	Screen     string          `json:"screen,omitempty"` // which display a thumbnail shows
-	Where      []string        `json:"where,omitempty"`  // locate: where a browser or AI client runs
-	Probe      string          `json:"probe,omitempty"`  // matches a host's reply to a request
-	Query      json.RawMessage `json:"query,omitempty"`  // auditreq: which recorded AI calls
-	Page       json.RawMessage `json:"page,omitempty"`   // audit: a page of them, from the computer
+	Screen     string          `json:"screen,omitempty"`   // which display a thumbnail shows
+	Where      []string        `json:"where,omitempty"`    // locate: where a browser or AI client runs
+	Probe      string          `json:"probe,omitempty"`    // matches a host's reply to a request
+	Query      json.RawMessage `json:"query,omitempty"`    // auditreq: which recorded AI calls
+	Page       json.RawMessage `json:"page,omitempty"`     // audit: a page of them, from the computer
+	Terminal   uint64          `json:"terminal,omitempty"` // notify: the terminal's ID on Device
+	Number     uint64          `json:"number,omitempty"`   // notify: its display number
+	State      string          `json:"state,omitempty"`    // notify: its attention
+	Count      int             `json:"count,omitempty"`    // notify: terminals of the account needing attention now
 
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
 	Terminals       []TerminalStatus `json:"terminals,omitempty"` // status: all running browser terminals

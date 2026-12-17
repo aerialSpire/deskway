@@ -19,6 +19,8 @@ p { margin-top: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 .actions { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .actions .btn { min-width: 96px; }
 main > .note { margin-top: var(--s3); }
+/* What uninstalling ends, said under what it does: a line, so the page still fits the window. */
+p.warn { color: var(--warn); }
 </style>
 </head>
 <body class="host-setup">
@@ -56,6 +58,7 @@ const page = (s) => {
   }
   if (s.page === 'uninstall') {
     return [logo(), h('h1', null, t('setup.title_uninstall')), h('p', null, t('setup.uninstall_body')),
+      s.terminals ? h('p', { class: 'warn' }, t('setup.uninstall_terminals', { n: s.terminals })) : null,
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'purge' }), h('span', null, t('setup.purge'))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'purge-local' }), h('span', null, t('local.stop_delete'))),
       h('div', { class: 'error', role: 'alert' }, s.error), grow(),

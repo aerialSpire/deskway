@@ -33,8 +33,9 @@ export const orientation = () => (matchMedia('(orientation: portrait)').matches 
 export const windowControlsOverlay = matchMedia('(display-mode: window-controls-overlay)');
 export const standalone = () => windowControlsOverlay.matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // Mobile installed apps use the app's one window for Deskway pages.
-export const singleWindowApp = () => standalone() && (/Android|iPhone|iPad/i.test(navigator.userAgent)
-  || /Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1);
+// iPhone and iPad, including an iPad that says it is a Mac.
+export const appleTouch = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1;
+export const singleWindowApp = () => standalone() && (/Android/i.test(navigator.userAgent) || appleTouch());
 // Opened from the Home Screen in Safari: that app keeps its own storage, apart from Safari's, so
 // it signs in and is added to the computers as a device of its own.
 export const separateHomeScreenApp = () => navigator.standalone === true;

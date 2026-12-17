@@ -21,6 +21,7 @@ pub(crate) mod groups;
 pub(crate) mod local;
 pub(crate) mod osc;
 mod program_status;
+mod reopen;
 mod replay;
 #[cfg(windows)]
 pub(crate) mod runtime;

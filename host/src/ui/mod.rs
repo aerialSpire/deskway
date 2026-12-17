@@ -203,6 +203,7 @@ pub enum PageMessage {
     OpenFolder,
     Lock { on: bool },
     LockedAccess { on: bool },
+    ReopenTerminals { on: bool },
     PrivacyMode { on: bool },
     Sound { on: bool },
     Autostart { on: bool },
@@ -232,6 +233,7 @@ impl PageMessage {
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::LockedAccess { on } => PanelRequest::LockedAccess(*on),
+            PageMessage::ReopenTerminals { on } => PanelRequest::ReopenTerminals(*on),
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
             PageMessage::PrivacyMode { on } => PanelRequest::PrivacyMode(*on),
             PageMessage::Sound { on } => PanelRequest::Sound(*on),
@@ -300,7 +302,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
         "ai_sessions": s.ai_sessions.iter().map(|entry| json!({ "id": entry.session, "name": entry.name, "since": entry.since })).collect::<Vec<_>>(), "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
-        "problem": s.problem, "prevent_sleep": s.prevent_sleep,
+        "problem": s.problem, "prevent_sleep": s.prevent_sleep, "reopen_terminals": s.reopen_terminals,
         "keep_awake_min_battery": crate::power::MIN_BATTERY_PERCENT,
         "account": s.account, "server": s.server,
     });
@@ -1343,6 +1345,7 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"locked-access","on":true}"#).request(), Some(PanelRequest::LockedAccess(true)));
+        assert_eq!(m(r#"{"cmd":"reopen-terminals","on":true}"#).request(), Some(PanelRequest::ReopenTerminals(true)));
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
         assert_eq!(m(r#"{"cmd":"privacy-mode","on":true}"#).request(), Some(PanelRequest::PrivacyMode(true)));
         assert_eq!(m(r#"{"cmd":"drag-region","rect":null,"title_center":30}"#), PageMessage::DragRegion {

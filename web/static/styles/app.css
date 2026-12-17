@@ -43,6 +43,7 @@
 @import url("tools/desktop.css");
 @import url("tools/files.css");
 @import url("tools/terminal/panes.css");
+@import url("tools/terminal/commands.css");
 @import url("tools/terminal/portrait.css");
 @import url("tools/terminal/search.css");
 @import url("tools/terminal/selection.css");

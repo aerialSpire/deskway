@@ -1,5 +1,7 @@
 // A page uses the roots stored for its own login and epoch. Local storage signals changes
 // across tabs. The IndexedDB transaction is authoritative for the presence of both keys.
+import { idbTransaction as idb } from './idb.js';
+
 const marker = 'deskway.login';
 const slot = 'current';
 const usableLogout = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
@@ -15,26 +17,7 @@ function usableRoot(key) {
     key.usages.includes('sign') && key.usages.includes('verify');
 }
 
-function idbTransaction(mode, action) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('deskway-login', 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('keys');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      try {
-        const transaction = db.transaction('keys', mode);
-        const request = action(transaction.objectStore('keys'));
-        transaction.oncomplete = () => resolve(request.result);
-        transaction.onabort = () => reject(transaction.error);
-      } catch (error) {
-        reject(error);
-      } finally {
-        db.close();
-      }
-    };
-  });
-}
+const idbTransaction = (mode, action) => idb('deskway-login', 'keys', mode, action);
 
 export function loginKeys({
   storage = localStorage,

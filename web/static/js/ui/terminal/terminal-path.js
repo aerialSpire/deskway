@@ -9,14 +9,17 @@ export const terminalPathActions = [
 // A path as it is typed into a shell: quoted when it has a space.
 export const typedPath = (path) => path.includes(' ') ? `"${path}"` : path;
 
-// Drop prose delimiters while keeping parentheses in filenames and URLs.
+// Drop prose delimiters while keeping parentheses, ASCII or full width, in filenames and URLs.
 export function trimClosingParens(value) {
-  let excess = value.split(')').length - value.split('(').length;
-  while (excess-- > 0 && value.endsWith(')')) value = value.slice(0, -1);
+  for (const [open, close] of [['(', ')'], ['\uff08', '\uff09']]) {
+    let excess = value.split(close).length - value.split(open).length;
+    while (excess-- > 0 && value.endsWith(close)) value = value.slice(0, -1);
+  }
   return value;
 }
 
-const unquote = value => trimClosingParens(value.trim().replace(/^["'\x60([{<]+|["'\x60\]}>.,;:!?]+$/g, ''));
+const unquote = value => trimClosingParens(value.trim()
+  .replace(/^["'\x60([{<\u300c\u300e\u3010\u300a]+|["'\x60\]}>.,;:!?\u300d\u300f\u3011\u300b\uff0c\u3002\uff1b\uff1a\uff01\uff1f\u3001\u300c\u300e\u3010\u300a]+$/gu, ''));
 
 export function terminalPath(value) {
   const path = unquote(value).replace(/:\d+(?::\d+)?$/, '');
@@ -44,7 +47,10 @@ const quoted = /"[^"]+"|'[^']+'|\x60[^\x60]+\x60/;
 const enclosed = /\((?:[a-z]:[\\/]|\/|(?:~|\.{1,2})[\\/])(?:[^()\r\n]|\([^()\r\n]*\))*\)/;
 // Unquoted absolute paths may contain spaces. Stop before another path.
 const absolute = /(?:[a-z]:[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))+?\.[a-z][a-z\d]{0,11}(?::\d+(?::\d+)?)?(?=\s|$)/;
-const tokens = new RegExp([markdown, quoted, enclosed, absolute, /\S+/].map(pattern => pattern.source).join('|'), 'gi');
+// Chinese prose puts a path right after its punctuation, without a space: "保存在：C:\a.png". Other words end
+// where such a path starts.
+const word = /\S+?(?=(?<=[\uff1a\uff0c\u3002\uff1b\u3001\uff01\uff1f\u300c\u300e\u3010\u300a\uff08])(?:[a-z]:[\\/]|~[\\/]|\/)|\s|$)/;
+const tokens = new RegExp([markdown, quoted, enclosed, absolute, word].map(pattern => pattern.source).join('|'), 'giu');
 // An unquoted absolute path that runs to the end of its line, spaces included.
 const toLineEnd = /^(?:[a-z]:[\\/]|~[\\/]|\/)(?:[^\s"<>|]| (?![a-z]:|[.~]?[\\/]))*$/i;
 
@@ -98,6 +104,9 @@ export function* pathTokens(text, positions, breaks = []) {
       const rest = unquote(text.slice(index, end));
       if (rest.length > raw.length && toLineEnd.test(rest)) paths.push(reading(rest, index));
     }
+    // The sentence may go on right after the path: "C:\a.png，请查看". Its punctuation ends the next reading.
+    const prose = raw.search(/[\uff0c\u3002\uff1b\uff01\uff1f\u3001\u300c\u300d\u300e\u300f\u3010\u3011\u300a\u300b]/u);
+    if (prose > 0) paths.push(reading(unquote(raw.slice(0, prose)), index));
     yield { ...whole, paths: paths.filter(Boolean), word };
   }
 }

@@ -210,6 +210,7 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
         remote_access: false,
         auto_lock: false,
         locked_access: false,
+        reopen_terminals: false,
         privacy_mode: false,
         sound: true,
         clip_share: false,

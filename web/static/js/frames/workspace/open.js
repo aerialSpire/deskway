@@ -54,10 +54,12 @@ export async function openSettings() {
 const toolOf = (view) => ['terminal', 'files'].includes(view) ? view : 'desktop';
 const terminalOf = (value) => value === 'new' ? null : /^[1-9]\d*$/.test(value ?? '') ? Number(value) : undefined;
 
-// A computer's own window opens what its address names.
+// A computer's own window opens what its address names; a window opened from a notification, its terminal.
 export function ownPlace() {
-  if (!ownComputer) return;
   const query = new URLSearchParams(location.search);
+  const [computer, terminal] = query.get('notified')?.split('.') ?? [];
+  if (computer && terminalOf(terminal)) return { type: 'open', tool: 'terminal', computer, at: terminalOf(terminal) };
+  if (!ownComputer) return;
   return { type: 'open', tool: toolOf(query.get('view')), computer: ownComputer, at: terminalOf(query.get('terminal')) };
 }
 

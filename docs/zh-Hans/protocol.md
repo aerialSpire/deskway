@@ -30,6 +30,10 @@ AI 客户端以 P-256 签名证明其身份。电脑检查对应的授权和本�
 
 主机保存终端的手动顺序。移动终端时，可在分组操作中指定可选的 `before`，表示插到哪个终端之前。浏览器和本机窗口读取同一份顺序。详见[终端协议](../protocol.md#terminal)。
 
+## 通知
+
+主机 `status` 中的每个 `TerminalStatus` 在终端需要有人处理时带上 `attention`：`waiting` 表示在等待回答（或在运行中有待回答的问题），`done` 和 `failed` 表示有还没人看过的结果。电脑本机 Deskway Shell 中获得焦点的窗格（pane 的 `focus`，直到 `blur`）不报告 `attention`。这一组变化时，主机会重新发送状态。页面在每次建立连接和切到前台或后台时发送 `visible {on}`。终端开始需要处理时（`waiting` 需持续 5 秒），服务器通知电脑所有者的每个浏览器一次：该浏览器有页面在前台时不通知；订阅了 Web Push 的浏览器收到推送；其余浏览器的已打开页面收到 `notify {device, terminal, number, state, count}` 并自行显示。推送内容与 `notify` 相同，按 RFC 8291 为该浏览器加密，并用服务器的 VAPID 密钥（RFC 8292）签名。`GET /api/push` 返回该密钥和当前订阅，`PUT /api/push` 订阅，`DELETE /api/push` 取消。服务器只接受 Google、Apple、Mozilla 和 Microsoft 推送服务的 HTTPS 地址，推送服务回复 404 或 410 时删除该订阅。
+
 ## 更新与撤销
 
 服务器按电脑保存密钥更新队列。电脑检查重置或移除状态，执行撤销，再处理队列。密钥更新使用 AES-GCM 封装新电脑密钥，并生成随机的 96 位随机数。封装密钥由 HKDF-SHA256 从旧电脑密钥派生，`info` 依次包含 `rekey`、账号标识、电脑标识和源版本，各字段带长度前缀。附加认证数据在这些字段之后加入更新标识和目标版本。版本号采用十进制文本。每条更新写入成功后才确认。 [英文协议文档](../protocol.md)

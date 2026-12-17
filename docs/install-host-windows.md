@@ -184,6 +184,8 @@ Run `DeskwayHost-Setup-windows-x64.exe` again, or use **Settings → Apps → De
 reinstall unless you check the option to delete them.
 The uninstall dialog has its own **Also delete the local service data** checkbox for
 `%ProgramData%\Deskway\local-server\`.
+Uninstalling closes every Deskway terminal and the programs running in it. When terminals are open, the
+uninstall dialog says how many.
 
 ## Building from source
 

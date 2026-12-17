@@ -1758,7 +1758,7 @@ test('Settings opens below the app bar and Back restores the workspace', { timeo
       sections: [...settings.querySelectorAll('#settings-fields > section:not([hidden]) > h3')].map((title) => title.textContent),
       general: [...settings.querySelectorAll('#settings-fields > section:first-child .tip-text')].map((label) => label.textContent) };
   })()`);
-  assert.deepEqual(page_, { workspaceVisible: false, under: true, sections: ['General', 'Desktop', 'Shell', 'Text and history', 'Sidebar'],
+  assert.deepEqual(page_, { workspaceVisible: false, under: true, sections: ['General', 'Notifications', 'Desktop', 'Shell', 'Text and history', 'Sidebar'],
     general: ['Language', 'Appearance', 'Layout'] });
   // A Desktop switch keeps the store it always had.
   await page.eval(`document.querySelector('#setting-sound-label').parentElement.querySelector('[role=switch]').click()`);
@@ -2134,4 +2134,31 @@ test('split pane label icons match main and Host Shell', { timeout: 90000 }, asy
     }
   }
   assert.deepEqual(page.errors, []);
+});
+
+test('a shell that marks its commands gets a bar per command, its menu and the pinned prompt', { timeout: 60000 }, async (t) => {
+  for (const phone of [false, true]) {
+    const { page, loadTerminalTool } = await launch(t);
+    await page.metrics(phone ? 390 : 1280, 844, phone, 1);
+    await loadTerminalTool('en', { portrait: phone });
+    if (phone) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
+    await page.until("controllerShell.attached.length && !!document.querySelector('.pane.focused .xterm-screen')", 'attached terminal');
+    const A = '\\x1b]133;A\\x07$ \\x1b]133;B\\x07', C = '\\x1b]133;C\\x07', D = (code) => `\\x1b]133;D;${code}\\x07`;
+    const session = `\\x1b[2J\\x1b[H${A}true${C}\\r\\nfine${D(0)}\\r\\n${A}false${C}\\r\\nbroken${D(1)}\\r\\n${A}`;
+    await page.eval(`controllerShell.output('first', '${session}')`);
+    await page.until("document.querySelectorAll('.pane.focused .command-mark').length === 2", 'two command bars');
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.pane.focused .command-mark')].map(bar => bar.classList.contains('failed'))"), [false, true]);
+    await page.eval("document.querySelector('.pane.focused .command-mark.failed').click()");
+    await page.until(present('.menu:popover-open'), 'command menu');
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.menu:popover-open .menu-item-label, .menu:popover-open .menu-label')].map(e => e.textContent)"),
+      ['Failed · exit code 1', 'Copy command', 'Copy output', 'Put at prompt']);
+    await page.eval("document.querySelector('.menu:popover-open').hidePopover()");
+    // Many lines later the prompt of the command being read stays at the top.
+    const lines = Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\\r\\n');
+    await page.eval(`controllerShell.output('first', 'ls${C}\\r\\n${lines}${D(0)}\\r\\n${A}')`);
+    await page.eval("document.querySelector('.pane.focused .xterm').dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true }))");
+    await page.until("!document.querySelector('.pane.focused .command-pinned').hidden", 'pinned prompt');
+    assert.equal(await page.eval("document.querySelector('.pane.focused .command-pinned').textContent"), '$ ls');
+    assert.deepEqual(page.errors, []);
+  }
 });
