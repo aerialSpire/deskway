@@ -16,9 +16,6 @@ Notable changes to Deskway are recorded here. The format follows
   with their shortcuts. Settings offers screen reader mode.
 - Deskway Host can reopen terminals in their folders after a restart, without running anything.
   Off by default.
-- Text typed with an input method after a bracket pair the input method inserted itself (as WeChat
-  Input does) reaches the terminal whole. The terminal search highlights every match without hiding
-  its text. The uninstall page says how many open terminals uninstalling will close.
 
 - Landscape tabs can combine desktops, terminals and folders. Drag a resource to split a pane,
   rename the tab or open a pane in its own window.

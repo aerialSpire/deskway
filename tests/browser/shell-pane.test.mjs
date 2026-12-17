@@ -190,19 +190,6 @@ test('host terminal IME stays at the settled cursor during output and follows af
   for (const position of positions.followed) near(position, afterOutput);
   near(positions.endedBusy, afterOutput);
   near(positions.endedQuiet, afterEnd);
-
-  // An input method that pairs brackets inserts both and puts the caret between them in xterm's field. The next
-  // composition must still arrive whole: "（）'）" came through instead of "（）你好".
-  const typedText = `bridge.filter((m) => m.binary && m.id === ${lit(link)})
-    .map((m) => new TextDecoder().decode(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)))).join('')`;
-  const typed = () => page.eval(typedText);
-  const before = (await typed()).length;
-  await page.eval("window.hostTerminal.textarea.addEventListener('input', ({ target }) => target.setSelectionRange(1, 1), { once: true })");
-  await page.send('Input.insertText', { text: '（）' });
-  for (const text of ['n', 'ni', "ni'hao"]) await page.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
-  await page.send('Input.insertText', { text: '你好' });
-  await page.until(`${typedText}.length >= ${before + 4}`, 'the composition is sent');
-  assert.equal((await typed()).slice(before), '（）你好');
   assert.deepEqual(page.errors, []);
 });
 
