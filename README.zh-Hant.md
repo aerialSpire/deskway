@@ -4,7 +4,7 @@
 
 <p align="center"><b>隨時隨地，方便地使用每一台裝置</b></p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-Hans.md">简体中文</a> · <b>繁體中文</b></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-Hans.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
 <p align="center">
   <a href="https://github.com/aerialSpire/deskway/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deskway" alt="最新版本"></a>

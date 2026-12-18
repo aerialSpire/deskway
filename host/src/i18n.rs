@@ -1,4 +1,5 @@
-//! Text shown to people, in English, Simplified Chinese and Traditional Chinese (Taiwan).
+//! Text shown to people, in English, Simplified Chinese, Traditional Chinese (Taiwan), Japanese,
+//! German, Spanish and Brazilian Portuguese.
 //!
 //! The host and shared catalogs are flat JSON objects with dotted keys and `{name}`
 //! placeholders. The language comes from the host's own setting (`lang` in its config), else
@@ -16,16 +17,25 @@ pub enum Lang {
     En,
     ZhHans,
     ZhHant,
+    Ja,
+    De,
+    Es,
+    PtBr,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 3] = [Lang::En, Lang::ZhHans, Lang::ZhHant];
+    /// In menu order.
+    pub const ALL: [Lang; 7] = [Lang::En, Lang::ZhHans, Lang::ZhHant, Lang::Ja, Lang::De, Lang::Es, Lang::PtBr];
 
     pub fn code(self) -> &'static str {
         match self {
             Lang::En => "en",
             Lang::ZhHans => "zh-Hans",
             Lang::ZhHant => "zh-Hant",
+            Lang::Ja => "ja",
+            Lang::De => "de",
+            Lang::Es => "es",
+            Lang::PtBr => "pt-BR",
         }
     }
 
@@ -34,13 +44,19 @@ impl Lang {
         Lang::ALL.into_iter().find(|l| l.code().eq_ignore_ascii_case(code.trim()))
     }
 
-    /// A system locale tag (`zh-TW`, `zh_CN.UTF-8`, `zh-Hant-HK`, `en-US` …) to the nearest
-    /// catalog. Taiwan, Hong Kong and Macau write Traditional; other Chinese, Simplified.
+    /// A system locale tag (`zh-TW`, `zh_CN.UTF-8`, `zh-Hant-HK`, `ja-JP`, `pt-PT` …) to the
+    /// nearest catalog. Taiwan, Hong Kong and Macau write Traditional; other Chinese, Simplified.
+    /// Any Portuguese reads the Brazilian catalog; a language without a catalog, English.
     pub fn from_locale(tag: &str) -> Lang {
         let tag = tag.split(['.', '@']).next().unwrap_or_default().replace('_', "-").to_ascii_lowercase();
         let mut parts = tag.split('-');
-        if parts.next() != Some("zh") {
-            return Lang::En;
+        match parts.next() {
+            Some("zh") => {}
+            Some("ja") => return Lang::Ja,
+            Some("de") => return Lang::De,
+            Some("es") => return Lang::Es,
+            Some("pt") => return Lang::PtBr,
+            _ => return Lang::En,
         }
         let rest: Vec<&str> = parts.collect();
         if rest.contains(&"hans") {
@@ -57,6 +73,20 @@ impl Lang {
             Lang::En => include_str!("../i18n/en.json"),
             Lang::ZhHans => include_str!("../i18n/zh-Hans.json"),
             Lang::ZhHant => include_str!("../i18n/zh-Hant.json"),
+            Lang::Ja => include_str!("../i18n/ja.json"),
+            Lang::De => include_str!("../i18n/de.json"),
+            Lang::Es => include_str!("../i18n/es.json"),
+            Lang::PtBr => include_str!("../i18n/pt-BR.json"),
+        }
+    }
+
+    /// Whether a count takes the `.one` form, as the browser's `Intl.PluralRules` decides:
+    /// Portuguese counts zero as one ("0 arquivo"), the others only one itself. Japanese has
+    /// one form, so both of its keys carry the same text.
+    fn is_one(self, n: usize) -> bool {
+        match self {
+            Lang::PtBr => n <= 1,
+            _ => n == 1,
         }
     }
 }
@@ -64,7 +94,7 @@ impl Lang {
 type Catalog = HashMap<String, String>;
 
 fn catalog(lang: Lang) -> &'static Catalog {
-    static CATALOGS: [OnceLock<Catalog>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    static CATALOGS: [OnceLock<Catalog>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
     let i = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
     CATALOGS[i].get_or_init(|| serde_json::from_str::<Catalog>(lang.source()).expect("valid catalog"))
 }
@@ -119,9 +149,9 @@ pub fn tf(key: &str, args: &[(&str, String)]) -> String {
     fill(t(key), args)
 }
 
-/// A count: `key.one` for exactly one, `key.other` otherwise. `{n}` is the count.
+/// A count: `key.one` or `key.other` as the language counts (`Lang::is_one`). `{n}` is the count.
 pub fn tn(key: &str, n: usize, args: &[(&str, String)]) -> String {
-    let key = format!("{key}.{}", if n == 1 { "one" } else { "other" });
+    let key = format!("{key}.{}", if current().is_one(n) { "one" } else { "other" });
     let mut all = vec![("n", n.to_string())];
     all.extend(args.iter().cloned());
     fill(t(&key), &all)
@@ -227,10 +257,16 @@ mod tests {
         for tag in ["zh-CN", "zh-SG", "zh", "zh-Hans", "zh-Hans-HK", "zh_CN.UTF-8"] {
             assert_eq!(Lang::from_locale(tag), Lang::ZhHans, "{tag}");
         }
-        for tag in ["en-US", "ja-JP", "fr", "", "C"] {
+        for (tag, lang) in [("ja-JP", Lang::Ja), ("ja_JP.UTF-8", Lang::Ja), ("de-AT", Lang::De), ("es-419", Lang::Es),
+            ("es_MX", Lang::Es), ("pt-BR", Lang::PtBr), ("pt-PT", Lang::PtBr)] {
+            assert_eq!(Lang::from_locale(tag), lang, "{tag}");
+        }
+        for tag in ["en-US", "fr", "ko-KR", "", "C"] {
             assert_eq!(Lang::from_locale(tag), Lang::En, "{tag}");
         }
         assert_eq!(Lang::parse("zh-hant"), Some(Lang::ZhHant));
         assert_eq!(Lang::parse("zh-TW"), None);
+        assert_eq!(Lang::parse("pt-br"), Some(Lang::PtBr));
+        assert_eq!(Lang::parse("pt"), None);
     }
 }

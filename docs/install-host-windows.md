@@ -1,6 +1,6 @@
 # Install Deskway Host on Windows
 
-English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md)
+English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md) · [日本語](ja/install-host-windows.md) · [Deutsch](de/install-host-windows.md) · [Español](es/install-host-windows.md) · [Português (Brasil)](pt-BR/install-host-windows.md)
 
 Deskway Host runs on the computer you want to control. After Windows starts, someone must sign in at
 the computer before it can be reached remotely. It stays reachable when that Windows session is locked
@@ -211,9 +211,9 @@ allow connections to the trial host.
 
 | Symptom | Check |
 |---|---|
-| "You clicked “No” in the Windows prompt" | Run the installer again and click **Yes** when Windows asks |
+| "Cancelled in the Windows prompt. Nothing was changed." | Run the installer again and click **Yes** when Windows asks |
 | **Can't reach the server** | The server address is right and opens in a browser on this computer |
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
 | **Sign in again on this computer** | Sign in locally with the current account password |
 | The account can't add more computers | Each account can have up to 10 computers. In **My devices**, open an unused computer's page and remove it from its menu |
-| The browser shows "This computer needs an update" | Update Deskway Host to the server's version |
+| The browser shows "Update required" | Update Deskway Host to the server's version |

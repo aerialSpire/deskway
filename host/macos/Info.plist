@@ -9,6 +9,10 @@
         <string>en</string>
         <string>zh-Hans</string>
         <string>zh-Hant</string>
+        <string>ja</string>
+        <string>de</string>
+        <string>es</string>
+        <string>pt-BR</string>
     </array>
     <key>CFBundleIdentifier</key>
     <string>com.deskway.host</string>

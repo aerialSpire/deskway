@@ -1,6 +1,6 @@
 # Self-hosting the Deskway server
 
-English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/self-hosting.md)
+English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/self-hosting.md) · [日本語](ja/self-hosting.md) · [Deutsch](de/self-hosting.md) · [Español](es/self-hosting.md) · [Português (Brasil)](pt-BR/self-hosting.md)
 
 | Deployment | When to use it | Where Deskway runs |
 |---|---|---|
@@ -582,7 +582,7 @@ want to keep serving.
 Reinstall local AI clients only when the protocol version changes. In a signed-in browser,
 open **My devices → Add an AI client** and give the install prompt to the AI again. The local
 sign-in and approval carry over. Browsers pick up the new web client and show
-“A new version of Deskway is ready”.
+“A new version is ready”.
 
 ## Backup and restore
 
@@ -616,4 +616,4 @@ Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 | Can sign in but cannot connect on a network that only allows TCP 443 | Enable `-public-ip` and terminate TLS in Deskway on port 443. Check that the log shows `TURN over TLS at` with the public hostname and that the browser and host trust its certificate |
 | The computer shows “Sign in again on this computer” | Enter the account password in its Host panel or enroll again from the headless terminal |
 | **Add an AI client → Local install** says the server has no programs | Check the reason on the page and the server log. For manually supplied programs, check the exact names in step 5 |
-| The browser shows "This computer needs an update" | Update Deskway Host on that computer to the server's version |
+| The browser shows "Update required" | Update Deskway Host on that computer to the server's version |

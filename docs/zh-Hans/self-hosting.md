@@ -1,6 +1,6 @@
 # 私有化部署 Deskway 服务器
 
-[English](../self-hosting.md) · 简体中文 · [繁體中文](../zh-Hant/self-hosting.md)
+[English](../self-hosting.md) · 简体中文 · [繁體中文](../zh-Hant/self-hosting.md) · [日本語](../ja/self-hosting.md) · [Deutsch](../de/self-hosting.md) · [Español](../es/self-hosting.md) · [Português (Brasil)](../pt-BR/self-hosting.md)
 
 | 部署方式 | 适用场景 | Deskway 服务运行在 |
 |---|---|---|

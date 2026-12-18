@@ -1,11 +1,9 @@
 // Language and texts (docs/i18n.md). Fetch the web and shared texts in the chosen language
 // and English. The choice is kept in this browser only.
 import { store } from './env.js';
-import { browserLanguage } from './language.js';
+import { browserLanguage, LANGS, LOCALES } from './language.js';
 
-export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
-// For dates and times; Traditional Chinese follows Taiwan.
-const LOCALES = { en: 'en', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
+export { LANGS };
 let lang = 'en';
 let catalog = {};
 let fallback = {};

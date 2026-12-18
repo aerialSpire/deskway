@@ -41,7 +41,8 @@ export async function freshServer(serverExe, url, stateFile) {
   return server;
 }
 
-export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
+export { LANGS } from '../../web/static/js/core/language.js';
+import { LANGS } from '../../web/static/js/core/language.js';
 
 // The catalogs of the web client and of the host, each language as the programs load it: over
 // English, which fills what it lacks (web/static/js/core/i18n.js, host/src/i18n.rs).

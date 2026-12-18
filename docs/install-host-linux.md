@@ -1,6 +1,6 @@
 # Install Deskway Host on Linux
 
-English · [简体中文](zh-Hans/install-host-linux.md) · [繁體中文](zh-Hant/install-host-linux.md)
+English · [简体中文](zh-Hans/install-host-linux.md) · [繁體中文](zh-Hant/install-host-linux.md) · [日本語](ja/install-host-linux.md) · [Deutsch](de/install-host-linux.md) · [Español](es/install-host-linux.md) · [Português (Brasil)](pt-BR/install-host-linux.md)
 
 Deskway Host runs as a headless service on Linux. Use the browser for terminal and file access, or an approved AI client for commands, files and tunnels.
 

@@ -1,6 +1,6 @@
 # 安全性
 
-[English](../security.md) · [简体中文](../zh-Hans/security.md) · 繁體中文
+[English](../security.md) · [简体中文](../zh-Hans/security.md) · 繁體中文 · [日本語](../ja/security.md) · [Deutsch](../de/security.md) · [Español](../es/security.md) · [Português (Brasil)](../pt-BR/security.md)
 
 <a name="accounts-and-computer-keys"></a>
 

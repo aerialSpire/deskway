@@ -102,6 +102,19 @@
     U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
     U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
 }
+@font-face {
+  font-family: "Deskway Terminal CJK ja";
+  /* Keep in sync with the regular faces of --font-cjk-ja. */
+  src: local("Hiragino Sans W3"), local("HiraginoSans-W3"),
+    local("Hiragino Kaku Gothic ProN W3"), local("HiraKakuProN-W3"),
+    local("Yu Gothic UI"), local("YuGothicUI-Regular"),
+    local("Meiryo"),
+    local("Noto Sans CJK JP Regular"), local("NotoSansCJKjp-Regular"),
+    local("Noto Sans JP Regular"), local("NotoSansJP-Regular"), local("Noto Sans JP");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
 
 :root {
   --overlay-x: env(titlebar-area-x, 0px);
@@ -183,8 +196,10 @@
   /* Keep the regular faces in sync with their Deskway Terminal CJK @font-face sources. */
   --font-cjk-zh-hans: "PingFang SC", "Deskway Windows CJK SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
   --font-cjk-zh-hant: "PingFang TC", "Deskway Windows CJK TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
+  --font-cjk-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "Noto Sans JP", var(--font-cjk-system);
   --font-zh-hans: Inter, var(--font-cjk-zh-hans);
   --font-zh-hant: Inter, var(--font-cjk-zh-hant);
+  --font-ja: Inter, var(--font-cjk-ja);
   --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", var(--font-cjk-system);
   --font-body: var(--font-zh-hans);
   --font-mono-system: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "Courier New",
@@ -273,7 +288,8 @@
   }
 }
 
-:root:lang(en) {
+/* Languages written in the Latin script use the Latin stack; Japanese uses its own CJK faces. */
+:root:lang(en), :root:lang(de), :root:lang(es), :root:lang(pt) {
   --font-body: var(--font-en);
 }
 @media (pointer: coarse) { :root { --fs-item: 14px; --fs-item-detail: 12px; } }
@@ -283,6 +299,10 @@
 :root:lang(zh-Hant) {
   --font-body: var(--font-zh-hant);
   --font-terminal-cjk: "Deskway Terminal CJK zh-Hant";
+}
+:root:lang(ja) {
+  --font-body: var(--font-ja);
+  --font-terminal-cjk: "Deskway Terminal CJK ja";
 }
 
 .xterm { font-variant-ligatures: none; }

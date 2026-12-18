@@ -42,6 +42,30 @@ func (r *pushRecord) count() int {
 	return len(r.sent)
 }
 
+// waitVisible waits until the server has read that n pages are in front. A page says so on its own
+// socket, so a host status sent right after could otherwise be handled first.
+func waitVisible(t *testing.T, s *Server, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.mu.Lock()
+		visible := 0
+		for c := range s.clients {
+			if c.visible {
+				visible++
+			}
+		}
+		s.mu.Unlock()
+		if visible == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d pages in front, want %d", visible, n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 	defer func(d time.Duration) { waitingDelay = d }(waitingDelay)
 	waitingDelay = 800 * time.Millisecond
@@ -49,6 +73,7 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 	hidden := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	front := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	front.send(proto.Msg{Type: proto.TypeVisible, On: true})
+	waitVisible(t, f.s, 1)
 	h := f.hostSocket(f.srv.URL, "pc1")
 	hidden.next(proto.TypeDevices)
 	// The first status after the server starts only says what is already so.
@@ -84,6 +109,7 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 
 	// A page brought to the front stops its browser's notifications.
 	hidden.send(proto.Msg{Type: proto.TypeVisible, On: true})
+	waitVisible(t, f.s, 2)
 	h.send(attentionStatus(map[uint64]string{3: proto.AttentionFailed}))
 	hidden.none(proto.TypeNotify, "")
 }
@@ -116,6 +142,7 @@ func TestASubscribedBrowserIsPushedInsteadOfItsPages(t *testing.T) {
 
 	// In front, the page itself shows it: no push.
 	page.send(proto.Msg{Type: proto.TypeVisible, On: true})
+	waitVisible(t, f.s, 1)
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionFailed, 2: proto.AttentionDone}))
 	time.Sleep(300 * time.Millisecond)
 	if record.count() != 1 {

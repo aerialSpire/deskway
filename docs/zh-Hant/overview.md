@@ -1,6 +1,6 @@
 # Deskway 概覽
 
-[English](../overview.md) · [简体中文](../zh-Hans/overview.md) · 繁體中文
+[English](../overview.md) · [简体中文](../zh-Hans/overview.md) · 繁體中文 · [日本語](../ja/overview.md) · [Deutsch](../de/overview.md) · [Español](../es/overview.md) · [Português (Brasil)](../pt-BR/overview.md)
 
 Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 AI 助理可以用同一批電腦工作。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
 
@@ -167,7 +167,7 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 A
 ### 執行方式
 
 - 伺服器是一個二進位程式，使用一個主要狀態檔案。公開網路模式可從 Let's Encrypt 獲取 HTTPS 憑證，並依帳號限制 TURN 頻寬。本機模式使用直連和自己的憑證授權單位。
-- 介面有英文、簡體中文和繁體中文，預設跟隨裝置語言。
+- 介面支援英文、簡體中文、繁體中文、日文、德文、西班牙文和巴西葡萄牙文，預設跟隨裝置語言。
 
 <a name="security"></a>
 
