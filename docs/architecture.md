@@ -796,7 +796,10 @@ The source of truth is the viewer's constraints.
 
 - The browser sends `{t:"view", w, h, maxW, maxH, fps}` with the offer (so that the host starts at
   that size while the connection is being set up), when the control channel opens, whenever the
-  stage changes size (window resizing, rotation, full screen; detected with a `ResizeObserver`),
+  stage changes size (window resizing, rotation, full screen; detected with a `ResizeObserver`,
+  and sent once the stage has kept the new size for 200 ms, `VIEW_SETTLE_MS`, so that a window
+  being dragged costs the host one new encoder rather than one for each step; the zoom is
+  refitted at every step),
   when the device pixel ratio changes (moving to another monitor; detected with a
   `matchMedia('(resolution: Ndppx)')` query that is re-armed after each change), and when a zoom
   comes to rest (a pinch's fingers lifting, or a zoom set in one step; there is no wheel zoom, so

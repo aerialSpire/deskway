@@ -270,9 +270,9 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 
 ## Video, input, files
 
-- `view{w, h, maxW, maxH, fps}` is sent in the offer, when the channel opens, when the stage's
-  size or the device pixel ratio changes, and when a zoom gesture ends (never on each step of
-  one). `w` and `h` are the stage in device pixels multiplied by the zoom. `maxW`, `maxH` and
+- `view{w, h, maxW, maxH, fps}` is sent in the offer, when the channel opens, when the stage has
+  kept a new size for 200 ms, when the device pixel ratio changes, and when a zoom gesture ends
+  (never on each step of a resize or of a zoom). `w` and `h` are the stage in device pixels multiplied by the zoom. `maxW`, `maxH` and
   `fps` describe the largest size that MediaCapabilities reports as smooth for H.264 High at the
   level that size requires (the viewport is used when the API is missing); `fps` is 30 when that
   size is also smooth at 30 frames a second, else 24. The host encodes at
