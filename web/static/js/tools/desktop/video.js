@@ -3,7 +3,7 @@
 // and coming back.
 //
 // Public surface: el, note, show(stream), rect(), zoom, setZoom(scale, cx, cy, panX, panY),
-// refit(), zoomEnded(), constraints(), startView(), sendView(), statsMode, pictureButton(), captureState (null | 'no-display' |
+// refit(), zoomEnded(), constraints(), startView(), sendView(), VIEW_SETTLE_MS, statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
@@ -14,6 +14,11 @@ import { picture, setPicture } from '../../core/picture.js';
 import { pictureArea } from '../../session/ime-viewport.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 import { waitingCard } from '../../ui/waiting.js';
+
+// How long the stage keeps one size before the host hears it. A window being dragged, or a
+// keyboard sliding in, resizes the stage on every frame, and each size the host hears costs it
+// a new encoder and a keyframe; the zoom is refitted at once all the same.
+export const VIEW_SETTLE_MS = 200;
 
 export class Video {
   constructor(s) {
@@ -33,6 +38,7 @@ export class Video {
     // What this browser decodes smoothly: asked once per session.
     this.limit = decodeLimit(navigator.mediaCapabilities).catch(() => null);
     this.lastView = null;
+    this.viewTimer = null;
     this.resizes = null;
     const available = () => { if (this.s.connected) this.held.hidden = true; this.framed(); };
     this.el.onplaying = available;
@@ -201,15 +207,16 @@ export class Video {
     this.sendView();
   }
 
-  // The connection is up: the host hears the view now, whenever the stage changes size
-  // (window, rotation, full screen, the keyboard), when the device pixel ratio changes (another
-  // monitor), and when a zoom ends. A stage that changed size also refits the zoom.
+  // The connection is up: the host hears the view now, once the stage has kept a new size for
+  // VIEW_SETTLE_MS (window, rotation, full screen, the keyboard), when the device pixel ratio
+  // changes (another monitor), and when a zoom ends. A stage that changed size refits the zoom at
+  // once.
   startView() {
     this.lastView = null;
     if (!this.resizes) {
       this.resizes = new ResizeObserver(() => {
         if (!this.imeActive) this.refit();
-        this.sendView();
+        this.settleView();
       });
       this.resizes.observe((this.s.desktopStage ?? this.s.stage));
       this.unwatchPixelRatio = watchPixelRatio(window, () => this.sendView());
@@ -243,7 +250,15 @@ export class Video {
     return this.pictureBtn;
   }
 
+  // The view is sent once the stage stops changing size.
+  settleView() {
+    clearTimeout(this.viewTimer);
+    this.viewTimer = setTimeout(() => this.sendView(), VIEW_SETTLE_MS);
+  }
+
   async sendView() {
+    clearTimeout(this.viewTimer);
+    this.viewTimer = null;
     if (!this.resizes || !this.s.connected) return;
     const m = await this.constraints();
     const key = JSON.stringify(m);
@@ -292,6 +307,8 @@ export class Video {
     this.resizes = null;
     this.unwatchPixelRatio?.();
     this.unwatchPixelRatio = null;
+    clearTimeout(this.viewTimer);
+    this.viewTimer = null;
     this.lastView = null;
     this.recovery = null;
     if (this.captureState) this.el.srcObject = null;

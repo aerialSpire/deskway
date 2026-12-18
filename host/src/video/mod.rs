@@ -9,7 +9,7 @@ use crate::platform::{Bytes, Desk, PlatformEvent};
 
 pub mod size;
 pub use crate::platform::{Constraints, CursorShape};
-pub use size::FPS;
+pub use size::{FPS, MAX_FPS};
 pub(crate) const SHARP_FPS: u32 = 2;
 
 const THUMB_WIDTH: usize = 480;
@@ -217,6 +217,9 @@ enum Wanted {
     Snapshot(String, String),
 }
 
+/// From this bit rate a viewer that decodes more than `FPS` smoothly gets up to `MAX_FPS`.
+const FAST_LINK: u32 = 4_000_000;
+
 /// On a slow link, fewer frames keep each one readable instead of smearing them all. Never
 /// faster than the viewer decodes smoothly (`fps`).
 fn frame_interval(bitrate: u32, fps: u32) -> Duration {
@@ -226,7 +229,8 @@ fn frame_interval(bitrate: u32, fps: u32) -> Duration {
     let fps = match bitrate {
         0..1_000_000 => 10,
         1_000_000..2_500_000 => 15,
-        _ => FPS,
+        2_500_000..FAST_LINK => FPS,
+        _ => MAX_FPS,
     }
     .min(fps.max(1));
     Duration::from_millis(1000 / fps as u64)
@@ -1070,6 +1074,15 @@ mod tests {
         assert!(p.capture());
         p.encode();
         assert!(!updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
+    }
+
+    /// The frame rate follows the link, up to what the viewer takes.
+    #[test]
+    fn a_faster_link_gets_more_frames_up_to_what_the_viewer_takes() {
+        let ms = |bitrate, fps| frame_interval(bitrate, fps).as_millis();
+        assert_eq!((ms(500_000, MAX_FPS), ms(2_000_000, MAX_FPS), ms(3_000_000, MAX_FPS), ms(FAST_LINK, MAX_FPS)), (100, 66, 41, 33));
+        assert_eq!(ms(20_000_000, FPS), 41, "a viewer taking FPS gets no more");
+        assert_eq!(ms(20_000_000, SHARP_FPS), 500, "the sharp picture keeps its own pace");
     }
 
     #[test]

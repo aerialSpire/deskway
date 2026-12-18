@@ -31,7 +31,7 @@ use objc2_video_toolbox::VTPixelTransferSession;
 use super::{audio, encoder::check};
 use crate::audio::{Pcm, RATE};
 use crate::display::{self, DisplayInfo};
-use crate::video::{fit, CaptureChanges, Capturer, CursorShape, Done, NoDisplay, Still, CURSOR_MAX, FPS};
+use crate::video::{fit, CaptureChanges, Capturer, CursorShape, Done, NoDisplay, Still, CURSOR_MAX, MAX_FPS};
 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const THUMB_TIMEOUT: Duration = Duration::from_secs(2);
@@ -504,7 +504,7 @@ impl ScreenCapture {
             let config = SCStreamConfiguration::new();
             config.setWidth(size.0);
             config.setHeight(size.1);
-            config.setMinimumFrameInterval(CMTime::new(1, FPS as i32));
+            config.setMinimumFrameInterval(CMTime::new(1, MAX_FPS as i32));
             config.setQueueDepth(4);
             config.setPixelFormat(NV12);
             config.setColorMatrix(kCGDisplayStreamYCbCrMatrix_ITU_R_709_2);

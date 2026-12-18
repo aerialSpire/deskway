@@ -7,9 +7,14 @@
 
 use crate::platform::Constraints;
 
-/// The most frames a second the capture loop sends. A viewer asks for fewer to get each one
-/// sharper (the browser's Sharper picture asks for 2).
+/// The frame rate sizes are chosen for: what every viewer that decodes smoothly gets. A viewer
+/// asks for fewer to get each one sharper (the browser's Sharper picture asks for 2).
 pub const FPS: u32 = 24;
+
+/// The most frames a second the capture loop sends: to a viewer that decodes this many smoothly,
+/// on a fast enough link (`video::frame_interval`), when the level holds the size chosen for
+/// `FPS` at this rate too.
+pub const MAX_FPS: u32 = 30;
 
 /// One row of H.264 Table A-1 (ITU-T H.264, Annex A).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,11 +169,12 @@ fn sharp_frame_bits(w: usize, h: usize) -> u64 {
     (w * h) as u64 * 2 / 5
 }
 
-/// What a stream of this size can use. The ceiling is the Kush gauge at the full frame rate,
-/// whatever rate the viewer takes: a viewer taking fewer frames gets each one larger, up to
-/// `sharp_frame_bits`. At 24 frames a second that is the gauge; at 2 each frame is sharp.
+/// What a stream of this size can use. The ceiling is the Kush gauge at the full frame rate
+/// (`FPS`, or more for a viewer taking more), whatever rate the viewer takes: a viewer taking
+/// fewer frames gets each one larger, up to `sharp_frame_bits`. At 24 frames a second that is the
+/// gauge; at 2 each frame is sharp.
 fn stream_bitrate(w: usize, h: usize, fps: u32, level: Level) -> u32 {
-    kush_gauge(w, h, FPS).min(sharp_frame_bits(w, h) * u64::from(fps)).min(level.max_bitrate()).min(u64::from(u32::MAX)) as u32
+    kush_gauge(w, h, fps.max(FPS)).min(sharp_frame_bits(w, h) * u64::from(fps)).min(level.max_bitrate()).min(u64::from(u32::MAX)) as u32
 }
 
 /// The encoded size for a `source` (pixels) under `c`, at a level no higher than the encoder's
@@ -211,6 +217,9 @@ pub fn choose(source: (usize, usize), c: &Constraints, encoder_max: Level) -> En
         s = (w - 2) as f64 / sw as f64;
         (w, h) = scaled((sw, sh), s);
     }
+    // A viewer that decodes more frames smoothly gets up to MAX_FPS, at the size chosen for FPS:
+    // more frames never cost it resolution.
+    let fps = if c.fps > FPS && cap.holds(w, h, c.fps.min(MAX_FPS)) { c.fps.min(MAX_FPS) } else { fps };
     let level = Level::lowest_for(w, h, fps).unwrap_or(cap);
     Encoding { w, h, fps, level, max_bitrate: stream_bitrate(w, h, fps, level) }
 }
@@ -249,6 +258,20 @@ mod tests {
         assert!(per_frame(&sharp) > 5 * per_frame(&smooth), "{} vs {}", per_frame(&sharp), per_frame(&smooth));
         assert!(sharp.max_bitrate < smooth.max_bitrate, "fewer frames never use more than the full rate");
     }
+    /// A viewer that decodes 30 frames a second gets them where the level holds the same size
+    /// at 30; otherwise it keeps the size and gets FPS.
+    #[test]
+    fn a_viewer_decoding_more_frames_gets_them_without_losing_size() {
+        let at = |fps: u32, level: u8| choose((1920, 1080), &Constraints { w: 1920, h: 1080, fps, level, ..Default::default() }, L52);
+        let (usual, faster) = (at(FPS, 40), at(MAX_FPS, 40));
+        assert_eq!((faster.w, faster.h, faster.fps), (usual.w, usual.h, MAX_FPS));
+        assert_eq!(at(60, 40).fps, MAX_FPS, "never more than MAX_FPS");
+        assert_eq!(u64::from(faster.max_bitrate) * u64::from(FPS) / u64::from(MAX_FPS), u64::from(usual.max_bitrate), "each frame keeps the same share");
+        // Level 3.0 holds 1620 macroblocks at 24 frames a second but not at 30.
+        let (usual, faster) = (at(FPS, 30), at(MAX_FPS, 30));
+        assert_eq!((faster.w, faster.h, faster.fps), (usual.w, usual.h, FPS));
+    }
+
     #[test]
     fn a_viewer_reporting_almost_nothing_still_gets_a_usable_picture() {
         // A tiny viewport, and a tiny viewport copied into the decode box too.
@@ -348,7 +371,9 @@ mod tests {
         let e = choose((5120, 2880), &view(5120, 2880, 7680, 4320), L52);
         assert!(L52.holds(e.w, e.h, e.fps) && e.w >= 4000, "{}x{}", e.w, e.h);
         aspect_kept((5120, 2880), &e);
-        assert_eq!((e.fps, e.level.idc), (24, 51), "4096x2304 at 24 fps fits 5.1's frame size and macroblock rate");
+        assert_eq!((e.fps, e.level.idc), (MAX_FPS, 52), "4096x2304 at 30 fps needs 5.2's macroblock rate");
+        let e = choose((5120, 2880), &Constraints { fps: FPS, ..view(5120, 2880, 7680, 4320) }, L52);
+        assert_eq!((e.fps, e.level.idc), (FPS, 51), "4096x2304 at 24 fps fits 5.1's frame size and macroblock rate");
         // A lower frame rate lets more macroblocks through per frame only where MaxMBPS binds.
         let e = choose((3840, 2160), &Constraints { level: 42, fps: 15, ..Default::default() }, L52);
         assert!(lvl(42).holds(e.w, e.h, 15) && e.fps == 15);
@@ -378,7 +403,9 @@ mod tests {
         let full = choose((1920, 1080), &view(1920, 1080, 3840, 2160), L52);
         let four_k = choose((3840, 2160), &view(3840, 2160, 3840, 2160), L52);
         assert!(small.max_bitrate < full.max_bitrate && full.max_bitrate < four_k.max_bitrate);
-        assert_eq!(full.max_bitrate, 3_483_648, "1920 x 1080 x 24 x 0.07");
+        assert_eq!(full.max_bitrate, 4_354_560, "1920 x 1080 x 30 x 0.07");
+        let usual = choose((1920, 1080), &Constraints { fps: FPS, ..view(1920, 1080, 3840, 2160) }, L52);
+        assert_eq!(usual.max_bitrate, 3_483_648, "1920 x 1080 x 24 x 0.07");
         // Never more than the level allows: 1.1 carries 240 kbit/s at High profile.
         let tiny = choose((352, 288), &Constraints { level: 11, fps: 30, ..Default::default() }, L52);
         assert!(u64::from(tiny.max_bitrate) <= tiny.level.max_bitrate());
