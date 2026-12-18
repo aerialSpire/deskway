@@ -326,15 +326,18 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
-  number. After an `mr`, button presses leave the pointer where it is until the next `m`. When no
-  new move follows by the next animation frame (the motion has stopped), the last `m` or `mr` is
-  sent again on the control channel with the same sequence number. The host drops the duplicate
+  number, as the mouse moves (`pointerrawupdate` where the browser has it, else `pointermove`),
+  at most one every 8 ms; motion within that gap goes in the next one. After an `mr`, button
+  presses leave the pointer where it is until the next `m`. When no new move follows for a whole
+  animation frame (the motion has stopped), the last `m` or `mr` is sent again on the control
+  channel with the same sequence number. The host drops the duplicate
   if the first copy arrived, so a move lost at the end of a motion never leaves the pointer
   behind. `cp{x, y, v, s}` carries the last sequence number applied when the position was read.
   In absolute mode the browser ignores reports older than its latest move. In Pointer Lock the
   browser draws the visible cursor at the latest reported position, even while newer moves are
   in flight. The first movement after Pointer Lock starts or ends is discarded, because Chrome
-  reports a spurious jump there.
+  reports a spurious jump there. Wheel motion, `w{dx, dy}` in CSS pixels, goes on the control
+  channel summed over an animation frame, and before any button press that follows it.
 - Files to the host: `put{id, kind, items}`, then `ready`, then the bytes, then `done{id, names}`
   (or `err{id, why}`). Either side may send `cancel{id}`. Files are saved to Downloads/Deskway
   and put on the clipboard; an image is only put on the clipboard. The end of a download is
