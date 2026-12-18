@@ -1,6 +1,6 @@
 # 自行架設 Deskway 伺服器
 
-[English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · 繁體中文
+[English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · 繁體中文 · [日本語](../ja/self-hosting.md) · [Deutsch](../de/self-hosting.md) · [Español](../es/self-hosting.md) · [Português (Brasil)](../pt-BR/self-hosting.md)
 
 | 架設方式 | 適用情境 | Deskway 服務執行於 |
 |---|---|---|

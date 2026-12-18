@@ -1,6 +1,6 @@
 # 文档索引
 
-[English](../README.md) · 简体中文 · [繁體中文](../zh-Hant/README.md)
+[English](../README.md) · 简体中文 · [繁體中文](../zh-Hant/README.md) · [日本語](../ja/README.md) · [Deutsch](../de/README.md) · [Español](../es/README.md) · [Português (Brasil)](../pt-BR/README.md)
 
 <a name="get-started"></a>
 

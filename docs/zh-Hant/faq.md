@@ -1,6 +1,6 @@
 # 常見問題
 
-[English](../faq.md) · [简体中文](../zh-Hans/faq.md) · 繁體中文
+[English](../faq.md) · [简体中文](../zh-Hans/faq.md) · 繁體中文 · [日本語](../ja/faq.md) · [Deutsch](../de/faq.md) · [Español](../es/faq.md) · [Português (Brasil)](../pt-BR/faq.md)
 
 關於 Deskway 的常見問題與簡要回答。
 

@@ -1,6 +1,6 @@
 # AI 客户端
 
-[English](../ai-clients.md) · 简体中文 · [繁體中文](../zh-Hant/ai-clients.md)
+[English](../ai-clients.md) · 简体中文 · [繁體中文](../zh-Hant/ai-clients.md) · [日本語](../ja/ai-clients.md) · [Deutsch](../de/ai-clients.md) · [Español](../es/ai-clients.md) · [Português (Brasil)](../pt-BR/ai-clients.md)
 
 Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）向 AI 客户端提供操作电脑的工具。AI 可以查看屏幕、操作鼠标和键盘、运行命令、读写文件，以及打开或退出应用。支持 Claude Code、Codex、ChatGPT 及其他支持 MCP 的 AI 客户端。
 

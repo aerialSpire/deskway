@@ -1,6 +1,6 @@
 # 帳號
 
-[English](../accounts.md) · [简体中文](../zh-Hans/accounts.md) · 繁體中文
+[English](../accounts.md) · [简体中文](../zh-Hans/accounts.md) · 繁體中文 · [日本語](../ja/accounts.md) · [Deutsch](../de/accounts.md) · [Español](../es/accounts.md) · [Português (Brasil)](../pt-BR/accounts.md)
 
 各帳號分別管理自己的電腦、瀏覽器登入及 AI 用戶端。伺服器管理者以 `admin-link` 設定管理員。管理員可在「成員」新增成員，並產生邀請或重設連結。請私下將連結交給指定成員。成員連結的有效期限為七天。
 

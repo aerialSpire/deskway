@@ -1,6 +1,6 @@
 # 在 macOS 上安装 Deskway Host
 
-[English](../install-host-macos.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-macos.md)
+[English](../install-host-macos.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-macos.md) · [日本語](../ja/install-host-macos.md) · [Deutsch](../de/install-host-macos.md) · [Español](../es/install-host-macos.md) · [Português (Brasil)](../pt-BR/install-host-macos.md)
 
 在需要远程控制的 Mac 上安装 Deskway Host。它在菜单栏运行。在浏览器中打开这台 Mac 的桌面，即可查看画面、使用键盘和剪贴板，并在桌面会话中传送文件。桌面控制需要屏幕录制及辅助功能权限。也可以在电脑详情页打开「终端」或「文件」。登录 macOS 前，这台 Mac 会显示为离线。
 

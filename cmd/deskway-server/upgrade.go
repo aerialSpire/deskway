@@ -40,19 +40,57 @@ var upgradeCatalogs = map[string]upgradeCatalog{
 		"請使用有權寫入程式所在資料夾的帳號執行 upgrade。",
 		"請檢查下列錯誤後重試，或手動安裝發布版本。",
 	},
+	"ja": {
+		"GitHub のリリースタグを指定します。既定は最新のリリースです。",
+		"%s をインストールしました。このバージョンを使用するには、Deskway サービスを再起動してください。\n",
+		"このサーバーはソースからビルドされています。upgrade を使用するには、リリース版のバイナリをダウンロードしてインストールしてください。",
+		"実行ファイルのあるディレクトリに書き込める権限で upgrade を実行してください。",
+		"以下のエラーを確認してから再試行するか、リリース版を手動でインストールしてください。",
+	},
+	"de": {
+		"Wählen Sie ein GitHub-Release-Tag. Standardmäßig wird das neueste Release verwendet.",
+		"%s installiert. Starten Sie den Deskway-Dienst neu, um die Version zu verwenden.\n",
+		"Dieser Server wurde aus dem Quellcode gebaut. Laden Sie eine veröffentlichte Binärdatei herunter und installieren Sie sie, um upgrade zu verwenden.",
+		"Führen Sie upgrade mit Schreibberechtigung für das Verzeichnis der ausführbaren Datei aus.",
+		"Prüfen Sie den folgenden Fehler und versuchen Sie es dann erneut, oder installieren Sie das Release manuell.",
+	},
+	"es": {
+		"Elige una etiqueta de versión publicada en GitHub. De forma predeterminada se usa la versión más reciente.",
+		"Se instaló %s. Reinicia el servicio de Deskway para empezar a usarla.\n",
+		"Este servidor se compiló desde el código fuente. Descarga e instala un binario publicado para usar upgrade.",
+		"Ejecuta upgrade con permiso de escritura en el directorio del ejecutable.",
+		"Revisa el error que aparece a continuación y vuelve a intentarlo, o instala la versión manualmente.",
+	},
+	"pt-BR": {
+		"Escolha uma tag de versão do GitHub. O padrão é a versão mais recente.",
+		"Versão %s instalada. Reinicie o serviço do Deskway para usá-la.\n",
+		"Este servidor foi compilado a partir do código-fonte. Baixe e instale um binário publicado para usar o upgrade.",
+		"Execute o upgrade com permissão de gravação no diretório do executável.",
+		"Verifique o erro abaixo e tente novamente ou instale a versão manualmente.",
+	},
 }
 
+// The catalog for the first locale variable set: Chinese by script or region (Taiwan, Hong Kong
+// and Macau write Traditional), any Portuguese in Brazilian, else the same base language.
 func upgradeLanguage() string {
 	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if locale := os.Getenv(key); locale != "" {
 			locale = strings.ReplaceAll(strings.ToLower(locale), "_", "-")
-			for _, traditional := range []string{"zh-hant", "zh-tw", "zh-hk", "zh-mo"} {
-				if strings.HasPrefix(locale, traditional) {
-					return "zh-Hant"
+			base, _, _ := strings.Cut(locale, "-")
+			base, _, _ = strings.Cut(base, ".")
+			switch base {
+			case "zh":
+				for _, traditional := range []string{"zh-hant", "zh-tw", "zh-hk", "zh-mo"} {
+					if strings.HasPrefix(locale, traditional) {
+						return "zh-Hant"
+					}
 				}
-			}
-			if strings.HasPrefix(locale, "zh") {
 				return "zh-Hans"
+			case "pt":
+				return "pt-BR"
+			}
+			if _, ok := upgradeCatalogs[base]; ok {
+				return base
 			}
 			break
 		}

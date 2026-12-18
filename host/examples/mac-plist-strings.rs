@@ -13,10 +13,15 @@ const TEXTS: [(&str, &str); 2] = [
     ("NSDownloadsFolderUsageDescription", "mac.plist_downloads"),
 ];
 
-const CATALOGS: [(&str, &str); 3] = [
+/// Each catalog by its `.lproj` name, the same codes as `i18n::Lang` and Info.plist's localizations.
+const CATALOGS: [(&str, &str); 7] = [
     ("en", include_str!("../i18n/en.json")),
     ("zh-Hans", include_str!("../i18n/zh-Hans.json")),
     ("zh-Hant", include_str!("../i18n/zh-Hant.json")),
+    ("ja", include_str!("../i18n/ja.json")),
+    ("de", include_str!("../i18n/de.json")),
+    ("es", include_str!("../i18n/es.json")),
+    ("pt-BR", include_str!("../i18n/pt-BR.json")),
 ];
 
 // macOS takes only numbers in both bundle versions: a pre-release such as 0.1.3-rc1 is 0.1.3.

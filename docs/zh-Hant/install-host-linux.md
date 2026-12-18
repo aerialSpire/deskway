@@ -1,6 +1,6 @@
 # 在 Linux 上安裝 Deskway Host
 
-[English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · 繁體中文
+[English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · 繁體中文 · [日本語](../ja/install-host-linux.md) · [Deutsch](../de/install-host-linux.md) · [Español](../es/install-host-linux.md) · [Português (Brasil)](../pt-BR/install-host-linux.md)
 
 Deskway Host 在 Linux 上作為無桌面服務執行。你可以用瀏覽器操作終端機和檔案，也可以讓已核准的 AI 用戶端執行指令、處理檔案和開啟隧道。
 
