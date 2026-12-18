@@ -13,6 +13,11 @@ use super::com::variant_u32;
 
 pub type Res<T> = windows::core::Result<T>;
 
+/// The pause between checks for an asynchronous encoder's next event. Yielding instead kept a
+/// core busy for as long as the encoder worked on a frame. Rust's sleep uses a high-resolution
+/// timer on Windows 10 1803 and later, so each pause adds at most about this much latency.
+const EVENT_POLL: Duration = Duration::from_micros(500);
+
 pub struct EncoderInfo {
     pub name: String,
     activate: IMFActivate,
@@ -251,7 +256,7 @@ impl Encoder {
                         // Dropping this frame is safe: the next one replaces it.
                         return Ok(out);
                     }
-                    std::thread::yield_now();
+                    std::thread::sleep(EVENT_POLL);
                 }
             }
             self.mft.ProcessInput(0, &sample, 0)?;
@@ -259,7 +264,7 @@ impl Encoder {
             let budget = Instant::now() + Duration::from_millis(40);
             while out.is_empty() && Instant::now() < budget {
                 if !self.poll_event(&ev, &mut out)? {
-                    std::thread::yield_now();
+                    std::thread::sleep(EVENT_POLL);
                 }
             }
         }

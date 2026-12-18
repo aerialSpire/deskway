@@ -270,11 +270,12 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 
 ## Video, input, files
 
-- `view{w, h, maxW, maxH, fps}` is sent in the offer, when the channel opens, when the stage's
-  size or the device pixel ratio changes, and when a zoom gesture ends (never on each step of
-  one). `w` and `h` are the stage in device pixels multiplied by the zoom. `maxW`, `maxH` and
+- `view{w, h, maxW, maxH, fps}` is sent in the offer, when the channel opens, when the stage has
+  kept a new size for 200 ms, when the device pixel ratio changes, and when a zoom gesture ends
+  (never on each step of a resize or of a zoom). `w` and `h` are the stage in device pixels multiplied by the zoom. `maxW`, `maxH` and
   `fps` describe the largest size that MediaCapabilities reports as smooth for H.264 High at the
-  level that size requires (the viewport is used when the API is missing). The host encodes at
+  level that size requires (the viewport is used when the API is missing); `fps` is 30 when that
+  size is also smooth at 30 frames a second, else 24. The host encodes at
   `min(display, constraints)`, preserving the aspect ratio, at the lowest H.264 level that can
   hold it. Once the viewer has vouched for a decode box, the size is limited by the encoder's
   highest level; until then the offer's `profile-level-id` limits it, because browsers offer
@@ -325,15 +326,18 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
-  number. After an `mr`, button presses leave the pointer where it is until the next `m`. When no
-  new move follows by the next animation frame (the motion has stopped), the last `m` or `mr` is
-  sent again on the control channel with the same sequence number. The host drops the duplicate
+  number, as the mouse moves (`pointerrawupdate` where the browser has it, else `pointermove`),
+  at most one every 8 ms; motion within that gap goes in the next one. After an `mr`, button
+  presses leave the pointer where it is until the next `m`. When no new move follows for a whole
+  animation frame (the motion has stopped), the last `m` or `mr` is sent again on the control
+  channel with the same sequence number. The host drops the duplicate
   if the first copy arrived, so a move lost at the end of a motion never leaves the pointer
   behind. `cp{x, y, v, s}` carries the last sequence number applied when the position was read.
   In absolute mode the browser ignores reports older than its latest move. In Pointer Lock the
   browser draws the visible cursor at the latest reported position, even while newer moves are
   in flight. The first movement after Pointer Lock starts or ends is discarded, because Chrome
-  reports a spurious jump there.
+  reports a spurious jump there. Wheel motion, `w{dx, dy}` in CSS pixels, goes on the control
+  channel summed over an animation frame, and before any button press that follows it.
 - Files to the host: `put{id, kind, items}`, then `ready`, then the bytes, then `done{id, names}`
   (or `err{id, why}`). Either side may send `cancel{id}`. Files are saved to Downloads/Deskway
   and put on the clipboard; an image is only put on the clipboard. The end of a download is

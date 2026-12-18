@@ -796,7 +796,10 @@ The source of truth is the viewer's constraints.
 
 - The browser sends `{t:"view", w, h, maxW, maxH, fps}` with the offer (so that the host starts at
   that size while the connection is being set up), when the control channel opens, whenever the
-  stage changes size (window resizing, rotation, full screen; detected with a `ResizeObserver`),
+  stage changes size (window resizing, rotation, full screen; detected with a `ResizeObserver`,
+  and sent once the stage has kept the new size for 200 ms, `VIEW_SETTLE_MS`, so that a window
+  being dragged costs the host one new encoder rather than one for each step; the zoom is
+  refitted at every step),
   when the device pixel ratio changes (moving to another monitor; detected with a
   `matchMedia('(resolution: Ndppx)')` query that is re-armed after each change), and when a zoom
   comes to rest (a pinch's fingers lifting, or a zoom set in one step; there is no wheel zoom, so
@@ -830,14 +833,16 @@ The source of truth is the viewer's constraints.
 - A new size (from new constraints, or a display being switched or rotated) creates a new
   encoder, which starts with a keyframe. This happens at most once per keyframe interval, and the
   latest constraints win.
-- Frame rate: at most 24 frames a second (`video::size::FPS`), and only while the screen is
-  changing. A still screen is refined a few times, after which nothing is sent. The browser asks
+- Frame rate: usually 24 frames a second (`video::size::FPS`), up to 30 (`MAX_FPS`) from 4 Mbit/s
+  when the browser decodes 30 smoothly and the level holds the size at 30, and only while the
+  screen is changing. Slower links get fewer (`frame_interval`: 10 below 1 Mbit/s, 15 below
+  2.5 Mbit/s). A still screen is refined a few times, after which nothing is sent. The browser asks
   for fewer frames in `fps`: its picture setting **Sharper** (the default,
   `web/static/js/core/picture.js`) asks for 2, and **Smoother** for as many as it decodes smoothly, up
-  to 24. The first change after a pause is sent immediately; only continuing changes wait for the
+  to 30. The first change after a pause is sent immediately; only continuing changes wait for the
   next frame.
-- Bitrate: the ceiling is the Kush gauge for the encoded size at the full 24 frames a second
-  (w x h x 24 x 0.07), shared among the frames the viewer accepts, with each frame limited to 0.4
+- Bitrate: the ceiling is the Kush gauge for the encoded size at the viewer's frame rate, and at
+  least 24 (w x h x 24 x 0.07, or x 30 for a viewer taking 30), shared among the frames the viewer accepts, with each frame limited to 0.4
   bits per pixel (`stream_bitrate`), and kept within the level's MaxBR. At 24 frames a second the
   stream gets the full gauge; at 2 frames a second each frame gets about six times as many bits as
   at 24 (up to about 410 KB for a 3840x2160 frame), which keeps text sharp. The agent reports the
