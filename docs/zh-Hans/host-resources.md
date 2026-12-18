@@ -1,6 +1,6 @@
 # 主机资源占用
 
-[English](../host-resources.md) · 简体中文 · [繁體中文](../zh-Hant/host-resources.md)
+[English](../host-resources.md) · 简体中文 · [繁體中文](../zh-Hant/host-resources.md) · [日本語](../ja/host-resources.md) · [Deutsch](../de/host-resources.md) · [Español](../es/host-resources.md) · [Português (Brasil)](../pt-BR/host-resources.md)
 
 数据采集于 2026-11-27，使用提交 `c3c6867` 的发布构建，只统计主机端。服务器和浏览器同时运行，其资源占用未计入。
 

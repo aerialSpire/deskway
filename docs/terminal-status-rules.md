@@ -1,6 +1,6 @@
 # Terminal status rules
 
-English · [简体中文](zh-Hans/terminal-status-rules.md) · [繁體中文](zh-Hant/terminal-status-rules.md)
+English · [简体中文](zh-Hans/terminal-status-rules.md) · [繁體中文](zh-Hant/terminal-status-rules.md) · [日本語](ja/terminal-status-rules.md) · [Deutsch](de/terminal-status-rules.md) · [Español](es/terminal-status-rules.md) · [Português (Brasil)](pt-BR/terminal-status-rules.md)
 
 Deskway tracks recent output, terminal bells, and notifications for every shell. It accepts
 OSC 9 text notifications and OSC 777 `notify;title;body`. Bells and notifications clear when a

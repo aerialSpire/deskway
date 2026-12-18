@@ -1,6 +1,6 @@
 # 在 Windows 上安裝 Deskway Host
 
-[English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · 繁體中文
+[English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · 繁體中文 · [日本語](../ja/install-host-windows.md) · [Deutsch](../de/install-host-windows.md) · [Español](../es/install-host-windows.md) · [Português (Brasil)](../pt-BR/install-host-windows.md)
 
 在需要遠端控制的電腦上安裝 Deskway Host。Windows 啟動後，須先有人在電腦上登入，才能從遠端連線。只要該使用者的 Deskway Host 面板保持連線，鎖定畫面後仍可連線。
 

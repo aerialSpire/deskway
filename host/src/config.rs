@@ -36,8 +36,8 @@ pub struct Config {
     /// session's toolbar. Sending files or clipboard contents explicitly works either way.
     #[serde(default)]
     pub clip_share: bool,
-    /// The language this host shows text in ("en", "zh-Hans", "zh-Hant"). None follows the
-    /// system's UI language.
+    /// The language this host shows text in, a code of `i18n::Lang` ("en", "zh-Hans", "pt-BR" …).
+    /// None follows the system's UI language.
     #[serde(default)]
     pub lang: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

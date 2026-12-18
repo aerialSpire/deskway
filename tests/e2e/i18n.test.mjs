@@ -1,4 +1,4 @@
-// Languages: English, Simplified Chinese, Traditional Chinese (docs/i18n.md). The first visit's
+// Languages (docs/i18n.md, web/static/js/core/language.js). The first visit's
 
 // choice from the browser's languages, the switchers, and every main screen in each language:
 
@@ -193,9 +193,13 @@ export const area = {
 
       const cjk = text.match(CJK);
 
-      if (lang === 'en' && cjk) out.push(`Chinese on an English page: ${[...new Set(cjk)].join('')}`);
+      // Chinese and Japanese pages are written in CJK script (Japanese with kana); the others have none.
+      const written = lang === 'ja' || lang.startsWith('zh');
+      if (!written && cjk) out.push(`CJK script on a ${lang} page: ${[...new Set(cjk)].join('')}`);
 
-      if (lang !== 'en' && !cjk) out.push('no Chinese at all');
+      if (written && !cjk) out.push('no CJK script at all');
+
+      if (lang === 'ja' && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) out.push('no kana on a Japanese page');
 
       const wrong = text.match(lang === 'zh-Hant' ? SIMPLIFIED_ONLY : lang === 'zh-Hans' ? TRADITIONAL_ONLY : null);
 
@@ -279,7 +283,7 @@ export const area = {
       button.click();
       return selected;
     })()`);
-    for (const [languages, want] of [[['en-US'], 'en'], [['fr-FR'], 'en'], [['zh-TW'], 'zh-Hant'], [['zh-HK'], 'zh-Hant'], [['zh-MO'], 'zh-Hant'], [['zh-Hant-TW'], 'zh-Hant'], [['zh-CN'], 'zh-Hans'], [['zh', 'en-US'], 'zh-Hans'], [['fr-FR', 'zh-TW'], 'en']]) {
+    for (const [languages, want] of [[['en-US'], 'en'], [['fr-FR'], 'en'], [['zh-TW'], 'zh-Hant'], [['zh-HK'], 'zh-Hant'], [['zh-MO'], 'zh-Hant'], [['zh-Hant-TW'], 'zh-Hant'], [['zh-CN'], 'zh-Hans'], [['zh', 'en-US'], 'zh-Hans'], [['ja-JP'], 'ja'], [['de-AT'], 'de'], [['es-419'], 'es'], [['pt-PT'], 'pt-BR'], [['fr-FR', 'en-US', 'de'], 'en'], [['fr-FR', 'zh-TW'], 'zh-Hant']]) {
 
       const p = await freshPage(languages);
 
@@ -390,7 +394,7 @@ export const area = {
 
     await h.freeComputer();
 
-    for (const lang of ['en', 'zh-Hant', 'zh-Hans']) {
+    for (const lang of LANGS) {
 
       const L = await h.newPage(lang);
 

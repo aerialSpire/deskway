@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -64,9 +65,15 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 	if err != nil {
 		return nil, err
 	}
+	// Every language the web client has, by its catalog's name.
+	names, err := fs.Glob(web, "i18n/*.json")
+	if err != nil {
+		return nil, err
+	}
 	catalogs := make(map[string]map[string]string)
-	for _, lang := range []string{"en", "zh-Hans", "zh-Hant"} {
-		body, err := fs.ReadFile(web, "i18n/"+lang+".json")
+	for _, name := range names {
+		lang := strings.TrimSuffix(path.Base(name), ".json")
+		body, err := fs.ReadFile(web, name)
 		if err != nil {
 			return nil, err
 		}

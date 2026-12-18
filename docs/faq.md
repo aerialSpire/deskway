@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-English · [简体中文](zh-Hans/faq.md) · [繁體中文](zh-Hant/faq.md)
+English · [简体中文](zh-Hans/faq.md) · [繁體中文](zh-Hant/faq.md) · [日本語](ja/faq.md) · [Deutsch](de/faq.md) · [Español](es/faq.md) · [Português (Brasil)](pt-BR/faq.md)
 
 Short answers to common questions about Deskway.
 

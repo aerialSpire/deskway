@@ -1,6 +1,6 @@
 # Accounts
 
-English · [简体中文](zh-Hans/accounts.md) · [繁體中文](zh-Hant/accounts.md)
+English · [简体中文](zh-Hans/accounts.md) · [繁體中文](zh-Hant/accounts.md) · [日本語](ja/accounts.md) · [Deutsch](de/accounts.md) · [Español](es/accounts.md) · [Português (Brasil)](pt-BR/accounts.md)
 
 Each account has its own computers, browser logins and AI clients. The server operator sets up the administrator with an `admin-link`. The administrator can add members and issue invitation and reset links from **Members**. Send each link privately to its intended recipient. Member links expire after seven days.
 

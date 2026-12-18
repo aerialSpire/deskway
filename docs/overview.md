@@ -1,6 +1,6 @@
 # Deskway overview
 
-English · [简体中文](zh-Hans/overview.md) · [繁體中文](zh-Hant/overview.md)
+English · [简体中文](zh-Hans/overview.md) · [繁體中文](zh-Hant/overview.md) · [日本語](ja/overview.md) · [Deutsch](de/overview.md) · [Español](es/overview.md) · [Português (Brasil)](pt-BR/overview.md)
 
 Deskway is open-source, self-hosted remote control with built-in MCP. You and your AI agents can work on the same computers. Run the server on a public Linux machine or on your own network in local mode. Install Deskway Host on each computer you want to reach.
 
@@ -66,8 +66,8 @@ Reloading restores the layout and folders. If a terminal in a split has ended, c
 running terminal or create one in the empty slot.
 
 The sidebar lists every computer in the order of **My computers**, each with one state: its latency,
-**Connecting**, **Online**, when it was last online, or what it needs (**Locked**, **Sign in again**,
-**Update needed**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
+**Connecting**, **Online**, when it was last online, or what it needs (**Computer locked**, **Sign-in needed**,
+**Update required**, **Retry**). Under a computer the tool lists what it has there: terminals and their groups,
 displays, places and drives. **All computers** filters the sidebar without closing tabs.
 Point at a row, or tap ⋯ on a touch screen, for its actions: open
 it with another tool, **Keep connected**, details, rename. Press **Command+P** on macOS
@@ -180,7 +180,7 @@ or previous match even with focus in the terminal.
 - Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deskway never changes your shell to add the marks; without them, these keys go to the program.
 - Pasting several lines into a program that has not turned on bracketed paste would run each line. Deskway shows the lines and asks first.
-- Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open Terminal {id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
+- Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open #{id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups
 
@@ -226,7 +226,7 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 
 - **My computers** shows the installed Host version, CPU, memory and system disk usage, and
   latency from this device when connected. A computer’s page also shows its CPU model and each disk’s
-  capacity. An incompatible older Host shows **This computer needs an update** in the preview. An offline computer shows **Offline** with the time since it was last seen, when known.
+  capacity. An incompatible older Host shows **Update required** in the preview. An offline computer shows **Offline** with the time since it was last seen, when known.
 - A server can be shared by several people. The admin creates their accounts in **Members**, and
   each person sees and controls only their own computers.
 - Sign in with your account password in each browser and on each computer you add.
@@ -246,8 +246,8 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 ### Operation
 
 - The server is one binary with one main state file. In public mode it can obtain an HTTPS certificate from Let's Encrypt and run TURN with a per-account bandwidth limit. Local mode uses direct connections and its own certificate authority.
-- The interface is available in English, Simplified Chinese and Traditional Chinese, and follows
-  the device's language by default.
+- The interface is available in English, Simplified Chinese, Traditional Chinese, Japanese,
+  German, Spanish and Brazilian Portuguese, and follows the device's language by default.
 
 ## Security
 

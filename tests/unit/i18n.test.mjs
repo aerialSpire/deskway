@@ -1,5 +1,5 @@
 // Static checks of every user-visible text (docs/i18n.md), for the browser client and the host:
-//   - each side's three catalogs have the same keys, and each key the same {placeholders};
+//   - each side's catalogs (one per language) have the same keys, and each key the same {placeholders};
 //   - keys are dotted, values are text, plurals come as `.one` and `.other` together, English
 //     has no Chinese;
 //   - the code has no Chinese outside comments: the web client's JS modules, index.html and
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = join(repo, 'web', 'static');
 const host = join(repo, 'host');
-const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
+const { LANGS } = await import('../../web/static/js/core/language.js');
 // Han, CJK punctuation, full-width forms, kana and Hangul: none of it belongs in the code.
 const CJK = /[⺀-⿿　-ヿ㐀-䶿一-鿿가-힯豈-﫿︰-﹏＀-￯]/;
 

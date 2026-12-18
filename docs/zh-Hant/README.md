@@ -1,6 +1,6 @@
 # 文件索引
 
-[English](../README.md) · [简体中文](../zh-Hans/README.md) · 繁體中文
+[English](../README.md) · [简体中文](../zh-Hans/README.md) · 繁體中文 · [日本語](../ja/README.md) · [Deutsch](../de/README.md) · [Español](../es/README.md) · [Português (Brasil)](../pt-BR/README.md)
 
 <a name="get-started"></a>
 

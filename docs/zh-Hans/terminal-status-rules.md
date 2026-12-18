@@ -1,6 +1,6 @@
 # 终端状态规则
 
-[English](../terminal-status-rules.md) · 简体中文 · [繁體中文](../zh-Hant/terminal-status-rules.md)
+[English](../terminal-status-rules.md) · 简体中文 · [繁體中文](../zh-Hant/terminal-status-rules.md) · [日本語](../ja/terminal-status-rules.md) · [Deutsch](../de/terminal-status-rules.md) · [Español](../es/terminal-status-rules.md) · [Português (Brasil)](../pt-BR/terminal-status-rules.md)
 
 Deskway 跟踪每个 Shell 的最近输出、终端响铃和通知，支持 OSC 9 文本通知和 OSC 777 `notify;title;body`。控制端连接到终端或本机终端窗格获得焦点时，响铃和通知会清除。
 

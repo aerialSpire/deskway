@@ -100,7 +100,7 @@ func TestWebClientGraph(t *testing.T) {
 	if err := json.Unmarshal(client.files["client-build.json"].body, &graph); err != nil {
 		t.Fatal(err)
 	}
-	if graph.Version != client.version || graph.Protocol != proto.Version || len(graph.Texts) != 3 {
+	if graph.Version != client.version || graph.Protocol != proto.Version || len(graph.Texts) != 7 {
 		t.Fatalf("invalid graph: %v", graph)
 	}
 	for _, asset := range []string{"js/client.js", "js/main.js", "js/page-head.js", "styles/app.css", "styles/tokens.css", "styles/components/menu.css", "styles/tools/terminal/panes.css", unicodeTable, "fonts/InterVariable-latin.woff2"} {
@@ -113,7 +113,11 @@ func TestWebClientGraph(t *testing.T) {
 			t.Errorf("%s should only be in the second group", asset)
 		}
 	}
-	for _, files := range []map[string]int{graph.First, graph.Later, graph.Texts["en"], graph.Texts["zh-Hant"], graph.Texts["zh-Hans"]} {
+	groups := []map[string]int{graph.First, graph.Later}
+	for _, texts := range graph.Texts {
+		groups = append(groups, texts)
+	}
+	for _, files := range groups {
 		for name, size := range files {
 			a := client.files[name]
 			if size == 0 || a.gzip != nil && size != len(a.gzip) || a.gzip == nil && size != len(a.body) {

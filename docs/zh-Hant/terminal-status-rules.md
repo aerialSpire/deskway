@@ -1,6 +1,6 @@
 # 終端機狀態規則
 
-[English](../terminal-status-rules.md) · [简体中文](../zh-Hans/terminal-status-rules.md) · 繁體中文
+[English](../terminal-status-rules.md) · [简体中文](../zh-Hans/terminal-status-rules.md) · 繁體中文 · [日本語](../ja/terminal-status-rules.md) · [Deutsch](../de/terminal-status-rules.md) · [Español](../es/terminal-status-rules.md) · [Português (Brasil)](../pt-BR/terminal-status-rules.md)
 
 Deskway 會追蹤每個 Shell 的最近輸出、終端機響鈴和通知，支援 OSC 9 文字通知和 OSC 777 `notify;title;body`。控制端連線到終端機或本機終端機窗格取得焦點時，響鈴和通知會清除。
 

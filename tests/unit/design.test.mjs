@@ -203,6 +203,12 @@ test('terminal CJK local sources belong to families in the body stacks', () => {
     ['Microsoft JhengHei', 'Microsoft JhengHei', 'MicrosoftJhengHeiRegular'],
     ['Noto Sans CJK TC', 'Noto Sans CJK TC Regular', 'NotoSansCJKtc-Regular'],
     ['Noto Sans TC', 'Noto Sans TC Regular', 'NotoSansTC-Regular', 'Noto Sans TC'],
+    ['Hiragino Sans', 'Hiragino Sans W3', 'HiraginoSans-W3'],
+    ['Hiragino Kaku Gothic ProN', 'Hiragino Kaku Gothic ProN W3', 'HiraKakuProN-W3'],
+    ['Yu Gothic UI', 'Yu Gothic UI', 'YuGothicUI-Regular'],
+    ['Meiryo', 'Meiryo'],
+    ['Noto Sans CJK JP', 'Noto Sans CJK JP Regular', 'NotoSansCJKjp-Regular'],
+    ['Noto Sans JP', 'Noto Sans JP Regular', 'NotoSansJP-Regular', 'Noto Sans JP'],
   ].flatMap(([family, ...names]) => names.map((name) => [name, family])));
   const bodyFamilies = (lang) => {
     const [, stack] = css.match(new RegExp(`--font-cjk-${lang}:\\s*([^;]+);`));
@@ -211,10 +217,12 @@ test('terminal CJK local sources belong to families in the body stacks', () => {
   };
   const hans = bodyFamilies('zh-hans');
   const hant = bodyFamilies('zh-hant');
+  const ja = bodyFamilies('ja');
   for (const [family, expected] of [
     ['Deskway Terminal CJK', [...hans, ...hant]],
     ['Deskway Terminal CJK zh-Hans', hans],
     ['Deskway Terminal CJK zh-Hant', hant],
+    ['Deskway Terminal CJK ja', ja],
   ]) {
     const face = faces.find((rule) => rule.includes(`font-family: "${family}";`));
     assert.ok(face, family);

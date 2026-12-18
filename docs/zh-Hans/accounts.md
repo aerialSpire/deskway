@@ -1,6 +1,6 @@
 # 账号
 
-[English](../accounts.md) · 简体中文 · [繁體中文](../zh-Hant/accounts.md)
+[English](../accounts.md) · 简体中文 · [繁體中文](../zh-Hant/accounts.md) · [日本語](../ja/accounts.md) · [Deutsch](../de/accounts.md) · [Español](../es/accounts.md) · [Português (Brasil)](../pt-BR/accounts.md)
 
 各账号分别管理自己的电脑、浏览器登录和 AI 客户端。服务器运维人员通过 `admin-link` 设置管理员。管理员可在「成员」中创建成员，并生成邀请或重置链接。将链接私下发给对应成员。成员链接有效期为七天。
 
