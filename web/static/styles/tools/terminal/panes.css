@@ -211,11 +211,12 @@ html:has(.shell-view) { color-scheme: light; }
 }
 /* Only the terminal strip joins its selected tab to the top of the frame. */
 #pane-area::after { clip-path: inset(var(--r-card) 0 0); }
-/* The frame follows the sidebar. Center the cards as space opens and clip from the left as it closes. */
+/* The frame follows the sidebar while the cards keep their size and place: their right edge stays where it is, the frame
+   clips them on the left as it closes and shows its ground as it opens. They are laid out once, when the motion ends.
+   Moving them would repaint the terminals at a new sub-pixel offset every frame. */
 #panes[data-sidebar-motion] {
   flex: 0 0 var(--held-panes-width);
-  --pane-room: calc(100% - var(--held-panes-width));
-  margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
+  margin-inline-start: calc(100% - var(--held-panes-width));
 }
 @keyframes zoom-dock-in { from { opacity: 0; translate: 0 var(--motion-offset); } }
 .terminal-workspace {

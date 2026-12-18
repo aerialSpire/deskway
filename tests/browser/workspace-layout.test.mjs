@@ -111,11 +111,15 @@ test('sidebar motion lays out the active tool once at the end', { timeout: 18000
           const side = document.querySelector('#group-sidebar');
           const targets = ${lit(selectors)}.map(s => document.querySelector(s));
           const widths = () => [side, ...targets].map(el => el.getBoundingClientRect().width);
+          // The cards stay where they are on screen until the motion ends, in both directions.
+          const places = () => targets.map(el => el.getBoundingClientRect().right);
           window.framesSeen = [widths()];
+          window.placesSeen = [places()];
           window.finishedFold = false;
           document.querySelector('#group-toggle').addEventListener('click', () => {
             requestAnimationFrame(function measure() {
               framesSeen.push(widths());
+              if (side.getAnimations().length) placesSeen.push(places());
               if (side.getAnimations().length) requestAnimationFrame(measure);
               else finishedFold = true;
             });
@@ -127,6 +131,8 @@ test('sidebar motion lays out the active tool once at the end', { timeout: 18000
         const detail = [mode, name, direction, lit(frames)].join(' ');
         assert.ok(new Set(frames.map(([w]) => w)).size > 2, detail);
         for (const row of frames.slice(0, -1)) assert.deepEqual(row.slice(1), frames[0].slice(1), detail);
+        const places = await page.eval('placesSeen');
+        for (const row of places) assert.deepEqual(row, places[0], 'cards keep their place: ' + detail + ' ' + lit(places));
         for (let i = 1; i < last.length; i++) {
           const change = name === 'layer' && i === 2 ? 0 : frames[0][0] - last[0];
           assert.ok(Math.abs(last[i] - frames[0][i] - change) < .5, detail);

@@ -184,7 +184,7 @@ The sidebar, terminal list, desktop wall, drives and AI permissions share a comp
 
 The portrait terminal tree leaves 12px between computers and 4px after an expanded list before the next group. Collapsed groups sit together. On touch screens, computer and group headings are 44px high and terminal rows start at 56px. Each row pairs its title and number with its state, folder or shell, and time since output. The menu shows the full path.
 
-The tab frame follows the sidebar during a fold or unfold. Its cards keep their size until the motion finishes, then resize once.
+The tab frame follows the sidebar during a fold or unfold. Its cards keep their size and their place on screen until the motion finishes, then resize once.
 
 Point menus and anchored menus use the same visual viewport bounds on open, resize and scroll. Live choices keep their keyed buttons during a press. Every dropdown opens in the top layer so a sticky title or scroll container cannot clip it. Open menus follow changes in their own width as well as the size of the button. A late font load keeps the menu beside its button.
 Floating menus and right-click menus use viewport coordinates even inside a zoomed table. Tips appear above the menu.
