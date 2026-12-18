@@ -43,7 +43,8 @@ for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files']) {
     await capture(page, 'lock-' + place + '-' + mode);
     if (home) {
       await page.eval("link.setStatus({ state: 'idle' })");
-      const idle = { en: 'Online', 'zh-Hans': '在线', 'zh-Hant': '在線' }[lang];
+      const idle = await page.eval("import('/js/core/i18n.js').then(({ t }) => t('status.idle'))");
+      assert.ok(idle && idle !== 'status.idle', lang + ' status.idle');
       const text = await page.eval(selector => document.querySelector(selector).innerText, selector);
       assert.equal(text.split(idle).length, 2, mode + ' ' + text);
       if (place === 'Home') await capture(page, 'online-' + mode);
