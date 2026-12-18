@@ -3,13 +3,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FPS, SHARP_FPS, LADDER, rungConfig, decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../web/static/js/session/constraints.js';
+import { FPS, MAX_FPS, SHARP_FPS, LADDER, rungConfig, decodeLimit, viewport, viewMessage, watchPixelRatio } from '../../web/static/js/session/constraints.js';
 import { validate } from '../../web/static/js/core/proto.js';
 
 
-// A MediaCapabilities that decodes smoothly up to `maxPixels`, supports up to `supportPixels`,
-// and records what it was asked.
-function stub({ maxPixels = Infinity, supportPixels = Infinity, fail = false } = {}) {
+// A MediaCapabilities that decodes smoothly up to `maxPixels` at up to `maxFps`, supports up to
+// `supportPixels`, and records what it was asked.
+function stub({ maxPixels = Infinity, supportPixels = Infinity, maxFps = Infinity, fail = false } = {}) {
   const asked = [];
   return {
     asked,
@@ -17,35 +17,39 @@ function stub({ maxPixels = Infinity, supportPixels = Infinity, fail = false } =
       asked.push(config);
       if (fail) throw new TypeError('unsupported configuration');
       const px = config.video.width * config.video.height;
-      return { supported: px <= supportPixels, smooth: px <= maxPixels, powerEfficient: true };
+      return { supported: px <= supportPixels, smooth: px <= maxPixels && config.video.framerate <= maxFps, powerEfficient: true };
     },
   };
 }
 
-test('each rung asks about H.264 High over WebRTC at its own level and at the most frames a second the host sends', async () => {
+test('each rung asks about H.264 High over WebRTC at its own level and at the frames a second the host usually sends', async () => {
   const mc = stub();
   await decodeLimit(mc);
-  assert.equal(mc.asked.length, LADDER.length);
+  assert.equal(mc.asked.length, LADDER.length + 1);
   const [first] = mc.asked;
   assert.equal(first.type, 'webrtc');
   assert.equal(first.video.contentType, 'video/H264;profile-level-id=64001f;packetization-mode=1');
   assert.deepEqual([first.video.width, first.video.height, first.video.framerate], [1280, 720, FPS]);
   assert.equal(rungConfig([3840, 2160, 0x33]).video.contentType, 'video/H264;profile-level-id=640033;packetization-mode=1');
   assert.equal(rungConfig([1920, 1080, 0x28]).video.bitrate, Math.round(1920 * 1080 * FPS * 0.07));
+  assert.equal(rungConfig([1920, 1080, 0x28], MAX_FPS).video.bitrate, Math.round(1920 * 1080 * MAX_FPS * 0.07));
+  const last = mc.asked.at(-1);
+  assert.deepEqual([last.video.width, last.video.height, last.video.framerate], [7680, 4320, MAX_FPS], 'the largest rung is asked again at MAX_FPS');
 });
 
-test('the largest smooth rung is the limit', async () => {
-  for (const [options, size, probes] of [
-    [{ maxPixels: 3840 * 2160 }, [3840, 2160], 5],
-    [{ maxPixels: 1920 * 1080 }, [1920, 1080], 3],
-    [{ supportPixels: 2560 * 1440 }, [2560, 1440], 4],
-    [{}, [7680, 4320], LADDER.length],
-    [{ maxPixels: 100 }, null, 1],
-    [{ fail: true }, null, 1],
+test('the largest smooth rung is the limit, at MAX_FPS when it is smooth there too', async () => {
+  for (const [options, size, fps, probes] of [
+    [{ maxPixels: 3840 * 2160 }, [3840, 2160], MAX_FPS, 6],
+    [{ maxPixels: 1920 * 1080 }, [1920, 1080], MAX_FPS, 4],
+    [{ supportPixels: 2560 * 1440 }, [2560, 1440], MAX_FPS, 5],
+    [{}, [7680, 4320], MAX_FPS, LADDER.length + 1],
+    [{ maxPixels: 1920 * 1080, maxFps: FPS }, [1920, 1080], FPS, 4],
+    [{ maxPixels: 100 }, null, null, 1],
+    [{ fail: true }, null, null, 1],
   ]) {
     const mc = stub(options);
-    assert.deepEqual(await decodeLimit(mc), size && { w: size[0], h: size[1], fps: FPS });
-    assert.equal(mc.asked.length, probes, 'stops at the first refusal');
+    assert.deepEqual(await decodeLimit(mc), size && { w: size[0], h: size[1], fps });
+    assert.equal(mc.asked.length, probes, 'stops at the first refusal, then asks once at MAX_FPS');
   }
 });
 
@@ -98,13 +102,16 @@ test('a device pixel ratio change is reported, and the watch is armed again for 
 
 test('the message follows the protocol', async () => {
   const m = viewMessage(viewport({ width: 390, height: 844 }, 3, 1), await decodeLimit(stub({ maxPixels: 3840 * 2160 })));
-  assert.deepEqual(m, { t: 'view', w: 1170, h: 2532, maxW: 3840, maxH: 2160, fps: FPS });
+  assert.deepEqual(m, { t: 'view', w: 1170, h: 2532, maxW: 3840, maxH: 2160, fps: MAX_FPS });
   assert.equal(validate('control', m, { strict: true }), null);
 });
 
-test('the host sends at most 24 frames a second; a sharper picture asks for 2, never more than decodes smoothly', () => {
+test('the host usually sends 24 frames a second and at most 30; a sharper picture asks for 2, never more than decodes smoothly', () => {
   assert.equal(FPS, 24);
+  assert.equal(MAX_FPS, 30);
   const vp = { w: 3840, h: 2160 };
+  assert.equal(viewMessage(vp, { w: 3840, h: 2160, fps: MAX_FPS }).fps, MAX_FPS);
+  assert.equal(viewMessage(vp, { w: 3840, h: 2160, fps: MAX_FPS }, true).fps, SHARP_FPS);
   assert.equal(viewMessage(vp, { w: 3840, h: 2160, fps: FPS }).fps, FPS);
   assert.equal(viewMessage(vp, { w: 3840, h: 2160, fps: FPS }, true).fps, SHARP_FPS);
   assert.equal(viewMessage(vp, null, true).fps, SHARP_FPS);

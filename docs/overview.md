@@ -41,7 +41,7 @@ being verified, so it can try them as soon as that answer is applied.
   (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, separate desktop windows
   in landscape), the terminal's shell, text and sidebar, and the shortcuts. Back returns to where you opened it.
 - In **Settings**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
-  to 24 fps. The picture icon in the desktop's bar switches between the same modes.
+  to 30 fps on a fast connection. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
   **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
 - The web app can be installed on a desktop or home screen in supported browsers. Look for a

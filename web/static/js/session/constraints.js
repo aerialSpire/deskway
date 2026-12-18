@@ -2,13 +2,16 @@
 // Pure: no page state, so tests/unit/constraints.test.mjs runs it with a stubbed
 // MediaCapabilities.
 //
-// Public surface: FPS, LADDER, rungConfig(rung), decodeLimit(mediaCapabilities),
+// Public surface: FPS, MAX_FPS, LADDER, rungConfig(rung, fps), decodeLimit(mediaCapabilities),
 // viewport(rect, dpr, zoom), watchPixelRatio(window, changed), viewMessage(viewport, limit, sharp),
 // SHARP_FPS.
 import { Control } from '../core/proto.js';
 
-// The host's most frames a second; probing faster would promise what is never sent.
+// The host's usual frames a second, which every size on the ladder is probed at.
 export const FPS = 24;
+// The host's most frames a second, sent on a fast link to a browser that decodes them smoothly
+// (video::size). Probing faster would promise what is never sent.
+export const MAX_FPS = 30;
 // The sharp picture's frames a second: the host gives each one far more bits (video::size).
 export const SHARP_FPS = 2;
 
@@ -26,32 +29,41 @@ export const LADDER = Object.freeze([
 const hex2 = (n) => n.toString(16).padStart(2, '0');
 
 // The question for one rung: can this browser receive H.264 High at this size and level over
-// WebRTC? The bit rate is the Kush gauge at low motion, as the host's ceiling.
-export function rungConfig([width, height, level]) {
+// WebRTC, `fps` frames a second? The bit rate is the Kush gauge at low motion, as the host's
+// ceiling.
+export function rungConfig([width, height, level], fps = FPS) {
   return {
     type: 'webrtc',
     video: {
       contentType: `video/H264;profile-level-id=6400${hex2(level)};packetization-mode=1`,
       width,
       height,
-      bitrate: Math.round(width * height * FPS * 0.07),
-      framerate: FPS,
+      bitrate: Math.round(width * height * fps * 0.07),
+      framerate: fps,
     },
   };
 }
 
 // The largest rung reported supported and smooth, as { w, h, fps }; null when the API is
-// missing or nothing is. The ladder only grows, so the first refusal ends it.
+// missing or nothing is. The ladder only grows, so the first refusal ends it. That rung is then
+// asked once more at MAX_FPS: fps is MAX_FPS when it is smooth there too, else FPS.
 export async function decodeLimit(mc) {
   if (!mc || typeof mc.decodingInfo !== 'function') return null;
   let best = null;
   for (const rung of LADDER) {
-    let info;
-    try { info = await mc.decodingInfo(rungConfig(rung)); } catch { break; }
-    if (!info || !info.supported || !info.smooth) break;
-    best = { w: rung[0], h: rung[1], fps: FPS };
+    if (!(await smooth(mc, rung, FPS))) break;
+    best = { rung, w: rung[0], h: rung[1], fps: FPS };
   }
-  return best;
+  if (!best) return null;
+  const { rung, ...limit } = best;
+  if (await smooth(mc, rung, MAX_FPS)) limit.fps = MAX_FPS;
+  return limit;
+}
+
+async function smooth(mc, rung, fps) {
+  let info;
+  try { info = await mc.decodingInfo(rungConfig(rung, fps)); } catch { return false; }
+  return Boolean(info && info.supported && info.smooth);
 }
 
 // The stage in device pixels, times the zoom: what the picture is shown at. A stage with no

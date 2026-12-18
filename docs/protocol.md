@@ -274,7 +274,8 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   size or the device pixel ratio changes, and when a zoom gesture ends (never on each step of
   one). `w` and `h` are the stage in device pixels multiplied by the zoom. `maxW`, `maxH` and
   `fps` describe the largest size that MediaCapabilities reports as smooth for H.264 High at the
-  level that size requires (the viewport is used when the API is missing). The host encodes at
+  level that size requires (the viewport is used when the API is missing); `fps` is 30 when that
+  size is also smooth at 30 frames a second, else 24. The host encodes at
   `min(display, constraints)`, preserving the aspect ratio, at the lowest H.264 level that can
   hold it. Once the viewer has vouched for a decode box, the size is limited by the encoder's
   highest level; until then the offer's `profile-level-id` limits it, because browsers offer
