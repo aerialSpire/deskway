@@ -178,6 +178,8 @@ impl Registry {
                     Holder::Browser(session) => state.browsers.get(session).is_some_and(|browser| state.locked_access || state.unlocked.contains(&browser.unlock)),
                     #[cfg(any(desktop_host, test))]
                     Holder::Pane(_) => false,
+                    // Access while locked is for browsers: it never extends to AI clients.
+                    Holder::Ai(_) => false,
                 };
                 (reason != Reason::Locked || !unlocked).then_some(id)
             }).collect();
@@ -189,7 +191,7 @@ impl Registry {
     }
 
     pub fn end(&self, id: &str, why: Release) {
-        self.shared.end_browser(id, why);
+        self.shared.end_session(id, why);
     }
 
     // Removed admissions can no longer complete a password check.
@@ -202,6 +204,10 @@ impl Registry {
     #[cfg(any(desktop_host, test))]
     pub fn local_handle(&self) -> LocalTerminals {
         LocalTerminals(self.shared.clone())
+    }
+
+    pub fn ai_handle(&self) -> AiTerminals {
+        AiTerminals(self.shared.clone())
     }
 
     pub fn status(&self) -> Vec<TerminalStatus> {
@@ -358,9 +364,9 @@ impl Shared {
         self.notify();
     }
 
-    fn end_browser(&self, id: &str, why: Release) {
+    fn end_session(&self, id: &str, why: Release) {
         let mut state = self.state.lock().unwrap();
-        if state.end_browser(id, why, Instant::now(), SystemTime::now()) {
+        if state.end_session(id, why, Instant::now(), SystemTime::now()) {
             self.changed();
         }
     }
@@ -600,6 +606,53 @@ impl LocalTerminals {
     }
 }
 
+/// The terminals as AI clients reach them (`tools/terminal.rs`). An AI session takes a terminal
+/// as a person's device does: the same holder rules, and whoever had it sees it taken.
+#[derive(Clone)]
+pub struct AiTerminals(Arc<Shared>);
+
+/// The size an AI client's terminal is set to when it takes one, and its screen is read at.
+pub const AI_SIZE: (u16, u16) = (30, 120);
+
+impl AiTerminals {
+    /// One AI session, as the workspace user signed in now. It is named to people as its client.
+    pub fn lease(&self, session: &str, name: &str) -> Result<Lease, Reason> {
+        let state = self.0.state.lock().unwrap();
+        let user = state.workspace.and_then(|workspace| workspace.user).ok_or(Reason::NoUserSession)?;
+        if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
+        Ok(Lease {
+            shared: self.0.clone(), holder: Holder::Ai(session.into()),
+            identity: Attacher::Device { name: name.into(), cred: None }, user: Arc::new(OnceLock::from(user)),
+        })
+    }
+}
+
+/// A terminal as an AI client lists it.
+pub struct AiTerminal {
+    pub id: u64,
+    pub row: TerminalPresentation,
+    /// This AI session holds it.
+    pub yours: bool,
+}
+
+/// Whether an AI client's write may take the terminal from whoever has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take { No, Yes, Force }
+
+#[derive(Debug)]
+pub enum AiError {
+    Refused(Reason),
+    /// No such terminal in this run of the registry.
+    Gone,
+    /// Someone else has it (named): taking it needs `take`.
+    Held(String),
+    /// Its holder typed in the last seconds (named): taking it needs `force`.
+    Typing(String),
+    Io(io::Error),
+    /// The terminal took only this many bytes before the deadline.
+    Timeout(usize),
+}
+
 #[derive(PartialEq)]
 pub(in crate::session) struct PresentationList {
     /// This run of the registry: terminal IDs start over with the next one.
@@ -640,12 +693,14 @@ enum Holder {
     Browser(String),
     #[cfg(any(desktop_host, test))]
     Pane(u64),
+    /// An AI session (`tools/terminal.rs`): it takes terminals as a person's device does.
+    Ai(String),
 }
 
 impl Holder {
     fn pane(&self) -> Option<u64> {
         match self {
-            Self::Browser(_) => None,
+            Self::Browser(_) | Self::Ai(_) => None,
             #[cfg(any(desktop_host, test))]
             Self::Pane(id) => Some(*id),
         }
@@ -711,6 +766,7 @@ impl Lease {
             Holder::Browser(id) => state.browsers.get(id).filter(|browser| Arc::ptr_eq(&browser.user, &self.user)),
             #[cfg(any(desktop_host, test))]
             Holder::Pane(_) => None,
+            Holder::Ai(_) => None,
         }
     }
 
@@ -765,7 +821,7 @@ impl Lease {
 
     pub(in crate::session) fn id(&self) -> &str {
         match &self.holder {
-            Holder::Browser(id) => id,
+            Holder::Browser(id) | Holder::Ai(id) => id,
             #[cfg(any(desktop_host, test))]
             Holder::Pane(_) => unreachable!("files require a browser session"),
         }
@@ -1099,7 +1155,8 @@ impl Lease {
             });
             let token = wire::crypto::random();
             let opened = (ptys.open)(PtyRequest { preferred, start: start.map(PathBuf::into_os_string), rows, cols, unlocked, token })?;
-            let shell = Shell::new(opened, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
+            let mut shell = Shell::new(opened, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
+            shell.size = (rows, cols);
             Ok((shell, assignment))
         }).map(|attached| attached.map(|(key, kept, returned)| {
             #[cfg(desktop_host)]
@@ -1166,7 +1223,7 @@ impl Lease {
     }
 
     pub(in crate::session) fn end(&self, why: Release) {
-        self.shared.end_browser(self.id(), why);
+        self.shared.end_session(self.id(), why);
     }
 
     pub(super) fn terminate(&self, key: &AttachmentId) -> Option<io::Result<bool>> {
@@ -1195,6 +1252,120 @@ impl Lease {
         }
         if matches!(result, Some(Ok(true))) { self.shared.changed(); }
         result
+    }
+}
+
+/// What AI clients do with the terminals (`AiTerminals`).
+impl Lease {
+    /// The state, once the lease may use the terminals and (on Windows) they are recovered.
+    fn ai_state(&self) -> Result<std::sync::MutexGuard<'_, State>, AiError> {
+        #[cfg(windows)]
+        let _edit = self.shared.edits.lock().unwrap();
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut state = self.shared.state.lock().unwrap();
+        if let Some(reason) = self.refusal(&state) { return Err(AiError::Refused(reason)); }
+        if state.stopping { return Err(AiError::Refused(Reason::Failed)); }
+        #[cfg(windows)]
+        self.shared.recover(&mut state, self.user().ok_or(AiError::Refused(Reason::NoUserSession))?, false).map_err(AiError::Io)?;
+        Ok(state)
+    }
+
+    /// The terminals in the order people see them, and this run's epoch.
+    pub fn ai_list(&self) -> Result<(String, Vec<AiTerminal>), AiError> {
+        let state = self.ai_state()?;
+        let present = state.present();
+        let rows = state.ordered_terminals().map(|(id, kept)| AiTerminal {
+            id, row: kept.present(kept.status(id, present), None, &state.groups),
+            yours: matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder),
+        }).collect();
+        Ok((state.epoch.clone(), rows))
+    }
+
+    /// The state, once `epoch` (the start of one) is this run's: terminal IDs start over with
+    /// the next run.
+    fn ai_run(&self, epoch: &str) -> Result<std::sync::MutexGuard<'_, State>, AiError> {
+        let state = self.ai_state()?;
+        if epoch.is_empty() || !state.epoch.starts_with(epoch) { return Err(AiError::Gone); }
+        Ok(state)
+    }
+
+    /// At most `most` bytes of output from offset `from` on (`History::since`).
+    pub fn ai_output(&self, epoch: &str, id: u64, from: u64, most: usize) -> Result<(Vec<u8>, u64, bool), AiError> {
+        let state = self.ai_run(epoch)?;
+        Ok(state.terminals.get(&id).ok_or(AiError::Gone)?.shell.replay.since(from, most))
+    }
+
+    /// What redraws the terminal's screen, as a returning browser's replay does, and its size.
+    pub fn ai_replay(&self, epoch: &str, id: u64) -> Result<(Vec<u8>, (u16, u16)), AiError> {
+        let state = self.ai_run(epoch)?;
+        let shell = &state.terminals.get(&id).ok_or(AiError::Gone)?.shell;
+        let (head, offset) = shell.replay.start(wire::terminal::REPLAY_HISTORY);
+        Ok((shell.replay.parts(&head, offset).concat(), shell.size))
+    }
+
+    /// Types into the terminal, taking it first as `take` allows. Returns where its output
+    /// after the input starts.
+    pub fn ai_write(&self, epoch: &str, id: u64, bytes: &[u8], take: Take, deadline: Instant) -> Result<u64, AiError> {
+        drop(self.ai_run(epoch)?);
+        let key = self.ai_hold(id, take)?;
+        let mut written = 0;
+        loop {
+            {
+                let mut state = self.ai_state()?;
+                let holder = |state: &State| state.terminals.get(&id).map_or(AiError::Gone, |kept| AiError::Held(kept.last.name().into_owned()));
+                if state.attached(&key).is_none() { return Err(holder(&state)); }
+                let shell = state.attached(&key).unwrap();
+                if !shell.reply_pending() {
+                    match io::Write::write(&mut *shell.pty, &bytes[written..]) {
+                        Ok(n) => written += n,
+                        Err(e) if super::retry(&e) => {}
+                        Err(e) => { shell.typed = 0; return Err(AiError::Io(e)); }
+                    }
+                }
+                // A colour reply must not land inside the input.
+                shell.typed = usize::from(written < bytes.len());
+                if written == bytes.len() {
+                    let next = shell.replay.total();
+                    state.record_input(&key, Instant::now());
+                    self.shared.notify();
+                    return Ok(next);
+                }
+                if Instant::now() >= deadline {
+                    shell.typed = 0;
+                    return Err(AiError::Timeout(written));
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The attachment this session holds the terminal by, taking it as `take` allows.
+    fn ai_hold(&self, id: u64, take: Take) -> Result<AttachmentId, AiError> {
+        {
+            let state = self.ai_state()?;
+            match &state.terminals.get(&id).ok_or(AiError::Gone)?.place {
+                Place::Attached { holder, key, .. } if *holder == self.holder => return Ok(key.clone()),
+                _ => {}
+            }
+        }
+        let mode = match take { Take::No => OpenMode::Return, Take::Yes => OpenMode::Choose, Take::Force => OpenMode::Force };
+        let (rows, cols) = AI_SIZE;
+        match self.attach(Selection::Id { id, mode }, rows, cols, Arc::new(|| {}), false, None) {
+            Ok(Some(attachment)) => {
+                let mut state = self.ai_state()?;
+                if let Some(shell) = state.attached(&attachment.key) {
+                    // Programs draw for the new size, which the screen is read at.
+                    shell.redraw(rows, cols).map_err(AiError::Io)?;
+                }
+                Ok(attachment.key)
+            }
+            Ok(None) => {
+                let state = self.ai_state()?;
+                Err(state.terminals.get(&id).map_or(AiError::Gone, |kept| AiError::Held(kept.last.name().into_owned())))
+            }
+            Err(AttachError::Typing(name)) => Err(AiError::Typing(name)),
+            Err(AttachError::Start(e)) => Err(AiError::Io(e)),
+        }
     }
 }
 
@@ -1537,17 +1708,23 @@ impl State {
         }
     }
 
-    fn end_browser(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
-        let Some(browser) = self.browsers.remove(session) else { return false };
-        if matches!(browser.unlock, UnlockKey::Session(_)) {
-            self.unlocked.remove(&browser.unlock);
-        }
-        let why = match (why, browser.lost_at) {
+    /// A browser or AI session ended: its terminals are left.
+    fn end_session(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
+        let lost_at = match self.browsers.remove(session) {
+            Some(browser) => {
+                if matches!(browser.unlock, UnlockKey::Session(_)) {
+                    self.unlocked.remove(&browser.unlock);
+                }
+                browser.lost_at
+            }
+            None => None,
+        };
+        let why = match (why, lost_at) {
             (Release::Lost(at), Some(first)) => Release::Lost(at.min(first)),
             (why, _) => why,
         };
         let attached: Vec<_> = self.terminals.iter().filter_map(|(&id, kept)| {
-            matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner), .. } if owner == session).then_some(id)
+            matches!(&kept.place, Place::Attached { holder: Holder::Browser(owner) | Holder::Ai(owner), .. } if owner == session).then_some(id)
         }).collect();
         let mut changed = !attached.is_empty();
         for id in attached {
@@ -1603,23 +1780,28 @@ impl State {
         }
     }
 
+    /// Drains the terminals nobody reads a stream of: those left, and those an AI session holds
+    /// (it reads the replay).
     fn drain_left(&mut self, now: Instant) -> (bool, Option<Instant>, bool) {
         let mut more = false;
         let mut deadline = None;
         let mut changed = false;
         self.terminals.retain(|_, kept| {
-            let Place::Left(left) = &mut kept.place else { return true };
-            if let Some(expiry) = left.reserved_until {
-                if now >= expiry {
-                    left.reserved_until = None;
-                    left.reserved_session = None;
-                    kept.holder_rev += 1;
-                    self.holder_version += 1;
-                    kept.wake_pane();
-                    changed = true;
-                } else {
-                    deadline = Some(deadline.map_or(expiry, |earliest: Instant| earliest.min(expiry)));
-                }
+            match &mut kept.place {
+                Place::Left(left) => if let Some(expiry) = left.reserved_until {
+                    if now >= expiry {
+                        left.reserved_until = None;
+                        left.reserved_session = None;
+                        kept.holder_rev += 1;
+                        self.holder_version += 1;
+                        kept.wake_pane();
+                        changed = true;
+                    } else {
+                        deadline = Some(deadline.map_or(expiry, |earliest: Instant| earliest.min(expiry)));
+                    }
+                },
+                Place::Attached { holder: Holder::Ai(_), .. } => {}
+                Place::Attached { .. } => return true,
             }
             match kept.drain() {
                 Ok(progress) => {
@@ -1627,6 +1809,10 @@ impl State {
                     true
                 }
                 Err(why) => {
+                    if kept.available().is_none() {
+                        self.holder_version += 1;
+                        changed = true;
+                    }
                     kept.wake_pane();
                     why.log();
                     false
@@ -1839,6 +2025,8 @@ pub(super) struct Shell {
     workspace: Workspace,
     reported_directory: Option<String>,
     output_at: Option<Instant>,
+    /// The PTY's size as last set here (rows, columns), which an AI client's screen is read at.
+    size: (u16, u16),
 }
 
 impl Shell {
@@ -1892,7 +2080,19 @@ impl Shell {
             #[cfg(windows)] received: 0,
             #[cfg(windows)] read: Default::default(),
             presentation: Presentation::default(), status: StatusTracker::new(rules), offers: PendingOffers::new(token),
-            workspace, reported_directory: None, output_at: None })
+            workspace, reported_directory: None, output_at: None, size: (24, 80) })
+    }
+
+    pub(super) fn resize(&mut self, rows: u16, cols: u16) -> io::Result<()> {
+        self.pty.resize(rows, cols)?;
+        self.size = (rows, cols);
+        Ok(())
+    }
+
+    pub(super) fn redraw(&mut self, rows: u16, cols: u16) -> io::Result<()> {
+        self.pty.redraw(rows, cols)?;
+        self.size = (rows, cols);
+        Ok(())
     }
 
     fn clear_alerts(&mut self) -> bool {
@@ -2598,6 +2798,104 @@ mod tests {
     }
 
 
+    /// A registry with one terminal a phone holds, and the terminal's fake process.
+    fn held_by_a_phone() -> (Registry, Lease, Attachment, Arc<Mutex<Process>>) {
+        let (updates, _) = Waker::default().channel();
+        let (opened, processes) = mpsc::channel();
+        let registry = Registry::new(move |_, _| {
+            let process = Arc::new(Mutex::new(Process::default()));
+            opened.send(process.clone()).unwrap();
+            Ok(Box::new(FakePty(process, None)))
+        }, updates);
+        let phone = registry.admit("phone".into(), "Phone".into(), "cred".into());
+        let attachment = phone.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        (registry, phone, attachment, processes.try_recv().unwrap())
+    }
+
+    fn soon() -> Instant { Instant::now() + Duration::from_secs(2) }
+
+    #[test]
+    fn an_ai_session_takes_a_terminal_as_a_device_does() {
+        let (registry, phone, held, process) = held_by_a_phone();
+        let id = held.key.terminal;
+        let ai = registry.ai_handle().lease("ai", "Claude").unwrap();
+        let (epoch, rows) = ai.ai_list().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].row.status.attached && !rows[0].yours);
+        assert_eq!(rows[0].row.status.name, "Phone");
+
+        // Someone else has it: the AI client must ask to take it, and a recent typist must be overridden.
+        assert!(matches!(ai.ai_write(&epoch, id, b"ls\r", Take::No, soon()), Err(AiError::Held(name)) if name == "Phone"));
+        phone.record_input(&held.key, Instant::now());
+        assert!(matches!(ai.ai_write(&epoch, id, b"ls\r", Take::Yes, soon()), Err(AiError::Typing(name)) if name == "Phone"));
+        assert!(process.lock().unwrap().input.is_empty());
+        ai.ai_write(&epoch, id, b"ls\r", Take::Force, soon()).unwrap();
+        assert_eq!(held.key.revoked(), Some(Reason::Taken));
+        assert_eq!(process.lock().unwrap().input, b"ls\r");
+        assert_eq!(process.lock().unwrap().redraw.last(), Some(&(AI_SIZE.0, AI_SIZE.1)));
+        let (_, rows) = ai.ai_list().unwrap();
+        assert!(rows[0].yours);
+        assert_eq!(rows[0].row.status.name, "Claude");
+        // Holding it, the AI client types without taking it again.
+        ai.ai_write(&epoch, id, b"pwd", Take::No, soon()).unwrap();
+        assert_eq!(process.lock().unwrap().input, b"ls\rpwd");
+
+        // The phone sees it taken by the AI client and takes it back as from any device.
+        assert!(phone.attach(Selection::Id { id, mode: OpenMode::Return }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
+        assert!(matches!(phone.attach(Selection::Id { id, mode: OpenMode::Choose }, 24, 80, Arc::new(|| {}), false, None),
+            Err(AttachError::Typing(name)) if name == "Claude"));
+        let back = phone.attach(Selection::Id { id, mode: OpenMode::Force }, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+        assert!(matches!(ai.ai_write(&epoch, id, b"x", Take::No, soon()), Err(AiError::Held(name)) if name == "Phone"));
+        assert_eq!(process.lock().unwrap().input, b"ls\rpwd");
+
+        // The AI session's end leaves the terminals it holds.
+        ai.ai_write(&epoch, id, b"", Take::Force, soon()).unwrap();
+        assert_eq!(back.key.revoked(), Some(Reason::Taken));
+        registry.end("ai", Release::Explicit(Reason::Ended));
+        assert!(!registry.status()[0].attached);
+        // A terminal of another run, or none, is not found.
+        assert!(matches!(ai.ai_write("00000000", id, b"x", Take::Force, soon()), Err(AiError::Gone)));
+        assert!(matches!(ai.ai_write(&epoch, id + 1, b"x", Take::Force, soon()), Err(AiError::Gone)));
+    }
+
+    #[test]
+    fn an_ai_session_reads_output_by_offset_and_drains_what_it_holds() {
+        let (registry, phone, held, process) = held_by_a_phone();
+        let id = held.key.terminal;
+        phone.with_shell(&held.key, |shell, _| { shell.replay.append(b"hello"); ((), None) }).unwrap();
+        let ai = registry.ai_handle().lease("ai", "Claude").unwrap();
+        let (epoch, _) = ai.ai_list().unwrap();
+        assert_eq!(ai.ai_output(&epoch, id, 0, 1 << 20).unwrap(), (b"hello".to_vec(), 5, false));
+        assert_eq!(ai.ai_output(&epoch, id, 3, 1 << 20).unwrap(), (b"lo".to_vec(), 5, false));
+        assert_eq!(ai.ai_output(&epoch, id, 0, 2).unwrap(), (b"he".to_vec(), 2, false));
+        assert_eq!(ai.ai_replay(&epoch, id).unwrap(), (b"hello".to_vec(), (24, 80)));
+
+        // What the program prints while the AI client holds it reaches the replay without a stream.
+        let next = ai.ai_write(&epoch, id, b"x", Take::Yes, soon()).unwrap();
+        assert_eq!(next, 5);
+        process.lock().unwrap().emit(PtyEvent::Bytes(b" world".to_vec(), None));
+        let deadline = soon();
+        while ai.ai_output(&epoch, id, next, 1 << 20).unwrap().0.is_empty() {
+            assert!(Instant::now() < deadline, "the held terminal was not drained");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(ai.ai_output(&epoch, id, next, 1 << 20).unwrap(), (b" world".to_vec(), 11, false));
+        assert_eq!(ai.ai_replay(&epoch, id).unwrap().1, AI_SIZE);
+    }
+
+    #[test]
+    fn a_lock_leaves_ai_held_terminals_even_with_access_while_locked() {
+        let (registry, _phone, held, _process) = held_by_a_phone();
+        let id = held.key.terminal;
+        let ai = registry.ai_handle().lease("ai", "Claude").unwrap();
+        let (epoch, _) = ai.ai_list().unwrap();
+        ai.ai_write(&epoch, id, b"x", Take::Yes, soon()).unwrap();
+        registry.workspace_changed(WorkspaceState { locked: true, ..WorkspaceState::READY }, true);
+        assert!(!registry.status()[0].attached);
+        assert!(matches!(ai.ai_list(), Err(AiError::Refused(Reason::Locked))));
+        assert!(matches!(ai.ai_write(&epoch, id, b"x", Take::Yes, soon()), Err(AiError::Refused(Reason::Locked))));
+    }
+
     #[test]
     fn recent_input_guards_each_attachment_until_ten_seconds_or_force() {
         for (elapsed, mode, refused) in [
@@ -3221,8 +3519,8 @@ mod tests {
                 assert!(state.terminate(&old).is_none());
                 let (_, other) = open_fake(&mut state, now + Duration::from_secs(1));
                 let later = Duration::from_secs(2);
-                assert!(state.end_browser("one", Release::Explicit(Reason::Left), now + later, wall + later));
-                assert!(!state.end_browser("one", Release::Lost(now), now + later, wall + later));
+                assert!(state.end_session("one", Release::Explicit(Reason::Left), now + later, wall + later));
+                assert!(!state.end_session("one", Release::Lost(now), now + later, wall + later));
                 (1, first, other)
             } else {
                 let (id, process) = open_fake(&mut state, now + Duration::from_secs(1));
@@ -3418,7 +3716,7 @@ mod tests {
         assert!(first.input.receive(b"old input".to_vec()));
         let old = key(&state, "one");
         let (_, other) = open_fake(&mut state, now);
-        assert!(state.end_browser("one", Release::Explicit(Reason::Taken), now, UNIX_EPOCH));
+        assert!(state.end_session("one", Release::Explicit(Reason::Taken), now, UNIX_EPOCH));
         assert!(held_by(&state, "one").is_none());
         let detached = b'x';
         let live = b'y';

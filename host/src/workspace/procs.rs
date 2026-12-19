@@ -23,13 +23,13 @@ use crate::workspace::{Answer, Code, WorkError};
 /// Output kept per program.
 const KEEP: usize = 1 << 20;
 /// Output returned in one answer, at most.
-const ANSWER: usize = 256 << 10;
+pub(crate) const ANSWER: usize = 256 << 10;
 /// Programs kept in the table: the oldest that has ended goes first.
 const MOST: usize = 64;
 /// How long `proc_read` may wait for output, at most.
-const READ_WAIT_MOST: u64 = 30_000;
+pub(crate) const READ_WAIT_MOST: u64 = 30_000;
 /// How long a single `proc_write` may hold the program lock.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The administrator's programs (the Windows admin worker's) are numbered from here, so an id
 /// says whose table it is in.
 pub const ADMIN_FIRST: u64 = 1 << 32;
@@ -106,7 +106,7 @@ impl Output {
 }
 
 /// A terminal's output as text: without its control sequences (colours, cursor moves, titles).
-fn plain(bytes: &[u8]) -> String {
+pub(crate) fn plain(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -142,7 +142,16 @@ fn plain(bytes: &[u8]) -> String {
     out
 }
 
-/// A key `proc_write` takes by name, as a terminal sends it.
+/// What `proc_write` and `terminal_write` type: `text`, then `keys` by name.
+pub(crate) fn typed(text: Option<&str>, keys: &[String]) -> Result<String, WorkError> {
+    let mut bytes = text.unwrap_or_default().to_string();
+    for k in keys {
+        bytes.push_str(key(k).ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("no key {k}"), "Keys: enter, tab, backspace, escape, up, down, left, right, home, end, delete, ctrl+c, ctrl+d, ctrl+z, ctrl+l."))?);
+    }
+    Ok(bytes)
+}
+
+/// A key typed by name, as a terminal sends it.
 fn key(name: &str) -> Option<&'static str> {
     Some(match name.to_ascii_lowercase().as_str() {
         "enter" => "\r",
@@ -337,10 +346,7 @@ impl Table {
     /// Types into a terminal's program: `text`, then `keys` by name.
     pub fn write(&self, id: u64, text: Option<&str>, keys: &[String]) -> Answer {
         let p = self.get(id)?;
-        let mut bytes = text.unwrap_or_default().to_string();
-        for k in keys {
-            bytes.push_str(key(k).ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("no key {k}"), "Keys: enter, tab, backspace, escape, up, down, left, right, home, end, delete, ctrl+c, ctrl+d, ctrl+z, ctrl+l."))?);
-        }
+        let bytes = typed(text, keys)?;
         let mut program = p.program.lock().unwrap();
         if program.exit().is_some() {
             return Err(WorkError::new(Code::Failed, format!("program {id} has ended"), "proc_read its last output, or proc_start another."));

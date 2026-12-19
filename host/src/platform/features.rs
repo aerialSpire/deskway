@@ -99,6 +99,7 @@ impl Features {
         TOOLS.iter().filter(move |(group, _, _)| match group {
             Group::Base => true,
             Group::Work => self.work,
+            Group::Terminal => self.browser,
             Group::Desktop => self.desktop.is_some(),
         })
     }
@@ -131,12 +132,14 @@ mod tests {
         let screen = ["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
         let clipboard = ["clipboard_get", "clipboard_set"];
         let network = ["tunnel"];
+        let terminals = ["terminal_list", "terminal_read", "terminal_write"];
         let apps = ["windows", "window_act", "app_list", "app_open", "app_quit", "ui_tree", "ui_act"];
-        let full = [&base[..], &screen, &work, &clipboard, &network, &apps].concat();
-        let desktop_host = DESKTOP.map(|desktop| (Features { desktop: Some(desktop), work: true, ..Features::default() }, full.clone()));
+        let full = [&base[..], &screen, &work, &terminals, &clipboard, &network, &apps].concat();
+        let desktop_host = DESKTOP.map(|desktop| (Features { desktop: Some(desktop), work: true, browser: true, ..Features::default() }, full.clone()));
         let cases = [
             (Features::default(), base.to_vec()),
             (Features { work: true, ..Features::default() }, [&base[..], &work, &network].concat()),
+            (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
             assert_eq!(features.tools().collect::<Vec<_>>(), expected);
