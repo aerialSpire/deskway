@@ -27,6 +27,7 @@ p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 sha2 = "0.10"
 subtle = "2.6"
 zeroize = "1"
+vt100 = "0.18"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 getrandom = "0.2"

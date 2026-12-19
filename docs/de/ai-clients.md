@@ -325,6 +325,7 @@ und `copy_from` auch mit einem Linux-Host verwenden.
 | Bildschirm | `screenshot`, `wait_for` |
 | Maus und Tastatur | `click`, `move`, `drag`, `scroll`, `key`, `type` |
 | Befehle und Programme | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
+| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write` |
 | Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
 | Zwischenablage | `clipboard_get`, `clipboard_set` |
 | Fenster und Apps | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
@@ -347,6 +348,17 @@ Programme laufen weiter, wenn eine KI-Sitzung endet. Bei einer Trennung vor der 
 gesendeten Aufrufs unbekannt bleiben. Prüfen Sie nach dem erneuten Verbinden mit `proc_list`, welche Programme Sie gestartet haben,
 bevor Sie Arbeit wiederholen. Ausgabe und Exitcode erhalten Sie mit `proc_read`. Ein Offset hinter dem Ende
 liefert leeren Text und den aktuellen End-Offset.
+
+Deskway-Terminals sind die Terminals, die Personen im Shell-Fenster oder im Browser öffnen. Programme aus
+`run` und `proc_start` gehören nicht dazu. `terminal_list` zeigt jedes Terminal mit der Nummer und dem Namen,
+die Personen sehen. `terminal_read` liefert den aktuellen Bildschirm oder die Ausgabe ab einem Offset und
+übernimmt das Terminal nicht. `terminal_write` tippt in das Terminal; der KI-Client hält es wie das Gerät
+einer Person. Hat jemand anderes es geöffnet, liefert der Aufruf `held`, bis er `take` übergibt. Diese Person
+sieht dann, dass der KI-Client das Terminal übernommen hat, und kann es auf dieselbe Weise zurückholen. Hat
+der Inhaber in den letzten 10 Sekunden getippt, ist zusätzlich `force` nötig. Die Werkzeugbeschreibung bittet
+KI-Clients, ein Terminal 20 Sekunden lang nicht zurückzuholen, nachdem es ihnen jemand abgenommen hat. Endet
+die KI-Sitzung, sind ihre Terminals wieder frei. Auf einem gesperrten Computer verweigern diese Werkzeuge den
+Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 
 <a name="troubleshooting"></a>
 

@@ -209,6 +209,7 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | 屏幕 | `screenshot`、`wait_for` |
 | 鼠标与键盘 | `click`、`move`、`drag`、`scroll`、`key`、`type` |
 | 命令与程序 | `run`、`proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` |
+| Deskway 终端 | `terminal_list`、`terminal_read`、`terminal_write` |
 | 文件 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` |
 | 剪贴板 | `clipboard_get`、`clipboard_set` |
 | 窗口与应用 | `windows`、`window_act`、`app_list`、`app_open`、`app_quit` |
@@ -220,6 +221,8 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 `proc_list` 只列仍有记录的 AI 客户端所启动的程序。每条记录含 `started_by`（启动者名称）和 `mine`（是否由当前使用的同一个 AI 客户端设备启动）。仍在执行的程序还会以秒为单位报告 `running_for`。所有 AI 客户端都可读取或停止其中任意程序。
 
 释放 AI 控制会话后，程序仍会运行。调用发出后，如果在收到应答前断开，结果可能不明。重连后先用 `proc_list` 查找已经启动的程序，再决定是否重试。用 `proc_read` 读取输出与退出代码。如果偏移超出末尾，工具会返回空文本及当前的末尾偏移。
+
+Deskway 终端指用户在 Shell 窗口或浏览器中打开的终端，不包括 `run` 和 `proc_start` 启动的程序。`terminal_list` 列出这些终端，显示用户看到的编号和名称。`terminal_read` 读取终端当前的屏幕，或从某个偏移开始读取输出，不会接管终端。`terminal_write` 向终端输入，AI 客户端像用户的设备一样持有终端。如果终端正被别人使用，调用会返回 `held`，需带上 `take` 才会接管。对方会看到终端已被该 AI 客户端接管，也可以用同样的方式接管回来。如果持有者在 10 秒内输入过，还需带上 `force`。工具说明会提醒 AI 客户端：终端被别人接管后，20 秒内不要抢回来。AI 会话结束后，它持有的终端会被释放。电脑锁屏时这些工具不可用，开启「锁屏状态下访问」也一样。
 
 <a name="troubleshooting"></a>
 

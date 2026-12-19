@@ -326,6 +326,7 @@ y `copy_from` con un host Linux.
 | Pantalla | `screenshot`, `wait_for` |
 | Mouse y teclado | `click`, `move`, `drag`, `scroll`, `key`, `type` |
 | Comandos y programas | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
+| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write` |
 | Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
 | Portapapeles | `clipboard_get`, `clipboard_set` |
 | Ventanas y aplicaciones | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
@@ -348,6 +349,17 @@ Los programas siguen ejecutándose cuando termina una sesión de IA. Una descone
 desconocido el resultado de una llamada enviada. Después de reconectarte, revisa en `proc_list` los programas que iniciaste
 antes de repetir el trabajo. Usa `proc_read` para obtener la salida y el código de salida. Un desplazamiento más allá del final
 devuelve texto vacío y el desplazamiento final actual.
+
+Los terminales de Deskway son los que las personas abren en la ventana Shell o en el navegador. Los programas
+iniciados con `run` y `proc_start` no forman parte de ellos. `terminal_list` muestra cada terminal con el número
+y el nombre que ven las personas. `terminal_read` devuelve la pantalla actual o la salida desde un desplazamiento,
+sin tomar el terminal. `terminal_write` escribe en él, y el cliente de IA lo mantiene como lo haría el dispositivo
+de una persona. Si otra persona lo tiene abierto, la llamada devuelve `held` hasta que se pase `take`. Esa persona
+verá entonces que el cliente de IA tomó el terminal y podrá recuperarlo de la misma forma. Si quien lo tiene
+escribió en los últimos 10 segundos, también hace falta `force`. La descripción de la herramienta pide a los
+clientes de IA que no recuperen un terminal durante 20 segundos después de que alguien se lo quite. El terminal
+vuelve a quedar libre cuando termina la sesión de IA. Con el equipo bloqueado, estas herramientas no están
+disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 
 <a name="troubleshooting"></a>
 

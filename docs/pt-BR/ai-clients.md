@@ -326,6 +326,7 @@ e `copy_from` com um host Linux.
 | Tela | `screenshot`, `wait_for` |
 | Mouse e teclado | `click`, `move`, `drag`, `scroll`, `key`, `type` |
 | Comandos e programas | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
+| Terminais do Deskway | `terminal_list`, `terminal_read`, `terminal_write` |
 | Arquivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
 | Área de transferência | `clipboard_get`, `clipboard_set` |
 | Janelas e aplicativos | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
@@ -348,6 +349,17 @@ Os programas continuam em execução quando uma sessão de IA termina. Uma desco
 desconhecido o resultado de uma chamada enviada. Após reconectar, verifique em `proc_list` os programas que você iniciou
 antes de repetir o trabalho. Use `proc_read` para obter a saída e o código de saída. Um offset além do fim
 retorna texto vazio e o offset atual do fim.
+
+Os terminais do Deskway são os que as pessoas abrem na janela Shell ou no navegador. Programas iniciados com
+`run` e `proc_start` não estão entre eles. `terminal_list` mostra cada terminal com o número e o nome que as
+pessoas veem. `terminal_read` retorna a tela atual ou a saída a partir de um offset, sem assumir o terminal.
+`terminal_write` digita no terminal, e o cliente de IA o mantém como o dispositivo de uma pessoa faria. Se outra
+pessoa estiver com ele aberto, a chamada retorna `held` até que `take` seja passado. Essa pessoa passa a ver que
+o cliente de IA assumiu o terminal e pode retomá-lo do mesmo jeito. Se quem o mantém digitou nos últimos
+10 segundos, `force` também é necessário. A descrição da ferramenta pede que os clientes de IA não retomem um
+terminal por 20 segundos depois que alguém o assumir. O terminal fica livre de novo quando a sessão de IA termina.
+Com o computador bloqueado, essas ferramentas ficam indisponíveis, mesmo com **Acesso com a tela bloqueada**
+ativado.
 
 <a name="troubleshooting"></a>
 

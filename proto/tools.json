@@ -330,7 +330,7 @@
       "annotations": {"title": "Start terminal", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Starts a terminal as the workspace user (the host user on Linux). Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. macOS and Linux use $SHELL -lc for a command or $SHELL -l for an interactive shell, defaulting to /bin/zsh and /bin/sh respectively. For commands, directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_write for input and proc_read for plain output. The program outlives the AI session.",
+      "description": "Starts a terminal as the workspace user (the host user on Linux). Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. macOS and Linux use $SHELL -lc for a command or $SHELL -l for an interactive shell, defaulting to /bin/zsh and /bin/sh respectively. For commands, directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_write for input and proc_read for plain output. The program outlives the AI session. It is not a Deskway terminal people see; those are terminal_list's.",
       "input": {
         "type": "object",
         "properties": {
@@ -447,6 +447,90 @@
         "type": "object",
         "properties": {},
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "terminal_list",
+      "annotations": {"title": "List Deskway terminals", "readOnlyHint": true},
+      "screen": "none",
+      "needs_user": true,
+      "description": "Lists the Deskway terminals of this computer: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "terminal_read",
+      "annotations": {"title": "Read Deskway terminal", "readOnlyHint": true},
+      "screen": "none",
+      "needs_user": true,
+      "description": "Reads a Deskway terminal without taking it from whoever has it open. mode screen (default) gives the text on its screen now, as rows and columns; mode output gives what it printed from the byte offset `from` on, without colours and cursor moves (pass the `next` of the last answer to read on; earlier_output_lost says when bytes before `from` are gone). With wait_ms it first waits for output past `from`. About the last 1 MiB is kept.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "type": "string",
+            "description": "The terminal, from terminal_list."
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["screen", "output"],
+            "description": "screen (default) or output."
+          },
+          "from": {
+            "type": "integer",
+            "description": "Where output starts or is waited past (default 0)."
+          },
+          "wait_ms": {
+            "type": "integer",
+            "description": "Wait at most this long for output past `from` (default 0, at most 30000)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "terminal"
+        ]
+      }
+    },
+    {
+      "name": "terminal_write",
+      "annotations": {"title": "Type into Deskway terminal", "destructiveHint": true},
+      "screen": "none",
+      "needs_user": true,
+      "description": "Types into a Deskway terminal: text, then keys by name; a line is entered with keys [\"enter\"]. You hold the terminal as a person's device does. If someone else has it open the call fails with held; pass take to take it over, and they see it taken by you. If its holder typed in the last seconds it fails with typing; pass force as well to take it anyway. If someone takes a terminal from you, they are working in it: do not take it back within 20 seconds. Then terminal_read from the `next` it answers, with wait_ms, to see the result.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "type": "string",
+            "description": "The terminal, from terminal_list."
+          },
+          "text": {
+            "type": "string",
+            "description": "What to type."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys after the text: enter, tab, backspace, escape, up, down, left, right, home, end, delete, ctrl+c, ctrl+d, ctrl+z, ctrl+l."
+          },
+          "take": {
+            "type": "boolean",
+            "description": "Take the terminal from whoever has it open (default false)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "With take: take it even if its holder just typed (default false)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "terminal"
+        ]
       }
     },
     {

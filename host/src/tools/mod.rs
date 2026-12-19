@@ -23,6 +23,7 @@ pub mod tunnel;
 mod desktop;
 #[cfg(desktop_host)]
 mod screen;
+mod terminal;
 mod work;
 
 /// The latest screenshot of a caller: what its pixels are of.
@@ -52,6 +53,8 @@ pub struct Session {
     pub admin: Option<Arc<dyn crate::workspace::Workspace>>,
     /// What AI clients did here, read only (`audit_read`).
     pub audit: Arc<crate::audit::Audit>,
+    /// The Deskway terminals, where the computer has them (`terminal_*`).
+    pub terminals: Option<crate::session::terminal::registry::AiTerminals>,
 }
 
 impl Session {
@@ -90,6 +93,8 @@ pub(crate) type Tool = fn(&Granted, &Value, &Ctx) -> Result<Output, ToolError>;
 pub(crate) enum Group {
     Base,
     Work,
+    /// The Deskway terminals: where the computer has a browser workspace.
+    Terminal,
     Desktop,
 }
 
@@ -126,6 +131,9 @@ pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Work, "fs_hash", work::work),
     (Group::Work, "fs_move", work::work),
     (Group::Work, "fs_delete", work::work),
+    (Group::Terminal, "terminal_list", terminal::list),
+    (Group::Terminal, "terminal_read", terminal::read),
+    (Group::Terminal, "terminal_write", terminal::write),
     #[cfg(desktop_host)]
     (Group::Desktop, "clipboard_get", desktop::work),
     #[cfg(desktop_host)]

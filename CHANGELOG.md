@@ -6,6 +6,8 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- AI clients can list, read and type into the Deskway terminals people open. An AI client takes a
+  terminal as another device would, and people see it taken by the AI client and can take it back.
 - Terminal notifications: a system notification when a terminal waits for an answer or finishes
   while nobody is looking, never while a Deskway page of the browser is in front. Optionally by web
   push with Deskway closed, through the browser's push service. The app icon counts the terminals
