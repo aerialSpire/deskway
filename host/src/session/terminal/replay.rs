@@ -24,6 +24,8 @@ pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
 pub(super) struct History {
     pub(super) bytes: VecDeque<u8>,
     head: Scanner<false>,
+    /// Bytes appended in all, so offsets into the output stay valid as old bytes go.
+    total: u64,
 }
 
 impl History {
@@ -61,7 +63,20 @@ impl History {
         (boundary.prefix(), offset)
     }
 
+    /// Where the next byte appended will be.
+    pub(super) fn total(&self) -> u64 { self.total }
+
+    /// At most `most` bytes kept from offset `from` on: (the bytes, where the next read starts,
+    /// whether bytes before what is returned are gone).
+    pub(super) fn since(&self, from: u64, most: usize) -> (Vec<u8>, u64, bool) {
+        let start = self.total - self.bytes.len() as u64;
+        let at = (from.clamp(start, self.total) - start) as usize;
+        let end = (at + most).min(self.bytes.len());
+        (self.bytes.range(at..end).copied().collect(), start + end as u64, from < start)
+    }
+
     pub(super) fn append(&mut self, bytes: &[u8]) {
+        self.total += bytes.len() as u64;
         for &byte in bytes {
             if self.bytes.len() == LIMIT {
                 self.head.advance(self.bytes.pop_front().unwrap());

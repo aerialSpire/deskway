@@ -302,6 +302,7 @@ and `copy_from` with a Linux host.
 | Screen | `screenshot`, `wait_for` |
 | Mouse and keyboard | `click`, `move`, `drag`, `scroll`, `key`, `type` |
 | Commands and programs | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
+| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write` |
 | Files | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
 | Clipboard | `clipboard_get`, `clipboard_set` |
 | Windows and apps | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
@@ -324,6 +325,17 @@ Programs keep running when an AI session ends. A disconnect before a reply can l
 sent call's outcome unknown. After reconnecting, check `proc_list` for programs you started
 before repeating work. Use `proc_read` for output and the exit code. An offset past the end
 returns empty text and the current end offset.
+
+Deskway terminals are the ones people open in the Shell window or in the browser. Programs
+started with `run` and `proc_start` are not among them. `terminal_list` shows each terminal
+with the number and name people see. `terminal_read` returns its current screen or its output
+from an offset and does not take it. `terminal_write` types into it, and the AI client holds the
+terminal as a person's device does. If someone else has it open, the call returns `held` until
+it passes `take`. That person then sees the terminal taken by the AI client and can take it back
+the same way. If the holder typed in the last 10 seconds, `force` is needed as well. The tool
+description asks AI clients to leave a terminal for 20 seconds after someone takes it from them.
+A terminal is free again when the AI session ends. A locked computer refuses these tools, even
+with Access while locked on.
 
 ## Troubleshooting
 

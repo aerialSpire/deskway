@@ -1067,6 +1067,7 @@ impl Host {
                     replies: self.desktop.as_ref().map(|d| d.router.replies.clone()).unwrap_or_default(),
                     workspace: self.workspace.clone(), tunnels: tunnels.clone(),
                     admin: self.admin.clone(), audit: self.audit.clone(),
+                    terminals: self.terminal.as_ref().map(Terminals::ai_handle),
                 };
                 let screen = self.screen.clone();
                 session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, own.clone()), session::ai::IDLE, tunnels, own))

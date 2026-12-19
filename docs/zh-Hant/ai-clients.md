@@ -209,6 +209,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | 螢幕 | `screenshot`、`wait_for` |
 | 滑鼠與鍵盤 | `click`、`move`、`drag`、`scroll`、`key`、`type` |
 | 指令與程式 | `run`、`proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` |
+| Deskway 終端機 | `terminal_list`、`terminal_read`、`terminal_write` |
 | 檔案 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` |
 | 剪貼簿 | `clipboard_get`、`clipboard_set` |
 | 視窗與應用 | `windows`、`window_act`、`app_list`、`app_open`、`app_quit` |
@@ -220,6 +221,8 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 `proc_list` 只列仍有記錄的 AI 用戶端所啟動的程式。每條記錄含 `started_by`（啟動者名稱）和 `mine`（是否由目前使用的同一個 AI 用戶端裝置啟動）。仍在執行的程式還會以秒為單位回報 `running_for`。所有 AI 用戶端都可讀取或停止其中任意程式。
 
 釋放 AI 控制工作階段後，程式仍會執行。呼叫發出後，如果在收到回應前斷開，結果可能不明。重連後先用 `proc_list` 查詢已經啟動的程式，再決定是否重試。用 `proc_read` 讀取輸出與退出程式碼。如果偏移超出末尾，工具會傳回空文字及目前的末尾偏移。
+
+Deskway 終端機是使用者在 Shell 視窗或瀏覽器中開啟的終端機，`run` 和 `proc_start` 啟動的程式不在其中。`terminal_list` 會列出這些終端機，並顯示使用者看到的編號與名稱。`terminal_read` 可讀取終端機目前的畫面，或從某個偏移開始讀取輸出，不會接手終端機。`terminal_write` 會在終端機中輸入，AI 用戶端就像使用者的裝置一樣持有該終端機。若有人正在使用，呼叫會傳回 `held`，加上 `take` 才會接手。對方會看到終端機已由該 AI 用戶端接手，也能用相同方式接手回去。若持有者在 10 秒內輸入過，還需要加上 `force`。工具說明會提醒 AI 用戶端：終端機被別人接手後，20 秒內不要搶回。AI 工作階段結束時，它持有的終端機會隨之釋出。電腦鎖定時無法使用這些工具，即使開啟「鎖定畫面時存取」也一樣。
 
 <a name="troubleshooting"></a>
 

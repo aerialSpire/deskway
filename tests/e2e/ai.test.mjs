@@ -254,6 +254,8 @@ export const area = {
     h.check('proc_write types into it and proc_read reads its answer, plain', seen.includes('deskway-pty') && !seen.includes(''), JSON.stringify(seen.slice(-160)));
     res = await tool('proc_kill', { id: shell });
     h.check('a terminal program ends like any other', res.ok && res.v.running === false, res.text.slice(0, 160));
+    res = await tool('terminal_list', {});
+    h.check('terminal_list lists the Deskway terminals, not the AI programs', res.ok && Array.isArray(res.v), res.text.slice(0, 160));
     const file = join(home, 'e2e.txt');
     res = await tool('fs_write', { path: file, text: '你好, deskway' });
     res = res.ok && await tool('fs_read', { path: file });

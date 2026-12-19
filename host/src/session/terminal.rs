@@ -182,7 +182,7 @@ impl Stream {
     fn resize(&mut self, shell: &mut Shell, rows: u16, cols: u16) -> io::Result<()> {
         self.size = (rows, cols);
         if self.replay.is_none() {
-            shell.pty.resize(rows, cols)?;
+            shell.resize(rows, cols)?;
         }
         Ok(())
     }
@@ -210,7 +210,7 @@ impl Stream {
             if self.credit.window.outstanding() != 0 {
                 return Ok((replied, None));
             }
-            if let Err(e) = shell.pty.redraw(self.size.0, self.size.1) {
+            if let Err(e) = shell.redraw(self.size.0, self.size.1) {
                 eprintln!("{}: {e}", t("terminal.redraw_failed"));
             }
             self.replay = None;
