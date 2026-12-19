@@ -1261,6 +1261,7 @@ impl Lease {
     fn ai_state(&self) -> Result<std::sync::MutexGuard<'_, State>, AiError> {
         #[cfg(windows)]
         let _edit = self.shared.edits.lock().unwrap();
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut state = self.shared.state.lock().unwrap();
         if let Some(reason) = self.refusal(&state) { return Err(AiError::Refused(reason)); }
         if state.stopping { return Err(AiError::Refused(Reason::Failed)); }
