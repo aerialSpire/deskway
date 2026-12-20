@@ -1411,6 +1411,34 @@ test('a local folder link opens its stamped directory in the system file browser
   assert.equal(await page.eval("document.querySelector('.workspace-layer').hidden"), true);
 });
 
+test('tapping two image paths sharing a terminal row selects the matching file', async t => {
+  const { page } = await terminalOutput(t, true, '');
+  await markHere(page, 'first');
+  const base = 'C:/My Docs/dream-road-wardrobe/tools/out/dusk-wardrobe/';
+  const paths = [base + 'pelican-slow.png', base + 'pelican-fast.png'];
+  const rows = ['查看低速效果 (C:/My Docs/dream-', '  road-wardrobe/tools/out/dusk-',
+    '  wardrobe/pelican-slow.png) · 高速 (C:/My Docs/',
+    '  dream-road-wardrobe/tools/out/dusk-', '  wardrobe/pelican-fast.png)'];
+  const cols = await page.eval("controllerShell.events.filter(([,m]) => m.cols).at(-1)[1].cols");
+  // A padded row wraps in xterm. The program inserts the other two line breaks.
+  const padded = line => line + ' '.repeat(cols - cells(line));
+  const text = [padded(rows[0]) + rows[1], rows[2], padded(rows[3]) + rows[4]].join('\r\n');
+  await page.eval(`controllerShell.pathFiles = ${lit(paths)};
+    controllerShell.output('first', '\\x1b[2J\\x1b[H' + ${lit(text)})`);
+  await settle(page);
+  const points = [];
+  for (const [row, part, path] of [[2, 'slow', paths[0]], [2, 'Docs', paths[1]], [0, 'dream', paths[0]], [4, 'fast', paths[1]]]) {
+    points.push([await pointAt(page, rows[row], part, row), path]);
+  }
+  for (const [point, path] of points) {
+    await tap(page, point);
+    await page.until(present('.point-menu:popover-open'), 'file menu for ' + path, 2000);
+    assert.ok(await page.clickText('.point-menu:popover-open .menu-item', 'Show in system file manager'));
+    await page.until(`controllerShell.events.some(([,m]) => m.t === 'reveal_entry' && m.entry.stamp === ${lit(path)})`, 'selected ' + path, 2000);
+    await page.eval("controllerShell.events.length = 0");
+  }
+});
+
 test('tapping the continuation of a hard-wrapped path resolves the complete name', async t => {
   const { page } = await terminalOutput(t, true, '(C:/Projects/sample im\r\nage.png)');
   await markHere(page, 'first');
@@ -1638,6 +1666,32 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   const downloads = [btoa('projects'), btoa('Downloads')];
   await page.until(`controllerShell.events.some(([id, m]) => id === 'first' && m.t === 'upload' && m.name.endsWith('large.bin') && JSON.stringify(m.path) === ${lit(JSON.stringify(downloads))} && m.size === 30 << 20)`, 'the upload to Downloads');
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
+});
+
+test('portrait transfer completion keeps the round trigger and both actions on one line', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(320, 740, true, 1);
+  await loadTerminalTool('zh-Hans', { portrait: true });
+  await page.until(present('.terminal-portrait-row'), 'home');
+  await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
+  await page.until(present('.pane.focused .xterm'), 'terminal open');
+  await page.eval(`(async () => {
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    const { fileTransferView } = await import('/js/ui/transfer-list.js');
+    const transfers = fileTransferView(null, {
+      center: frameBar().transfers, retain() {}, reveal() {}, connected: () => true, device: () => ({ name: 'Host' }),
+    });
+    transfers.jobs = [{ phase: 'ended', request: { name: '图片'.repeat(50) + '.png', direction: 'upload', path: [] }, size: 42 }];
+    transfers.render();
+  })()`);
+  await page.until(present('.transfer-feedback'), 'upload complete');
+  assert.deepEqual(await page.eval(`(() => {
+    const ball = document.querySelector('body > .transfer-trigger').getBoundingClientRect();
+    const [name, open, close] = document.querySelector('.transfer-feedback').children;
+    return [ball.width === ball.height, open.textContent, open.clientHeight === close.clientHeight,
+      close.getBoundingClientRect().right <= innerWidth, name.scrollWidth > name.clientWidth,
+      getComputedStyle(name).textOverflow, getComputedStyle(name).whiteSpace];
+  })()`), [true, '打开', true, true, true, 'ellipsis', 'nowrap']);
 });
 
 test('transfer center fits narrow and wide screens and never opens active HTML as a local document', { timeout: 60000 }, async t => {
