@@ -37,9 +37,9 @@ const QUICK_MODIFIERS = [['Win', 'MetaLeft'], ['Alt', 'AltLeft'], ['Ctrl', 'Cont
 const IME_SWITCH_MS = 800;
 
 export class OnscreenKeyboard extends PortraitPanel {
-  constructor({ stage, stack, root, deviceId, mac, keyboard, content, blocked, ready, layout, note, transfers, placeSurface, layoutOrientation }) {
+  constructor({ stage, stack, root, deviceId, mac, keyboard, content, blocked, ready, layout, note, transfers, placeSurface, layoutOrientation, barActions }) {
     super();
-    Object.assign(this, { stage, root, deviceId, mac, keyboard, content, blocked, ready, placeSurface, layoutOrientation, relayout: layout });
+    Object.assign(this, { stage, root, deviceId, mac, keyboard, content, blocked, ready, placeSurface, layoutOrientation, barActions, relayout: layout });
     this.keypad = null;
     this.expanded = false;
     this.mods = new Map();
@@ -263,7 +263,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     }, svg(ICONS.compose));
     this.imageKey = this.images.button();
     const bar = this.bar = h('div', { class: 'kb-bar' }, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
-      this.preview, this.composeKey, this.imageKey, this.toggleKey);
+      this.preview, this.barActions, this.composeKey, this.imageKey, this.toggleKey);
     const rows = KEYBOARD_ROWS.map((row) => h('div', { class: 'kb-row' }, row.map((entry) => key(entry))));
     const arrow = h('button', { class: 'kb-key', type: 'button', 'aria-label': t('kb.arrows'), 'data-joystick': '' }, '✥');
     const modifiers = QUICK_MODIFIERS.map(([label, code]) => key([mac && code === 'ShiftLeft' ? '⇧' : label, code], true));

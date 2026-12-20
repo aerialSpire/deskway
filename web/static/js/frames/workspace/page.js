@@ -225,7 +225,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const links = terminalLinks({ root, source, files, openedOn, note: toast });
   // The terminal a press in a pane was in.
   const paneRow = (event) => source.rows.find(({ id }) => id === event?.target?.closest?.('.pane')?.dataset.paneId);
-  const input = terminalInput({ root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
+  const input = terminalInput({ account, root, source, files, links, orientation: toolLayout, workspace: () => workspace, signal });
   // Portrait: a list (the terminals, the screens, the drives, AI) or a standard page (a folder) stands under the app bar
   // with the workspace's title area: the way back, its name, its search and filter and how its computer is
   // reached. A leaf (a terminal, its overview, one computer's desktop) takes the whole screen with a bar of its own.

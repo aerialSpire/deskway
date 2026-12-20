@@ -249,7 +249,10 @@ export class TouchTerminal {
   paste(text, enter = false) {
     if (!text || this.options.blocked() || !this.terminalVisible) return false;
     this.emulator.paste(text);
-    if (enter) this.typeKey({ code: 'Enter' });
+    if (enter) {
+      this.typeKey({ code: 'Enter' });
+      this.commands?.submitted(text);
+    }
     return true;
   }
 
