@@ -2,7 +2,7 @@ import { closeDialogs, dialogOpen } from '../../../ui/page-dialogs.js';
 import { h, svg } from '../../../core/dom.js';
 import { computerIcon, ICONS } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
-import { iconOf, terminalIconStack, terminalNumber, terminalTitle as titleOf } from '../../../ui/terminal/shell/card.js';
+import { iconOf, terminalAppIcon, terminalIconStack, terminalNumber, terminalTitle as titleOf } from '../../../ui/terminal/shell/card.js';
 import { groupSections } from '../../../ui/terminal/terminal-groups.js';
 import { barBack, pageBar } from '../../../ui/page-bar.js';
 import { closeDropdown, dropdown, menuSeparator } from '../../../ui/menu.js';
@@ -27,13 +27,15 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
   const hasMenu = () => root.querySelector('.menu:not([hidden])');
   const home = portraitHome({ source, getWorkspace, computerFilter, folded, save, select, start, rowActions, rename, changed: () => barChanged() });
   const overview = portraitOverview({ source, back, select, pictures: (id) => getWorkspace().picture(id) });
+  const titleIcon = terminalAppIcon();
+  const titleText = h('span');
   const identity = h('button', { class: 'btn text terminal-portrait-identity', type: 'button', 'data-keyboard-focus': true,
     'aria-label': t('terminal.portrait.overview'), 'data-i18n-attr': 'aria-label=terminal.portrait.overview', onclick: () => {
       overview.show(row);
       page = 'overview';
       getWorkspace().render();
       refresh();
-    } });
+    } }, titleIcon.el, titleText);
   const menuOptions = portraitMenu;
   const actionButton = toolButton({ icon: ICONS.more, label: 'terminal.portrait.actions' });
   const menu = dropdown('portrait-terminal', actionButton, (item) => [
@@ -95,9 +97,10 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
     if (terminal) {
       const host = computerOf(row);
       const group = groupOf(row);
-      identity.replaceChildren(programIcon(row), h('span', {},
+      titleIcon.update(iconOf(row));
+      titleText.replaceChildren(
         h('bdi', { class: 'tip-text' }, titleOf(row)),
-        host && h('small', { class: 'tip-text' }, group && group.name + ' · ', svg(computerIcon(host)), host.name)));
+        host && h('small', { class: 'tip-text' }, group && group.name + ' · ', svg(computerIcon(host)), host.name));
       const rows = switchRows();
       switcher.el.hidden = !rows.length;
       icons.update(rows.map((entry) => iconOf(entry)));
