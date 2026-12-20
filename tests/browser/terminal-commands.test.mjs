@@ -9,11 +9,11 @@ const saved = menu + ' .menu-choice:not(.command-add)';
 const add = menu + ' .command-add';
 const form = '#dialog-root form';
 
-async function terminal(t) {
+async function terminal(t, title = 'Build') {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
   await loadTerminalTool('en', { portrait: true });
-  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', title));
   await page.until('document.querySelector(".keypad")?.inert === false', 'terminal ready');
   const press = controlsOf(page, true);
   const list = () => page.eval("[...document.querySelectorAll('" + saved + " .menu-item-label')].map(el => el.textContent)");
@@ -22,6 +22,7 @@ async function terminal(t) {
 
 test('cmd saves the last submitted line once and isolates arbitrary program IDs', async t => {
   const { page, press, list } = await terminal(t);
+  await page.eval("controllerShell.theme('light')");
   await press('.kb-bar [aria-label="Compose"]');
   await page.send('Input.insertText', { text: '/status' });
   await press('.compose-actions .primary');
@@ -122,5 +123,65 @@ test('cmd reads a marked shell line and restores only explicitly saved commands 
   await press('.command-manage');
   assert.deepEqual(await list(), ['git status']);
   assert.equal(await page.eval("!!document.querySelector('" + menu + " .command-current')"), false);
+  assert.deepEqual(page.errors, []);
+});
+
+test('terminal replies do not block a saved command in a Bash session', async t => {
+  const { page, press } = await terminal(t, 'Check logs');
+  await press('.command-manage');
+  await press(add + ' .menu-item');
+  await page.send('Input.insertText', { text: 'pwd' });
+  await press(form + ' [type=submit]');
+  await page.eval("controllerShell.output('second', '\\x1b[6n')");
+  await page.until("controllerShell.keys.some(key => key.endsWith('R'))", 'cursor position reply');
+  await press('.command-send');
+  await press(menu + ' .menu-item');
+  assert.deepEqual(await page.eval('controllerShell.keys.slice(-2)'), ['pwd', '\r']);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a slash command survives terminal redraws before and after Enter', async t => {
+  const { page, press } = await terminal(t, 'Run tests');
+  await press('.kb-expand');
+  for (const code of ['Slash', 'KeyS', 'KeyT', 'KeyA', 'KeyT', 'KeyU', 'KeyS']) {
+    await press('.keypad [data-code=' + code + ']');
+  }
+  assert.equal(await page.eval("controllerShell.keys.join('')"), '/status');
+  await page.eval("controllerShell.output('first', '\\x1b[2J\\x1b[H\\x1b[6n')");
+  await settle(page);
+  const candidate = () => page.eval("document.querySelector('" + add + "').textContent");
+  await press('.command-manage');
+  assert.equal(await candidate(), '/status');
+  await press('.command-manage');
+  await press('.keypad .kb-row [data-code=Enter]');
+  await press('.command-manage');
+  assert.equal(await candidate(), '/status');
+  await press(add + ' button.btn');
+  await page.eval("controllerShell.output('first', '\\x1b[6n')");
+  await press('.command-send');
+  await press(menu + ' .menu-item');
+  assert.deepEqual(await page.eval('controllerShell.keys.slice(-2)'), ['/status', '\r']);
+  assert.deepEqual(page.errors, []);
+});
+
+test('command panels share the composer surface and two lines fit in the field in light mode', async t => {
+  const { page, press } = await terminal(t);
+  await page.eval("controllerShell.theme('light')");
+  await press('.kb-bar [aria-label="Compose"]');
+  await page.send('Input.insertText', { text: 'first\nsecond' });
+  const background = selector => page.eval("getComputedStyle(document.querySelector('" + selector + "')).backgroundColor");
+  const surface = await background('.compose-box');
+  assert.equal(surface, await background('.keypad'));
+  assert.ok(await page.eval(`(() => {
+    const input = document.querySelector('.compose-box textarea');
+    const style = getComputedStyle(input);
+    return input.value.includes('\\n') && input.clientHeight === input.scrollHeight
+      && input.clientHeight > 2 * parseFloat(style.lineHeight) && parseFloat(style.fontSize) <= 14;
+  })()`));
+  await press('.command-manage');
+  assert.equal(await background(menu), surface);
+  await press(add + ' .menu-item');
+  assert.equal(await background(form), surface);
+  assert.equal(await background(form + ' input'), await background('.compose-box textarea'));
   assert.deepEqual(page.errors, []);
 });

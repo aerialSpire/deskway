@@ -11,46 +11,72 @@ import { draggable } from '../../ui/floating.js';
 const singleLine = text => typeof text === 'string' && text.trim() && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(text);
 const program = view => view.options.program() ?? '';
 
-// Count simple input without keeping keystrokes. Only read text actually echoed on screen.
-// Shell marks also cover lines edited with history, completion or cursor movement.
+// Full-screen programs can repaint the prompt before Enter. Keep only a bare slash
+// command in memory while typing. Other input must be visible or marked by the shell.
+const slashCommand = text => /^\/[\w-]*$/.test(text);
+
 export function trackCommands(view, term, commands) {
   const recent = new Map();
-  let start, count = 0;
-  function submitted(text) {
-    const scope = program(view);
-    if (singleLine(text) && !/^[*•]+$/.test(text)) recent.set(scope, text);
-    else recent.delete(scope);
+  let scope = program(view), start, count = 0, slash = '';
+  function reset() {
+    scope = program(view);
     start = undefined;
     count = 0;
+    slash = '';
+  }
+  function sync() {
+    if (scope !== program(view)) reset();
+  }
+  function submitted(text) {
+    reset();
+    if (singleLine(text) && !/^[*•]+$/.test(text)) recent.set(scope, text);
+    else recent.delete(scope);
   }
   view.commands = {
-    submitted, recent: () => recent.get(program(view)),
-    pending: () => !!(count || commands.input()),
+    submitted,
+    recent() {
+      sync();
+      return slash || recent.get(scope);
+    },
+    pending() {
+      sync();
+      return !!(count || commands.input());
+    },
   };
   term.onData(data => {
     if (view.options.blocked()) return;
+    sync();
     const buffer = term.buffer.active;
     const row = buffer.baseY + buffer.cursorY;
-    if (data === '\r') {
-      let line = commands.input();
-      if (line == null && start?.row === row && start.scope === program(view)) {
+    if (data === '\r' || data === '\n') {
+      let line = slash || commands.input();
+      if (line == null && start?.row === row) {
         const echo = buffer.getLine(row)?.translateToString(false, start.x, buffer.cursorX);
         if (echo && [...echo].length === count) line = echo;
       }
       submitted(line);
-    } else if (data === '\x03' || data === '\x15') {
-      start = undefined;
-      count = 0;
-    } else if (data === '\x7f' && count > 0) {
-      count--;
-      if (!count) start = undefined;
-    } else if (count >= 0 && !/[\x00-\x1f\x7f]/.test(data)) {
-      start ??= { row, x: buffer.cursorX, scope: program(view) };
-      count += [...data].length;
-    } else if (data !== '\x1b[I' && data !== '\x1b[O') {
-      // History or cursor movement makes the unmarked line uncertain until the next submission.
-      count = -1;
+      return;
     }
+    if (data === '\x03' || data === '\x15') return reset();
+    if (data === '\x7f' || data === '\b') {
+      if (count > 0) count--;
+      if (!count) reset();
+      else slash = slash.slice(0, -1);
+      return;
+    }
+    // onData also receives terminal replies (cursor position, colours, focus).
+    // They are neither typing nor edits. Navigation invalidates only a line already in progress.
+    if (data.startsWith('\x1b[200~') && data.endsWith('\x1b[201~')) data = data.slice(6, -6);
+    if (/[\x00-\x1f\x7f]/.test(data)) {
+      if (count && (data === '\t' || /^\x1b(?:O|\[)[\d;]*[A-DFH~]$/.test(data))) {
+        start = undefined;
+        slash = '';
+      }
+      return;
+    }
+    if (!count) start = { row, x: buffer.cursorX };
+    if (!count || slash) slash = slashCommand(slash + data) ? slash + data : '';
+    count += [...data].length;
   });
 }
 
@@ -76,7 +102,7 @@ export function commandBar(account, target, blocked) {
     function run(text) {
       if (!current()) return;
       const osk = view.options.osk();
-      if (view.commands.pending() || osk.preview.textContent || osk.compose.drafts.has(osk.compose.context)) {
+      if (view.commands.pending() || !osk.preview.hidden || (osk.compose.opened && osk.compose.input.value)) {
         toast(t('terminal.cmdPending'));
         return;
       }
@@ -110,13 +136,15 @@ export function commandBar(account, target, blocked) {
       const selected = rows[saved.indexOf(last)];
       queueMicrotask(() => (selected ?? add).scrollIntoView({ block: 'nearest' }));
       return [add, ...rows];
-    }, { className: 'command-menu', preferAbove: () => true });
+    }, { className: 'command-menu compose-surface', preferAbove: () => true });
+    menu.el.querySelector('.command-menu').dataset.surface = 'dark';
 
     button.addEventListener('click', () => {
       view = target();
       scope = program(view);
       key = 'deskway.commands.' + JSON.stringify([account, scope]);
-      last = view.commands.recent();
+      const { compose } = view.options.osk();
+      last = compose.opened && singleLine(compose.input.value) ? compose.input.value : view.commands.recent();
     }, true);
 
     function write(values) {
@@ -140,13 +168,16 @@ export function commandBar(account, target, blocked) {
 
     function edit(value = '', original) {
       menu.close();
-      const field = h('input', { class: 'input', required: true, value, autocomplete: 'off', autocapitalize: 'off',
+      const field = h('input', { class: 'input on-dark', required: true, value, autocomplete: 'off', autocapitalize: 'off',
         spellcheck: 'false', 'aria-label': t('terminal.cmd') });
       const overlay = formDialog(t(original ? 'terminal.editCmd' : 'terminal.addCmd'), null, [field], t('common.save'), async () => {
         if (!singleLine(field.value) || !save(field.value, original)) throw shownError('err.notSaved');
         return () => { if (current()) menu.open(); };
       });
-      if (original) overlay.querySelector('.dialog-actions').prepend(h('button', { class: 'btn danger compact', type: 'button',
+      const form = overlay.querySelector('form');
+      form.dataset.surface = 'dark';
+      form.classList.add('compose-surface', 'command-editor');
+      if (original) form.querySelector('.dialog-actions').prepend(h('button', { class: 'btn danger compact', type: 'button',
         onclick: () => {
           if (!save('', original)) return;
           closeDialogs();
