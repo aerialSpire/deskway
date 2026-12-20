@@ -2,6 +2,7 @@ import { pageScroller } from './page-scroll.js';
 // What the page knows (the account, its computers) and which view is showing. The pages that
 // follow the server (list, detail, devices) and the account's own (account, members) register here
 // and are redrawn by `render`; the other views ('login', 'waiting', 'setup', 'session') draw themselves.
+import { store } from '../../core/env.js';
 import { socket } from '../../core/net.js';
 import { closeDialogs, dialogOpen } from '../../ui/page-dialogs.js';
 import { Signal } from '../../core/proto.js';
@@ -23,6 +24,10 @@ export const state = {
   // The signaling socket dropped and has not come back for a moment: what is shown may be stale.
   socketDown: false,
 };
+
+const startViewKey = () => 'deskway.startView.' + state.me.user;
+export const startView = () => store.get(startViewKey());
+export const rememberView = view => store.set(startViewKey(), view);
 
 const pages = {};
 const deviceObservers = new Set();
@@ -147,6 +152,7 @@ export function setView(view, deviceId = null) {
   if (state.view !== view) pages[state.view]?.leave?.();
   // Presses on the page being left are not this page's.
   down.clear();
+  if (switching && view === 'list' && state.me) rememberView(view);
   state.view = view;
   state.deviceId = deviceId;
   updateWatch();

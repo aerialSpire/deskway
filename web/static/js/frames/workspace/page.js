@@ -7,7 +7,7 @@ import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
 import { applyTexts, currentLang, t } from '../../core/i18n.js';
-import { backTo, navigate, ownWindowHistory, registerPage, state, terminalToolGuard } from '../app/state.js';
+import { backTo, navigate, ownWindowHistory, registerPage, rememberView, state, terminalToolGuard } from '../app/state.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { foldedIds } from '../../ui/terminal/terminal-groups.js';
 import { terminalPath, terminalPathActions } from '../../ui/terminal/terminal-path.js';
@@ -51,7 +51,7 @@ import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { reduceLayout } from '../../ui/terminal/shell/layout.js';
-import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, separateDesktops } from '../app/windows.js';
+import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, ownTerminals, separateDesktops } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
 
@@ -646,6 +646,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // `move`, when a move brought the place here: a tool may show what it was opened for (tools/files/tool.js).
   function apply(before, move) {
     const { tool } = place;
+    if (state.view === 'terminals' && !ownComputer && !ownCard && !ownTerminals && before?.tool !== tool) rememberView(tool);
     root.dataset.tool = tool;
     barParts.dataset.tool = tool;
     const computer = selection();

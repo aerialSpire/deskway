@@ -8,10 +8,10 @@ import { encodeName } from '/js/models/file-listing.js';
 import { connections } from '/js/session/connections.js';
 import { browserAppearance } from '/js/core/appearance.js';
 import { setLanguage } from '/js/core/i18n.js';
-import { observeDevices, registerPage, restorePage, setDevices, setView, state } from '/js/frames/app/state.js';
+import { observeDevices, registerPage, restorePage, setDevices, state } from '/js/frames/app/state.js';
 import { endControllerSession } from '/js/pages/login.js';
 import { startComputers } from '/js/session/computers.js';
-import { openWorkspace, ownPlace, resumesWorkspace } from '/js/frames/workspace/open.js';
+import { openWorkspace, ownPlace, openStartView } from '/js/frames/workspace/open.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
   ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
@@ -344,7 +344,7 @@ if (parity) {
   } }));
 }
 const navigating = location.pathname === '/controller-windows.html';
-const { ownComputer, ownTerminals } = await import('/js/frames/app/windows.js');
+const { ownComputer } = await import('/js/frames/app/windows.js');
 state.me = { user: account };
 startComputers({ account, observeDevices, deps });
 if (navigating) {
@@ -361,8 +361,8 @@ addEventListener('popstate', restorePage);
 addEventListener('pagehide', endControllerSession);
 const { startOwnLaunch, finishOwnLaunch } = await import('/js/core/own-launch.js');
 if (ownComputer) startOwnLaunch(Promise.resolve());
-if (!navigating || ownTerminals || ownComputer || resumesWorkspace()) await openWorkspace(ownPlace());
-else setView('list');
+if (navigating) await openStartView();
+else await openWorkspace(ownPlace());
 if (query.has('lateDevices')) update();
 if (ownComputer) finishOwnLaunch();
 if (navigating) addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });

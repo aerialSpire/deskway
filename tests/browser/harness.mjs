@@ -231,13 +231,13 @@ export async function launch(t, { webgl = false } = {}) {
       await navigateController(visit.href, portrait);
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
-    async reopenHome() {
+    async reopenWorkspace() {
       const next = await newPage(browserContextId, 'about:blank');
       pages.push(next);
       await page.send('Page.close');
       await next.metrics(1280, 850, false, 1);
       await next.send('Page.navigate', { url: new URL('controller-windows.html', url).href });
-      await next.until("!!document.querySelector('[data-page=list]')", 'home after closing workspace');
+      await next.until("!!document.querySelector('.terminal-tool[data-tool=terminal]')", 'terminal after closing workspace');
       return next;
     },
     // A second tab of the same browser, on the Account page.
