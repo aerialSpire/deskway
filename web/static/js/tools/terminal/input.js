@@ -5,9 +5,10 @@ import { TouchTerminal } from '../../ui/terminal/touch-terminal.js';
 import { installPathLinks } from './path-links.js';
 import { toast } from '../../ui/toast.js';
 import { TerminalNotices } from '../../ui/terminal/terminal-notices.js';
+import { commandBar, trackCommands } from './saved-commands.js';
 import { TerminalSearch } from '../../ui/terminal/terminal-search.js';
 
-export function terminalInput({ root, source, files, links, orientation, workspace, signal }) {
+export function terminalInput({ account, root, source, files, links, orientation, workspace, signal }) {
   const stage = $('pane-area');
   stage.tabIndex = -1;
   stage.dataset.typingTarget = '';
@@ -22,6 +23,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
   const blocked = () => !pane?.touch?.revealed || !pane.terminal.canType || pane.screen.inert;
   const content = () => ({ keyboardSurface: touch() && pane?.screen, keyboardInput: target(), searchFocused: target()?.searchFocused });
   const osk = new OnscreenKeyboard({ stage, stack, root: () => root, deviceId: 'terminals',
+    barActions: commandBar(account, target, blocked),
     mac: () => pane?.terminal.link.device.os === 'macos', keyboard: () => keyboard, content,
     blocked, ready: () => !blocked(), note: toast, transfers: () => access()?.transfers, layout, layoutOrientation: orientation,
     placeSurface: ({ stage, bottom }) => {
@@ -156,6 +158,7 @@ export function terminalInput({ root, source, files, links, orientation, workspa
       view.useTouch(false);
       view.font = pane.term.options.fontSize;
       view.useEmulator(pane.term, { touch: touch(), Search: TerminalSearch });
+      trackCommands(view, pane.term, pane.commands);
       view.setRevealPhase('pending');
       pane.term.textarea.inert = touch();
     },

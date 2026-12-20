@@ -13,7 +13,7 @@ export class ComposeBox {
     this.drafts = drafts.get(this.key);
     this.pending = new Map();
     this.input = h('textarea', {
-      class: 'input on-dark', rows: '3', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
+      class: 'input on-dark', rows: '2', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
     });
     this.input.addEventListener('input', () => this.save());
     this.input.addEventListener('focus', () => composeFocus(true));
@@ -23,7 +23,7 @@ export class ComposeBox {
     }, svg(ICONS.close));
     this.actionButtons = [];
     this.actionRow = h('div', { class: 'compose-actions' }, this.closeButton);
-    this.el = h('div', { class: 'compose-box', hidden: true }, this.input, this.actionRow);
+    this.el = h('div', { class: 'compose-box compose-surface', hidden: true }, this.input, this.actionRow);
     this.el.addEventListener('keydown', (e) => this.keyDown(e));
     this.el.addEventListener('keyup', (e) => e.stopPropagation());
   }

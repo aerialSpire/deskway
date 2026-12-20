@@ -40,6 +40,10 @@ body:has(.terminal-tool[data-card-window]) .app-bar :is(.app-bar-start, .app-bar
 .terminal-tool[data-layout="portrait"]:not([data-portrait-view="terminal"]) #pane-area { display: none; }
 .terminal-tool[data-layout="portrait"] .terminal-workspace { border: 0; }
 .terminal-tool[data-layout="portrait"] #pane-area { margin: 0; border-radius: 0; background: none; }
+/* The panes shrink for the composer. Keep the terminal visible through its transparent margins. */
+.terminal-tool #pane-area:has(> .compose-box:not([hidden])) {
+  background-image: linear-gradient(to top, var(--terminal-screen) var(--tool-keyboard-room), transparent 0);
+}
 .terminal-tool[data-portrait-view="terminal"] #panes {
   position: relative; margin: var(--terminal-bar-bottom, env(safe-area-inset-top)) env(safe-area-inset-right) var(--tool-keyboard-room, 0) env(safe-area-inset-left);
 }

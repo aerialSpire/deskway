@@ -5,7 +5,7 @@
 // While its output is read with the prompt scrolled away, that prompt stays pinned at the top; pressing it goes back.
 // Without marks nothing shows. Replay carries the marks, so a reattached terminal has them again.
 //
-// Public surface: terminalCommands(term, screen) → { previous(), next(), present(), dispose() }.
+// A command can also be read at submission, before the shell starts its output.
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { ICONS } from '../controls.js';
@@ -141,6 +141,10 @@ export function terminalCommands(term, screen) {
   }
 
   return {
+    input() {
+      if (!current?.command || current.command.isDisposed || current.output || alternate()) return;
+      return text(current.command.line, current.column, buffer().baseY + buffer().cursorY + 1);
+    },
     previous: () => jump(-1),
     next: () => jump(1),
     // Whether the shell sends marks: only then do the jumps take their keys.

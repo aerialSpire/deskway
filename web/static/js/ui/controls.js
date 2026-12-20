@@ -14,6 +14,8 @@ export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text
 
 const thinIcon = (shape) => `<svg class="chrome-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">${shape}</svg>`;
 
+const keyboardIcon = shape => `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/>${shape}</svg>`;
+
 export const ICONS = {
   filter: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h14l-5.5 6.5V15l-3 1.5v-6z"/></svg>',
   // The Shell uses these small glyphs beside terminal text.
@@ -98,9 +100,10 @@ export const ICONS = {
   rename: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.8 3.7l3.5 3.5L7.6 15.9l-4.1.6.6-4.1z"/><path d="M11 5.5l3.5 3.5"/></svg>',
   info: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 9v5"/><path d="M10 6.2v.1"/></svg>',
   remove: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5h13"/><path d="M8 5.5V3.8h4v1.7"/><path d="M5.2 5.5l.8 10.7h8l.8-10.7"/></svg>',
-  // The input box and pictures, beside the on-screen keyboard.
-  compose: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/><path d="M6 7.5h8M6 11h3.5M13 10v4M11.8 10h2.4M11.8 14h2.4"/></svg>',
-  picture: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/><circle cx="7" cy="7.6" r="1.4"/><path d="m3 14.6 4-3.8 3 2.7 2.6-2.4 4.4 3.9"/></svg>',
+  command: keyboardIcon('<path d="m6 7 3 3-3 3m4.5 0H14"/>'),
+  editCommand: keyboardIcon('<path d="m6.2 13.8.5-2.6 5.2-5.2 2.1 2.1-5.2 5.2zM10.6 7.3l2.1 2.1"/>'),
+  compose: keyboardIcon('<path d="M6 7.5h8M6 11h3.5M13 10v4M11.8 10h2.4M11.8 14h2.4"/>'),
+  picture: keyboardIcon('<circle cx="7" cy="7.6" r="1.4"/><path d="m3 14.6 4-3.8 3 2.7 2.6-2.4 4.4 3.9"/>'),
   // Hide keyboard: a keyboard with an arrow pointing down.
   hideKeyboard: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="11.5" rx="2"/><path d="M6 6.8h.01M9.3 6.8h.01M12.6 6.8h.01M15.9 6.8h.01M18 6.8h.01M6 10.6h.01M18 10.6h.01M9 10.6h6"/><path d="M8.5 18l3.5 3 3.5-3"/></svg>',
 };

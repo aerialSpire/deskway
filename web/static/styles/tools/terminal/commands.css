@@ -29,3 +29,16 @@
   content: ''; position: absolute; inset-block: 4px; inset-inline-start: calc(var(--terminal-gutter) / 2 - 1px); width: 2px;
   border-radius: var(--r-inline-icon); background: var(--ok);
 }
+
+.kb-bar > .dropdown { display: flex; }
+.command-menu { width: min(320px, calc(100vw - var(--s6))); touch-action: pan-y; }
+.command-editor :is(.fields, .dialog-actions) { margin-top: var(--s2); }
+.command-editor .dialog-actions > :not(.primary) { --dialog-button-fill: var(--dark-key); --btn-border: transparent; }
+.command-menu .menu-item-label { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.command-menu .menu-hint { width: var(--h-compact); justify-content: center; }
+.command-menu .menu-hint button { position: relative; }
+.command-menu .command-add { outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+.command-menu .command-current { background: var(--accent-soft); color: var(--accent); }
+.command-grip { position: relative; z-index: 1; width: var(--h-compact); align-self: stretch; display: grid; place-items: center; color: var(--quiet); touch-action: none; }
+.command-dragging { opacity: .5; }
+.command-drop { outline: 1px solid var(--accent); outline-offset: -1px; }
