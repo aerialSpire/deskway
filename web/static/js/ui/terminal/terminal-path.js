@@ -61,9 +61,9 @@ function reading(raw, index) {
 
 // Each path in `text` with its readings, most likely first, and the word as shown.
 // `breaks` are where a program broke the text onto its next row: a word that
-// crosses them is read as each run of its parts, longest first, then as the part
-// on each row. Otherwise the word as written comes first; TUI padding at a soft
-// wrap and spaces up to the end of the line are only tried when it is missing.
+// crosses them is read whole first, then as shorter runs of its parts. A path
+// can also span soft wraps. Try removing their padding only if the original
+// spelling was not found.
 // Offsets stay those of the source text.
 export function* pathTokens(text, positions, breaks = []) {
   for (const match of text.matchAll(tokens)) {
@@ -71,6 +71,13 @@ export function* pathTokens(text, positions, breaks = []) {
     const target = word.replace(/^\[[^\]]*\]\(/, '');
     const raw = unquote(target);
     const index = match.index + word.length - target.length + target.indexOf(raw);
+    const whole = reading(raw, index);
+    const paths = whole ? [whole] : [];
+    if (positions && target.startsWith('(') && whole?.path === raw && raw.includes(' ')) {
+      const compact = raw.replace(/ +/g, (gap, offset) =>
+        positions[index + offset - 1].y !== positions[index + offset + gap.length].y ? '' : gap);
+      if (compact !== raw) paths.push({ ...whole, path: compact });
+    }
     const inside = breaks.filter(at => at > index && at < index + raw.length);
     if (inside.length) {
       const parts = [index, ...inside].map((at, i, all) => [at, all[i + 1] ?? index + raw.length]);
@@ -80,25 +87,18 @@ export function* pathTokens(text, positions, breaks = []) {
         return reading(value, parts[first][0] + source.indexOf(value));
       };
       for (const [k, [from, to]] of parts.entries()) {
-        const paths = [];
-        for (let size = parts.length; size > 0; size--) {
+        const readings = [...paths];
+        for (let size = parts.length - 1; size > 0; size--) {
           for (let first = Math.max(0, k - size + 1); first <= Math.min(k, parts.length - size); first++) {
             const found = run(first, first + size - 1);
-            if (found && !paths.some(({ path }) => path === found.path)) paths.push(found);
+            if (found && !readings.some(({ path }) => path === found.path)) readings.push(found);
           }
         }
-        if (paths.length) yield { ...paths.at(-1), paths, word: text.slice(from, to) };
+        if (readings.length) yield { ...readings.at(-1), paths: readings, word: text.slice(from, to) };
       }
       continue;
     }
-    const whole = reading(raw, index);
     if (!whole) continue;
-    const paths = [whole];
-    if (positions && target.startsWith('(') && whole.path === raw && raw.includes(' ')) {
-      const compact = raw.replace(/ +/g, (gap, offset) =>
-        positions[index + offset - 1].y !== positions[index + offset + gap.length].y ? '' : gap);
-      if (compact !== raw) paths.push({ ...whole, path: compact });
-    }
     if (target === raw) {
       const end = breaks.find(at => at > index) ?? text.length;
       const rest = unquote(text.slice(index, end));

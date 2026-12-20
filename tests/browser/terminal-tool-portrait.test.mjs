@@ -392,6 +392,22 @@ test('ending a terminal in portrait also closes its parked landscape split', asy
   assert.equal(await page.eval("document.querySelectorAll('#panes .pane').length"), 1);
 });
 
+test('portrait keeps the working badge running when the terminal title refreshes', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.clickText('.terminal-portrait-row .list-row', 'Build');
+  const ring = "document.querySelector('.terminal-portrait-identity .terminal-progress-ring')";
+  const update = name => page.eval(`controllerShell.list('first', {rows: [{id: 1, custom_name: '${name}',
+    status: {state: 'working', plugin: 'Codex'}}]})`);
+  await update('Working');
+  await page.until(ring, 'working badge');
+  await page.eval(`window.workingBadge = ${ring}; true`);
+  await update('Renamed');
+  await page.until("document.querySelector('.terminal-portrait-identity bdi')?.textContent === 'Renamed'", 'updated title');
+  assert.equal(await page.eval(`window.workingBadge === ${ring}`), true);
+});
+
 test('portrait acknowledges unread output once the touch terminal is visible', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);

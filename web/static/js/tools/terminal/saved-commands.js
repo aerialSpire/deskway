@@ -168,6 +168,7 @@ export function commandBar(account, target, blocked) {
 
     function edit(value = '', original) {
       menu.close();
+      view.options.osk().toggle(false);
       const field = h('input', { class: 'input on-dark', required: true, value, autocomplete: 'off', autocapitalize: 'off',
         spellcheck: 'false', 'aria-label': t('terminal.cmd') });
       const overlay = formDialog(t(original ? 'terminal.editCmd' : 'terminal.addCmd'), null, [field], t('common.save'), async () => {

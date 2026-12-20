@@ -50,9 +50,12 @@ test('cmd saves the last submitted line once and isolates arbitrary program IDs'
 
 test('cmd supports manual entry, drag order, editing, execution and removal', async t => {
   const { page, press, list } = await terminal(t);
+  await press('.keypad .kb-expand');
+  await page.until(visible('.keypad .kb-hide'), 'keyboard expanded');
   await press('.command-manage');
   const save = async text => {
     await page.until(visible(form + ' input'), 'command field');
+    assert.equal(await page.eval("document.querySelector('.keypad').classList.contains('collapsed')"), true);
     await page.eval("document.querySelector('" + form + " input').select()");
     await page.send('Input.insertText', { text });
     await press(form + ' [type=submit]');
@@ -65,6 +68,9 @@ test('cmd supports manual entry, drag order, editing, execution and removal', as
   assert.deepEqual(await list(), ['/two', '/one']);
   await touchDrag(page, await centre(page, saved + ' .command-grip'), await centre(page, saved + ':last-child .command-grip'));
   assert.deepEqual(await list(), ['/one', '/two']);
+  await press('.command-manage');
+  await press('.keypad .kb-expand');
+  await press('.command-manage');
   await press(saved + ' .menu-item');
   await save('/edited');
   assert.deepEqual(await list(), ['/edited', '/two']);
