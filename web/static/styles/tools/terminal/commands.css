@@ -31,7 +31,6 @@
 }
 
 .kb-bar > .dropdown { display: flex; }
-.kb-bar .command-send { --btn-pad: var(--s1); font-size: var(--fs-small); white-space: nowrap; }
 .command-menu { width: min(320px, calc(100vw - var(--s6))); touch-action: pan-y; }
 .command-menu .menu-item-label { font-family: var(--font-mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .command-menu .menu-hint { width: var(--h-compact); justify-content: center; }

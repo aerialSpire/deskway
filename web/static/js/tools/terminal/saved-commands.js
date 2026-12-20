@@ -63,9 +63,11 @@ function read(key) {
 }
 
 export function commandBar(account, target, blocked) {
-  const send = h('button', { class: 'btn on-dark text compact command-send', type: 'button' }, t('terminal.cmd'));
-  const manage = iconButton(ICONS.rename, { size: 'control', class: 'on-dark compact command-manage',
-    title: t('terminal.manageCmd'), 'aria-label': t('terminal.manageCmd') });
+  const action = (name, icon, label) => h('button', {
+    class: 'btn on-dark icon compact kb-action ' + name, type: 'button', title: label, 'aria-label': label,
+  }, svg(icon));
+  const send = action('command-send', ICONS.command, t('terminal.cmd'));
+  const manage = action('command-manage', ICONS.editCommand, t('terminal.manageCmd'));
 
   function list(button, editing) {
     let view, scope, key, last;
