@@ -72,8 +72,9 @@
 .connection-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .connection-details-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 400; }
 .connection-details-head .btn { justify-content: flex-end; margin-right: calc(-1 * var(--s3)); padding-right: calc(var(--s3) - 1px); }
-/* The rounded stroke ends 1.875 units inside the close icon's 12-unit viewBox. */
-.connection-details-head .btn > svg { width: var(--s5); height: var(--s5); transform: translateX(15.625%); }
+/* The end of the cross is 2.5 viewBox units from the edge, less half the stroke. */
+.connection-details-head .btn > svg { width: var(--s5); height: var(--s5); transform: translateX(calc(100% * 2.5 / 12 - .5px)); }
+.connection-details-head .btn > svg path { vector-effect: non-scaling-stroke; stroke-width: 1px; }
 @media (pointer: fine) {
   .connection-details-head { --btn-h: var(--h-compact); }
   .connection-details-head .btn > svg { width: 18px; height: 18px; }

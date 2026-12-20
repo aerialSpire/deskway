@@ -10,6 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Deskway">
 <style>
+/*boot-spinner*/
+:root { --shell-spectrum-sky: #6DC5FF; --shell-spectrum-violet: #BB9AF8; }
+#app > .spinner { position: fixed; inset: 0; margin: auto; width: var(--s8, 32px); height: var(--s5, 20px); color: var(--accent, #2563EB); }
 html { color-scheme: light dark; background: var(--ground, Canvas); color: var(--ink, CanvasText); }
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark; }
@@ -36,7 +39,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 </head>
 <body>
 <div id="app-bar-root"></div>
-<div id="app"></div>
+<div id="app"><span class="spinner" role="status" aria-busy="true"><i></i></span></div>
 <div id="dialog-root"></div>
 <div id="own-launch"></div>
 <div id="client-note" class="callout floating" hidden></div>
