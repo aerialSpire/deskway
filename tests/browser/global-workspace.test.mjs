@@ -232,8 +232,36 @@ test('static terminal heading shares the filter with pinnable desktop and file o
   assert.deepEqual(page.errors, []);
 });
 
+test('portrait startup returns to the last tool home even after entering a terminal', async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  await page.metrics(390, 844, true, 1);
+  await loadControllerWindows({ portrait: true });
+  const select = tool => page.eval(`document.querySelector('.tool-switch [data-tool=${tool}]').click()`);
+  const reload = async selector => {
+    await page.eval('window.beforeReload = true');
+    await page.send('Page.reload');
+    await page.until('!window.beforeReload && ' + visible(selector), selector);
+  };
+  await select('terminal');
+  const home = '.terminal-tool[data-portrait-view=home] .terminal-portrait-row';
+  await page.until(visible(home), 'terminal home');
+  assert.ok(await page.clickText('.terminal-portrait-row .list-row', 'Build'));
+  await page.until(visible('.pane.focused .xterm'), 'terminal detail');
+  await reload(home);
+  for (const tool of ['desktop', 'files']) {
+    await select(tool);
+    const overview = '.terminal-tool[data-tool=' + tool + ']:not([data-leaf])';
+    await page.until(visible(overview), tool);
+    await reload(overview);
+  }
+  await page.eval("document.querySelector('.app-bar-brand').click()");
+  await page.until(visible('[data-page=list]'), 'home');
+  await reload('[data-page=list]');
+  assert.deepEqual(page.errors, []);
+});
+
 test('home and workspace keep navigation targets stable through terminal switches', async t => {
-  const { page, loadControllerWindows, reopenHome } = await launch(t);
+  const { page, loadControllerWindows, reopenWorkspace } = await launch(t);
   await emulateTitleBar(page, { overlay: true });
   await page.metrics(1280, 850, false, 1);
   await loadControllerWindows({ portrait: false });
@@ -272,9 +300,8 @@ test('home and workspace keep navigation targets stable through terminal switche
   const resized = await point('files');
   assert.ok(resized[0] > start[0] + 60);
   assert.equal(await rightInset(page), 0);
-  const next = await reopenHome();
+  const next = await reopenWorkspace();
   assert.equal((await centre(next, '.tool-switch [data-tool=files]'))[0], resized[0]);
-  await click(next, await centre(next, '.tool-switch [data-tool=terminal]'));
   await next.until(visible('.pane.focused .xterm'), 'terminal restored');
   assert.equal((await centre(next, '.tool-switch [data-tool=files]'))[0], resized[0]);
   assert.deepEqual(await tabs(next), before);

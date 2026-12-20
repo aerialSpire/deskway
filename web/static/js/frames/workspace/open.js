@@ -2,7 +2,8 @@
 // page do without them.
 import { dialog } from '../../ui/page-dialogs.js';
 import { DownloadError, finishClient, retryClient } from '../../client.js';
-import { navigate, state, terminalToolGuard } from '../app/state.js';
+import { navigate, restoreUpdatePlace, setView, startView, state } from '../app/state.js';
+import { TOOLS } from '../../models/place.js';
 import { nameOwnLaunch } from '../../core/own-launch.js';
 import { t } from '../../core/i18n.js';
 import { ownCard, onWindowView, openWindow, ownComputer, ownDesktop, ownTerminals } from '../app/windows.js';
@@ -21,9 +22,13 @@ async function entry(run) {
   }
 }
 
-// After a reload the workspace opens again where it was.
-export const resumesWorkspace = () => ownCard || history.state?.user === state.me?.user
-  && (history.state?.deskway === terminalToolGuard || history.state?.view === 'terminals');
+export function openStartView() {
+  if (ownComputer || ownTerminals || ownCard) return openWorkspace(ownPlace());
+  if (restoreUpdatePlace()) return;
+  const tool = startView();
+  if (TOOLS.includes(tool)) return openWorkspace({ type: 'tool', tool });
+  setView('list');
+}
 
 export async function openWorkspace(move) {
   const fromPage = state.view !== 'terminals';

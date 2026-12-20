@@ -49,8 +49,26 @@ test('a first load downloads the Go graph, then opens from the complete cache, o
 
   await setBuild(0);
   const firstVisit = await page.eval('performance.timeOrigin');
+  const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const request = window.fetch;
+    window.fetch = async (...args) => {
+      if (args[0] === '/api/me') await new Promise(resolve => { window.resumeSession = resolve; });
+      return request(...args);
+    };
+  }` });
   await page.eval('location.reload()');
-  await page.until(`performance.timeOrigin !== ${firstVisit} && ${signIn}`, 'cached sign-in works');
+  await page.until(`performance.timeOrigin !== ${firstVisit} && !!window.resumeSession`, 'cached session check');
+  assert.ok(await page.eval(`(() => {
+    const mark = document.querySelector('#app > .spinner');
+    const rect = mark.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && getComputedStyle(mark, '::before').content !== 'none'
+      && Math.abs(rect.x + rect.width / 2 - innerWidth / 2) < 1
+      && Math.abs(rect.y + rect.height / 2 - innerHeight / 2) < 1;
+  })()`), 'the shared spinner is centered while the session is pending');
+  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  await page.eval('resumeSession()');
+  await page.until(signIn, 'cached sign-in works');
+  assert.equal(await page.eval("!!document.querySelector('#app > .spinner')"), false);
   assert.deepEqual((await state()).paths ?? [], []);
   assert.equal(await page.eval("document.querySelector('#client-progress').open"), false);
 
