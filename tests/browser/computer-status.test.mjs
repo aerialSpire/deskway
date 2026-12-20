@@ -234,9 +234,13 @@ for (const filter of [true, false]) test('a signal press survives a reading in t
     assert.ok(await page.eval("!document.querySelector('#clip-tip:popover-open')"));
     const size = await page.eval(`(() => {
       const close = document.querySelector('.connection-details-head button');
-      return [close.offsetWidth, close.offsetHeight, close.querySelector('svg').getBoundingClientRect().width];
+      const icon = close.querySelector('svg').getBoundingClientRect();
+      const edge = close.closest('.connection-details').querySelector('.connection-readings:not([hidden])').getBoundingClientRect().right;
+      const stroke = getComputedStyle(close.querySelector('path'));
+      const aligned = Math.abs(icon.right - icon.width * 2.5 / 12 + .5 - edge) < 1;
+      return [close.offsetWidth, close.offsetHeight, icon.width, aligned, stroke.strokeWidth, stroke.vectorEffect, getComputedStyle(close).backgroundColor];
     })()`);
-    assert.deepEqual(size, phone ? [44, 44, 20] : [32, 32, 18]);
+    assert.deepEqual(size, [...(phone ? [44, 44, 20] : [32, 32, 18]), true, '1px', 'non-scaling-stroke', 'rgba(0, 0, 0, 0)']);
     await capture(page, 'press-' + (filter ? phone ? 'phone' : 'wide' : 'kept'));
     if (filter) {
       const { key } = keyboardOf(page);

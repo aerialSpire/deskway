@@ -11,12 +11,11 @@ import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPass
 import { loginKeys, sameLogin } from '../core/login-keys.js';
 import { passwordCharacters } from '../core/host-key.js';
 import { passwordField } from '../ui/password-field.js';
-import { state, setDevices, setView, restoreUpdatePlace, observeDevices } from '../frames/app/state.js';
+import { state, setDevices, setView, observeDevices } from '../frames/app/state.js';
 import { pageComputers, startComputers, stopComputers } from '../session/computers.js';
 import { closeDialogs } from '../ui/page-dialogs.js';
-import { ownComputer, ownTerminals } from '../frames/app/windows.js';
 import { forgetNotifyTexts, rememberTerminals } from '../core/notifications.js';
-import { closeWorkspace, openWorkspace, ownPlace, resumesWorkspace } from '../frames/workspace/open.js';
+import { closeWorkspace, openStartView } from '../frames/workspace/open.js';
 import { finishOwnLaunch } from '../core/own-launch.js';
 import { mcpRequest } from '../core/mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
@@ -77,11 +76,8 @@ export async function start(expected) {
   pageComputers.onChange(() => rememberTerminals(pageComputers.rows));
   socket.connect();
   if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
-  if (ownComputer || ownTerminals || resumesWorkspace()) {
-    await openWorkspace(ownPlace());
-    finishOwnLaunch();
-  }
-  else if (!restoreUpdatePlace()) setView('list');
+  await openStartView();
+  finishOwnLaunch();
 }
 
 // Disconnecting computers emits an empty session list. Stop the workspace

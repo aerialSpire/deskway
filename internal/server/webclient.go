@@ -70,6 +70,8 @@ func newWebClient(source fs.FS) *webClient {
 		// HTML parsers normalize line endings before checking an inline script's hash.
 		guard = bytes.ReplaceAll(bytes.TrimPrefix(guard, []byte("\xef\xbb\xbf")), []byte("\r\n"), []byte("\n"))
 		client.scriptPolicy = "script-src 'self' " + hashScript(imports) + " " + hashScript(guard)
+		// The cached launch can wait on the session before the app stylesheet and first view are ready.
+		index = bytes.ReplaceAll(index, []byte("/*boot-spinner*/"), raw["styles/components/spinner.css"])
 		index = bytes.ReplaceAll(index, []byte("<!--import-map-->"), []byte("<script type=\"importmap\">"+string(imports)+"</script>"))
 		index = bytes.ReplaceAll(index, []byte("<!--boot-guard-->"), []byte("<script>"+string(guard)+"</script>"))
 		index = bytes.ReplaceAll(index, []byte("<!--build-path-->"), []byte(client.prefix()+"client-build.json"))

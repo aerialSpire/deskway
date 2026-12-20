@@ -27,7 +27,7 @@ export class ConnectionDetails {
   constructor(close, { useMethod, reprobe }) {
     const id = 'connection-details';
     const heading = h('h2', { id: `${id}-title` }, t('connectionDetails.title'));
-    const dismiss = iconButton(ICONS.close, { size: 'control', 'data-keyboard-focus': true, 'aria-label': t('common.close'), onclick: close });
+    const dismiss = iconButton(ICONS.close, { size: 'control', class: 'plain', 'data-keyboard-focus': true, 'aria-label': t('common.close'), onclick: close });
     this.pathRows = ['path', 'computerRelay', 'browserRelay', 'sending'].map((key) => {
       const value = h('td');
       const label = h('th', { scope: 'row' }, t(`connectionDetails.${key}`));

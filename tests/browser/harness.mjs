@@ -134,11 +134,12 @@ export async function launch(t, { webgl = false } = {}) {
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   // Mode matrices share a browser context. Seed only the requested document, leaving reloads alone.
-  async function navigateController(url, portrait) {
-    if (portrait === undefined) return page.send('Page.navigate', { url });
-    const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: "localStorage.setItem('deskway.layout', '" + (portrait ? 'portrait' : 'landscape') + "')",
-    });
+  async function navigateController(url, portrait, { home = false } = {}) {
+    const seed = [];
+    if (portrait !== undefined) seed.push("localStorage.setItem('deskway.layout', '" + (portrait ? 'portrait' : 'landscape') + "')");
+    if (home) seed.push("localStorage.setItem('deskway.startView.fixture', 'list')");
+    if (!seed.length) return page.send('Page.navigate', { url });
+    const { result: { identifier } } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: seed.join(';') });
     try { return await page.send('Page.navigate', { url }); }
     finally { await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
   }
@@ -176,7 +177,7 @@ export async function launch(t, { webgl = false } = {}) {
     async loadControllerWindows({ portrait } = {}) {
       await page.send('Page.bringToFront');
       const visit = new URL('controller-windows.html', url).href;
-      const { result } = await navigateController(visit, portrait);
+      const { result } = await navigateController(visit, portrait, { home: true });
       assert.equal(result.errorText, undefined, result.errorText);
       await page.until(`location.href === ${lit(visit)} && !!document.querySelector('[data-page=list]')`, 'My computers', 30000);
     },
@@ -231,13 +232,13 @@ export async function launch(t, { webgl = false } = {}) {
       await navigateController(visit.href, portrait);
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
-    async reopenHome() {
+    async reopenWorkspace() {
       const next = await newPage(browserContextId, 'about:blank');
       pages.push(next);
       await page.send('Page.close');
       await next.metrics(1280, 850, false, 1);
       await next.send('Page.navigate', { url: new URL('controller-windows.html', url).href });
-      await next.until("!!document.querySelector('[data-page=list]')", 'home after closing workspace');
+      await next.until("!!document.querySelector('.terminal-tool[data-tool=terminal]')", 'terminal after closing workspace');
       return next;
     },
     // A second tab of the same browser, on the Account page.
