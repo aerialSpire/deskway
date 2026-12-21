@@ -21,6 +21,7 @@ import (
 // account links, sessions) names the id, never the name it signs in with, so that name
 // can change. Nothing is shared between accounts (docs/accounts.md).
 type User struct {
+	Webhook *webhookConfig `json:"webhook,omitempty"`
 	// Name is what the account signs in with; unique, and the account's own to change.
 	Name    string `json:"name"`
 	Hash    string `json:"hash"`

@@ -48,6 +48,34 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   }
 });
 
+test('account notifications save a masked webhook and test the stored destination', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`(async () => {
+    const { showNotifications } = await import('/js/pages/notifications.js');
+    window.requests = [];
+    window.fetch = async (path, options) => {
+      if (path !== '/api/notifications') throw new Error(path);
+      const body = options.body && JSON.parse(options.body);
+      if (body) requests.push(body);
+      return Response.json(!body ? {} : body.action === 'webhook' ? { format: body.format } : true);
+    };
+    showNotifications();
+  })()`);
+  await page.until("document.querySelector('.dialog select')", 'notification settings');
+  await page.eval(`(() => {
+    const panel = document.querySelector('.dialog .fields');
+    panel.querySelector('input[type=password]').value = 'https://example.com/hook';
+    panel.querySelector('select').value = 'text';
+    panel.lastChild.lastChild.click();
+  })()`);
+  await page.until("document.querySelector('.dialog .fields input')?.value === ''", 'masked webhook');
+  await page.eval("document.querySelector('.dialog .fields').lastChild.children[1].click()");
+  assert.deepEqual(await page.eval('requests'), [
+    { action: 'webhook', url: 'https://example.com/hook', format: 'text' }, { action: 'test-webhook' },
+  ]);
+});
+
 test('password visibility in web and host forms', async (t) => {
   const { page, load, loadHost } = await launch(t);
   const value = 'An example password';

@@ -12,6 +12,7 @@ import { computerKey, passwordCharacters, passwordKeys, rekeyUpdate, validPasswo
 import { passwordField } from '../ui/password-field.js';
 import { currentRoots, serverIdentity } from '../core/controller-login.js';
 import { pageHead } from './common.js';
+import { showNotifications } from './notifications.js';
 import { settingRow } from '../ui/controls.js';
 
 // Account: one row per thing the account has, each changed in its own dialog.
@@ -22,6 +23,7 @@ export function renderAccount() {
     h('div', { class: 'list' },
       row(t('account.display'), state.me.display, showChangeDisplay),
       row(t('account.name'), state.me.user, showChangeName),
+      row(t('notify.title'), t('notify.channels'), showNotifications),
       row(t('account.password'), t('account.passwordSub'), showChangePassword))));
 }
 
