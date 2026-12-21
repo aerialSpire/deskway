@@ -42,17 +42,20 @@ function serverStatus(parent) {
 // `actions`: { home(), select(tool), scan(), layout: { face(), flip }, settings() } — what the bar's controls do.
 export function appBar(actions) {
   if (bar) return bar;
+  const transfers = transferCenter();
   if (ownDesktop) {
+    document.body.append(transfers.trigger);
     const title = h('span', { class: 'tip-text' });
     const el = h('header', { class: 'app-bar desktop-title' }, appMark(), title, captionLine());
     function relabel() {
       serverStatus(el);
+      transfers.relabel(state.me?.user);
       const name = state.devices.find(d => d.id === ownComputer)?.name;
       const text = name ? t('windows.desktopTitle', { name }) : t('terminal.desktop');
       if (title.textContent !== text) title.textContent = document.title = text;
     }
     relabel();
-    return bar = { el, relabel, update: relabel };
+    return bar = { el, transfers, relabel, update: relabel };
   }
   const brandName = 'Deskway';
   const word = h('span', { class: 'app-bar-word' }, brandName);
@@ -91,7 +94,6 @@ export function appBar(actions) {
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
   const settings = iconButton('app-bar-settings', ICONS.settings, () => actions.settings());
-  const transfers = transferCenter();
   const account = accountMenu({ ...actions, transfers: transfers.toggle });
   const appearance = browserAppearance();
   const language = barChoice('language', ICONS.globe, (item) => languageItems(item, actions));
