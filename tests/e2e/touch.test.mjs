@@ -257,7 +257,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
   await m.until(`!!s.el.xferCard?.querySelector('.btn.primary')`, 'Paste card with the phone keyboard open');
-  await tap(m, await centre(m, '.stack .note-card .btn.primary'));
+  await tap(m, await centre(m, '.transfer-feedback .btn.primary'));
   h.check('tapping Paste runs it and keeps the phone keyboard’s text box focused', await m.v(`!s.el.xferCard && document.activeElement === s.el.typer`) && JSON.parse(await sent()).includes('KeyV+'), await sent());
   await m.v(`s.useFileChannel(null)`);
   await clearSent();

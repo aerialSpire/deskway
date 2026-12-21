@@ -19,7 +19,7 @@ export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.
   // `layered`: shown in the workspace's layer, it never takes the whole screen by itself.
   // `dropFiles(dropped)`: files dropped on the picture.
-  constructor({ link, area, use, notice, end, dropFiles, layered = false }) {
+  constructor({ link, area, use, notice, end, dropFiles, transferCenter, layered = false }) {
     Object.assign(this, { link, device: link.device, area, use, notice, layered, dropFiles, shown: false, closed: false });
     // The mouse buttons held down on the computer, as sent.
     this.buttonsDown = new Set();
@@ -30,6 +30,7 @@ export class RemoteDesktop {
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });
+    this.transferCenter = transferCenter;
     this.desktop = new Desktop(this);
     this.keyboard = new Keyboard({ stage: this.stage, stack: this.stack, sink: this.desktop.keyboardSink(), textInput: this.osk.textInput,
       hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked, releaseAll: () => this.releaseAll(),

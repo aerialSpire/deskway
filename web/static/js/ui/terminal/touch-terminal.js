@@ -18,6 +18,7 @@ const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 export class TouchTerminal {
   constructor(options) {
     this.options = options;
+    this.waitForUpload = options.waitForUpload;
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
     this.font = options.font ?? (savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE);
@@ -75,7 +76,7 @@ export class TouchTerminal {
   get imagesSupported() { return this.options.imageAccess(); }
   get imageDropSurface() { return this.el; }
   get imagesReady() {
-    if (!this.imagesSupported || !this.terminalVisible || this.options.blocked()) return false;
+    if (!this.imagesSupported || this.el.hidden || this.options.blocked()) return false;
     const access = this.options.files();
     return access?.files?.manager?.ready && access.transfers?.ready;
   }
@@ -242,7 +243,7 @@ export class TouchTerminal {
     return sendImagesTo({ access: this.options.files(), os: this.options.os(), current, paste: (paths) => {
       const { compose } = this.options.osk();
       if (compose.opened) compose.insert(paths);
-      else this.paste(paths);
+      else this.emulator.paste(paths);
     } }, prepared, preparation);
   }
 

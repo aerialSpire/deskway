@@ -109,7 +109,7 @@ function sessionHandle(s) {
       get typer() { return s.osk.typer; },
       get box() { return s.keyboard.box; },
       get mousePad() { return s.mousePad.el; },
-      get xferCard() { return s.transfer.progress.el; },
+      get xferCard() { return document.querySelector('.transfer-feedback[data-clipboard]'); },
       get clipNote() { return s.clip.ui.progress.el; },
     },
     // Connection timeline: state changes of the peer connection from now on.
@@ -148,7 +148,7 @@ function sessionHandle(s) {
     takeFromRemote: () => s.clip.take(),
     // This device's clipboard is looked at now, as on focus.
     checkClipboard: () => s.clip.check(),
-    dismissTransfer: () => s.transfer.dismiss(),
+    dismissTransfer: () => s.transfer.dismiss(s.transfer.last),
     cancelTransfer: () => s.transfer.cancel(),
     dropQueue: () => { s.transfer.queue = []; },
     resetZoom: () => { s.video.setZoom(1, 0, 0, 0, 0); s.video.zoomEnded(); },

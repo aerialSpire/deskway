@@ -364,32 +364,45 @@ export class FilesView {
     let cancelled = false;
     let done = 0;
     let failed = 0;
+    let bytes = 0, total = 0;
     const items = [];
-    const batch = { complete: (problem) => {
-      if (cancelled) return;
-      if (problem) failed++;
-      done++;
-      const detail = t('files.folderUploadProgress', { done, total: items.length, failed });
-      if (done === items.length) task.finish(detail, failed ? 'bad' : 'ok');
-      else task.update(detail);
-    } };
+    const detail = () => t('files.folderUploadProgress', { done, total: items.length, failed });
+    const batch = {
+      grouped: true,
+      progress: offset => task.update(detail(), bytes + offset, total),
+      complete(problem) {
+        if (cancelled) return;
+        if (problem) failed++;
+        else bytes += items[done].file.size;
+        done++;
+        if (done === items.length) task.finish(detail(), failed ? 'bad' : 'ok');
+        else batch.progress(0);
+      },
+    };
     const task = this.transfers.operation(() => t('files.uploadFolder'), () => {
       cancelled = true;
       this.transfers.cancelBatch(batch);
-      task.finish(t('files.transfer.cancelled'));
-    });
+      task.finish(t('files.transfer.cancelled'), 'muted');
+    }, '', { direction: 'upload' });
     task.update(loadingText);
     try {
       const locate = folderTargets(this.manager, dir);
-      for (const { file, parts } of await tree()) {
+      const entries = await tree();
+      for (const { file, parts } of entries) {
         if (cancelled) return;
         const target = await locate(parts);
         if (file) items.push({ file, path: target.path, stamp: target.stamp });
       }
       if (cancelled) return;
       if (!this.transfers.ready) throw shownError('files.disconnected');
+      if (entries.length && entries.every(entry => !entry.parts.length)) {
+        task.remove();
+        this.transfers.uploadTree(items);
+        return;
+      }
       if (items.length) {
-        task.update(t('files.folderUploadProgress', { done, total: items.length, failed }));
+        total = items.reduce((size, item) => size + item.file.size, 0);
+        batch.progress(0);
         this.transfers.uploadTree(items, batch);
       } else task.finish(t('files.folderUploadProgress', { done: 0, total: 0, failed: 0 }), 'ok');
       this.uploaded(dir.path);
@@ -419,7 +432,7 @@ export class FilesView {
     if (!search) return;
     clearTimeout(search.timer);
     this.finishListing();
-    search.task?.finish(() => t('files.transfer.cancelled'));
+    search.task?.remove();
     if (search.job !== undefined) void this.manager?.request('job_cancel', { job: search.job }).catch(() => {});
   }
 
@@ -461,7 +474,7 @@ export class FilesView {
         if (!committed) this.restoreSelection(previous);
         committed = true;
         if (update.state !== 'running') {
-          search.task.finish(status);
+          search.task.remove();
           break;
         }
         search.task.update(status);

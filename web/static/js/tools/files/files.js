@@ -151,8 +151,11 @@ export function terminalFiles({ source, root, layer, center, foreground, go, com
     entry.files.show(!!place);
   }
 
-  async function ready(entry) {
-    const channel = entry.files.manager?.channel;
+  function ready(entry) {
+    return channelReady(entry.files.manager?.channel);
+  }
+
+  async function channelReady(channel) {
     if (channel?.readyState === 'open') return true;
     if (channel?.readyState !== 'connecting') return false;
     return new Promise((resolve) => {
@@ -183,6 +186,11 @@ export function terminalFiles({ source, root, layer, center, foreground, go, com
       else overviews.delete(owner);
       const visible = new Set([...overviews.values()].flat());
       for (const { link, files } of views.values()) files.showDrives(visible.has(link.device.id));
+    },
+    // A first paste can open both file channels on demand.
+    async waitForUpload(computer) {
+      const entry = this.access(computer);
+      if (entry && await ready(entry)) await channelReady(entry.transfers.channel);
     },
     // A computer's Files view once its file manager is open, or nothing.
     async whenReady(computer) {

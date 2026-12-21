@@ -9,6 +9,7 @@ import { Desktop } from '/js/tools/desktop/desktop.js';
 import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
 import { fileTransferView } from '/js/ui/transfer-list.js';
+import { transferCenter } from '/js/ui/transfer-center.js';
 import { FilesView } from '/js/tools/files/files-view.js';
 import { Pointer } from '/js/tools/desktop/pointer.js';
 import { MousePad } from '/js/tools/desktop/mouse-pad.js';
@@ -512,6 +513,9 @@ window.fixture = {
   },
   prepareDesktopImages() {
     s.clip = this.prepareClipboard(false);
+    s.transferCenter = transferCenter();
+    s.transferCenter.relabel('fixture');
+    document.body.append(s.transferCenter.trigger);
     s.transfer = new Transfers(s);
     this.clipboardFiles = [];
     this.clipboardBytes = 0;
@@ -531,6 +535,7 @@ window.fixture = {
   },
   desktopMessage(message) { s.desktop.message(message); },
   desktopFileMessage(message) { this.desktopChannel.onmessage({ data: JSON.stringify(message) }); },
+  sendDesktopFile(file) { return s.transfer.send([file]); },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   showFiles(id = 'fixture') {
     device.id = id;

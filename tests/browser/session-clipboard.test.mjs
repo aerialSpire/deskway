@@ -316,14 +316,37 @@ async function completeImage(page, os = 'windows', name = 'screen.png') {
   assert.deepEqual(await keys(), [...before, [mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
 }
 
+test('desktop sends share one progress surface and only the latest send can paste', async t => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
+    fixture.sendDesktopFile(new File(['a'], 'first.txt', { type: 'text/plain' }));
+    fixture.sendDesktopFile(new File(['b'], 'second.txt', { type: 'text/plain' }))`);
+  assert.equal(await page.eval("document.querySelector('.transfer-count').textContent"), '2');
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback, .transfer-list').length"), 1);
+  for (const name of ['first.txt', 'second.txt']) {
+    const put = await page.eval('fixture.clipboardFiles.shift()');
+    assert.equal(put.items[0].n, name);
+    await page.eval(`fixture.desktopFileMessage({ t: 'done', id: ${lit(put.id)} })`);
+  }
+  await page.until("document.querySelector('.transfer-feedback .primary')", 'paste action');
+  await click(page, await centre(page, '.transfer-trigger'));
+  await page.until("document.querySelectorAll('.transfer-row').length === 2", 'desktop history');
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback').length"), 0);
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-row')].map(row =>
+    [row.querySelector('bdi').textContent, !!row.querySelector('.transfer-primary')])`), [['second.txt', true], ['first.txt', false]]);
+  await click(page, await centre(page, '.transfer-primary'));
+  assert.equal(await page.eval("fixture.control.filter(m => m.t === 'k' && m.c === 'KeyV' && m.d).length"), 1);
+});
+
 test('desktop keyboard image shows transfer progress and failure without pasting', async t => {
   const { page, load } = await launch(t);
   await load();
   await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
   await pickKeyboardImage(page);
-  await page.until("document.querySelector('.stack').textContent.includes('screen.png')", 'transfer card');
+  await page.until("document.querySelector('.transfer-feedback')?.textContent.includes('screen.png')", 'transfer card');
   await page.eval("fixture.desktopFileMessage({ t: 'err', id: fixture.clipboardFiles[0].id, why: 'timeout' })");
-  await page.until(`document.querySelector('.stack .note-card.bad')?.textContent.includes(${q('xfer.why.timeout')})`, 'transfer failure');
+  await page.until(`document.querySelector('.transfer-feedback[data-status=failed]')?.textContent.includes(${q('xfer.why.timeout')})`, 'transfer failure');
   assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
 });
 

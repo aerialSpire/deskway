@@ -799,6 +799,32 @@ test('landscape touch opens the system input from the terminal, without a title 
   await page.until('!document.querySelector(".keypad")', 'mouse layout returns');
 });
 
+test('taking back an unfocused split pane asks before interrupting recent input', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'restored' });
+  await page.until(present('.pane.focused .xterm'), 'first terminal');
+  await activate(page, '.pane.focused [data-pane-action=right]');
+  const choices = '#terminal-computer-dialog[open] .list-row';
+  await page.until(present(choices), 'split destination');
+  assert.ok(await page.clickText(choices, 'Workstation'));
+  await page.until('document.querySelectorAll("#panes .xterm").length === 2', 'second pane focused');
+  await page.eval("controllerShell.take('first', 1, true)");
+  const button = '.pane:not(.focused) .terminal-holder:not([hidden]) button';
+  await page.until(present(button), 'other device holds the first pane');
+  await click(page, await centre(page, button));
+  await page.until(present('#confirm[open]'), 'one click prompts for takeover');
+  assert.ok(await page.eval(present('.pane.focused .terminal-holder:not([hidden])')));
+  await page.eval("controllerShell.delayOutput('first', true)");
+  await activate(page, '#confirm-action');
+  await page.until("controllerShell.attached.includes(1)", 'takeover accepted');
+  assert.ok(await page.eval(present('.pane.focused:not([data-held]) .terminal-opening')));
+  await page.eval("controllerShell.delayOutput('first', false)");
+  await page.until(present('.pane.focused:not([data-held]) .emulator:not(.unrendered) .xterm'), 'first pane resumed');
+  assert.deepEqual(await page.eval(`controllerShell.events.filter(([, m]) => m.t === 'open' && m.id === 1 && m.take)
+    .map(([, m]) => !!m.force)`), [false, true]);
+});
+
 test('a restored tab shows its holder until the person chooses it', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1100, 720);
@@ -1335,6 +1361,9 @@ test('a terminal row can end one hard-wrapped path and begin another', async t =
 
 // Rows are what the program writes; a padded row fills the width so the terminal wraps it.
 for (const [name, rows, padded, targets] of [
+  ['a table wraps its description and path independently',
+    ['八个世界  查看 PNG (C:/Users/test/obstacle-', '新旧对比  comparison.png)'], false,
+    [[0, 'obstacle', 'C:/Users/test/obstacle-comparison.png'], [1, 'comparison', 'C:/Users/test/obstacle-comparison.png']]],
   ['a TUI pads and indents two parenthesized paths',
     ['• Build (C:/Users/test/文档/report-', '  final.zip) is ready. Notes: (C:/Users/test/', '  文档/notes.txt).'], true,
     [[0, 'report', 'C:/Users/test/文档/report-final.zip'], [1, 'final', 'C:/Users/test/文档/report-final.zip'],
@@ -1668,12 +1697,11 @@ test('files dropped on a desktop go to the computer\'s Downloads through the Fil
   assert.equal(await page.eval(`document.querySelector('.terminal-tool').dataset.tool`), 'desktop');
 });
 
-test('portrait transfer completion keeps the round trigger and both actions on one line', async t => {
+for (const portrait of [true, false]) test('transfer completion keeps long names and actions on one line in ' + (portrait ? 'portrait' : 'landscape'), async t => {
   const { page, loadTerminalTool } = await launch(t);
-  await page.metrics(320, 740, true, 1);
-  await loadTerminalTool('zh-Hans', { portrait: true });
-  await page.until(present('.terminal-portrait-row'), 'home');
-  await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
+  await page.metrics(portrait ? 320 : 568, portrait ? 740 : 320, true, 1);
+  await loadTerminalTool(portrait ? 'zh-Hans' : 'en', { portrait, touch: true });
+  if (portrait) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
   await page.until(present('.pane.focused .xterm'), 'terminal open');
   await page.eval(`(async () => {
     const { frameBar } = await import('/js/frames/app/frame.js');
@@ -1686,12 +1714,20 @@ test('portrait transfer completion keeps the round trigger and both actions on o
   })()`);
   await page.until(present('.transfer-feedback'), 'upload complete');
   assert.deepEqual(await page.eval(`(() => {
-    const ball = document.querySelector('body > .transfer-trigger').getBoundingClientRect();
-    const [name, open, close] = document.querySelector('.transfer-feedback').children;
-    return [ball.width === ball.height, open.textContent, open.clientHeight === close.clientHeight,
+    const ball = document.querySelector('.transfer-trigger').getBoundingClientRect();
+    const card = document.querySelector('.transfer-feedback');
+    const [name, open, close] = card.children;
+    return [!${portrait} || ball.width === ball.height, card.offsetWidth <= 300, open.textContent, open.clientHeight === close.clientHeight,
       close.getBoundingClientRect().right <= innerWidth, name.scrollWidth > name.clientWidth,
       getComputedStyle(name).textOverflow, getComputedStyle(name).whiteSpace];
-  })()`), [true, '打开', true, true, true, 'ellipsis', 'nowrap']);
+  })()`), [true, true, portrait ? '打开' : 'Open', true, true, true, 'ellipsis', 'nowrap']);
+  await activate(page, '.transfer-trigger');
+  await settle(page);
+  assert.ok(await page.eval(`(() => {
+    const row = document.querySelector('.transfer-row');
+    const panel = row.closest('.transfer-panel').getBoundingClientRect();
+    return panel.bottom <= innerHeight && row.getBoundingClientRect().bottom <= Math.min(panel.bottom, row.parentElement.getBoundingClientRect().bottom);
+  })()`), 'first task is fully visible without scrolling');
 });
 
 test('transfer center fits narrow and wide screens and never opens active HTML as a local document', { timeout: 60000 }, async t => {
@@ -2215,4 +2251,179 @@ test('a shell that marks its commands gets a bar per command, its menu and the p
     assert.equal(await page.eval("document.querySelector('.pane.focused .command-pinned').textContent"), '$ ls');
     assert.deepEqual(page.errors, []);
   }
+});
+
+for (const portrait of [false, true]) test('one image batch has one notice and one history row in ' + (portrait ? 'portrait' : 'landscape'), async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(portrait ? 360 : 1280, 800, portrait, 1);
+  await loadTerminalTool('zh-Hans', { portrait, example: 'mac-images' });
+  if (portrait) await clickSteady(page, "document.querySelector('.terminal-portrait-row .list-row')", tap);
+  await page.until(present('.pane.focused .xterm'), 'terminal');
+  if (portrait) await page.until(present('.kb-action[aria-label="图片"]:enabled'), 'image picker');
+  await page.eval(`(async () => {
+    const { FileTransfers } = await import('/js/session/file-transfers.js');
+    const offer = FileTransfers.prototype.offer;
+    FileTransfers.prototype.offer = function(job) {
+      window.transfer = this;
+      return offer.call(this, job);
+    };
+    const data = new DataTransfer();
+    for (const name of ['first.png', 'second.png']) data.items.add(new File(['image'], name, { type: 'image/png' }));
+    const picker = document.querySelector('#pane-area input[accept^=".png"]');
+    picker.click = () => {};
+    if (${portrait}) {
+      document.querySelector('.kb-action[aria-label="图片"]').click();
+      picker.files = data.files;
+      picker.dispatchEvent(new Event('change'));
+    } else {
+      document.querySelector('.pane.focused .xterm-helper-textarea').dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }
+  })()`);
+  await page.until("window.transfer?.current?.phase === 'offered'", 'first image');
+  const check = () => page.eval(`[document.querySelectorAll('.transfer-feedback').length,
+    document.querySelectorAll('.transfer-list').length, document.querySelectorAll('.transfer-trigger:not([hidden])').length,
+    document.querySelector('.transfer-count').hidden]`);
+  assert.deepEqual(await check(), [1, 0, 1, true]);
+  await page.eval('transfer.end(transfer.current)');
+  await page.until("document.querySelector('.transfer-feedback .x-pct')?.textContent === '50%'", 'batch progress');
+  assert.deepEqual(await check(), [1, 0, 1, true]);
+  await capture(page, 'image-progress-' + (portrait ? 'portrait' : 'desktop'));
+  assert.ok(await page.eval(`(() => {
+    const card = document.querySelector('.transfer-feedback');
+    const rect = card.getBoundingClientRect();
+    const trigger = document.querySelector('.transfer-trigger').getBoundingClientRect();
+    const pad = document.querySelector('.keypad')?.getBoundingClientRect();
+    return card.scrollWidth <= card.clientWidth && rect.left >= 0 && rect.right <= innerWidth
+      && (rect.bottom <= trigger.top || rect.top >= trigger.bottom)
+      && (!pad?.height || Math.max(rect.bottom, trigger.bottom) <= pad.top);
+  })()`), 'feedback clears the trigger and keyboard');
+  await page.eval('transfer.end(transfer.current)');
+  assert.deepEqual(await check(), [1, 0, 1, true]);
+  assert.equal(await page.eval("document.querySelector('.transfer-feedback').innerText.trim()"), WEB_TEXTS['zh-Hans']['terminal.imageSent']);
+  await capture(page, 'image-sent-' + (portrait ? 'portrait' : 'desktop'));
+  await activate(page, '.transfer-trigger');
+  await page.until(present('.transfer-panel:popover-open .transfer-row'), 'history');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.transfer-row bdi')].map(el => el.textContent)`),
+    [WEB_TEXTS['zh-Hans']['terminal.images']]);
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback, .transfer-row .transfer-primary').length"), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a slow clipboard upload shows acknowledged bytes and leaves the terminal interactive', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'mac-images' });
+  await page.until(present('.pane.focused .xterm'), 'terminal');
+  await page.eval(`(async () => {
+    const { FileTransfers } = await import('/js/session/file-transfers.js');
+    const offer = FileTransfers.prototype.offer;
+    FileTransfers.prototype.offer = function(job) {
+      window.transfer = this;
+      return offer.call(this, job);
+    };
+    const data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(4 << 20)], 'large.png', { type: 'image/png' }));
+    const field = document.querySelector('.pane.focused .xterm-helper-textarea');
+    field.focus();
+    window.pasteLarge = () => field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    pasteLarge();
+  })()`);
+  await page.until("window.transfer?.current?.phase === 'offered'", 'image offered');
+  await page.eval('transfer.moved(transfer.current, 1 << 20)');
+  const card = '.transfer-feedback';
+  await page.until("document.querySelector('.transfer-feedback .x-pct')?.textContent === '25%'", 'image progress visible');
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback, .transfer-list').length"), 1);
+  assert.equal(await page.eval("document.querySelector('.transfer-trigger').style.getPropertyValue('--received')"), '25%');
+  assert.equal(await page.eval(`document.querySelector('${card} .x-pct').textContent`), '25%');
+  const { key } = keyboardOf(page);
+  await key('KeyA', { text: 'a' });
+  await key('Enter');
+  await page.until("controllerShell.keys.join('') === 'a\\r'", 'input reaches the host before upload finishes');
+  assert.ok(await page.clickText(card + ' button', 'Cancel'));
+  await page.until("transfer.current?.phase === 'stopping'", 'upload cancelled');
+  await page.eval("transfer.end(transfer.current, 'cancelled')");
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback').length"), 0);
+  assert.equal(await page.eval("controllerShell.keys.join('')"), 'a\r');
+  await page.eval('pasteLarge()');
+  await page.until("transfer.current?.phase === 'offered'", 'second image');
+  await page.eval("transfer.end(transfer.current, 'io')");
+  await page.until(present('.transfer-feedback[data-status=failed]'), 'one failure');
+  assert.equal(await page.eval("document.querySelectorAll('.transfer-feedback, .transfer-list').length"), 1);
+  assert.ok(await page.clickText(card + ' button', WEB_TEXTS.en['common.retry']));
+  await page.until("transfer.current?.phase === 'offered'", 'retry');
+  assert.equal(await page.eval("controllerShell.keys.join('')"), 'a\r');
+  await page.eval('transfer.end(transfer.current)');
+  await page.until("controllerShell.keys.join('').includes('/tmp/images/')", 'retry inserts path');
+  assert.equal(await page.eval("document.querySelector('.transfer-feedback').textContent"), WEB_TEXTS.en['terminal.imageSent']);
+  assert.deepEqual(page.errors, []);
+});
+
+test('desktop terminal uploads local clipboard images before inserting the Mac path', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'mac-images' });
+  await page.until(present('.pane.focused .xterm'), 'terminal');
+  await page.eval(`(async () => {
+    const { FileTransfers } = await import('/js/session/file-transfers.js');
+    window.uploads = [];
+    FileTransfers.prototype.uploadTree = ([item], batch) => uploads.push({ item, batch });
+    window.png = new File(['image'], 'clipboard.png', { type: 'image/png' });
+    window.addEventListener('paste', event => {
+      if (!event.isTrusted) return;
+      const data = new DataTransfer();
+      if (!window.textOnly) data.items.add(png);
+      data.setData('text/plain', 'hello');
+      Object.defineProperty(event, 'clipboardData', { value: data });
+    }, true);
+    Object.defineProperty(navigator, 'clipboard', { value: { read: async () => [new ClipboardItem({ 'image/png': png })] } });
+    document.querySelector('.pane.focused .xterm-helper-textarea').focus();
+  })()`);
+  const { key } = keyboardOf(page);
+  const output = () => page.eval("controllerShell.keys.join('')");
+  let expected = '';
+  for (const [action, modifiers] of Object.entries({ 'Ctrl+V': 2, 'Alt+V': 1, 'Ctrl+Shift+V': 10, menu: null })) {
+    if (action === 'menu') {
+      await click(page, await centre(page, '.pane.focused .xterm-screen'), 'right');
+      assert.equal(await page.clickText('#terminal-context-menu button', 'Paste'), true);
+    } else {
+      await key('KeyV', { modifiers });
+    }
+    await page.until('uploads.length', 'image upload ' + action);
+    assert.equal(await output(), expected);
+    const name = await page.eval(`(() => {
+      const { item, batch } = uploads.shift();
+      batch.complete();
+      return item.file.name;
+    })()`);
+    expected += '/tmp/images/' + name;
+    await page.until(`controllerShell.keys.join('').includes(${lit(name)})`, 'path inserted');
+    assert.equal(await output(), expected);
+  }
+  await page.eval("window.textOnly = true; navigator.clipboard.read = async () => [new ClipboardItem({ 'text/plain': new Blob(['hello'], { type: 'text/plain' }) })]");
+  await key('KeyV', { modifiers: 10 });
+  await page.until("controllerShell.keys.join('').endsWith('hello')", 'normal paste still inserts text');
+  await key('KeyV', { modifiers: 2 });
+  await page.until("controllerShell.keys.join('').endsWith('\\x16')", 'remote paste preserved');
+  await page.eval(`(() => {
+    controllerShell.list('first', { rows: [{ id: 1, program: undefined }, { id: 2 }] });
+    navigator.clipboard.read = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+    window.textOnly = false;
+  })()`);
+  await settle(page);
+  await key('KeyV', { modifiers: 2 });
+  await page.until('uploads.length', 'Ctrl+V without clipboard permission or a detected program');
+  assert.equal(await output(), expected + 'hello\x16');
+  await page.eval('uploads.shift().batch.complete("cancelled")');
+  await page.eval(`(() => {
+    const data = new DataTransfer();
+    data.items.add(png);
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  })()`);
+  await page.until('uploads.length', 'native image paste');
+  assert.equal(await page.clickText('.group-sidebar-terminal', 'Run tests'), true);
+  await page.until("document.querySelector('.pane.focused .pane-label')?.textContent.includes('Run tests')", 'other terminal');
+  await page.eval('uploads.shift().batch.complete()');
+  assert.equal(await output(), expected + 'hello\x16');
+  assert.deepEqual(page.errors, []);
 });

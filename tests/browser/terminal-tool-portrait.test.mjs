@@ -12,17 +12,21 @@ test('portrait transfer control moves its progress without toggling on drag', as
   await page.until(present('.pane.focused .xterm'), 'terminal open');
   await page.eval(`(async () => {
     const { fileTransferView } = await import('/js/ui/transfer-list.js');
-    fileTransferView(document.querySelector('.shell-notes'), {}).operation('Image', () => {}, 'Sending');
+    const { frameBar } = await import('/js/frames/app/frame.js');
+    fileTransferView(document.querySelector('.shell-notes'), {
+      center: frameBar().transfers, retain() {}, device: () => ({ name: 'Host' }),
+    }).operation('Image', () => {}, 'Sending');
   })()`);
-  const button = '.shell-notes .transfer-list > button';
+  const button = 'body > .transfer-trigger';
   const start = await centre(page, button);
   await touchDrag(page, start, [60, 160]);
   const [x, y] = await centre(page, button);
   assert.ok(Math.abs(x - 60) < 3 && Math.abs(y - 160) < 3);
   assert.ok(await page.eval(`(() => {
     const button = document.querySelector('${button}');
-    const note = button.nextElementSibling.getBoundingClientRect();
-    return button.ariaExpanded === 'false' && note.top > 160 && note.left >= 0 && note.right <= innerWidth;
+    const note = document.querySelector('.transfer-feedback').getBoundingClientRect();
+    return !document.querySelector('.shell-notes .transfer-list') && !button.matches('[aria-expanded=true]')
+      && note.top > 160 && note.left >= 0 && note.right <= innerWidth;
   })()`));
   await tap(page, [x, y]);
   await page.until(present(button + '[aria-expanded=true]'), 'tap still expands');

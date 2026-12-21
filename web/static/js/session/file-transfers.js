@@ -64,10 +64,14 @@ export class FileTransfers {
     this.jobs.push(job);
     this.render();
     return {
-      update: (detail) => {
+      update: (detail, done, size) => {
         if (job.phase !== 'operation') return;
+        const moving = size != null && job.size != null;
         job.operation.detail = detail;
-        this.render();
+        job.done = done;
+        job.size = size;
+        if (moving) this.presentation.moved?.(job);
+        else this.render();
       },
       finish: (detail, tone, result) => {
         if (job.phase !== 'operation' || !this.jobs.includes(job)) {
@@ -346,6 +350,7 @@ export class FileTransfers {
 
   moved(job, done) {
     job.done = done;
+    job.request.batch?.progress?.(done);
     this.presentation.moved?.(job);
   }
 
@@ -356,6 +361,7 @@ export class FileTransfers {
     if (job.phase === 'waiting') {
       job.phase = 'ended';
       job.problem = problem;
+      if (job.request.batch?.grouped) this.jobs = this.jobs.filter(other => other !== job);
       job.request.batch?.complete?.(problem);
       this.render();
       return;
@@ -387,6 +393,7 @@ export class FileTransfers {
     this.presentation.closeConflict?.();
     const { batch } = job.request;
     job.phase = 'ended';
+    if (batch?.grouped) this.jobs = this.jobs.filter(other => other !== job);
     job.problem = why;
     this.current = null;
     if (why) this.abortWriter(job);

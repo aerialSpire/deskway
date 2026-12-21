@@ -188,6 +188,7 @@ class Peer extends FakePeer {
         }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
+          if (t === 'image_cache') channel.message({ t: 'image_cache_dir', r, dir: directory, absolute: '/tmp/images' });
           if (t === 'job_start' && message.op.query === 'README') channel.message({ t: 'job_started', r, job: 10 });
           if (t === 'job_start' && ['copy', 'move'].includes(message.op.kind)) channel.message({ t: 'job_started', r, job: 11 });
           if (t === 'job_next' && message.job === 11) channel.message({ t: 'job_update', r, job: 11, state: 'done',
@@ -321,8 +322,9 @@ await setLanguage(query.get('lang'));
 browserAppearance();
 installAppFeel();
 const update = () => setDevices(hosts.filter(({ absent }) => !absent).map(({ device }) => device));
-if (!query.has('lateDevices')) update();
 const example = query.get('example');
+if (example === 'mac-images') hosts[0].device.os = 'macos';
+if (!query.has('lateDevices')) update();
 const account = parity ? 'shell-parity' : example ? `${example}-fixture` : query.has('portrait') ? 'portrait-fixture' : allHeld ? 'held-fixture' : 'fixture';
 if (example === 'switcher' && !query.has('portrait') && !localStorage.getItem('deskway.terminals.' + account)) {
   localStorage.setItem('deskway.terminals.' + account, JSON.stringify({ workspace: { version: 1, epoch: null, layout: emptyLayout() } }));

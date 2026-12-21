@@ -10,7 +10,7 @@ import { FileTransfers } from '../session/file-transfers.js';
 import { Progress, percent } from './progress.js';
 import { draggable } from './floating.js';
 
-// The workspace queue and the full-screen transfer center each move with their own notices.
+// A portrait transfer control moves together with its notice.
 export function transferDrag(button, container) {
   let origin, dragged;
   draggable(button, {
@@ -98,7 +98,7 @@ export class TransferList {
   constructor(stack, transfers, reveal, { center, device, retain } = {}) {
     Object.assign(this, { center, device, retain });
     this.reveal = reveal;
-    if (stack) {
+    if (stack && !center) {
       this.el = h('div', { class: 'transfer-list' });
       keepEvents(this.el, ['pointerdown', 'pointermove', 'touchstart', 'contextmenu', 'wheel']);
       stack.append(this.el);
@@ -108,12 +108,13 @@ export class TransferList {
     this.rows = new Map();
   }
 
+  dismiss(...jobs) { this.transfers.dismiss(...jobs); }
+
   render(jobs, current) {
     if (this.center) {
       this.retain(this.transfers.unfinished);
-      this.center.update(this, jobs.filter(job => job.request.direction && !job.request.relay), this.device());
-      jobs = jobs.filter(job => !job.request.direction);
-      current = null;
+      this.center.update(this, jobs.filter(job => !job.request.relay && !job.request.batch?.grouped), this.device());
+      return;
     }
     if (!this.el) return;
     if (!jobs.length) {
@@ -165,12 +166,15 @@ export class TransferList {
 
   card(job) {
     const { direction } = job.request;
-    const name = direction === 'upload' ? safeText(job.request.name) : job.request.name;
+    const name = direction === 'upload' && !job.operation ? safeText(job.request.name) : job.request.name;
     if (job.operation && !(direction === 'download' && job.operation.tone === 'ok')) {
       const { cancel, detail, tone } = job.operation;
+      const pct = cancel && job.size != null ? percent(job.done, job.size) : null;
+      const retry = job.retryImages?.run;
       // An operation can outlast the language it started in.
       const text = value => typeof value === 'function' ? value() : value;
-      return { label: text(name), detail: text(detail), tone, close: cancel
+      return { label: text(name), detail: text(detail), tone, pct,
+        actions: retry ? [{ text: t('common.retry'), retry: true, run: retry }] : [], close: cancel
         ? { label: t('common.cancel'), run: cancel }
         : { label: t('common.close'), run: () => this.transfers.dismiss(job) } };
     }
@@ -228,9 +232,9 @@ export class TransferList {
 
   moved(job) {
     if (job.phase === 'interrupted') return;
-    if (this.center && job.request.direction) return this.center.moved();
+    if (this.center) return this.center.moved();
     const row = this.rows.get(job);
-    row?.setDetail(this.detail(job));
+    row?.setDetail(job.operation?.detail ?? this.detail(job));
     row?.setPercent(percent(job.done, job.size));
   }
 
