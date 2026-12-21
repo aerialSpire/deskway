@@ -345,6 +345,7 @@ test('desktop keyboard image shows transfer progress and failure without pasting
   await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
   await pickKeyboardImage(page);
   await page.until("document.querySelector('.transfer-feedback')?.textContent.includes('screen.png')", 'transfer card');
+  await page.until("fixture.clipboardFiles[0]?.t === 'put'", 'image transfer');
   await page.eval("fixture.desktopFileMessage({ t: 'err', id: fixture.clipboardFiles[0].id, why: 'timeout' })");
   await page.until(`document.querySelector('.transfer-feedback[data-status=failed]')?.textContent.includes(${q('xfer.why.timeout')})`, 'transfer failure');
   assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);

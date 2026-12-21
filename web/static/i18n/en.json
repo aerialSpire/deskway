@@ -935,7 +935,7 @@
   "settings.notifyClosed": "Also when Deskway is closed",
   "settings.notifyClosedNote": "Sent through your browser’s push service.",
   "notify.configure": "Configure",
-  "notify.independent": "Send alerts for this account even when browser notifications are off.",
+  "notify.independent": "Works without browser alerts.",
   "settings.pushPending": "Connecting to the push service…",
   "settings.pushTimeout": "Push timed out. Check your network or use a webhook.",
   "settings.pushUnavailable": "Push is unavailable in this browser. You can use a webhook.",
