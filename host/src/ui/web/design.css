@@ -548,8 +548,8 @@ button { cursor: pointer; }
 .input.on-dark::placeholder { color: var(--dark-quiet); }
 
 /* Give the eye its own space beside the input, leaving its autofill controls room. */
-.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline: 0 var(--s1); }
-.password-field > .input { height: 100%; min-width: 0; border: 0; background: transparent; outline: none; }
+.password-field { display: flex; align-items: center; padding-inline: 0 var(--s1); }
+.password-field > .input { flex: 1; height: 100%; min-width: 0; border: 0; background: transparent; outline: none; }
 .password-field > input::-ms-reveal { display: none; }
 /* In a compact field the eye button is the small one, inside the field's border; it still takes a
    compact square of presses. */

@@ -261,10 +261,23 @@ test('password visibility in web and host forms', async (t) => {
   const value = 'An example password';
   const typeOf = (selector) => page.eval(`document.querySelector(${lit(selector + ' input')}).type`);
   const toggle = async (selector, pointer = click) => pointer(page, await centre(page, selector + ' button'));
+  const checkEyePosition = async (selector) => {
+    assert.ok(await page.eval(`(() => {
+      const field = document.querySelector(${lit(selector)});
+      const button = field.querySelector('button');
+      // A password manager may insert a helper beside the input.
+      button.before(document.createElement('span'));
+      const box = field.getBoundingClientRect();
+      const eye = button.getBoundingClientRect();
+      return eye.left >= field.querySelector('input').getBoundingClientRect().right &&
+        eye.right <= box.right && Math.abs(eye.top + eye.bottom - box.top - box.bottom) < 2;
+    })()`), 'the eye stays centered beside the password inside the field');
+  };
   await t.test('web sign-in masks its password before submission', async () => {
     await load();
     await page.eval(`import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); })`);
     const field = '.login .password-field';
+    await checkEyePosition(field);
     await page.eval('document.querySelector(' + lit(field + ' input') + ').value = ' + lit(value));
     await toggle(field, tap);
     assert.equal(await page.eval(`(() => {
@@ -321,6 +334,7 @@ test('password visibility in web and host forms', async (t) => {
     await loadHost('panel', 'zh-Hant', 380, 700);
     await page.eval(`render(${lit({ name: 'Office PC', enrolled: false, online: false, workspaces: [] })})`);
     const field = '#login .password-field';
+    await checkEyePosition(field);
     await toggle(field);
     await page.eval(`setLang(${lit({ lang: 'en', dict: HOST_TEXTS.en })})`);
     assert.equal(await page.eval('document.querySelector("#login .password-toggle").getAttribute("aria-label")'), HOST_TEXTS.en['password.hide']);
