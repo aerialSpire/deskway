@@ -78,19 +78,24 @@ export class ImageSend {
 
   prepare() {
     const { target } = this;
+    if (this.failed) this.failed.run = null;
     const transfers = this.transfers() ?? (this.operations ??= fileTransferView(this.stack, {}));
     const controller = new AbortController();
     const finish = (detail, tone) => {
       if (!this.batches.delete(preparation)) return false;
-      if (detail) task.finish(detail, tone);
+      if (tone === 'bad' && preparation.retry && this.target === target) {
+        // Only the last failed batch in the current terminal can be sent again.
+        const retryImages = this.failed = { run: preparation.retry };
+        task.finish(detail, tone, { retryImages, release: () => { retryImages.run = null; } });
+      } else if (detail) task.finish(detail, tone);
       else task.remove();
       return true;
     };
     const cancel = () => {
       const detail = this.pick?.preparation === preparation ? null : t('files.transfer.cancelled');
-      if (finish(detail)) controller.abort();
+      if (finish(detail, 'muted')) controller.abort();
     };
-    const task = transfers.operation(t('terminal.images'), cancel, t('terminal.imagePreparing'));
+    const task = transfers.operation(t('terminal.images'), cancel, t('terminal.imagePreparing'), { direction: 'upload', images: true });
     const preparation = { task, finish, cancel, signal: controller.signal, target };
     this.batches.add(preparation);
     return preparation;
@@ -106,6 +111,11 @@ export class ImageSend {
       else other = true;
     }
     if (other) this.note(t('kb.imageFormats'));
+    if (candidates.length && !this.ready && this.target?.waitForUpload) {
+      preparation ??= this.prepare();
+      await preparation.target.waitForUpload();
+      if (preparation.signal.aborted || this.target !== preparation.target) return;
+    }
     if (!candidates.length || !this.ready) {
       if (candidates.length) this.note(t('files.disconnected'));
       preparation?.finish();
@@ -129,6 +139,13 @@ export class ImageSend {
       if (large) this.note(t('terminal.imageTooLarge'));
       if (!images.length) { finish(); return; }
       if (this.target !== target || !target.imagesReady) throw new Error();
+      preparation.retry = () => {
+        if (this.failed?.run !== preparation.retry || this.target !== target || !target.imagesReady) {
+          this.note(t('files.disconnected'));
+          return;
+        }
+        return this.send(images.map(image => image.blob), true);
+      };
       await target.sendImages(images, preparation);
     } catch {
       finish(t('terminal.imageUploadFailed'), 'bad');
@@ -136,6 +153,7 @@ export class ImageSend {
   }
 
   cancel(target) {
+    if (this.failed && (!target || target === this.target)) this.failed.run = null;
     for (const job of this.batches) if (!target || job.target === target) job.cancel();
     if (this.pick && (!target || this.pick.target === target)) this.pick.cancelled = true;
   }

@@ -59,6 +59,32 @@ function reading(raw, index) {
   return path && { path, index, length: raw.length };
 }
 
+// A table can wrap both columns independently. Keep two separate hit areas so
+// the intervening description never becomes part of the link.
+function* tablePaths(text, positions) {
+  for (let i = 1, start = 0; i < text.length; i++) {
+    if (positions[i].y === positions[i - 1].y) continue;
+    const row = text.slice(start, i).trimEnd();
+    const end = start + row.length;
+    start = i;
+    const head = /\S {2,}(\S+(?: \S+)* \()((?:[a-z]:[\\/]|\/)[^\s()]+)$/i.exec(row);
+    if (!head) continue;
+    const first = end - head[2].length;
+    const column = positions[first - head[1].length].x;
+    let next = i;
+    while (next < text.length && positions[next].y === positions[i].y && positions[next].x < column) next++;
+    if (positions[next]?.y !== positions[i].y || positions[next].x !== column || !/\S {2,}$/.test(text.slice(i, next))) continue;
+    const tail = /^([^\s()\\/]+\.[a-z][a-z\d]{0,11})\)/i.exec(text.slice(next));
+    if (!tail || positions[next + tail[1].length].y !== positions[i].y) continue;
+    const path = terminalPath(head[2] + tail[1]);
+    if (!path) continue;
+    for (const [index, word] of [[first, head[2]], [next, tail[1]]]) {
+      const part = { path, index, length: word.length };
+      yield { ...part, paths: [part], word };
+    }
+  }
+}
+
 // Each path in `text` with its readings, most likely first, and the word as shown.
 // `breaks` are where a program broke the text onto its next row: a word that
 // crosses them is read whole first, then as shorter runs of its parts. A path
@@ -66,8 +92,11 @@ function reading(raw, index) {
 // spelling was not found.
 // Offsets stay those of the source text.
 export function* pathTokens(text, positions, breaks = []) {
+  const table = positions ? [...tablePaths(text, positions)] : [];
+  yield* table;
   for (const match of text.matchAll(tokens)) {
     const word = match[0];
+    if (table.some(part => match.index < part.index + part.length && match.index + word.length > part.index)) continue;
     const target = word.replace(/^\[[^\]]*\]\(/, '');
     const raw = unquote(target);
     const index = match.index + word.length - target.length + target.indexOf(raw);

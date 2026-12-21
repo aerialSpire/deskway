@@ -18,7 +18,7 @@ test('changing language keeps the open folder, input and terminal', async t => {
     await press('.view-card .files-bar [aria-label=Search]');
     await page.send('Input.insertText', { text: 'draft' });
     await page.eval("window.field = document.querySelector('.view-card .files-search input')");
-    await page.until(visible('.transfer-list .x-name'), 'search in progress');
+    await page.until(visible('.transfer-feedback .x-name'), 'search in progress');
     const path = () => page.eval(`[...document.querySelectorAll('.view-card .files-path button')].map(button => {
       const { x, y, width, height } = button.getBoundingClientRect();
       return [x, y, width, height];
@@ -37,10 +37,10 @@ test('changing language keeps the open folder, input and terminal', async t => {
       assert.deepEqual(await path(), bounds, 'breadcrumb positions in ' + lang);
       await capture(page, 'mounted-' + lang + '-' + phone);
       assert.ok(await page.eval(`import('/js/core/i18n.js').then(({ t }) => {
-        const tasks = document.querySelector('.transfer-list');
-        const toggle = tasks.querySelector(':scope > button');
+        const tasks = document.querySelector('.transfer-feedback');
+        const toggle = document.querySelector('.transfer-trigger');
         const label = t('files.transfer.list', { n: 1 });
-        return toggle.ariaLabel === label && toggle.innerText === (${phone} ? '' : label)
+        return toggle.ariaLabel === label && toggle.dataset.tip === t('files.transfer.title')
           && tasks.innerText.includes(t('files.search'))
           && tasks.innerText.includes(t('common.loading')) && document.querySelector('.files-surface [data-state=loading] p').textContent === t('common.loading');
       })`), 'the running search follows the language');

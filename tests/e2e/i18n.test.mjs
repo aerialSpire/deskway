@@ -710,7 +710,7 @@ export const area = {
 
         await L.v(`s.sendFiles([${file}])`);
 
-        await L.until(`s.el.xferCard?.matches('.ok')`, 'completed upload');
+        await L.until(`s.el.xferCard?.matches('[data-status=done]')`, 'completed upload');
 
         await xferCard('completed upload', label, paste);
 

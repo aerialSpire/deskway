@@ -1,41 +1,35 @@
 .transfer-trigger { position: relative; }
+body:has(.keypad:not(.collapsed), .terminal-tool[data-layout="portrait"]:not([hidden]) .keypad) {
+  --transfer-room: var(--transfer-keyboard-room, 0px);
+}
 body > .transfer-trigger {
   position: fixed; z-index: 32; right: max(var(--s3), env(safe-area-inset-right));
-  bottom: calc(var(--tool-keyboard-room, 0px) + var(--s3) + env(safe-area-inset-bottom));
+  bottom: calc(var(--transfer-room, 0px) + var(--s3) + env(safe-area-inset-bottom));
   --btn-face: var(--level-float); --btn-h: var(--h-control); box-shadow: var(--shadow-dialog);
 }
-:root:not([data-layout="portrait"]) body:has(.transfer-feedback) > .transfer-trigger { visibility: hidden; }
+:root:not([data-layout="portrait"]) body:has(> .transfer-trigger:not([hidden])) > .transfer-feedback {
+  margin-bottom: calc(var(--h-control) + var(--s2));
+}
 .transfer-list > button > svg:first-child { display: none; }
 :root[data-layout="portrait"] {
-  & .shell-notes > .transfer-list {
-    --transfer-x: initial; --transfer-y: initial;
-    width: 0; min-height: 0; pointer-events: none;
-  }
-  & body:has(> .transfer-trigger:not([hidden])) .shell-notes > .transfer-list {
-    --transfer-x: calc(100vw - 2 * var(--h-compact) - var(--s5));
-  }
-  & .shell-notes > .transfer-list > button > svg:first-child { display: block; }
-  & .shell-notes > .transfer-list > button > :not(:first-child) { display: none; }
-  & :is(body > .transfer-trigger, body:has(> .transfer-trigger) > .transfer-feedback, .shell-notes > .transfer-list > *) {
+  & :is(body > .transfer-trigger, body:has(> .transfer-trigger) > .transfer-feedback) {
     --ball: var(--h-compact);
-    --floor: calc(100dvh - var(--tool-keyboard-room, 0px) - env(safe-area-inset-bottom) - var(--s3));
+    --floor: calc(100dvh - var(--transfer-room, 0px) - env(safe-area-inset-bottom) - var(--s3));
     --x: clamp(max(var(--s3), env(safe-area-inset-left)), var(--transfer-x, 100vw), 100vw - var(--ball) - max(var(--s3), env(safe-area-inset-right)));
     --y: clamp(env(safe-area-inset-top) + var(--s3), var(--transfer-y, var(--floor) - var(--h-row) - var(--ball)), var(--floor) - var(--ball));
     position: fixed; inset: var(--y) auto auto var(--x); pointer-events: auto;
   }
-  & :is(body > .transfer-trigger, .shell-notes > .transfer-list > button) {
+  & body > .transfer-trigger {
     --btn-h: var(--ball); width: var(--ball); height: var(--ball); padding: 0; border-radius: 50%; touch-action: none;
     background: var(--level-float); color: var(--accent); border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-float);
   }
-  & :is(body:has(> .transfer-trigger) > .transfer-feedback, .shell-notes > .transfer-list > div) {
-    width: min(var(--w-session-note), 100vw - 2 * var(--s3));
+  & body:has(> .transfer-trigger) > .transfer-feedback {
     left: clamp(var(--s3), var(--x) + var(--ball) - var(--w-session-note), 100vw - var(--w-session-note) - var(--s3));
     top: auto; bottom: calc(100dvh - var(--y) + var(--s2));
     max-height: min(35dvh, var(--y) - env(safe-area-inset-top) - var(--s3)); overflow-y: auto;
   }
-  & body[data-transfer-below]:has(> .transfer-trigger) > .transfer-feedback,
-  & .shell-notes > .transfer-list[data-transfer-below] > div {
+  & body[data-transfer-below]:has(> .transfer-trigger) > .transfer-feedback {
     top: calc(var(--y) + var(--ball) + var(--s2)); bottom: auto;
     max-height: min(35dvh, var(--floor) - var(--y) - var(--ball) - var(--s2));
   }
@@ -84,17 +78,37 @@ body > .transfer-trigger {
 .transfer-main progress { width: 100%; height: 5px; accent-color: var(--accent); }
 .transfer-row[data-status=failed] .transfer-detail { color: var(--danger); }
 .transfer-row[data-status=pending] .transfer-detail { color: var(--warn); }
-.transfer-row .transfer-primary { max-width: 30vw; white-space: normal; height: auto; min-height: var(--h-compact); overflow-wrap: anywhere; --btn-face: var(--accent-soft); color: var(--accent); }
+.transfer-row .transfer-primary { max-width: min(40vw, 150px); --btn-face: var(--accent-soft); color: var(--accent); }
+.transfer-row .transfer-primary, .transfer-feedback > .btn:not(.icon) {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .transfer-more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--s1); }
 .transfer-more .btn { max-width: 100%; white-space: normal; height: auto; min-height: var(--h-compact); }
 .transfer-clear { align-self: flex-end; color: var(--quiet); }
 .transfer-feedback {
-  position: fixed; bottom: calc(var(--tool-keyboard-room, 0px) + var(--s3) + env(safe-area-inset-bottom));
-  right: max(var(--s3), env(safe-area-inset-right)); max-width: calc(100vw - 2 * var(--s3));
+  position: fixed; bottom: calc(var(--transfer-room, 0px) + var(--s3) + env(safe-area-inset-bottom));
+  right: max(var(--s3), env(safe-area-inset-right)); width: min(var(--w-session-note), 100vw - 2 * var(--s3));
   z-index: 32; padding: var(--s1);
 }
 .transfer-feedback > .btn { flex: none; white-space: nowrap; }
-.transfer-feedback .transfer-summary { flex: 1 1 auto; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; --btn-face: transparent; --btn-border: transparent; }
+.transfer-feedback:not([data-status]) .transfer-summary, .transfer-feedback[data-status=failed] .transfer-summary {
+  height: auto; padding-block: var(--s1);
+}
+.transfer-feedback .transfer-summary > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.transfer-feedback:not([data-status]) .transfer-summary { text-align: start; }
+.transfer-feedback .x-name { font-weight: 500; }
+.transfer-feedback .x-detail { font-size: var(--fs-caption); color: var(--quiet); }
+.transfer-feedback .x-pct { font-variant-numeric: tabular-nums; }
+.transfer-feedback progress {
+  display: block; width: 100%; margin-top: var(--s1); height: 4px;
+  border: 0; border-radius: var(--r-capsule); overflow: hidden; appearance: none; background: var(--level-well);
+}
+.transfer-feedback progress::-webkit-progress-bar { background: var(--level-well); }
+.transfer-feedback progress::-webkit-progress-value { background: var(--accent); }
+.transfer-feedback progress::-moz-progress-bar { background: var(--accent); }
+.transfer-feedback[data-status=done] .transfer-summary { color: var(--ok); }
+.transfer-feedback[data-status=failed] .x-name { color: var(--warn); }
+.transfer-feedback .transfer-summary { flex: 1 1 auto; min-width: 0; --btn-face: transparent; --btn-border: transparent; }
 @media (max-width: 540px) {
   .transfer-panel:popover-open {
     inset: auto 0 0; width: 100%; max-height: 78dvh; padding-bottom: max(var(--s3), env(safe-area-inset-bottom));
@@ -105,3 +119,10 @@ body > .transfer-trigger {
 }
 [data-touch] .transfer-panel .btn { min-height: 42px; }
 [data-touch] .transfer-panel .icon { min-width: 42px; }
+@media (max-height: 440px) and (orientation: landscape) {
+  .transfer-panel:popover-open {
+    inset-block: env(safe-area-inset-top) auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
+  }
+  .transfer-rows { flex: none; }
+}

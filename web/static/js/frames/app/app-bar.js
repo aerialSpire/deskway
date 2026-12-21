@@ -103,6 +103,12 @@ export function appBar(actions) {
     end, captionLine());
   let pageAccount;
 
+  function placeTransfers() {
+    const floating = el.hidden || appLayout.get() === 'portrait';
+    const parent = floating ? document.body : end;
+    if (transfers.trigger.parentElement !== parent) parent.prepend(transfers.trigger);
+  }
+
   function label(button, text) {
     setAttr(button, 'aria-label', text);
     setAttr(button, 'data-tip', text);
@@ -124,6 +130,7 @@ export function appBar(actions) {
     language.refresh();
     theme.refresh();
     account.relabel();
+    placeTransfers();
     transfers.relabel(state.me?.user);
   }
 
@@ -162,8 +169,7 @@ export function appBar(actions) {
     hide(hidden) {
       if (el.hidden === hidden) return;
       el.hidden = hidden;
-      if (hidden) document.body.append(transfers.trigger);
-      else end.prepend(transfers.trigger);
+      placeTransfers();
     },
     relabel,
   };

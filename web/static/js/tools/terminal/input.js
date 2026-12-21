@@ -1,4 +1,6 @@
 import { byId as $, h } from '../../core/dom.js';
+import { CONTROLLER_MAC } from '../../core/env.js';
+import { t } from '../../core/i18n.js';
 import { Keyboard, terminalKeyboardSink } from '../../ui/input/keyboard.js';
 import { OnscreenKeyboard } from '../../ui/input/onscreen-keyboard.js';
 import { TouchTerminal } from '../../ui/terminal/touch-terminal.js';
@@ -36,6 +38,60 @@ export function terminalInput({ account, root, source, files, links, orientation
   keyboard.bind();
   osk.showManually(false);
 
+  const desktopInput = event => active && !touch() && event.target === pane?.term?.textarea && !blocked();
+  let pasteKey;
+  stage.addEventListener('paste', event => {
+    if (!desktopInput(event)) return;
+    const ctrlV = pasteKey === event.target;
+    pasteKey = undefined;
+    if (!ctrlV && event.clipboardData?.getData('text/plain')) return;
+    const sent = osk.images.fromClipboard(event.clipboardData);
+    if (!sent && !ctrlV) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!sent) target().typeKey({ key: 'v', ctrl: true });
+  }, { capture: true, signal });
+
+  // Let the browser deliver Ctrl+V as a trusted paste, even without clipboard-read
+  // permission or host program detection. Keep xterm from sending Ctrl+V as well.
+  stage.addEventListener('keydown', event => {
+    pasteKey = undefined;
+    if (!desktopInput(event) || CONTROLLER_MAC || event.isComposing || event.shiftKey || event.metaKey
+        || event.ctrlKey === event.altKey || event.key.toLowerCase() !== 'v') return;
+    if (event.ctrlKey) {
+      pasteKey = event.target;
+      event.stopPropagation();
+      return;
+    }
+    if (target().options.program() !== 'claude-code') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) paste(pane.terminal, undefined, event);
+  }, { capture: true, signal });
+  window.addEventListener('keyup', () => { pasteKey = undefined; }, { signal });
+
+  async function paste(terminal, insert, shortcut) {
+    const attachment = terminal.attachment;
+    const current = () => active && pane?.terminal === terminal && terminal.attachment === attachment && !blocked();
+    try {
+      const items = await navigator.clipboard.read?.();
+      const text = items?.find(item => item.types.includes('text/plain'));
+      const image = items?.find(item => item.types.includes('image/png'));
+      if (image && (shortcut || !text)) {
+        const blob = await image.getType('image/png');
+        if (current()) osk.images.send([blob], true);
+        return;
+      }
+      if (insert) {
+        const value = text ? await (await text.getType('text/plain')).text() : await navigator.clipboard.readText();
+        if (current()) insert(value);
+      }
+    } catch {
+      if (current()) toast(t('clip.readDenied'));
+    }
+    if (shortcut && current()) target().typeKey({ key: shortcut.key, ctrl: shortcut.ctrlKey, alt: shortcut.altKey });
+  }
+
   function access() {
     const id = pane?.terminal.link.device.id;
     return id && files.access(id);
@@ -56,7 +112,7 @@ export function terminalInput({ account, root, source, files, links, orientation
         localLinks.dispose();
         view.useTouch(true);
       } else {
-        view.closeTerminalTools();
+        if (view.interaction) view.closeTerminalTools();
         view.useTouch(false);
         localLinks.install();
       }
@@ -74,6 +130,7 @@ export function terminalInput({ account, root, source, files, links, orientation
   window.addEventListener('blur', () => { osk.release(); keyboard.release(); }, { signal });
 
   return {
+    paste,
     shortcutTarget: (target) => target === keyboard.box || target === osk.typer,
     get keyboardOpen() { return osk.expanded || osk.compose.opened; },
     closeKeyboard() { if (osk.compose.opened) osk.compose.close(true); else osk.toggle(false); },
@@ -112,7 +169,8 @@ export function terminalInput({ account, root, source, files, links, orientation
         blocked: () => !view.revealed || !terminal.canType || screen.inert,
         searchable: () => view.revealed && !screen.inert,
         context: () => terminal.canType ? pane.id : undefined,
-        imageAccess: () => true, files: () => files.access(link.device.id),
+        imageAccess: () => active && targetPane() === pane, files: () => files.access(link.device.id),
+        waitForUpload: () => files.waitForUpload(link.device.id),
         canUsePaths: () => terminal.attached && link.channel?.allowed && !!row(),
         usePath: (action, path, tap) => tap
           ? links.open({ path, paths: tap.paths }, { row: row(), at: { x: tap.event.clientX, y: tap.event.clientY } })

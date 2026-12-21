@@ -50,6 +50,20 @@ test('a path is read whole across a row break, as written, then with padding or 
     ['C:/My Documents/build-  3.zip', 'C:/My Documents/build-3.zip']);
 });
 
+test('table path links cover only aligned fragments of a parenthesized file', () => {
+  const first = 'abc  PNG (C:/work/report-';
+  const read = second => {
+    const positions = [first, second].flatMap((row, y) => Array.from(row, (_, x) => ({ x, y })));
+    const text = first + second;
+    return [...pathTokens(text, positions, [first.length])]
+      .filter(item => item.path === 'C:/work/report-final.png')
+      .map(item => text.slice(item.index, item.index + item.length));
+  };
+  assert.deepEqual(read('d    final.png)'), ['C:/work/report-', 'final.png']);
+  assert.deepEqual(read('d     final.png)'), []);
+  assert.deepEqual(read('d    final.png'), []);
+});
+
 test('a path resolves to its first reading the computer has, and only a missing one moves on', async () => {
   const word = { paths: [{ path: 'whole' }, { path: 'part' }] };
   const asked = [];

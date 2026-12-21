@@ -1,5 +1,6 @@
 // Upload prepared images to the computer's cache and paste the paths together after the last upload.
-import { t } from '../../core/i18n.js';
+import { fmtSize, t } from '../../core/i18n.js';
+import { percent } from '../progress.js';
 import { typedPath } from './terminal-path.js';
 
 let namePrefix;
@@ -33,18 +34,30 @@ export async function sendImagesTo({ access, os, current, paste }, prepared, { c
     signal.removeEventListener('abort', stop);
     return finish(detail, tone);
   };
-  let done = 0;
-  const batch = { complete: (problem) => {
+  const total = items.reduce((sum, file) => sum + file.size, 0);
+  let done = 0, completedBytes = 0, lastPercent;
+  function progress(offset) {
+    const bytes = completedBytes + offset;
+    const pct = percent(bytes, total);
+    if (pct === lastPercent || signal.aborted) return;
+    lastPercent = pct;
+    task.update(t('files.transfer.upload', { name: fmtSize(bytes) + ' / ' + fmtSize(total) }), bytes, total);
+  }
+  const batch = { grouped: true, progress, complete: (problem) => {
     if (signal.aborted) return;
     if (problem) {
       if (problem === 'cancelled') cancel();
       else if (end(t('terminal.imageUploadFailed'), 'bad')) stop();
       return;
     }
-    const detail = t('terminal.imageUploadProgress', { done: ++done, total: items.length });
-    if (done < items.length) { task.update(detail); return; }
+    completedBytes += items[done++].size;
+    if (done < items.length) {
+      task.update(t('terminal.imageUploadProgress', { done, total: items.length }), completedBytes, total);
+      return;
+    }
     if (end(t('terminal.imageSent'), 'ok') && current()) paste(paths);
   } };
   signal.addEventListener('abort', stop, { once: true });
+  progress(0);
   transfers.uploadTree(items.map((file) => ({ file, path: dir.path, stamp: dir.stamp })), batch);
 }

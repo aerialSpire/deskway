@@ -427,9 +427,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       save();
     },
     copy: copyToClipboard,
-    paste: async (_terminal, insert) => {
-      try { insert(await navigator.clipboard.readText()); } catch { note('clip.denied'); }
-    },
+    paste: input.paste,
     // A plain press opens a link where it belongs; a modifier or the right button asks.
     openLink: (link, event) => links.open(link, { row: paneRow(event), ask: event?.ctrlKey || event?.metaKey || event?.altKey || event?.shiftKey, at: event && { x: event.clientX, y: event.clientY } }),
     askLink: (link, event) => links.open(link, { row: paneRow(event), ask: true, at: { x: event.clientX, y: event.clientY } }),

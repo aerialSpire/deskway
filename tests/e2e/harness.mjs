@@ -394,6 +394,13 @@ export const sessionCardLayout = (p, card) => p.v(`(() => {
     && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight);
   const inside = r.left >= st.left && r.right <= st.right && r.top >= st.top && r.bottom <= st.bottom;
   const stageWidth = st.width;
+  if (el.matches('.transfer-feedback')) {
+    const trigger = document.querySelector('.transfer-trigger').getBoundingClientRect();
+    const clear = trigger.bottom <= r.top || trigger.top >= r.bottom || trigger.left >= r.right || trigger.right <= r.left;
+    return { ok: clear && oneLine && el.scrollWidth <= el.clientWidth && r.left >= 0 && r.right <= innerWidth
+      && r.top >= 0 && r.bottom <= innerHeight && [...el.querySelectorAll('button')].every(button => button.clientWidth > 0),
+      detail: label.textContent + ' (' + r.width + ' px, clear of trigger: ' + clear + ')' };
+  }
   const preview = el.querySelector(':scope > .x-detail');
   if (preview && el.matches('.clip-note')) {
     const body = preview.getBoundingClientRect(), action = el.querySelector('.primary').getBoundingClientRect();

@@ -503,6 +503,10 @@ export class OnscreenKeyboard extends PortraitPanel {
       box.style.right = `${Math.max(0, stage.right - right)}px`;
       bottom = box.getBoundingClientRect().top;
     }
+    // Global transfer controls live outside the tool's keyboard layout.
+    if (key?.height && stage.height) {
+      document.body.style.setProperty('--transfer-keyboard-room', Math.max(0, innerHeight - bottom) + 'px');
+    }
     if (this.placeSurface) this.placeSurface({ stage, bottom });
     else if (area && content.placeIme) {
       surface.style.inset = '';

@@ -24,7 +24,7 @@ export function transferCenter() {
   trigger.popoverTargetElement = panel;
   const list = h('div', { class: 'transfer-rows' });
   const live = new Map();
-  let key, language, history = [], filter = '', feedback, timer, frame;
+  let key, language, history = [], filter = '', feedback, timer, frame, showing;
   const opened = () => panel.isConnected && panel.matches(':popover-open');
   function close() {
     if (!opened()) return false;
@@ -50,7 +50,7 @@ export function transferCenter() {
   panel.addEventListener('beforetoggle', event => {
     if (event.newState !== 'open') return;
     closeDropdown();
-    feedback?.remove();
+    dismissFeedback();
     draw();
   });
 
@@ -68,7 +68,7 @@ export function transferCenter() {
       if (!owners.has(owner)) owners.set(owner, []);
       owners.get(owner).push(job);
     }
-    for (const [owner, jobs] of owners) owner.transfers.dismiss(...jobs);
+    for (const [owner, jobs] of owners) owner.dismiss(...jobs);
     persist();
     refresh();
   }
@@ -99,25 +99,66 @@ export function transferCenter() {
     }
   }
 
-  function notify(record) {
-    if (opened()) return;
+  function dismissFeedback() {
     clearTimeout(timer);
     feedback?.remove();
-    const action = record.owner.card(record.job).actions?.find(action => !action.secondary);
-    feedback = h('div', { class: 'transfer-feedback', role: 'status' },
-      button(t('files.transfer.' + record.outcome) + ' · ' + record.name, toggle, 'transfer-summary'),
-      action && button(action.text, () => { feedback.remove(); run(record, action); }),
-      iconButton(ICONS.close, t('common.close'), () => feedback.remove()));
+    if (showing) delete showing.paintFeedback;
+    feedback = showing = undefined;
+  }
+
+  // One surface for the current task and its outcome. Updates leave the buttons
+  // in place so a progress tick cannot interrupt a press.
+  function notify(record) {
+    dismissFeedback();
+    if (opened() || record.outcome === 'cancelled') return;
+    const { owner, job, outcome } = record;
+    const card = owner.card(job);
+    const action = card.actions?.find(action => !action.secondary);
+    const title = h('span', { class: 'x-name' });
+    const detail = h('span', { class: 'x-detail' });
+    const pct = h('span', { class: 'x-pct' });
+    const progress = h('progress', { max: 100 });
+    const summary = button(title, toggle, 'transfer-summary');
+    summary.append(detail, progress);
+    showing = record;
+    feedback = h('div', { class: 'transfer-feedback', role: 'status', 'data-status': outcome, 'data-clipboard': job.request.clipboard },
+      summary, !outcome && pct,
+      action && button(action.text, () => { dismissFeedback(); run(record, action); }, job.request.clipboard ? 'primary' : ''),
+      !outcome && card.close && button(card.close.label, card.close.run, 'transfer-cancel'),
+      iconButton(outcome ? ICONS.close : ICONS.chevron, t(outcome ? 'common.close' : 'computer.collapse'), dismissFeedback));
+    if (outcome) {
+      const message = job.request.images || job.request.clipboard ? card.detail : t('files.transfer.' + outcome) + ' · ' + record.name;
+      if (outcome === 'failed' || job.request.clipboard) {
+        setText(title, message);
+        if (card.detail !== message) setText(detail, card.detail || card.label);
+        progress.hidden = true;
+      } else setText(summary, message);
+      if (outcome !== 'failed') timer = setTimeout(dismissFeedback, job.request.clipboard && !action ? 2500 : 4800);
+    } else {
+      record.paintFeedback = () => {
+        const status = owner.card(job);
+        setText(title, record.name);
+        setText(detail, status.detail || '');
+        pct.hidden = progress.hidden = status.pct == null;
+        if (!pct.hidden) {
+          setText(pct, status.pct + '%');
+          progress.value = status.pct;
+        }
+      };
+      record.paintFeedback();
+    }
+    feedback.addEventListener('mousedown', event => event.preventDefault());
     document.body.append(feedback);
-    timer = setTimeout(() => { feedback.remove(); feedback = undefined; }, 4800);
   }
 
   function update(owner, jobs, device) {
     if (!key) return;
     let changed = false;
+    let notice;
     const present = new Set(jobs);
     for (const [job, record] of live) {
       if (record.owner === owner && !present.has(job)) {
+        if (record === showing) dismissFeedback();
         live.delete(job);
         changed = true;
         if (record.time) {
@@ -130,11 +171,14 @@ export function transferCenter() {
     for (const job of jobs) {
       let record = live.get(job);
       if (!record) {
-        const { name, direction, destination } = job.request;
-        record = { owner, job, name, direction, destination, device: device.name };
+        const { direction, destination } = job.request;
+        record = { owner, job, direction, destination, device: device.name };
         live.set(job, record);
+        if (!notice || notice.phase === 'waiting') notice = record;
       }
+      record.name = typeof job.request.name === 'function' ? job.request.name() : job.request.name;
       if (record.phase !== job.phase) {
+        if (record === showing || record.phase === 'waiting') notice = record;
         record.phase = job.phase;
         changed = true;
       }
@@ -146,10 +190,16 @@ export function transferCenter() {
         : job.problem || job.operation?.tone === 'bad' ? 'failed' : job.save ? 'pending'
         : job.browserDownload ? 'browser' : 'done';
       history.unshift(record);
-      if (record.outcome !== 'cancelled') notify(record);
+      notice = record;
     }
     if (!changed) return moved();
     prune();
+    if (notice) {
+      // Queued files shouldn't hide the currently progressing upload.
+      const running = active().find(item => item.phase !== 'waiting');
+      if (running && notice.phase === 'waiting') return;
+      notify(running && notice.outcome === 'done' ? running : notice);
+    }
   }
 
   function prune() {
@@ -160,6 +210,7 @@ export function transferCenter() {
   }
 
   function route(record) {
+    if (!record.direction) return record.device;
     const here = t('files.transfer.here');
     return record.direction === 'upload' ? here + ' → ' + record.device
       : record.device + ' → ' + (record.destination || here);
@@ -174,7 +225,7 @@ export function transferCenter() {
     const filename = h('bdi', { title: name }, h('span', {}, name.slice(0, name.length - suffix.length)), suffix);
     const main = h('div', { class: 'transfer-main' }, filename,
       h('span', { class: 'transfer-route' }, route(record)), progress, detail);
-    const el = h('div', { class: 'transfer-row', 'data-status': outcome }, entryIcon('file', name), main);
+    const el = h('div', { class: 'transfer-row', 'data-status': outcome }, entryIcon(job?.request.images ? 'image' : 'file', name), main);
     const actions = card?.actions ?? [];
     const primary = actions.find(action => !action.secondary);
     if (primary) el.append(button(primary.text, () => run(record, primary), 'transfer-primary'));
@@ -262,6 +313,7 @@ export function transferCenter() {
     frame ??= requestAnimationFrame(() => {
       frame = undefined;
       status();
+      showing?.paintFeedback?.();
       if (opened()) for (const item of active()) item.paint?.();
     });
   }
@@ -274,9 +326,7 @@ export function transferCenter() {
       language = currentLang();
       if (key !== next) {
         close();
-        clearTimeout(timer);
-        feedback?.remove();
-        feedback = undefined;
+        dismissFeedback();
         live.clear();
         if (key) tabStore.remove(key);
         key = next;
@@ -290,6 +340,11 @@ export function transferCenter() {
             .map(item => item.outcome === 'pending' ? { ...item, outcome: 'failed' } : item);
         } catch { /* A damaged history never blocks the app bar. */ }
       }
+      for (const record of active()) {
+        const { name } = record.job.request;
+        if (typeof name === 'function') record.name = name();
+      }
+      if (showing) notify(showing);
       refresh();
     },
   };

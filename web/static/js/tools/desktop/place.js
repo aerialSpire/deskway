@@ -6,6 +6,7 @@
 // refresh(), drop(), destroy(), get computer, get remote, problem() }.
 import { t } from '../../core/i18n.js';
 import { state } from '../../frames/app/state.js';
+import { frameBar } from '../../frames/app/frame.js';
 import { noDesktop } from '../../pages/common.js';
 import { offerMessage } from '../../models/offer-message.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
@@ -51,7 +52,7 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     if (remote && remote.link !== link) drop();
     const trouble = problem();
     if (!trouble && link && !remote) {
-      remote = new RemoteDesktop({ link, area: slot, use: (id) => source.use(id), layered,
+      remote = new RemoteDesktop({ link, area: slot, use: (id) => source.use(id), layered, transferCenter: frameBar().transfers,
         end,
         dropFiles: dropFiles && ((files) => dropFiles(computer, files)),
         notice: (next) => { said = next ?? undefined; refresh(); changed?.(); } });
