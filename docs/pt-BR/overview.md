@@ -138,7 +138,7 @@ Pressione **Command+J** ou **Alt+Shift+J**, respectivamente, para ir ao próximo
 As Configurações listam os atalhos para rolar até o início ou o fim e para selecionar o texto do terminal.
 Ao digitar na pesquisa, as ações correspondentes também aparecem, com seus atalhos, depois dos terminais encontrados.
 
-Ative **Notificações do terminal** nas Configurações para receber uma notificação do sistema quando um terminal começar
+Em **Notificações**, ative o Web Push e **Notificações do terminal** para receber uma notificação do sistema quando um terminal começar
 a aguardar uma resposta ou terminar sem que ninguém tenha visto o resultado. Uma espera só conta após cinco
 segundos. Nenhuma notificação chega enquanto uma página do Deskway deste navegador estiver em primeiro plano ou enquanto o terminal
 estiver em foco no Deskway Shell do computador. **Também com o Deskway fechado** entrega a notificação por

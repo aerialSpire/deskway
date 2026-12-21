@@ -95,7 +95,7 @@ for (const lang of LANGS) {
         if (width === 760) {
           await activate(page, '.app-bar-account');
           const items = await page.eval("[...document.querySelectorAll('.app-bar-account + .menu:popover-open :is(.menu-item-label, .menu-label)')].map(el => el.textContent.trim())");
-          for (const key of ['lang.label', 'appearance.label', 'scanOpen.title']) assert.ok(items.includes(WEB_TEXTS[lang][key]), key);
+          for (const key of ['lang.label', 'appearance.label', 'notify.title', 'scanOpen.title']) assert.ok(items.includes(WEB_TEXTS[lang][key]), key);
           await activate(page, '.app-bar-account');
         }
         if (theme === (width === 760 ? 'dark' : 'light')) await capture(page, `window-title-computers-${lang}-${width}`);
@@ -219,7 +219,7 @@ test('the installed workspace matches the browser caption and keeps one icon str
       return { color: color.backgroundColor, backgrounds, count: icons.length, strokes: [...new Set(strokes)] };
     })()`);
     assert.deepEqual(result.backgrounds, Array(5).fill(result.color), theme);
-    assert.equal(result.count, 4);
+    assert.equal(result.count, 5);
     assert.deepEqual(result.strokes, ['non-scaling-stroke 1.2px']);
   }
 });

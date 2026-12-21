@@ -16,7 +16,11 @@ const thinIcon = (shape) => `<svg class="chrome-icon" width="12" height="12" vie
 
 const keyboardIcon = shape => `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/>${shape}</svg>`;
 
+const bell = path => `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.2 16.5a2 2 0 0 0 3.6 0M10 2v1${path}"/></svg>`;
+
 export const ICONS = {
+  bell: bell('M10 3a5 5 0 0 0-5 5c0 3-1 4-2 6h14c-1-2-2-3-2-6a5 5 0 0 0-5-5Z'),
+  bellOff: bell('M2 2l16 16M5.3 6.1Q5 7 5 8c0 3-1 4-2 6h11M8 3.4A5 5 0 0 1 15 8q0 2 .9 3.8'),
   filter: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h14l-5.5 6.5V15l-3 1.5v-6z"/></svg>',
   // The Shell uses these small glyphs beside terminal text.
   plusThin: thinIcon('<path d="M1 6h10M6 1v10"/>'),
@@ -137,6 +141,15 @@ export function listRow({ icon, choice, name, sub, end, onclick, link = false, d
 }
 
 // One setting: what it is, a line under it (text or an element), and its control at the end.
+// A switch row: its words, an optional line under them, the switch.
+export function switchMarkup(id, withNote) {
+  const label = h('span', { id: `setting-${id}-label`, class: withNote ? '' : 'tip-text' });
+  const note = withNote && h('span', { class: 'sub', id: label.id + '-hint' });
+  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': label.id, 'aria-describedby': note?.id,
+    'data-keyboard-focus': true }, h('span'));
+  return { el: h('label', { class: 'setting-row dense' }, note ? h('span', {}, label, note) : label, button), label, note, button };
+}
+
 export const settingRow = (label, sub, control) => h('div', { class: 'setting-row' },
   h('div', {}, h('div', {}, label), sub === null || sub === undefined ? null : h('div', { class: 'sub' }, sub)),
   control);

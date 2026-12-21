@@ -19,7 +19,7 @@ import (
 // A wait counts once it has lasted waitingDelay, so a question answered at once never notifies.
 // What each computer's terminals last asked is kept across its reconnects, so a reconnect says
 // nothing again; the first status after the server starts only records it. A terminal notifies
-// at most once per notifyInterval, whatever its program reports.
+// at most once per type per notifyInterval.
 
 // waitingDelay is a variable for tests.
 var waitingDelay = 5 * time.Second
@@ -28,6 +28,11 @@ const (
 	notifyInterval = 30 * time.Second
 	pushSenders    = 8 // web pushes sent at once
 )
+
+type notificationKey struct {
+	attentionKey
+	state string
+}
 
 type attentionKey struct {
 	device   string
@@ -100,17 +105,19 @@ type pushTarget struct {
 // notify tells every browser of the computer's owner, as described above.
 func (s *Server) notify(key attentionKey, state string) {
 	owner, _ := s.store.DeviceOwner(key.device)
-	if owner == "" || s.ctx.Err() != nil {
+	prefs := s.store.notificationPrefs(owner)
+	if owner == "" || s.ctx.Err() != nil || !prefs.Notifications || prefs.Muted[state] {
 		return
 	}
 	subscriptions := s.store.pushSubscriptions(owner)
 	s.mu.Lock()
 	host := s.hosts[key.device]
-	if host == nil || time.Since(s.notified[key]) < notifyInterval {
+	event := notificationKey{key, state}
+	if host == nil || time.Since(s.notified[event]) < notifyInterval {
 		s.mu.Unlock()
 		return
 	}
-	s.notified[key] = time.Now()
+	s.notified[event] = time.Now()
 	msg := proto.Msg{Type: proto.TypeNotify, Device: key.device, Terminal: key.terminal, State: state, Count: s.attentionCountLocked(owner)}
 	for _, t := range host.terminals {
 		if t.ID == key.terminal {

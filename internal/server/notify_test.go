@@ -70,7 +70,9 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 	defer func(d time.Duration) { waitingDelay = d }(waitingDelay)
 	waitingDelay = 800 * time.Millisecond
 	f := signalingFixture(t)
-	hidden := f.browserSocket(f.srv.URL, f.signedIn("me"))
+	browser := f.signedIn("me")
+	want(t, "enable local", f.status(browser, "POST", "/api/notifications", map[string]any{"action": "enable", "local": true}), 200)
+	hidden := f.browserSocket(f.srv.URL, browser)
 	front := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	front.send(proto.Msg{Type: proto.TypeVisible, On: true})
 	waitVisible(t, f.s, 1)
@@ -114,6 +116,44 @@ func TestHiddenPagesHearOfNewAttentionOnce(t *testing.T) {
 	hidden.none(proto.TypeNotify, "")
 }
 
+func TestNotificationTypesAndCooldown(t *testing.T) {
+	f := signalingFixture(t)
+	me := f.signedIn("me")
+	page := f.browserSocket(f.srv.URL, me)
+	f.hostSocket(f.srv.URL, "pc1")
+	page.next(proto.TypeDevices)
+	const path = "/api/notifications"
+	want(t, "invalid type", f.status(me, "POST", path, map[string]string{"action": "mute", "event": "test"}), 400)
+	want(t, "mute done", f.status(me, "POST", path, map[string]string{"action": "mute", "event": "done"}), 200)
+	want(t, "enable", f.status(me, "POST", path, map[string]any{"action": "enable", "local": true}), 200)
+	want(t, "pause", f.status(me, "POST", path, testWebhookRequest{Action: "disable"}), 200)
+	var saved Store
+	if err := readState(f.data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	prefs := saved.notificationPrefs(f.id("me"))
+	if prefs.Notifications || !prefs.Muted[proto.AttentionDone] {
+		t.Fatalf("paused preferences on disk: %+v", prefs)
+	}
+	want(t, "resume", f.status(me, "POST", path, map[string]any{"action": "enable", "local": true}), 200)
+	key := attentionKey{"pc1", 1}
+	f.s.notify(key, proto.AttentionDone)
+	page.none(proto.TypeNotify, "")
+	for _, state := range []string{proto.AttentionFailed, proto.AttentionWaiting} {
+		f.s.notify(key, state)
+		if got := page.next(proto.TypeNotify); got.State != state {
+			t.Fatalf("got %q, want %q", got.State, state)
+		}
+		f.s.notify(key, state)
+		page.none(proto.TypeNotify, "")
+	}
+	want(t, "unmute done", f.status(me, "POST", path, map[string]string{"action": "unmute", "event": "done"}), 200)
+	f.s.notify(key, proto.AttentionDone)
+	if got := page.next(proto.TypeNotify); got.State != proto.AttentionDone {
+		t.Fatalf("unmuted result: %+v", got)
+	}
+}
+
 func TestASubscribedBrowserIsPushedInsteadOfItsPages(t *testing.T) {
 	record := &pushRecord{}
 	f := signalingFixture(t)
@@ -128,6 +168,15 @@ func TestASubscribedBrowserIsPushedInsteadOfItsPages(t *testing.T) {
 	want(t, "subscribe", f.status(browser, "PUT", "/api/push", sub), http.StatusNoContent)
 	h := f.hostSocket(f.srv.URL, "pc1")
 	page.next(proto.TypeDevices)
+	key := attentionKey{"pc1", 1}
+	f.s.notify(key, proto.AttentionFailed)
+	f.s.mu.Lock()
+	_, sent := f.s.notified[notificationKey{key, proto.AttentionFailed}]
+	f.s.mu.Unlock()
+	if sent {
+		t.Fatal("a push subscription bypassed the default-off switch")
+	}
+	want(t, "enable push", f.status(browser, "POST", "/api/notifications", testWebhookRequest{Action: "enable"}), 200)
 	h.send(attentionStatus(nil))
 
 	h.send(attentionStatus(map[uint64]string{1: proto.AttentionFailed}))

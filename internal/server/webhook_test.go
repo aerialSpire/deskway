@@ -19,8 +19,23 @@ func TestNotificationSettings(t *testing.T) {
 	me, other := f.signedIn("me"), f.signedIn("other")
 	const path = "/api/notifications"
 	want(t, "signed out", f.status(f.browser(), "GET", path, nil), 401)
+	want(t, "no channel", f.status(me, "POST", path, testWebhookRequest{Action: "enable"}), 200)
+	if f.s.store.notificationPrefs(f.id("me")).Notifications {
+		t.Fatal("enabled without a channel")
+	}
 	want(t, "unsafe URL", f.status(me, "POST", path, testWebhookRequest{Action: "webhook", URL: "http://example.com", Format: "json"}), 400)
 	want(t, "save", f.status(me, "POST", path, testWebhookRequest{Action: "webhook", URL: "https://example.com/secret", Format: "text"}), 200)
+	if f.s.store.notificationPrefs(f.id("me")).Notifications {
+		t.Fatal("saving a channel enabled notifications")
+	}
+	want(t, "enable", f.status(me, "POST", path, testWebhookRequest{Action: "enable"}), 200)
+	if !f.s.store.notificationPrefs(f.id("me")).Notifications || f.s.store.notificationPrefs(f.id("other")).Notifications {
+		t.Fatal("wrong account setting")
+	}
+	want(t, "pause", f.status(me, "POST", path, testWebhookRequest{Action: "disable"}), 200)
+	if f.s.store.notificationPrefs(f.id("me")).Notifications {
+		t.Fatal("still sending")
+	}
 	for _, c := range []*http.Client{me, other} {
 		res := f.do(c, "GET", path, nil)
 		data, _ := io.ReadAll(res.Body)
@@ -97,6 +112,7 @@ func TestWebhookWithoutBrowser(t *testing.T) {
 	defer receiver.Close()
 	f.s.webhookClient = receiver.Client()
 	f.s.store.mu.Lock()
+	f.s.store.Users[f.id("me")].Notifications = true
 	f.s.store.Users[f.id("me")].Webhook = &webhookConfig{receiver.URL, "json"}
 	f.s.store.mu.Unlock()
 	host := f.hostSocket(f.srv.URL, "pc1")

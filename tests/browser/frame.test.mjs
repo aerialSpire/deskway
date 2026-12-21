@@ -269,7 +269,7 @@ test('in an installed window the bar is the title bar and page titles stay out o
 test('the frame stands where its baseline says in the four modes', { timeout: 120000 }, async (t) => {
   const { page, loadControllerWindows } = await launch(t);
   const file = new URL('./baselines/frame.json', import.meta.url);
-  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-language', '.app-bar-theme',
+  const parts = ['.app-bar', '.app-bar-brand', '.tool-switch', '.app-bar-capsule', '.app-bar-notifications', '.app-bar-language', '.app-bar-theme',
     '.app-bar-settings', '.app-bar-account', '.page .heading', '.page .heading h1'];
   const seen = {};
   for (const [mode, [width, height, touch], overlay] of [['landscape', [1280, 800, false], false], ['landscape-window', [1280, 800, false], true],
@@ -287,7 +287,7 @@ test('the frame stands where its baseline says in the four modes', { timeout: 12
     const portrait = mode.startsWith('portrait');
     assert.ok(seen[mode][portrait ? '.app-bar-capsule' : '.tool-switch'], mode);
     assert.equal(seen[mode][portrait ? '.tool-switch' : '.app-bar-capsule'], null, mode);
-    for (const part of ['language', 'theme', 'settings']) assert.ok(seen[mode]['.app-bar-' + part], mode + ' ' + part);
+    for (const part of ['notifications', 'language', 'theme', 'settings']) assert.ok(seen[mode]['.app-bar-' + part], mode + ' ' + part);
     for (const theme of ['light', 'dark']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await settle(page);
@@ -558,12 +558,12 @@ test('direct controls fit beside native buttons at narrow caption widths', { tim
       await page.metrics(390, 844, true, 1);
       await insets(page, { right, height: 40 });
       await settle(page);
-      const boxes = await page.eval(`['capsule','language','theme','settings','account'].map(part => {
+      const boxes = await page.eval(`['capsule','notifications','language','theme','settings','account'].map(part => {
         const { left, right, width } = document.querySelector('.app-bar-' + part).getBoundingClientRect();
         return [left, right, width];
       })`);
       const shown = boxes.filter(box => box[2]);
-      assert.equal(shown.length, right <= 156 ? 5 : right <= 192 ? 4 : 3, mode + right + JSON.stringify(boxes));
+      assert.equal(shown.length, right <= 156 ? 6 : right <= 192 ? 5 : 4, mode + right + JSON.stringify(boxes));
       assert.ok(await page.eval(visible('.tool-menu > svg:last-child')), 'keep the tool switch arrow');
       assert.ok(shown.every(([x, end], i) => x >= (shown[i-1]?.[1] ?? 0) && end <= 390 - right), mode + right + JSON.stringify(boxes));
       if (right === 138) await capture(page, 'narrow-' + mode);

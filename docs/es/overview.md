@@ -141,7 +141,7 @@ Pulsa **Command+J** o **Alt+Shift+J**, respectivamente, para ir al siguiente ter
 Configuración enumera los atajos de teclado para desplazarse al principio o al final y para seleccionar el texto del terminal.
 Al escribir en la búsqueda, después de los terminales encontrados aparecen también las acciones coincidentes, con sus atajos de teclado.
 
-Activa **Notificaciones del terminal** en Configuración para recibir una notificación del sistema cuando un terminal empiece
+En **Notificaciones**, activa Web Push y **Notificaciones del terminal** para recibir una notificación del sistema cuando un terminal empiece
 a esperar una respuesta, o cuando termine sin que nadie haya visto su resultado. Una espera cuenta a partir de los cinco
 segundos. No llega ninguna notificación mientras una página de Deskway de este navegador está en primer plano, ni mientras el
 terminal tiene el foco en Deskway Shell en el equipo. **También con Deskway cerrado** entrega la notificación por web push a

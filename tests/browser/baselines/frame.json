@@ -19,6 +19,12 @@
       38
     ],
     ".app-bar-capsule": null,
+    ".app-bar-notifications": [
+      1081,
+      10,
+      32,
+      32
+    ],
     ".app-bar-language": [
       1117,
       10,
@@ -76,6 +82,12 @@
       38
     ],
     ".app-bar-capsule": null,
+    ".app-bar-notifications": [
+      958,
+      4,
+      32,
+      32
+    ],
     ".app-bar-language": [
       994,
       4,
@@ -128,6 +140,12 @@
       117,
       38
     ],
+    ".app-bar-notifications": [
+      206,
+      10,
+      32,
+      32
+    ],
     ".app-bar-language": [
       242,
       10,
@@ -177,8 +195,14 @@
     ".app-bar-capsule": [
       12,
       1,
-      48,
+      36,
       38
+    ],
+    ".app-bar-notifications": [
+      68,
+      4,
+      32,
+      32
     ],
     ".app-bar-language": [
       104,

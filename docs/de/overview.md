@@ -141,7 +141,7 @@ Mit **Command+J** bzw. **Alt+Shift+J** springen Sie computer체bergreifend zum n�
 In den Einstellungen finden Sie die Tastenkombinationen, um zum Anfang oder Ende zu scrollen und Terminaltext auszuw채hlen.
 W채hrend Sie in die Suche tippen, erscheinen nach den gefundenen Terminals auch passende Aktionen samt Tastenkombination.
 
-Aktivieren Sie in den Einstellungen **Terminal-Benachrichtigungen**, um eine Systembenachrichtigung zu erhalten, sobald ein Terminal
+Aktivieren Sie unter **Benachrichtigungen** Web Push und **Terminal-Benachrichtigungen**, um eine Systembenachrichtigung zu erhalten, sobald ein Terminal
 auf eine Antwort wartet oder fertig wird, ohne dass jemand das Ergebnis angesehen hat. Als Warten gilt ein Terminal nach f체nf
 Sekunden. Es kommt keine Benachrichtigung, solange eine Deskway-Seite dieses Browsers im Vordergrund ist oder das Terminal auf dem
 Computer in Deskway Shell den Fokus hat. **Auch wenn Deskway geschlossen ist** stellt die Benachrichtigung per Web-Push 체ber den

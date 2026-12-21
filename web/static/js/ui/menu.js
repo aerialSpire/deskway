@@ -1,5 +1,5 @@
 // Menus: one layout for every item (its icon in a column every item of the menu keeps, its words, what it says on
-// the right, its check last) and no menu inside a menu. A few related choices are a labelled group in place
+// the right, its check last) with a side menu for languages. A few related choices are a labelled group in place
 // (`heading`); many choices open a choice dialog from one item (choice-dialog.js).
 import { h, svg, visibleArea } from '../core/dom.js';
 import { ICONS } from './controls.js';
@@ -59,12 +59,22 @@ document.defaultView?.addEventListener('keydown', (event) => {
   dismissTips();
 }, true);
 
-function placeMenu(menu, anchor, { x, y, w, h }, { vertical, gap, start, preferAbove }) {
+function placeMenu(menu, anchor, { x, y, w, h }, { vertical, gap, start, preferAbove, parent }) {
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const top = clamp(vertical.bottom + gap, y + gap, y + h - gap);
   const bottom = clamp(vertical.top - gap, y + gap, y + h - gap);
   const below = y + h - top - gap, above = bottom - y - gap;
   menu.style.setProperty('--menu-viewport-width', `${w}px`);
+  if (parent) {
+    const left = parent.left - gap - menu.offsetWidth;
+    const right = parent.right + gap;
+    if (left >= x || right + menu.offsetWidth <= x + w) {
+      menu.style.maxHeight = `${Math.max(0, h - 2 * gap)}px`;
+      menu.style.left = `${left >= x ? left : right}px`;
+      menu.style.top = `${clamp(anchor.top - gap, y + gap, y + h - gap - menu.offsetHeight)}px`;
+      return;
+    }
+  }
   const up = preferAbove || (below < menu.scrollHeight && above > below);
   menu.style.maxHeight = `${Math.max(0, up ? above : below)}px`;
   const { width, height } = menu.getBoundingClientRect();
@@ -74,7 +84,7 @@ function placeMenu(menu, anchor, { x, y, w, h }, { vertical, gap, start, preferA
 
 // Every menu opens in the top layer, beside its button or at open({ x, y }). A key survives redraws.
 export function dropdown(key, button, items, {
-  align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false, onClose,
+  align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false, onClose, submenuOf,
 } = {}) {
   const viewport = window.visualViewport;
   const classes = ['menu', !button && 'point-menu', compact && 'compact', className];
@@ -110,10 +120,12 @@ export function dropdown(key, button, items, {
     if (!placeable()) { close(); return; }
     // Floating and point menus both use viewport coordinates, even inside a zoomed table.
     menu.style.zoom = 1 / (menu.parentElement.currentCSSZoom || 1);
+    const trigger = submenuOf?.() ?? button;
     const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y, width: 0 }
-      : pinned?.anchor ?? button.getBoundingClientRect();
+      : pinned?.anchor ?? trigger.getBoundingClientRect();
     if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
     placeMenu(menu, anchor, visibleArea(), {
+      parent: submenuOf && trigger.parentElement.getBoundingClientRect(),
       vertical: verticalAnchor?.getBoundingClientRect() ?? anchor, start: !!point || align === 'start',
       gap: point ? 0 : parseFloat(getComputedStyle(menu).getPropertyValue('--s1')), preferAbove: preferAbove?.(),
     });
@@ -147,9 +159,9 @@ export function dropdown(key, button, items, {
     viewport?.removeEventListener('scroll', place);
     resize?.disconnect();
     redraw.disconnect();
-    if (restore) button?.focus({ preventScroll: true });
+    if (restore) (submenuOf?.() ?? button)?.focus({ preventScroll: true });
     offEscape();
-    current = null;
+    if (!submenuOf) current = null;
     onClose?.();
   }
 
@@ -171,11 +183,13 @@ export function dropdown(key, button, items, {
   }
 
   function open(at) {
-    if (!menu.hidden || !placeable() || (!button && !at)) return;
+    if (!menu.hidden || !placeable() || (!button && !at && !submenuOf)) return;
     if (!build()) return;
-    closeDropdown();
+    if (!submenuOf) {
+      closeDropdown();
+      current = { key, wrap, close };
+    }
     point = at ?? null;
-    current = { key, wrap, close };
     offEscape = onEscape(menu, close);
     menu.hidden = false;
     menu.showPopover();

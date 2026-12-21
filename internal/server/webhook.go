@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +17,11 @@ import (
 
 	"deskway/internal/proto"
 )
+
+type notificationPreferences struct {
+	Notifications bool            `json:"notifications,omitempty"`
+	Muted         map[string]bool `json:"muted_notifications,omitempty"`
+}
 
 type webhookConfig struct {
 	URL    string
@@ -38,7 +44,10 @@ func (s *Store) webhook(user string) *webhookConfig {
 
 func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	user, browser := userOf(r), browserOf(r)
-	var in struct{ Action, URL, Format string }
+	var in struct {
+		Action, URL, Format, Event string
+		Local                      bool
+	}
 	if r.Method == http.MethodGet {
 		in.Action = "read"
 	} else if !sameOriginJSON(w, r) || !decodeBody(w, r, 8192, &in) {
@@ -48,6 +57,25 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	hook := current
 	switch in.Action {
 	case "read":
+	case "mute", "unmute":
+		if !proto.ValidAttention(in.Event) {
+			http.Error(w, "invalid notification type", http.StatusBadRequest)
+			return
+		}
+		if err := s.store.setNotifications(user, browser, in.Event, in.Action == "unmute"); err != nil {
+			storeError(w, err)
+			return
+		}
+	case "enable", "disable":
+		on := in.Action == "enable"
+		if on && !in.Local && hook == nil && len(s.store.pushSubscriptions(user)) == 0 {
+			writeJSON(w, map[string]bool{"needsChannel": true})
+			return
+		}
+		if err := s.store.setNotifications(user, browser, "", on); err != nil {
+			storeError(w, err)
+			return
+		}
 	case "webhook", "format", "clear":
 		if in.Action != "clear" {
 			if in.Action == "format" {
@@ -94,11 +122,39 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid action", 400)
 		return
 	}
-	reply := map[string]any{"push": s.store.pushOf(browser) != nil}
+	prefs := s.store.notificationPrefs(user)
+	reply := map[string]any{"enabled": prefs.Notifications, "muted": prefs.Muted, "push": s.store.pushOf(browser) != nil}
 	if hook != nil {
 		reply["format"] = hook.Format
 	}
 	writeJSON(w, reply)
+}
+
+func (s *Store) notificationPrefs(user string) notificationPreferences {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u := s.Users[user]; u != nil {
+		return u.notificationPreferences
+	}
+	return notificationPreferences{}
+}
+
+func (s *Store) setNotifications(user, browser, event string, on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.liveControllerLocked(user, browser) || s.Users[user] == nil {
+		return errNoBrowser
+	}
+	u := *s.Users[user]
+	if event == "" {
+		u.Notifications = on
+	} else {
+		muted := make(map[string]bool)
+		maps.Copy(muted, u.Muted)
+		muted[event] = !on
+		u.Muted = muted
+	}
+	return s.commitLocked(func() { s.Users[user] = &u })
 }
 
 func (s *Store) setWebhook(user, browser string, current, hook *webhookConfig) error {

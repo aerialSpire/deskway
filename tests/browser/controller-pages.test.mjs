@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { click, keyboardOf } from '../browser-input.mjs';
+import { click, hover, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
 import { capture, settle, launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
@@ -48,11 +48,93 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   }
 });
 
+test('the account menu shows languages only on its second level', async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(960, 720, false, 1);
+  await load({ lang: 'en', touch: false });
+  await page.eval("import('/js/pages/login.js').then(({ showLogin }) => { showLogin(); })");
+  const trigger = '.app-bar-account';
+  const languages = '.menu:popover-open .menu-item[aria-haspopup=menu]';
+  await activate(page, trigger);
+  assert.equal(await page.eval("document.querySelectorAll('.menu:popover-open [lang]').length"), 0);
+  await hover(page, languages);
+  await page.until("document.querySelectorAll('.menu:popover-open').length === 2", 'language submenu on hover');
+  assert.ok(await page.eval(`(() => {
+    const item = document.querySelector(${lit(languages)});
+    const main = item.parentElement.getBoundingClientRect();
+    const sub = document.querySelector('.menu:popover-open [lang]').parentElement.getBoundingClientRect();
+    const middle = selector => {
+      const rect = item.querySelector(selector).getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+    return Math.abs(middle('.menu-item-label') - middle('.menu-item-hint svg')) < 1
+      && sub.right <= main.left && sub.left >= 0 && sub.top >= 0 && sub.bottom <= innerHeight;
+  })()`));
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.menu:popover-open [lang]')].map(el => el.lang)"), LANGS);
+  assert.equal(await page.eval("document.querySelector('.menu:popover-open [lang][aria-checked=true]').lang"), 'en');
+  await hover(page, '.menu:popover-open [lang=ja]');
+  await capture(page, 'language-submenu');
+  await keyboardOf(page).key('Escape');
+  await page.until(`document.querySelector(${lit(languages)}) && document.querySelectorAll('.menu:popover-open').length === 1`, 'back to the main menu');
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.metrics(360, 720, true, 1);
+  await settle(page);
+  await activate(page, languages);
+  await page.until("document.querySelector('.menu:popover-open [lang=zh-Hans]')", 'touch submenu');
+  await tap(page, await centre(page, '.menu:popover-open [lang=zh-Hans]'));
+  await page.until("document.documentElement.lang === 'zh-Hans' && !document.querySelector('.menu:popover-open')", 'language selected');
+});
+
+test('the bell opens notification settings without a channel and shares the account switch', async (t) => {
+  const { page, load } = await launch(t);
+  await load({ lang: 'zh-Hans' });
+  await page.eval(`(async () => {
+    const { state, registerPage } = await import('/js/frames/app/state.js');
+    const { renderNotifications } = await import('/js/pages/notifications.js');
+    const { renderAccount } = await import('/js/pages/account.js');
+    registerPage('notifications', renderNotifications);
+    state.me = { user: 'lin', display: 'Lin', notifications: false };
+    window.channel = false;
+    window.fetch = async (path, options) => {
+      if (path === '/api/push') return Response.json({});
+      if (!options.body) return Response.json({});
+      const { action, event } = JSON.parse(options.body);
+      if (action === 'mute' || action === 'unmute') return Response.json({ muted: { [event]: action === 'mute' } });
+      return Response.json(channel ? { enabled: action === 'enable' } : { needsChannel: true });
+    };
+    renderAccount();
+    window.bell = document.querySelector('.app-bar-notifications');
+    window.message = () => document.querySelector('.toast')?.textContent;
+    bell.click();
+  })()`);
+  await page.until("document.querySelector('[data-page=notifications]') && message()?.includes('请先开启')", 'choose a channel');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-page=notifications] .section-title')]
+    .map(title => [title.textContent.split(' · ')[0], title.nextElementSibling.className])`), [['通知类型', 'list'], ['Web Push', 'list'], ['Webhook', 'list']]);
+  assert.equal(await page.eval("bell.getAttribute('aria-pressed')"), 'false');
+  await page.until("document.querySelector('#setting-notify-done-label')", 'notification types');
+  await page.eval(`window.types = [...document.querySelectorAll('[aria-labelledby^="setting-notify-"][role=switch]')]
+    .filter(button => button.getAttribute('aria-labelledby') !== 'setting-notify-label');
+    window.selected = () => types.map(button => button.getAttribute('aria-checked'))`);
+  assert.deepEqual(await page.eval('selected()'), ['true', 'true', 'true']);
+  await page.eval('types[1].click()');
+  await page.until("selected()[1] === 'false'", 'mute completed tasks');
+  await page.eval(`window.toggle = document.querySelector('[aria-labelledby="setting-notifications-label"]');
+    channel = true; bell.click()`);
+  await page.until("toggle.getAttribute('aria-checked') === 'true' && message()?.includes('已开启')", 'notifications on');
+  assert.equal(await page.eval("bell.getAttribute('aria-pressed')"), 'true');
+  await page.eval('toggle.click()');
+  await page.until("bell.getAttribute('aria-pressed') === 'false' && message()?.includes('已关闭')", 'notifications off');
+  assert.equal(await page.eval("toggle.getAttribute('aria-checked')"), 'false');
+  assert.deepEqual(await page.eval('selected()'), ['true', 'false', 'true']);
+  await page.eval('types[1].click()');
+  await page.until("selected()[1] === 'true'", 'restore completed tasks');
+});
+
 test('a stalled push subscription leaves local notifications and webhook settings usable', async (t) => {
   const { page, load } = await launch(t);
   await load();
   await page.eval(`(async () => {
-    const { settingsRows } = await import('/js/frames/workspace/settings-rows.js');
+    const { renderNotifications } = await import('/js/pages/notifications.js');
     localStorage.setItem('deskway.notify', '1');
     Object.defineProperty(Notification, 'permission', { value: 'granted' });
     const registration = { pushManager: {
@@ -71,13 +153,10 @@ test('a stalled push subscription leaves local notifications and webhook setting
       methods.push(options.method);
       return Response.json(url === '/api/push' ? { key: 'key' } : { format: 'text' });
     };
-    const settings = settingsRows({});
-    settings.render();
-    const [local, push, hook] = settings.notify;
-    document.body.append(local, push, hook);
-    window.master = local.querySelector('button');
-    window.background = push.querySelector('button');
-    window.configure = hook.querySelector('button');
+    renderNotifications();
+    window.master = document.querySelector('[aria-labelledby="setting-notify-label"]');
+    window.background = document.querySelector('[aria-labelledby="setting-push-label"]');
+    window.configure = document.querySelector('[data-page="notifications"] .list:last-child .btn');
   })()`);
   await page.until('!background.disabled', 'push available');
   await page.eval('background.click()');
@@ -113,7 +192,7 @@ test('account notifications save a masked webhook and test the stored destinatio
   const { page, load } = await launch(t);
   await load({ lang: 'zh-Hans' });
   await page.eval(`(async () => {
-    const { showNotifications } = await import('/js/pages/notifications.js');
+    const { showWebhook } = await import('/js/pages/notifications.js');
     window.requests = [];
     window.fetch = async (path, options) => {
       if (path !== '/api/notifications') throw new Error(path);
@@ -121,7 +200,7 @@ test('account notifications save a masked webhook and test the stored destinatio
       if (body) requests.push(body);
       return Response.json(!body ? {} : body.format ? { format: body.format } : true);
     };
-    showNotifications();
+    showWebhook();
   })()`);
   await page.until("document.querySelector('.webhook-format .picker')", 'notification settings');
   await page.metrics(360, 720, true, 1);

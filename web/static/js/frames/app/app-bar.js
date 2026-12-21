@@ -3,7 +3,7 @@
 //
 // Start: home and the resource tools share a menu in portrait and have separate buttons in landscape.
 // Middle, in landscape only: the terminals' tabs shrink and scroll without pushing the rest. End, in every layout alike: the
-// language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
+// notifications, language, the appearance and the settings, then the account menu, which always holds all of them as well as Scan to
 // open and the layout switch, so nothing moves into it or out of it as space runs out: CSS width tiers keep the direct
 // actions ahead of optional wording.
 //
@@ -93,12 +93,13 @@ export function appBar(actions) {
   const slot = h('div', { class: 'app-bar-slot' });
   const iconButton = (cls, icon, run) => h('button', { class: `btn icon compact ${cls}`, type: 'button', onclick: run },
     svg(icon));
+  const notifications = iconButton('app-bar-notifications', ICONS.bellOff, actions.notifications);
   const settings = iconButton('app-bar-settings', ICONS.settings, () => actions.settings());
   const account = accountMenu({ ...actions, transfers: transfers.toggle });
   const appearance = browserAppearance();
   const language = barChoice('language', ICONS.globe, (item) => languageItems(item, actions));
   const theme = barChoice('theme', ICONS.appearance, (item) => appearanceItems(item, appearance));
-  const end = h('div', { class: 'app-bar-end' }, transfers.trigger, language.el, theme.el, settings, account.el);
+  const end = h('div', { class: 'app-bar-end' }, transfers.trigger, notifications, language.el, theme.el, settings, account.el);
   const el = h('header', { class: 'app-bar' },
     h('div', { class: 'app-bar-start' }, brand, tools, h('div', { class: 'app-bar-capsule' }, capsule.el, compact.el)),
     slot, h('span', { class: 'app-bar-drag', 'aria-hidden': 'true' }),
@@ -126,6 +127,12 @@ export function appBar(actions) {
     for (const [tool, button] of buttons) {
       label(button, toolName(tool));
     }
+    const on = !!state.me?.notifications;
+    if (notifications.getAttribute('aria-pressed') !== String(on)) {
+      notifications.replaceChildren(svg(on ? ICONS.bell : ICONS.bellOff));
+      setAttr(notifications, 'aria-pressed', on);
+    }
+    label(notifications, t(on ? 'notify.on' : 'notify.off'));
     label(settings, t('terminal.settings'));
     label(language.button, t('lang.label'));
     label(theme.button, t('appearance.label'));
