@@ -185,7 +185,10 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
 
   function create(id, target, events) {
     const label = h('div', { class: 'pane-label' });
-    const holder = holderCard(() => pane.terminal.choose());
+    const holder = holderCard(() => {
+      actions.select(pane);
+      pane.terminal.choose();
+    });
     const screen = h('div', { class: 'emulator' });
     const preview = h('pre', { class: 'terminal-picture', 'aria-hidden': 'true', hidden: !pictures.has(id) }, pictures.get(id));
     const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, preview, holder.el));

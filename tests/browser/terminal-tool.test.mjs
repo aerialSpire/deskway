@@ -799,6 +799,32 @@ test('landscape touch opens the system input from the terminal, without a title 
   await page.until('!document.querySelector(".keypad")', 'mouse layout returns');
 });
 
+test('taking back an unfocused split pane asks before interrupting recent input', async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  await loadTerminalTool('en', { example: 'restored' });
+  await page.until(present('.pane.focused .xterm'), 'first terminal');
+  await activate(page, '.pane.focused [data-pane-action=right]');
+  const choices = '#terminal-computer-dialog[open] .list-row';
+  await page.until(present(choices), 'split destination');
+  assert.ok(await page.clickText(choices, 'Workstation'));
+  await page.until('document.querySelectorAll("#panes .xterm").length === 2', 'second pane focused');
+  await page.eval("controllerShell.take('first', 1, true)");
+  const button = '.pane:not(.focused) .terminal-holder:not([hidden]) button';
+  await page.until(present(button), 'other device holds the first pane');
+  await click(page, await centre(page, button));
+  await page.until(present('#confirm[open]'), 'one click prompts for takeover');
+  assert.ok(await page.eval(present('.pane.focused .terminal-holder:not([hidden])')));
+  await page.eval("controllerShell.delayOutput('first', true)");
+  await activate(page, '#confirm-action');
+  await page.until("controllerShell.attached.includes(1)", 'takeover accepted');
+  assert.ok(await page.eval(present('.pane.focused:not([data-held]) .terminal-opening')));
+  await page.eval("controllerShell.delayOutput('first', false)");
+  await page.until(present('.pane.focused:not([data-held]) .emulator:not(.unrendered) .xterm'), 'first pane resumed');
+  assert.deepEqual(await page.eval(`controllerShell.events.filter(([, m]) => m.t === 'open' && m.id === 1 && m.take)
+    .map(([, m]) => !!m.force)`), [false, true]);
+});
+
 test('a restored tab shows its holder until the person chooses it', { timeout: 30000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1100, 720);
