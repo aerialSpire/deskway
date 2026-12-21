@@ -35,7 +35,14 @@ impl TestTls {
             .distinguished_name
             .push(DnType::CommonName, "localhost");
         let leaf = params.signed_by(&key, &issuer).unwrap();
-        let server = ServerConfig::builder()
+        #[expect(
+            deprecated,
+            reason = "The loopback test peer uses ring and does not need post-quantum key exchange"
+        )]
+        let provider = rustls::crypto::ring::default_provider();
+        let server = ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_no_client_auth()
             .with_single_cert(
                 vec![leaf.der().clone()],
