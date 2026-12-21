@@ -1851,7 +1851,7 @@ test('Settings opens below the app bar and Back restores the workspace', { timeo
       sections: [...settings.querySelectorAll('#settings-fields > section:not([hidden]) > h3')].map((title) => title.textContent),
       general: [...settings.querySelectorAll('#settings-fields > section:first-child .tip-text')].map((label) => label.textContent) };
   })()`);
-  assert.deepEqual(page_, { workspaceVisible: false, under: true, sections: ['General', 'Notifications', 'Desktop', 'Shell', 'Text and history', 'Sidebar'],
+  assert.deepEqual(page_, { workspaceVisible: false, under: true, sections: ['General', 'Desktop', 'Shell', 'Text and history', 'Sidebar'],
     general: ['Language', 'Appearance', 'Layout'] });
   // A Desktop switch keeps the store it always had.
   await page.eval(`document.querySelector('#setting-sound-label').parentElement.querySelector('[role=switch]').click()`);
