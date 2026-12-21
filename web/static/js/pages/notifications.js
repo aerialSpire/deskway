@@ -9,7 +9,15 @@ async function request(action, fields) {
   return response.json();
 }
 
+export function showWebhook() {
+  openNotifications(true);
+}
+
 export function showNotifications() {
+  openNotifications(false);
+}
+
+function openNotifications(webhookOnly) {
   const panel = h('div', { class: 'fields' });
   const status = h('p', { role: 'status' });
   const button = (label, run) => h('button', { class: 'btn compact', onclick: () => perform(run) }, t(label));
@@ -35,14 +43,15 @@ export function showNotifications() {
     mode.value = format || 'json';
     panel.replaceChildren(
       h('p', {}, t('notify.events')),
-      push && h('strong', {}, t('notify.browser')),
-      push && actions(button('notify.test', () => request('test-push'))),
+      !webhookOnly && push && h('strong', {}, t('notify.browser')),
+      !webhookOnly && push && actions(button('notify.test', () => request('test-push'))),
       h('strong', {}, t('notify.account')),
-      url, mode,
+      h('label', {}, 'Webhook URL', url),
+      h('label', {}, t('notify.format'), mode),
       actions(format && button('common.remove', () => request('clear')),
         format && button('notify.test', () => request('test-webhook')),
         button('common.save', () => request('webhook', { url: url.value.trim(), format: mode.value }))));
   }
-  dialog(t('notify.title'), h('div', {}, panel, status), [{ label: t('common.close') }]);
+  dialog(webhookOnly ? 'Webhook' : t('notify.title'), h('div', {}, panel, status), [{ label: t('common.close') }]);
   void perform(() => request());
 }

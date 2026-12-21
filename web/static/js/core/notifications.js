@@ -91,41 +91,61 @@ export const notifyState = () => {
     homeScreen: !usable && appleTouch() };
 };
 
-async function subscription() {
-  const registration = await navigator.serviceWorker.ready;
-  return registration.pushManager.getSubscription();
+// A browser can leave ready or subscribe pending when its push service is unavailable.
+// Limit each wait before continuing, so a late subscription cannot register on the server.
+async function bounded(promise) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new DOMException('Web Push', 'TimeoutError')), 15000);
+  });
+  try { return await Promise.race([promise, timeout]); }
+  finally { clearTimeout(timer); }
 }
 
-// The server's key, read with the state: subscribing must follow the press without a request in between (Safari).
-let serverKey;
+let serverKey, revision = 0;
 
-// Whether this browser receives web pushes now: subscribed, and the server has that subscription.
+// Read the key in advance so subscribe follows the press directly on Safari.
 export async function readPush() {
   if (!notifyState().pushable) return false;
-  const [{ key, endpoint }, sub] = await Promise.all([api('GET', '/api/push').then((res) => res.json()), subscription()]);
+  const [{ key, endpoint }, sub] = await bounded(Promise.all([
+    api('GET', '/api/push').then((res) => {
+      if (!res.ok) throw new Error('push settings');
+      return res.json();
+    }),
+    navigator.serviceWorker.ready.then((reg) => reg.pushManager.getSubscription()),
+  ]));
   serverKey = key;
   return !!sub && sub.endpoint === endpoint;
 }
 
 export async function turnPush(on) {
+  const current = ++revision;
   if (!on) {
-    await (await subscription())?.unsubscribe();
-    await api('DELETE', '/api/push');
+    const res = await bounded(api('DELETE', '/api/push'));
+    if (!res.ok) throw new Error('unsubscribe');
+    const registration = await bounded(navigator.serviceWorker.getRegistration());
+    const sub = await bounded(registration?.pushManager.getSubscription());
+    if (sub && current === revision) await bounded(sub.unsubscribe());
     return;
   }
-  const registration = await navigator.serviceWorker.ready;
-  const sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey });
+  if (!serverKey) await readPush();
+  const registration = await bounded(navigator.serviceWorker.ready);
+  if (current !== revision || !enabled()) return;
+  const sub = await bounded(registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey }));
+  if (current !== revision || !enabled()) return;
   const { endpoint, keys } = sub.toJSON();
-  const res = await api('PUT', '/api/push', { endpoint, p256dh: keys.p256dh, auth: keys.auth });
-  if (!res.ok) { await sub.unsubscribe(); throw new Error('subscribe'); }
+  const res = await bounded(api('PUT', '/api/push', { endpoint, p256dh: keys.p256dh, auth: keys.auth }));
+  if (!res.ok) {
+    if (current === revision) await bounded(sub.unsubscribe());
+    throw new Error(res.status === 400 ? 'unsupported endpoint' : 'subscribe');
+  }
 }
 
-// Turning notifications on asks the browser's permission (this must follow a press); off also ends web pushes.
 export async function turnNotifications(on) {
   if (!on) {
     store.set(KEY, '0');
     forgetNotifyTexts();
-    if (await readPush().catch(() => false)) await turnPush(false);
+    if (notifyState().pushable) await turnPush(false);
   } else if (await Notification.requestPermission() === 'granted') {
     store.set(KEY, '1');
     keepTexts();

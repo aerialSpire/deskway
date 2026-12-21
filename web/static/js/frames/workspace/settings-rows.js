@@ -8,6 +8,7 @@ import { currentLang, LANGS, t } from '../../core/i18n.js';
 import { PICTURES, picture, setPicture } from '../../core/picture.js';
 import { setAttr } from '../../ui/dom-update.js';
 import { pickerRow } from '../../ui/terminal/shell/settings-view.js';
+import { showWebhook } from '../../pages/notifications.js';
 import { notifyState, readPush, turnNotifications, turnPush } from '../../core/notifications.js';
 
 // A switch row: its words, an optional line under them, the switch.
@@ -35,37 +36,58 @@ function switchRow(key, defaultOn, hint) {
   return { el, render };
 }
 
-// Notifications: two switches whose notes say why one cannot be used (core/notifications.js).
 function notificationRows() {
-  let pushed = null, busy = false, failed = false;
   const local = switchMarkup('notify', true), push = switchMarkup('push', true);
-  async function change(action) {
-    busy = true;
-    failed = false;
+  const configure = h('button', { type: 'button', class: 'btn compact', onclick: showWebhook });
+  const hint = h('span', { class: 'sub' });
+  const hook = h('div', { class: 'setting-row dense' }, h('span', {}, 'Webhook', hint), configure);
+  let pushed = null, changingLocal = false, changingPush = false, failure;
+  let revision = 0;
+  async function change(isLocal) {
+    const current = ++revision;
+    changingLocal = isLocal;
+    changingPush = !isLocal;
+    failure = null;
     render();
-    try { await action(); } catch { failed = true; }
-    pushed = await readPush().catch(() => false);
-    busy = false;
-    render();
+    try {
+      if (isLocal) await turnNotifications(!notifyState().on);
+      else await turnPush(!pushed);
+      if (current !== revision) return;
+      pushed = isLocal ? false : !pushed;
+    } catch (err) {
+      if (current !== revision) return;
+      failure = err.name === 'TimeoutError' ? 'settings.pushTimeout'
+        : err.message === 'unsupported endpoint' ? 'settings.pushUnavailable' : 'settings.notifyFailed';
+    } finally {
+      if (current === revision) {
+        changingLocal = changingPush = false;
+        render();
+      }
+    }
   }
-  local.button.onclick = () => change(() => turnNotifications(!notifyState().on));
-  push.button.onclick = () => change(() => turnPush(!pushed));
+  local.button.onclick = () => change(true);
+  push.button.onclick = () => change(false);
   function render() {
     const { usable, blocked, on, pushable, homeScreen } = notifyState();
     local.label.textContent = t('settings.notify');
     push.label.textContent = t('settings.notifyClosed');
+    hint.textContent = t('notify.independent');
+    configure.textContent = t('notify.configure');
     local.note.textContent = t(!usable ? (homeScreen ? 'settings.notifyHomeScreen' : 'settings.notifyUnsupported')
       : blocked ? 'settings.notifyBlocked' : 'settings.notifyNote');
     local.note.classList.toggle('warn', blocked);
-    push.note.textContent = t(failed ? 'settings.notifyFailed' : 'settings.notifyClosedNote');
-    push.note.classList.toggle('warn', failed);
+    push.note.textContent = t(!pushable ? 'settings.pushUnavailable' : failure ||
+      (changingPush || pushed === null ? 'settings.pushPending' : 'settings.notifyClosedNote'));
+    push.note.classList.toggle('warn', !!failure);
     setAttr(local.button, 'aria-checked', on);
-    local.button.disabled = !usable || blocked || busy;
+    local.button.disabled = !usable || blocked || changingLocal;
     setAttr(push.button, 'aria-checked', on && !!pushed);
-    push.button.disabled = !on || !pushable || pushed === null || busy;
+    push.button.disabled = !on || !pushable || pushed === null || changingLocal || changingPush;
   }
-  readPush().then((on) => { pushed = on; }, () => { pushed = false; }).then(render);
-  return { rows: [local.el, push.el], render };
+  readPush().catch(() => false).then((on) => {
+    if (revision === 0) { pushed = on; render(); }
+  });
+  return { rows: [local.el, push.el, hook], render };
 }
 
 // `relanguage(code)`: the language was chosen; the page is drawn again in it.

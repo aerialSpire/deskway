@@ -15,7 +15,7 @@ The sidebar and portrait filters apply the same rule within the selected compute
 
 ## Notifications
 
-Update both the host and server. In **Account → Notifications**, save a Webhook for the account. Enable Web Push in Settings → Notifications. Test each channel and confirm receipt on the device. Browser push requires a live login and a reachable push service. Webhook delivery continues when the browser closes.
+Update both the host and server. Open **Settings → Notifications → Webhook → Configure** or **Account → Notifications**. The account Webhook works even with both browser notification switches off. Test each channel and confirm receipt on the device. Browser push requires a live login and a reachable push service. Webhook delivery continues when the browser closes.
 
 The Webhook receives only the terminal number and state. Waiting alerts take five seconds. A terminal sends at most one alert every 30 seconds. Delivery is best effort without retries. Protect the server state file and backups because they contain the Webhook URL and push keys.
 

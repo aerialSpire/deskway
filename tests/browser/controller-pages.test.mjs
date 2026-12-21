@@ -48,6 +48,65 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
   }
 });
 
+test('a stalled push subscription leaves local notifications and webhook settings usable', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`(async () => {
+    const { settingsRows } = await import('/js/frames/workspace/settings-rows.js');
+    localStorage.setItem('deskway.notify', '1');
+    Object.defineProperty(Notification, 'permission', { value: 'granted' });
+    const registration = { pushManager: {
+      getSubscription: async () => null,
+      subscribe: () => new Promise(resolve => { window.finish = resolve; }),
+    }};
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) });
+    navigator.serviceWorker.getRegistration = async () => registration;
+    const schedule = window.setTimeout;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay === 15000) window.expirePush = callback;
+      return schedule(callback, delay, ...args);
+    };
+    window.methods = [];
+    window.fetch = async (url, options) => {
+      methods.push(options.method);
+      return Response.json(url === '/api/push' ? { key: 'key' } : { format: 'text' });
+    };
+    const settings = settingsRows({});
+    settings.render();
+    const [local, push, hook] = settings.notify;
+    document.body.append(local, push, hook);
+    window.master = local.querySelector('button');
+    window.background = push.querySelector('button');
+    window.configure = hook.querySelector('button');
+  })()`);
+  await page.until('!background.disabled', 'push available');
+  await page.eval('background.click()');
+  await page.until('!!window.finish', 'subscription pending');
+  assert.deepEqual(await page.eval('[master.disabled, background.disabled, configure.disabled]'), [false, true, false]);
+  await page.eval('expirePush()');
+  await page.until("!background.disabled && document.querySelector('#setting-push-label-hint.warn') !== null", 'push timed out');
+  assert.equal(await page.eval("master.getAttribute('aria-checked')"), 'true');
+  await page.eval('window.finish = null; background.click()');
+  await page.until('!!window.finish', 'subscription retried');
+  await page.eval('master.click()');
+  await page.until("master.getAttribute('aria-checked') === 'false' && !master.disabled", 'local notifications off');
+  await page.eval("finish({ toJSON: () => ({ endpoint: 'late', keys: {} }) }); configure.click()");
+  await page.until("document.querySelector('.dialog select')?.value === 'text'", 'webhook configuration');
+  assert.equal(await page.eval("methods.includes('PUT')"), false);
+  await page.eval(`(async () => {
+    (await import('/js/ui/page-dialogs.js')).closeDialogs();
+    Notification.requestPermission = async () => 'granted';
+    window.finish = null;
+    master.click();
+  })()`);
+  await page.until('!background.disabled', 'local notifications restored');
+  await page.eval('background.click()');
+  await page.until('!!window.finish', 'new subscription');
+  await page.eval("finish({ toJSON: () => ({ endpoint: 'current', keys: {} }) })");
+  await page.until("background.getAttribute('aria-checked') === 'true'", 'push on');
+  assert.equal(await page.eval("methods.filter(method => method === 'PUT').length"), 1);
+});
+
 test('account notifications save a masked webhook and test the stored destination', async (t) => {
   const { page, load } = await launch(t);
   await load();
