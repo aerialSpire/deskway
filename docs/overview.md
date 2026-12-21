@@ -130,7 +130,7 @@ Press **Command+J** or **Alt+Shift+J**, respectively, to go to the next waiting 
 Settings lists the shortcuts for scrolling to the top or bottom and selecting terminal text.
 Typing in the search also lists the matching actions, with their shortcuts, after the terminals it finds.
 
-Turn on **Terminal notifications** in Settings to get a system notification when a terminal starts
+Under **Notifications**, turn on Web Push and **Terminal notifications** to get a system notification when a terminal starts
 waiting for an answer, or finishes while nobody has looked at its result. A wait counts after five
 seconds. Nothing arrives while a Deskway page of this browser is in front, or while the terminal has
 focus in Deskway Shell on the computer. **Also when Deskway is closed** delivers the notification by

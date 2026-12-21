@@ -160,7 +160,12 @@ export function dragBy(page, [x, y], [dx, dy]) {
 }
 
 export async function pickLang(page, lang, press = controlsOf(page)) {
-  await press('.app-bar-language');
+  if (await page.eval("document.querySelector('.app-bar-language').getClientRects().length")) {
+    await press('.app-bar-language');
+  } else {
+    await press('.app-bar-account');
+    await press('.menu:popover-open [aria-haspopup=menu]');
+  }
   await press(`.menu:popover-open [lang="${lang}"]`);
   await page.until(`document.documentElement.lang === ${JSON.stringify(lang)}`, lang);
 }

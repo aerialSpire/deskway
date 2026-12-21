@@ -74,8 +74,9 @@ test('the app bar\'s end holds the language, the appearance and the settings, an
     state.me = me?.local_guide_url ? { ...me, local_guide_url: 'http://192.168.2.2:18498/' } : me;
     draw();
     const end = barRoot.firstElementChild.children.find((el) => el.className === 'app-bar-end');
-    const [transfers, language, theme, settings, menu] = end.childNodes;
+    const [transfers, notifications, language, theme, settings, menu] = end.childNodes;
     assert.ok(transfers.hidden && transfers.className.includes('transfer-trigger'));
+    assert.equal(notifications.className.split(' ').at(-1), 'app-bar-notifications');
     assert.deepEqual([language, theme].map((el) => el.firstElementChild.className.split(' ').at(-1)), ['app-bar-language', 'app-bar-theme']);
     assert.equal(settings.className.split(' ').at(-1), 'app-bar-settings');
     assert.equal(menu.firstElementChild.className.split(' ').at(-1), 'app-bar-account');

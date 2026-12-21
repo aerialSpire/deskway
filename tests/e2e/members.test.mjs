@@ -1,6 +1,6 @@
 // The admin creates a member and copies the invitation. The member opens it in a separate
 // browser and chooses a password. Removing the member signs out that browser.
-import { openSetup, submitSetup, pickLang, t, q, fixed, lit, words } from './harness.mjs';
+import { LANGS, openSetup, submitSetup, pickLang, t, q, fixed, lit, words } from './harness.mjs';
 
 // The admin's menu under its name, opened; true if it lists `label`.
 const menuHas = async (p, label) => {
@@ -53,9 +53,10 @@ export const area = {
     h.check('the setup page has the languages in the app bar\'s menu', await m.eval(`(() => {
       const button = document.querySelector('.app-bar .app-bar-account');
       button.click();
-      const languages = button.nextElementSibling.querySelectorAll('[role=menuitemradio][lang]').length;
+      button.nextElementSibling.querySelector('[aria-haspopup=menu]').click();
+      const languages = document.querySelectorAll('.app-bar-account ~ .menu:popover-open [role=menuitemradio][lang]').length;
       button.click();
-      return languages === 3;
+      return languages === ${LANGS.length};
     })()`));
     await m.eval(`(() => {
       const form = document.querySelector('form.setup');

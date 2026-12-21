@@ -34,6 +34,7 @@ export function mountFrame() {
     terminal: row => void openWorkspace({ type: 'open', tool: 'terminal', computer: row.computer, at: row.wire }),
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
+    notifications: later('../../pages/notifications.js', 'toggleNotifications'),
     settings: () => void openSettings(),
     chooseLanguage: (code) => chooseLanguage(code, () => state.view === 'terminals' ? render() : redraw()),
     signOut: () => signOut(),

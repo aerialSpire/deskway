@@ -82,7 +82,7 @@ export function onNotificationClick(open) {
 }
 
 // Settings: Terminal notifications, and Also when Deskway is closed (web push, through the browser's push service).
-// The rows are drawn by frames/workspace/settings-rows.js.
+// The rows are drawn by pages/notifications.js.
 
 // What this browser can do and has allowed.
 export const notifyState = () => {

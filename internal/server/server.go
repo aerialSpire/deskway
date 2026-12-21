@@ -56,7 +56,7 @@ type Server struct {
 	// waitingDelay, when each terminal last notified, and room for web pushes in flight.
 	attention map[string]map[uint64]string
 	waits     map[attentionKey]*time.Timer
-	notified  map[attentionKey]time.Time
+	notified  map[notificationKey]time.Time
 
 	webhookClient *http.Client
 	webhookSlots  chan struct{}
@@ -154,7 +154,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		asked:     map[string]time.Time{},
 		attention: map[string]map[uint64]string{},
 		waits:     map[attentionKey]*time.Timer{},
-		notified:  map[attentionKey]time.Time{},
+		notified:  map[notificationKey]time.Time{},
 
 		webhookClient: webhookClient,
 		webhookSlots:  make(chan struct{}, 8),

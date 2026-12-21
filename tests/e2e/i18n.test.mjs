@@ -248,10 +248,12 @@ export const area = {
         if (!button?.matches('button.btn.icon') || !button.querySelector('svg') || button.textContent.trim()) return false;
         button.click();
         const menu = button.nextElementSibling;
-        const languages = [...menu.querySelectorAll('[role=menuitemradio][lang]')];
+        if (menu.querySelector('[lang]')) return false;
+        menu.querySelector('[aria-haspopup=menu]').click();
+        const languages = [...document.querySelectorAll('.app-bar-account ~ .menu:popover-open [role=menuitemradio][lang]')];
         const checked = languages.filter((item) => item.getAttribute('aria-checked') === 'true').map((item) => item.lang);
         button.click();
-        return document.querySelectorAll('.app-bar-account').length === 1 && languages.length === 3
+        return document.querySelectorAll('.app-bar-account').length === 1 && languages.length === ${LANGS.length}
           && JSON.stringify(checked) === JSON.stringify([${JSON.stringify(lang)}]);
       })()`));
     };
@@ -279,7 +281,8 @@ export const area = {
     const checkedLanguage = (p) => p.eval(`(() => {
       const button = document.querySelector('.app-bar-account');
       button.click();
-      const selected = button.nextElementSibling.querySelector('[role=menuitemradio][lang][aria-checked=true]')?.lang;
+      button.nextElementSibling.querySelector('[aria-haspopup=menu]').click();
+      const selected = document.querySelector('.app-bar-account ~ .menu:popover-open [role=menuitemradio][lang][aria-checked=true]')?.lang;
       button.click();
       return selected;
     })()`);
@@ -423,7 +426,8 @@ export const area = {
         const b = document.querySelector('.app-bar-account');
         b.click();
 
-        const items = [...b.nextElementSibling.querySelectorAll('[role=menuitemradio][lang]')];
+        b.nextElementSibling.querySelector('[aria-haspopup=menu]').click();
+        const items = [...document.querySelectorAll('.app-bar-account ~ .menu:popover-open [role=menuitemradio][lang]')];
         const ok = JSON.stringify(items.map((i) => i.lang + ':' + i.querySelector('.menu-item-label').textContent)) === ${JSON.stringify(listed)}
           && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${JSON.stringify(lang)}
 

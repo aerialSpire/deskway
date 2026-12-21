@@ -46,6 +46,6 @@ export function terminalSettings({ source, layout, selectLayout, relanguage }) {
     }
   }
   return { rows: { appearance: [], shell: computers, sections: [{ title: 'settings.general', rows: [...own.general, theme.el, arrangement.el] },
-    { title: 'settings.notifications', rows: own.notify }, { title: 'settings.desktop', rows: own.desktop }] }, warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
+    { title: 'settings.desktop', rows: own.desktop }] }, warnings, layoutChanged, render: () => update(), sourceChanged: () => update(),
     opened: () => update(true) };
 }

@@ -20,7 +20,34 @@ export function accountMenu(actions) {
   const person = svg(ICONS.person), globe = svg(ICONS.globe);
   const button = h('button', { class: 'btn icon compact app-bar-account', type: 'button' }, person);
   const appearance = browserAppearance();
+  let language, closeTimer;
+  const languages = dropdown('account-languages', null, item => languageItems(item, {
+    chooseLanguage(code) {
+      menu.close();
+      actions.chooseLanguage(code);
+    },
+  }), {
+    keyboard: true, submenuOf: () => language,
+    onClose: () => language.setAttribute('aria-expanded', 'false'),
+  });
+  function openLanguages(focus) {
+    clearTimeout(closeTimer);
+    languages.open();
+    language.setAttribute('aria-expanded', 'true');
+    if (focus) languages.el.querySelector('[aria-checked="true"]').focus();
+  }
+  function leave(event) {
+    if (event.pointerType === 'mouse') closeTimer = setTimeout(languages.close, 220);
+  }
+  languages.el.onpointerenter = () => clearTimeout(closeTimer);
+  languages.el.onpointerleave = leave;
   const menu = dropdown('app-bar-account', button, (item) => {
+    language = item(t('lang.label'), () => openLanguages(true), {
+      leading: svg(ICONS.globe), hint: svg(ICONS.forward), stayOpen: true,
+      attrs: { 'aria-haspopup': 'menu', 'aria-expanded': String(!languages.el.hidden) },
+    });
+    language.onpointerenter = event => { if (event.pointerType === 'mouse') openLanguages(false); };
+    language.onpointerleave = leave;
     const me = state.me;
     const face = actions.layout.face();
     return [
@@ -31,12 +58,12 @@ export function accountMenu(actions) {
       me && item(t('files.transfer.title'), actions.transfers, { leading: svg(ICONS.transfers) }),
       me && item(t('scanOpen.title'), () => actions.scan(), { leading: svg(ICONS.qr) }),
       me && item(face.label, () => actions.layout.flip(), { leading: svg(face.icon) }),
+      me && item(t('notify.title'), () => navigate('notifications'), { leading: svg(ICONS.bell) }),
       me && item(t('terminal.settings'), () => actions.settings(), { leading: svg(ICONS.settings) }),
       me && menuSeparator(),
       label(t('appearance.label')),
       ...appearanceItems(item, appearance),
-      label(t('lang.label')),
-      ...languageItems(item, actions),
+      language,
       me?.admin && menuSeparator(),
       me?.admin && label(t('menu.admin')),
       me?.admin && item(t('members.title'), () => navigate('members')),
@@ -46,7 +73,15 @@ export function accountMenu(actions) {
       item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
       me && item(t('menu.signOut'), () => actions.signOut()),
     ];
-  }, { keyboard: true });
+  }, { keyboard: true, onClose: languages.close });
+  menu.el.append(languages.el);
+  menu.el.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' && !languages.el.hidden) languages.close();
+    else if (event.key === 'ArrowRight' && event.target === language) openLanguages(true);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   return {
     el: menu.el,
     relabel() {

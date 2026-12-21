@@ -39,6 +39,8 @@
 .menu-choice .lat { justify-content: end; }
 .menu-choice .lat-ms { min-width: 0; }
 .menu-item-hint { justify-self: end; color: var(--quiet); font-size: var(--fs-caption); white-space: nowrap; }
+.menu-item[aria-haspopup="menu"] .menu-item-hint { display: flex; grid-column: -2; }
+.menu-item[aria-expanded="true"] { background: var(--hover); }
 .menu-item > svg:last-child:not(.menu-item-icon *) { width: var(--s4); height: var(--s4); color: var(--accent); }
 :where(:root:not([data-touch])) .menu-choice:hover,
 :where(:root:not([data-touch])) .menu-item:enabled:where(:not(.menu-choice > *)):hover { background: var(--hover); }

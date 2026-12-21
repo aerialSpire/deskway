@@ -20,10 +20,10 @@
 .app-bar-slot:empty { display: none; }
 /* The workspace's parts stand in the slot as its own children (frames/workspace/page.js barParts). */
 .app-bar-parts { display: contents; }
-/* Preserve the draggable gap and the four end controls even with a wide saved tree. */
+/* Preserve the draggable gap and the five end controls even with a wide saved tree. */
 [data-layout="landscape"] .app-bar-start {
   width: calc(var(--tree-width, auto) - 2 * var(--s3));
-  max-width: calc(100cqi - 4 * var(--h-compact) - 6 * var(--s1) - var(--s4));
+  max-width: calc(100cqi - 5 * var(--h-compact) - 7 * var(--s1) - var(--s4));
 }
 [data-layout="landscape"] .app-bar-start > .tool-switch { margin-inline-start: auto; }
 [data-layout="landscape"] .app-bar:is([data-narrow], [data-rail]) .app-bar-word { display: none; }
@@ -40,13 +40,13 @@
 .app-bar-drag { flex: 1 0 var(--s4); align-self: stretch; }
 .app-bar-end { display: flex; align-items: center; gap: var(--s1); flex: none; }
 /* Reserve one action slot for transfers without pushing the account or the chevron away. */
-@container app-bar (max-width: 430px) {
+@container app-bar (max-width: 466px) {
   .app-bar-end:has(.transfer-trigger:not([hidden])) .dropdown:has(> .app-bar-language) { display: none; }
 }
-@container app-bar (max-width: 210px) {
+@container app-bar (max-width: 246px) {
   .app-bar-end:has(.transfer-trigger:not([hidden])) .dropdown:has(> .app-bar-theme) { display: none; }
 }
-@container app-bar (max-width: 148px) {
+@container app-bar (max-width: 184px) {
   .transfer-trigger { display: none; }
 }
 /* Its icons in one box, their drawings evened to one size of ink (ui/controls.js). */
@@ -63,16 +63,16 @@
 [data-layout="portrait"] .app-bar[data-signed-in] .app-bar-brand,
 [data-layout="landscape"] .tool-menu-name { display: none; }
 /* Signed out there are no tools and no settings; the account's own globe then holds the language. */
-.app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-settings) { display: none; }
+.app-bar:not([data-signed-in]) :is(.tool-switch, .app-bar-capsule, .app-bar-settings, .app-bar-notifications) { display: none; }
 .app-bar:not([data-signed-in]) .dropdown:has(> .app-bar-language) { display: none; }
 /* Container width excludes the native controls and padding. Give up the word,
    then fold the switch before removing direct actions. The compact row needs
-   22 + 4 + 40 for the mark and compact menu, two gaps and four 32px actions. */
-@container app-bar (max-width: 440px) {
+   22 + 4 + 40 for the mark and compact menu, two gaps and five 32px actions. */
+@container app-bar (max-width: 476px) {
   [data-layout="landscape"] .app-bar-start { width: auto; max-width: none; }
   [data-layout="landscape"] .app-bar-word { display: none; }
 }
-@container app-bar (max-width: 360px) {
+@container app-bar (max-width: 396px) {
   .app-bar[data-signed-in] .tool-switch { display: none; }
   .app-bar[data-signed-in] .app-bar-capsule { display: block; }
   .app-bar-slot { display: none; }
@@ -80,23 +80,29 @@
 @container app-bar (max-width: 333px) {
   .app-bar-word { display: none; }
 }
-@container app-bar (max-width: 282px) {
+@container app-bar (max-width: 318px) {
   .tool-menu-name { display: none; }
 }
-@container app-bar (max-width: 263px) {
+@container app-bar (max-width: 299px) {
   .app-bar-start { gap: var(--s1); }
   .app-bar-drag { flex-basis: 0; }
   .app-bar .tool-menu { --btn-pad: var(--s1); }
 }
-@container app-bar (max-width: 225px) {
+@container app-bar (max-width: 261px) {
   .app-bar .tool-menu { --tool-size: var(--h-inline-icon); gap: var(--s1); }
   .app-bar .tool-menu > svg:last-child { width: var(--s2); height: var(--s2); }
 }
+@container app-bar (max-width: 249px) {
+  [data-layout="landscape"] .app-bar-settings { display: none; }
+}
+@container app-bar (max-width: 231px) {
+  [data-layout="portrait"] .app-bar-end { gap: 0; }
+}
 @container app-bar (max-width: 213px) {
-  .app-bar-settings { display: none; }
+  .app-bar-settings, [data-layout="landscape"] .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
 }
 @container app-bar (max-width: 177px) {
-  .app-bar .dropdown:has(> .app-bar-theme) { display: none; }
+  .app-bar .dropdown:has(> .app-bar-theme), [data-layout="landscape"] .app-bar .dropdown:has(> .app-bar-language) { display: none; }
 }
 @container app-bar (max-width: 141px) {
   .app-bar .dropdown:has(> .app-bar-language) { display: none; }
