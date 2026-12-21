@@ -80,7 +80,7 @@ export function workspaceSidebar({ source, views, current, filter, attention, sc
   function describe(computer, fold) {
     const slot = tool();
     const action = computer.status.state === 'offline' ? null : slot.action?.(computer);
-    return { computer: computer.id, ...computerModel(computer),
+    return { computer: computer.id, ...computerModel(computer, { sidebar: true }),
       ...gesture(current() !== 'terminal' && { type: 'computer', tool: current(), computer: computer.id }),
       current: scope() === computer.id && !items.get(computer.id).some(({ current }) => current),
       press() {

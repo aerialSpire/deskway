@@ -13,7 +13,8 @@ for (const theme of ['light', 'dark']) {
       // The computer's row in the sidebar beside the view says it, with the turning mark (landscape shows no signal in the
       // bar: the list beside the view does).
       await page.until(`(() => { const row = document.querySelector('#group-sidebar .side-row[data-computer="' + ${link}.device.id + '"]');
-        return !!row && row.querySelector('.side-state').textContent.includes(${lit(words('route.reconnecting'))}) && !!row.querySelector('.side-state .spinner'); })()`, 'reconnecting in the sidebar');
+        return !!row && row.querySelector('.side-state').textContent === ${lit(words('sidebar.status.reconnecting'))}
+          && row.querySelector('.computer-state').dataset.tip === ${lit(words('route.reconnecting'))} && !!row.querySelector('.side-state .spinner'); })()`, 'reconnecting in the sidebar');
       assert.equal(await page.eval("!!document.querySelector('.toast, .pane .terminal-opening')"), false);
     };
     const recover = () => page.eval(`${link}.connection.setState('active')`);

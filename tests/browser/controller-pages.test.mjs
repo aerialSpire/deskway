@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { capture, launch, activate, assertTypingFocus, present } from './harness.mjs';
+import { capture, settle, launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const devices = [
@@ -91,7 +91,9 @@ test('a stalled push subscription leaves local notifications and webhook setting
   await page.eval('master.click()');
   await page.until("master.getAttribute('aria-checked') === 'false' && !master.disabled", 'local notifications off');
   await page.eval("finish({ toJSON: () => ({ endpoint: 'late', keys: {} }) }); configure.click()");
-  await page.until("document.querySelector('.dialog select')?.value === 'text'", 'webhook configuration');
+  await page.until("document.querySelector('.webhook-summary')?.textContent.includes('content.text')", 'webhook configuration');
+  assert.equal(await page.eval("document.querySelector('.dialog').textContent.includes('false')"), false);
+  assert.equal(await page.eval("document.querySelectorAll('.dialog .dialog-actions').length"), 1);
   assert.equal(await page.eval("methods.includes('PUT')"), false);
   await page.eval(`(async () => {
     (await import('/js/ui/page-dialogs.js')).closeDialogs();
@@ -121,15 +123,31 @@ test('account notifications save a masked webhook and test the stored destinatio
     };
     showNotifications();
   })()`);
-  await page.until("document.querySelector('.dialog select')", 'notification settings');
-  await page.eval(`(() => {
-    const panel = document.querySelector('.dialog .fields');
-    panel.querySelector('input[type=password]').value = 'https://example.com/hook';
-    panel.querySelector('select').value = 'text';
-    panel.lastChild.lastChild.click();
+  await page.until("document.querySelector('.webhook-format .picker')", 'notification settings');
+  await page.metrics(360, 720, true, 1);
+  await page.eval("document.querySelector('.webhook-format .picker').click()");
+  await page.until("document.querySelector('.webhook-format .menu:popover-open')", 'message formats');
+  await page.eval("document.querySelectorAll('.webhook-format .menu-item')[1].click()");
+  await settle(page);
+  const layout = await page.eval(`(() => {
+    const panel = document.querySelector('.webhook-fields');
+    const input = panel.querySelector('input[type=password]');
+    input.value = 'https://example.com/hook';
+    input.dispatchEvent(new Event('input'));
+    const picker = panel.querySelector('.picker');
+    const rect = picker.getBoundingClientRect();
+    const left = picker.firstElementChild.getBoundingClientRect().left - rect.left;
+    const right = rect.right - picker.lastElementChild.getBoundingClientRect().right;
+    return [panel.scrollWidth <= panel.clientWidth, left >= 10, Math.abs(left - right) < 1, !panel.textContent.includes('false')];
   })()`);
-  await page.until("document.querySelector('.dialog .fields input')?.value === ''", 'masked webhook');
-  await page.eval("document.querySelector('.dialog .fields').lastChild.children[1].click()");
+  assert.deepEqual(layout, [true, true, true, true]);
+  await capture(page, 'webhook-edit');
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  await page.until("document.querySelector('.webhook-summary')?.textContent.includes('content.text')", 'configured webhook');
+  assert.ok(await page.eval("!document.querySelector('.webhook-fields input') && !document.querySelector('.dialog').textContent.includes('example.com')"));
+  await settle(page);
+  await capture(page, 'webhook-saved');
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
   assert.deepEqual(await page.eval('requests'), [
     { action: 'webhook', url: 'https://example.com/hook', format: 'text' }, { action: 'test-webhook' },
   ]);

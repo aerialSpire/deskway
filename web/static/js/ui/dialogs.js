@@ -99,7 +99,10 @@ export function createDialogs(root, errorText) {
       h('h2', {}, title),
       typeof text === 'string' ? h('p', {}, text) : text,
       buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
-    if (!mustAnswer) dialogClose(surface, () => buttons[0].click());
+    if (!mustAnswer) dialogClose(surface, () => {
+      if (buttons.length) buttons[0].click();
+      else { closeDialogs(); afterClose(); }
+    });
     dialogKeys(surface);
     return openDialog(surface);
   }

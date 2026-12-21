@@ -69,7 +69,11 @@
 .side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-state { display: flex; flex: 0 1 auto; min-width: 0; max-width: 55%; align-items: center; gap: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 /* Long names can use the space of hidden actions. Keep the signal at the edge. */
-.side-row[data-computer] > .side-state { order: 1; }
+/* Reserve one slot for the localized label plus spinner, or the live signal and link mark. */
+.side-row[data-computer] > .side-state {
+  order: 1; flex: none; width: calc(4.5em + var(--s4) + var(--s1)); justify-content: end;
+}
+.side-row[data-computer]:lang(zh) > .side-state { width: calc(2em + var(--s4) + var(--s1)); }
 .side-row[data-computer] .lat { min-height: var(--h-mini); min-width: calc(11px + var(--s1) + var(--s3)); justify-content: end; }
 .side-row[data-computer] .lat:has(.signal):not(:has(.kept-mark)) { padding-inline-end: var(--s4); }
 .side-state:has(.lat) { flex: none; max-width: none; }

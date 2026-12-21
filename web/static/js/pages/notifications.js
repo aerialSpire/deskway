@@ -1,6 +1,8 @@
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { api } from '../core/net.js';
+import { settingsPicker } from '../ui/terminal/shell/settings-view.js';
+import { loadingText } from '../ui/waiting.js';
 import { dialog } from '../ui/page-dialogs.js';
 
 async function request(action, fields) {
@@ -18,40 +20,62 @@ export function showNotifications() {
 }
 
 function openNotifications(webhookOnly) {
-  const panel = h('div', { class: 'fields' });
+  const panel = h('div', { class: 'fields webhook-fields' }, loadingText());
   const status = h('p', { role: 'status' });
-  const button = (label, run) => h('button', { class: 'btn compact', onclick: () => perform(run) }, t(label));
+  const button = (label, onclick, style = '') => h('button', { type: 'button', class: 'btn compact ' + style, onclick }, t(label));
   const actions = (...children) => h('div', { class: 'dialog-actions' }, children);
-  async function perform(run) {
+  const formats = [['json', 'JSON'], ['text', 'JSON · msg_type / content.text']];
+  async function perform(action, fields) {
     status.textContent = '';
     panel.inert = true;
     try {
-      const result = await run();
+      const result = await request(action, fields);
       if (result === true) status.textContent = t('notify.sent');
       else draw(result);
     } catch {
+      if (!action) panel.replaceChildren(button('common.retry', () => perform()));
       status.textContent = t('notify.failed');
     } finally {
       panel.inert = false;
     }
   }
-  function draw({ push, format }) {
-    const url = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: format ? 'https://••••••••' : 'https://…', 'aria-label': 'Webhook URL' });
-    const mode = h('select', { class: 'input', 'aria-label': t('notify.format') },
-      h('option', { value: 'json' }, 'JSON'),
-      h('option', { value: 'text' }, 'JSON · msg_type / content.text'));
-    mode.value = format || 'json';
-    panel.replaceChildren(
-      h('p', {}, t('notify.events')),
-      !webhookOnly && push && h('strong', {}, t('notify.browser')),
-      !webhookOnly && push && actions(button('notify.test', () => request('test-push'))),
-      h('strong', {}, t('notify.account')),
-      h('label', {}, 'Webhook URL', url),
-      h('label', {}, t('notify.format'), mode),
-      actions(format && button('common.remove', () => request('clear')),
-        format && button('notify.test', () => request('test-webhook')),
-        button('common.save', () => request('webhook', { url: url.value.trim(), format: mode.value }))));
+  function draw(settings, editing = !settings.format) {
+    status.textContent = '';
+    const { push, format } = settings;
+    panel.replaceChildren();
+    if (!webhookOnly && push) {
+      panel.append(h('div', { class: 'setting-row dense' }, t('notify.browser'), button('notify.test', () => perform('test-push'))));
+    }
+    if (!webhookOnly) panel.append(h('strong', {}, t('notify.account')));
+    panel.append(h('p', {}, t('notify.events')));
+    if (!editing) {
+      const remove = () => {
+        status.textContent = '';
+        panel.replaceChildren(h('p', {}, t('notify.removeConfirm')), actions(
+          button('common.cancel', () => draw(settings)),
+          button('common.remove', () => perform('clear'), 'danger primary')));
+      };
+      panel.append(h('div', { class: 'webhook-summary' }, h('strong', {}, t('notify.configured')),
+        h('div', {}, formats.find(([id]) => id === format)[1])),
+      actions(button('common.remove', remove, 'danger text'), button('common.change', () => draw(settings, true)),
+        button('notify.test', () => perform('test-webhook'), 'primary')));
+      return;
+    }
+    const url = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: 'https://…' });
+    const label = h('span', { id: 'webhook-format' }, t('notify.format'));
+    const field = h('div', { class: 'webhook-format' }, label);
+    let mode = format || 'json';
+    const choose = settingsPicker(label, id => {
+      mode = id;
+      choose(formats, mode);
+    });
+    choose(formats, mode);
+    const save = button('common.save', () => perform('webhook', { url: url.value.trim(), format: mode }), 'primary');
+    save.disabled = true;
+    url.oninput = () => { save.disabled = !url.value.trim(); };
+    panel.append(h('label', {}, 'Webhook URL', url), field,
+      actions(format && button('common.cancel', () => draw(settings)), save));
   }
-  dialog(webhookOnly ? 'Webhook' : t('notify.title'), h('div', {}, panel, status), [{ label: t('common.close') }]);
-  void perform(() => request());
+  dialog(webhookOnly ? 'Webhook' : t('notify.title'), h('div', {}, panel, status), [], { mustAnswer: false });
+  void perform();
 }
