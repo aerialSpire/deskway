@@ -138,6 +138,7 @@ func (s *Server) notify(key attentionKey, state string) {
 		}
 	}
 	s.mu.Unlock()
+	s.sendWebhook(owner, msg)
 	if len(targets) == 0 {
 		return
 	}

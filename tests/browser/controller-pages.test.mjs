@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click, keyboardOf } from '../browser-input.mjs';
 import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mjs';
-import { capture, launch, activate, assertTypingFocus, present } from './harness.mjs';
+import { capture, settle, launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const devices = [
@@ -46,6 +46,135 @@ test('browser sign-in and main pages keep focus in typing places', async (t) => 
     await key('Tab');
     await assertTypingFocus(page, 'body');
   }
+});
+
+test('a stalled push subscription leaves local notifications and webhook settings usable', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`(async () => {
+    const { settingsRows } = await import('/js/frames/workspace/settings-rows.js');
+    localStorage.setItem('deskway.notify', '1');
+    Object.defineProperty(Notification, 'permission', { value: 'granted' });
+    const registration = { pushManager: {
+      getSubscription: async () => null,
+      subscribe: () => new Promise(resolve => { window.finish = resolve; }),
+    }};
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) });
+    navigator.serviceWorker.getRegistration = async () => registration;
+    const schedule = window.setTimeout;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay === 15000) window.expirePush = callback;
+      return schedule(callback, delay, ...args);
+    };
+    window.methods = [];
+    window.fetch = async (url, options) => {
+      methods.push(options.method);
+      return Response.json(url === '/api/push' ? { key: 'key' } : { format: 'text' });
+    };
+    const settings = settingsRows({});
+    settings.render();
+    const [local, push, hook] = settings.notify;
+    document.body.append(local, push, hook);
+    window.master = local.querySelector('button');
+    window.background = push.querySelector('button');
+    window.configure = hook.querySelector('button');
+  })()`);
+  await page.until('!background.disabled', 'push available');
+  await page.eval('background.click()');
+  await page.until('!!window.finish', 'subscription pending');
+  assert.deepEqual(await page.eval('[master.disabled, background.disabled, configure.disabled]'), [false, true, false]);
+  await page.eval('expirePush()');
+  await page.until("!background.disabled && document.querySelector('#setting-push-label-hint.warn') !== null", 'push timed out');
+  assert.equal(await page.eval("master.getAttribute('aria-checked')"), 'true');
+  await page.eval('window.finish = null; background.click()');
+  await page.until('!!window.finish', 'subscription retried');
+  await page.eval('master.click()');
+  await page.until("master.getAttribute('aria-checked') === 'false' && !master.disabled", 'local notifications off');
+  await page.eval("finish({ toJSON: () => ({ endpoint: 'late', keys: {} }) }); configure.click()");
+  await page.until("document.querySelector('.webhook-summary')?.textContent.includes('content.text')", 'webhook configuration');
+  assert.equal(await page.eval("document.querySelector('.dialog').textContent.includes('false')"), false);
+  assert.equal(await page.eval("document.querySelectorAll('.dialog .dialog-actions').length"), 1);
+  assert.equal(await page.eval("methods.includes('PUT')"), false);
+  await page.eval(`(async () => {
+    (await import('/js/ui/page-dialogs.js')).closeDialogs();
+    Notification.requestPermission = async () => 'granted';
+    window.finish = null;
+    master.click();
+  })()`);
+  await page.until('!background.disabled', 'local notifications restored');
+  await page.eval('background.click()');
+  await page.until('!!window.finish', 'new subscription');
+  await page.eval("finish({ toJSON: () => ({ endpoint: 'current', keys: {} }) })");
+  await page.until("background.getAttribute('aria-checked') === 'true'", 'push on');
+  assert.equal(await page.eval("methods.filter(method => method === 'PUT').length"), 1);
+});
+
+test('account notifications save a masked webhook and test the stored destination', async (t) => {
+  const { page, load } = await launch(t);
+  await load({ lang: 'zh-Hans' });
+  await page.eval(`(async () => {
+    const { showNotifications } = await import('/js/pages/notifications.js');
+    window.requests = [];
+    window.fetch = async (path, options) => {
+      if (path !== '/api/notifications') throw new Error(path);
+      const body = options.body && JSON.parse(options.body);
+      if (body) requests.push(body);
+      return Response.json(!body ? {} : body.format ? { format: body.format } : true);
+    };
+    showNotifications();
+  })()`);
+  await page.until("document.querySelector('.webhook-format .picker')", 'notification settings');
+  await page.metrics(360, 720, true, 1);
+  await page.eval("document.querySelector('.webhook-format .picker').click()");
+  await page.until("document.querySelector('.webhook-format .menu:popover-open')", 'message formats');
+  await page.eval("document.querySelectorAll('.webhook-format .menu-item')[1].click()");
+  await settle(page);
+  const input = '.webhook-fields input';
+  await tap(page, await centre(page, input));
+  await page.send('Input.insertText', { text: 'https://example.com/hook' });
+  assert.equal(await page.eval("document.querySelector('.webhook-fields input').value"), 'https://example.com/hook');
+  const layout = await page.eval(`(() => {
+    const panel = document.querySelector('.webhook-fields');
+    const picker = panel.querySelector('.picker');
+    const rect = picker.getBoundingClientRect();
+    const left = picker.firstElementChild.getBoundingClientRect().left - rect.left;
+    const right = rect.right - picker.lastElementChild.getBoundingClientRect().right;
+    return [panel.scrollWidth <= panel.clientWidth, left >= 10, Math.abs(left - right) < 1, !panel.textContent.includes('false')];
+  })()`);
+  assert.deepEqual(layout, [true, true, true, true]);
+  await capture(page, 'webhook-edit');
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  await page.until("document.querySelector('.webhook-summary')?.textContent.includes('content.text')", 'configured webhook');
+  assert.ok(await page.eval("!document.querySelector('.webhook-fields input') && !document.querySelector('.dialog').textContent.includes('example.com')"));
+  await settle(page);
+  await capture(page, 'webhook-saved');
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  const edit = '.webhook-fields .dialog-actions .btn:not(.primary):not(.danger)';
+  const sizes = () => page.eval(`(() => {
+    const row = document.querySelector('.webhook-fields .dialog-actions');
+    const buttons = [...row.children].map(button => button.getBoundingClientRect());
+    return [new Set(buttons.map(b => b.height)).size, new Set(buttons.map(b => b.width)).size,
+      new Set(buttons.map(b => b.y)).size, buttons.at(-1).right === row.getBoundingClientRect().right];
+  })()`);
+  await page.until("document.querySelector('.webhook-fields').inert === false", 'test sent');
+  assert.deepEqual(await sizes(), [1, 1, 1, true]);
+  await tap(page, await centre(page, edit));
+  await page.until("document.activeElement === document.querySelector('.webhook-fields input')", 'focus new URL');
+  assert.deepEqual(await sizes(), [1, 1, 1, true]);
+  await capture(page, 'webhook-replace');
+  await page.eval("document.querySelector('.webhook-format .picker').click()");
+  await page.until("document.querySelector('.webhook-format .menu:popover-open')", 'change format');
+  await page.eval("document.querySelector('.webhook-format .menu-item').click()");
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  await page.until("document.querySelector('.webhook-summary')", 'format saved without URL');
+  await tap(page, await centre(page, edit));
+  await page.send('Input.insertText', { text: 'https://example.com/replace' });
+  await keyboardOf(page).key('KeyD', { text: 'd' });
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  assert.deepEqual(await page.eval('requests'), [
+    { action: 'webhook', url: 'https://example.com/hook', format: 'text' }, { action: 'test-webhook' },
+    { action: 'format', format: 'json' }, { action: 'webhook', url: 'https://example.com/replaced', format: 'json' },
+  ]);
 });
 
 test('password visibility in web and host forms', async (t) => {

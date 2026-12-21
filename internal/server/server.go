@@ -57,6 +57,10 @@ type Server struct {
 	attention map[string]map[uint64]string
 	waits     map[attentionKey]*time.Timer
 	notified  map[attentionKey]time.Time
+
+	webhookClient *http.Client
+	webhookSlots  chan struct{}
+
 	pushSlots chan struct{}
 	pushSend  func(context.Context, *ecdsa.PrivateKey, PushSubscription, []byte, string) error // sendPush; tests record instead
 
@@ -151,6 +155,10 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		attention: map[string]map[uint64]string{},
 		waits:     map[attentionKey]*time.Timer{},
 		notified:  map[attentionKey]time.Time{},
+
+		webhookClient: webhookClient,
+		webhookSlots:  make(chan struct{}, 8),
+
 		pushSlots: make(chan struct{}, pushSenders),
 		pushSend:  sendPush,
 	}
@@ -249,6 +257,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/devices", s.requireClient(s.handleBrowserKeys))
 	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleDeviceRemoval))
 	mux.HandleFunc("PATCH /api/browsers/{id}", s.requireLogin(s.handleBrowserRename))
+	mux.HandleFunc("GET /api/notifications", s.requireLogin(s.handleNotifications))
+	mux.HandleFunc("POST /api/notifications", s.requireLogin(s.handleNotifications))
 	mux.HandleFunc("GET /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("PUT /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("DELETE /api/push", s.requireLogin(s.handlePush))

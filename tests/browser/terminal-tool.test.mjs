@@ -1069,7 +1069,10 @@ test('the sidebar keeps one lock label when the account arrives', { timeout: 300
   await loadTerminalTool();
   await page.until(present('.pane.focused .xterm'), 'connected workspace');
   await page.eval("controllerShell.lock('first', null)");
-  const shows = (key) => `document.querySelector(${lit(sidebarComputer('first') + ' .side-state')}).textContent === ${lit(WEB_TEXTS.en[key])}`;
+  const shows = (key) => `(() => {
+    const label = document.querySelector(${lit(sidebarComputer('first') + ' .computer-state')});
+    return label?.textContent === ${lit(WEB_TEXTS.en['sidebar.status.locked'])} && label.dataset.tip === ${lit(WEB_TEXTS.en[key])};
+  })()`;
   await page.until(shows('workspace.locked'), 'lock reason in the sidebar');
   await page.eval("controllerShell.lock('first')");
   await page.until(shows('workspace.locked'), 'account available in the sidebar');

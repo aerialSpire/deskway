@@ -79,7 +79,10 @@ export function createDialogs(root, errorText) {
     root.replaceChildren(overlay);
     dialogSurface = surface;
     replaceDialogCleanup(onClose);
-    surface.addEventListener('focusout', () => queueMicrotask(keepDialogFocus));
+    // During a pointer focus transfer, activeElement can still be body until the new field receives focus.
+    surface.addEventListener('focusout', event => {
+      if (!surface.contains(event.relatedTarget)) queueMicrotask(keepDialogFocus);
+    });
     document.addEventListener('focusin', keepDialogFocus);
     const field = [...surface.querySelectorAll('input, textarea')]
       .find((el) => isTextField(el) && !el.matches(':disabled') && el.getClientRects().length);
@@ -99,7 +102,10 @@ export function createDialogs(root, errorText) {
       h('h2', {}, title),
       typeof text === 'string' ? h('p', {}, text) : text,
       buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
-    if (!mustAnswer) dialogClose(surface, () => buttons[0].click());
+    if (!mustAnswer) dialogClose(surface, () => {
+      if (buttons.length) buttons[0].click();
+      else { closeDialogs(); afterClose(); }
+    });
     dialogKeys(surface);
     return openDialog(surface);
   }

@@ -42,10 +42,18 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .dialog .fields { margin-top: var(--s4); gap: var(--s3); }
 /* A dialog makes room for an error only when there is one: it grows to say it. */
 .dialog .error:empty { display: none; }
+.webhook-fields .dialog-actions { margin-top: var(--s1); }
+.webhook-fields .btn.danger:not(.primary) { margin-inline-end: auto; }
+.webhook-summary { display: grid; gap: var(--s1); overflow-wrap: anywhere; }
+.webhook-summary > div { color: var(--quiet); font-size: var(--fs-small); }
+.webhook-format { display: grid; gap: var(--s1); font-size: var(--fs-small); }
+.webhook-format .picker { width: 100%; justify-content: space-between; padding-inline: var(--s3); }
+.webhook-format .picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A dialog asks and answers in compact buttons (docs/design.md, Button): a taller button is for a
    page's main action. A finger still gets 44 high. */
 .dialog-actions { margin-top: var(--s4); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .dialog-actions > .btn {
+  min-inline-size: calc(2 * var(--h-compact));
   --dialog-button-fill: var(--surface);
   --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 94%, var(--ink));
   --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 88%, var(--ink));
@@ -53,6 +61,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   font-weight: 450;
 }
 .dialog-actions > .btn.primary {
+  --btn-border: color-mix(in srgb, var(--dialog-button-fill) 72%, var(--surface));
   --dialog-button-fill: var(--accent);
   --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 93%, white);
   --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 92%, black);

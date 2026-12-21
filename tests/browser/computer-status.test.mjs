@@ -358,6 +358,50 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
   }
 });
 
+test('sidebar device labels keep one width and expose the full status on hover', { timeout: 90000 }, async t => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 800);
+  const row = '.side-row[data-computer=first]';
+  for (const lang of LANGS) {
+    await loadTerminalTool(lang);
+    await page.until(visible(row), 'computer heading');
+    await hover(page, [2, 2]);
+    const result = await page.eval(`(async () => {
+      const { state, setDevices } = await import('/js/frames/app/state.js');
+      const { workspaceStatus } = await import('/js/session/workspace-state.js');
+      const { computerState } = await import('/js/ui/computer-status.js');
+      (await import('/js/ui/tip.js')).installClipTips('.tip-text');
+      const { pageComputers } = await import('/js/session/computers.js');
+      setDevices(state.devices.map(d => d.id === 'first' ? { ...d, name: 'Long computer name '.repeat(6) } : d));
+      const link = pageComputers.link('first');
+      link.readStatus = () => link.status;
+      const el = document.querySelector('${row}');
+      const sizes = new Set(), failures = [];
+      for (const [input] of ${lit(states)}) {
+        const status = workspaceStatus({ device: { online: true }, running: true, connection: 'active', access: {}, ...input });
+        link.setStatus(status);
+        const end = el.querySelector('.side-state');
+        const text = end.querySelector('.computer-state');
+        const box = end.getBoundingClientRect();
+        sizes.add([box.x, box.width, el.offsetHeight, el.querySelector('.side-name').clientWidth].join());
+        if (!text) continue;
+        if ((document.documentElement.lang.startsWith('zh') && [...text.textContent].length !== 2)
+          || text.lastElementChild.scrollWidth > text.lastElementChild.clientWidth + 1
+          || (status.state !== 'offline' && status.state !== 'ready' && text.dataset.tip !== computerState(status))) {
+          failures.push([status, text.textContent, text.dataset.tip]);
+        }
+      }
+      link.setStatus({ state: 'locked' });
+      return { sizes: [...sizes], failures, full: computerState(link.status) };
+    })()`);
+    assert.deepEqual(result.failures, [], lang);
+    assert.equal(result.sizes.length, 1, lang + ' ' + result.sizes);
+    await hover(page, row + ' .computer-state');
+    await page.until(`document.querySelector('#clip-tip:not([hidden])')?.textContent === ${lit(result.full)}`, lang + ' full lock status', 2000);
+    if (lang === 'zh-Hans') await capture(page, 'sidebar-locked');
+  }
+});
+
 test('computer actions borrow space from a long name while the signal stays at the edge', { timeout: 180000 }, t =>
   workspaceModes(t, async ({ page, mode, phone }) => {
     await page.eval(`(async () => {

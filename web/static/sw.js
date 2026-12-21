@@ -59,6 +59,7 @@ self.addEventListener('push', (event) => {
   try { message = event.data?.json(); } catch { return; }
   if (message?.type !== 'notify') return;
   event.waitUntil((async () => {
+    if (message.state === 'test') return self.registration.showNotification('Deskway', { body: 'Test' });
     const { title, options } = notificationOf(message, await readNotifyTexts());
     await self.registration.showNotification(title, options);
     if (self.navigator.setAppBadge) await self.navigator.setAppBadge(message.count).catch(() => {});
@@ -74,7 +75,7 @@ self.addEventListener('notificationclick', (event) => {
     const target = windows.find((client) => client.focused) ?? windows[0];
     if (target) {
       await target.focus();
-      target.postMessage({ type: 'open-terminal', device, terminal });
+      if (device && terminal) target.postMessage({ type: 'open-terminal', device, terminal });
     } else if (device && terminal) {
       await self.clients.openWindow(`/?terminals&notified=${encodeURIComponent(device)}.${terminal}`);
     }

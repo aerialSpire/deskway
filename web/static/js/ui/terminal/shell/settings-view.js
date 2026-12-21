@@ -10,7 +10,7 @@ import { closeDropdown, dropdown } from '../../menu.js';
 import { stepper } from '../../stepper.js';
 import { chord, chordLabel, shellSelection, shortcutGroups } from './settings.js';
 
-function settingsPicker({ id: label, parentElement }, choose) {
+export function settingsPicker({ id: label, parentElement }, choose) {
   const value = h('span', { id: label + '-value' });
   const button = h('button', { class: 'btn compact picker menu-trigger', type: 'button',
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));

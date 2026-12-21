@@ -13,6 +13,14 @@ It does not answer a question or grant permission. **Needs attention** combines 
 and unread failures and completions in that order. The count opens the cross-computer list.
 The sidebar and portrait filters apply the same rule within the selected computers.
 
+## Notifications
+
+Update both the host and server. Open **Settings → Notifications → Webhook → Configure** or **Account → Notifications**. The account Webhook works even with both browser notification switches off. Test each channel and confirm receipt on the device. Browser push requires a live login and a reachable push service. Webhook delivery continues when the browser closes.
+
+The Webhook receives only the terminal number and state. Waiting alerts take five seconds. A terminal sends at most one alert every 30 seconds. Delivery is best effort without retries. Protect the server state file and backups because they contain the Webhook URL and push keys.
+
+Use a public HTTPS endpoint on port 443 that accepts a JSON POST without redirects. Choose **JSON** for `{"event":"waiting","terminal":2,"text":"Deskway · #2 · waiting"}` or **JSON · msg_type / content.text** for `{"msg_type":"text","content":{"text":"Deskway · #2 · waiting"}}`. Other events are `done`, `failed` and `test`. Tests omit the terminal number.
+
 ## Program reports
 
 The host answers [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)

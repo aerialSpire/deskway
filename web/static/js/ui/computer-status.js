@@ -33,19 +33,24 @@ export function statusDot(status, active) {
 }
 
 // A list keeps one line for a signal or the words that stand in its place.
-export function computerModel(computer) {
-  return { device: computer, name: computer.name, icon: computerIcon(computer), state: rowState(computer) };
+export function computerModel(computer, options) {
+  return { device: computer, name: computer.name, icon: computerIcon(computer), state: rowState(computer, options) };
 }
 
-export function rowState(computer, { compact = true, fallback } = {}) {
+function sidebarStatus({ state, reason }) {
+  const key = state === 'blocked' && ['old', 'auth', 'permissions'].includes(reason) ? reason : state;
+  return t(`sidebar.status.${key}`);
+}
+
+export function rowState(computer, { compact = true, fallback, sidebar = false } = {}) {
   const { status } = computer;
   const text = status.state === 'ready' ? signalDescription(status) : computerState(status, computer);
   const key = [status.state, text, status.bars, status.stale, status.kept].join(' ');
-  const brief = status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
+  const brief = sidebar ? sidebarStatus(status) : status.state === 'blocked' && !['old', 'auth'].includes(status.reason)
     ? t(status.reason === 'permissions' ? 'status.permissions' : 'status.blocked')
     : offline(status) ? t('status.offline') : text;
   const node = previous => latency(status, computer.id, previous, compact, fallback) ?? h('span', { class: 'computer-state',
-    'data-tip': brief !== text ? text : null }, busy(status) ? statusSpinner(text) : null, h('span', {}, brief));
+    'data-tip': sidebar || brief !== text ? text : null }, busy(status) ? statusSpinner(text) : null, h('span', {}, brief));
   return { text, key, off: offline(status), warn: warning(status), node };
 }
 
