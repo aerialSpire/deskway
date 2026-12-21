@@ -834,6 +834,7 @@
   "notify.events": "等待输入、任务完成或失败且未读时，仅发送终端编号和状态。",
   "notify.browser": "Web Push · 当前浏览器",
   "notify.account": "Webhook · 当前账号",
+  "notify.keepUrl": "留空沿用原地址，填入新地址可替换",
   "notify.format": "消息格式",
   "notify.test": "测试",
   "notify.sent": "请求已受理，请在接收端确认。",

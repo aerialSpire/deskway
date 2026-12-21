@@ -28,6 +28,16 @@ func TestNotificationSettings(t *testing.T) {
 			t.Fatalf("unexpected settings %s", data)
 		}
 	}
+	update := testWebhookRequest{Action: "format", Format: "json"}
+	want(t, "no destination for another account", f.status(other, "POST", path, update), 409)
+	want(t, "change only format", f.status(me, "POST", path, update), 200)
+	if got := f.s.store.webhook(f.id("me")); got.URL != "https://example.com/secret" || got.Format != "json" {
+		t.Fatal("format change did not retain the stored URL")
+	}
+	want(t, "replace directly", f.status(me, "POST", path, testWebhookRequest{Action: "webhook", URL: "https://example.com/new", Format: "text"}), 200)
+	if got := f.s.store.webhook(f.id("me")); got.URL != "https://example.com/new" || got.Format != "text" {
+		t.Fatal("replacement did not take effect")
+	}
 	want(t, "disable", f.status(me, "POST", path, testWebhookRequest{Action: "clear"}), 200)
 	if f.s.store.webhook(f.id("me")) != nil {
 		t.Fatal("still enabled")

@@ -834,6 +834,7 @@
   "notify.events": "入力待ち、未読の完了や失敗を端末番号と状態だけで通知します。",
   "notify.browser": "Web Push · このブラウザ",
   "notify.account": "Webhook · アカウント",
+  "notify.keepUrl": "空欄の場合は現在の URL を使用",
   "notify.format": "メッセージ形式",
   "notify.test": "テスト",
   "notify.sent": "リクエストを受け付けました。受信先を確認してください。",

@@ -834,6 +834,7 @@
   "notify.events": "Envia apenas o número do terminal e o estado ao aguardar entrada ou quando há resultados ou erros não lidos.",
   "notify.browser": "Web Push · Este navegador",
   "notify.account": "Webhook · Conta",
+  "notify.keepUrl": "Deixe em branco para manter a URL",
   "notify.format": "Formato da mensagem",
   "notify.test": "Testar",
   "notify.sent": "Solicitação aceita. Confira o recebimento.",

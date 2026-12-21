@@ -834,6 +834,7 @@
   "notify.events": "Bei ausstehender Eingabe und ungelesenen Erfolgs- oder Fehlermeldungen werden nur Terminalnummer und Status gesendet.",
   "notify.browser": "Web Push · Dieser Browser",
   "notify.account": "Webhook · Konto",
+  "notify.keepUrl": "Leer lassen, um die URL zu behalten",
   "notify.format": "Nachrichtenformat",
   "notify.test": "Testen",
   "notify.sent": "Anfrage angenommen. Bitte Empfang prüfen.",

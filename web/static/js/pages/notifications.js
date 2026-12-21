@@ -57,24 +57,34 @@ function openNotifications(webhookOnly) {
       };
       panel.append(h('div', { class: 'webhook-summary' }, h('strong', {}, t('notify.configured')),
         h('div', {}, formats.find(([id]) => id === format)[1])),
-      actions(button('common.remove', remove, 'danger text'), button('common.change', () => draw(settings, true)),
+      actions(button('common.remove', remove, 'danger'), button('common.change', () => draw(settings, true)),
         button('notify.test', () => perform('test-webhook'), 'primary')));
       return;
     }
-    const url = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: 'https://…' });
+    const url = h('input', { class: 'input', type: 'password', autocomplete: 'off', inputmode: 'url',
+      placeholder: format ? t('notify.keepUrl') : 'https://…' });
     const label = h('span', { id: 'webhook-format' }, t('notify.format'));
     const field = h('div', { class: 'webhook-format' }, label);
     let mode = format || 'json';
     const choose = settingsPicker(label, id => {
       mode = id;
       choose(formats, mode);
+      updateSave();
     });
     choose(formats, mode);
-    const save = button('common.save', () => perform('webhook', { url: url.value.trim(), format: mode }), 'primary');
-    save.disabled = true;
-    url.oninput = () => { save.disabled = !url.value.trim(); };
+    const save = button('common.save', () => {
+      const address = url.value.trim();
+      if (address) perform('webhook', { url: address, format: mode });
+      else perform('format', { format: mode });
+    }, 'primary');
+    function updateSave() {
+      save.disabled = !url.value.trim() && (!format || mode === format);
+    }
+    updateSave();
+    url.oninput = updateSave;
     panel.append(h('label', {}, 'Webhook URL', url), field,
       actions(format && button('common.cancel', () => draw(settings)), save));
+    if (format) url.focus({ preventScroll: true });
   }
   dialog(webhookOnly ? 'Webhook' : t('notify.title'), h('div', {}, panel, status), [], { mustAnswer: false });
   void perform();

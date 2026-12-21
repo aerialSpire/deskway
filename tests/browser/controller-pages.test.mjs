@@ -111,7 +111,7 @@ test('a stalled push subscription leaves local notifications and webhook setting
 
 test('account notifications save a masked webhook and test the stored destination', async (t) => {
   const { page, load } = await launch(t);
-  await load();
+  await load({ lang: 'zh-Hans' });
   await page.eval(`(async () => {
     const { showNotifications } = await import('/js/pages/notifications.js');
     window.requests = [];
@@ -119,7 +119,7 @@ test('account notifications save a masked webhook and test the stored destinatio
       if (path !== '/api/notifications') throw new Error(path);
       const body = options.body && JSON.parse(options.body);
       if (body) requests.push(body);
-      return Response.json(!body ? {} : body.action === 'webhook' ? { format: body.format } : true);
+      return Response.json(!body ? {} : body.format ? { format: body.format } : true);
     };
     showNotifications();
   })()`);
@@ -129,11 +129,12 @@ test('account notifications save a masked webhook and test the stored destinatio
   await page.until("document.querySelector('.webhook-format .menu:popover-open')", 'message formats');
   await page.eval("document.querySelectorAll('.webhook-format .menu-item')[1].click()");
   await settle(page);
+  const input = '.webhook-fields input';
+  await tap(page, await centre(page, input));
+  await page.send('Input.insertText', { text: 'https://example.com/hook' });
+  assert.equal(await page.eval("document.querySelector('.webhook-fields input').value"), 'https://example.com/hook');
   const layout = await page.eval(`(() => {
     const panel = document.querySelector('.webhook-fields');
-    const input = panel.querySelector('input[type=password]');
-    input.value = 'https://example.com/hook';
-    input.dispatchEvent(new Event('input'));
     const picker = panel.querySelector('.picker');
     const rect = picker.getBoundingClientRect();
     const left = picker.firstElementChild.getBoundingClientRect().left - rect.left;
@@ -148,8 +149,31 @@ test('account notifications save a masked webhook and test the stored destinatio
   await settle(page);
   await capture(page, 'webhook-saved');
   await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  const edit = '.webhook-fields .dialog-actions .btn:not(.primary):not(.danger)';
+  const sizes = () => page.eval(`(() => {
+    const row = document.querySelector('.webhook-fields .dialog-actions');
+    const buttons = [...row.children].map(button => button.getBoundingClientRect());
+    return [new Set(buttons.map(b => b.height)).size, new Set(buttons.map(b => b.width)).size,
+      new Set(buttons.map(b => b.y)).size, buttons.at(-1).right === row.getBoundingClientRect().right];
+  })()`);
+  await page.until("document.querySelector('.webhook-fields').inert === false", 'test sent');
+  assert.deepEqual(await sizes(), [1, 1, 1, true]);
+  await tap(page, await centre(page, edit));
+  await page.until("document.activeElement === document.querySelector('.webhook-fields input')", 'focus new URL');
+  assert.deepEqual(await sizes(), [1, 1, 1, true]);
+  await capture(page, 'webhook-replace');
+  await page.eval("document.querySelector('.webhook-format .picker').click()");
+  await page.until("document.querySelector('.webhook-format .menu:popover-open')", 'change format');
+  await page.eval("document.querySelector('.webhook-format .menu-item').click()");
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
+  await page.until("document.querySelector('.webhook-summary')", 'format saved without URL');
+  await tap(page, await centre(page, edit));
+  await page.send('Input.insertText', { text: 'https://example.com/replace' });
+  await keyboardOf(page).key('KeyD', { text: 'd' });
+  await page.eval("document.querySelector('.webhook-fields .btn.primary').click()");
   assert.deepEqual(await page.eval('requests'), [
     { action: 'webhook', url: 'https://example.com/hook', format: 'text' }, { action: 'test-webhook' },
+    { action: 'format', format: 'json' }, { action: 'webhook', url: 'https://example.com/replaced', format: 'json' },
   ]);
 });
 

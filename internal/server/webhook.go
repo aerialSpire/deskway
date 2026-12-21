@@ -44,11 +44,19 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	} else if !sameOriginJSON(w, r) || !decodeBody(w, r, 8192, &in) {
 		return
 	}
-	hook := s.store.webhook(user)
+	current := s.store.webhook(user)
+	hook := current
 	switch in.Action {
 	case "read":
-	case "webhook", "clear":
-		if in.Action == "webhook" {
+	case "webhook", "format", "clear":
+		if in.Action != "clear" {
+			if in.Action == "format" {
+				if hook == nil {
+					http.Error(w, "no webhook configured", http.StatusConflict)
+					return
+				}
+				in.URL = hook.URL
+			}
 			if !validEndpoint(in.URL) || (in.Format != "json" && in.Format != "text") {
 				http.Error(w, "invalid webhook", 400)
 				return
@@ -57,7 +65,7 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 		} else {
 			hook = nil
 		}
-		if err := s.store.setWebhook(user, browser, hook); err != nil {
+		if err := s.store.setWebhook(user, browser, current, hook); err != nil {
 			storeError(w, err)
 			return
 		}
@@ -93,13 +101,16 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, reply)
 }
 
-func (s *Store) setWebhook(user, browser string, hook *webhookConfig) error {
+func (s *Store) setWebhook(user, browser string, current, hook *webhookConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.liveControllerLocked(user, browser) || s.Users[user] == nil {
 		return errNoBrowser
 	}
 	u := *s.Users[user]
+	if u.Webhook != current {
+		return errStale
+	}
 	u.Webhook = hook
 	return s.commitLocked(func() { s.Users[user] = &u })
 }
