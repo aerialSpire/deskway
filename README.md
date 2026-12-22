@@ -86,7 +86,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 | [Host on macOS](docs/install-host-macos.md) | Install the app and grant macOS permissions. |
 | [Host on Linux](docs/install-host-linux.md) | Enroll a headless host and run it with systemd. |
 | [AI clients](docs/ai-clients.md) | Connect a local MCP client or a remote application. |
-| [Terminal status rules](docs/terminal-status-rules.md) | How running, waiting and finished terminals are recognized. |
+| [Terminal status rules](docs/terminal-status-rules.md) | How Deskway detects terminal states and sends Web Push and webhook alerts. |
 | [Accounts](docs/accounts.md) | Invite members, manage sign-ins and recover access. |
 | [Host resource use](docs/host-resources.md) | Measured memory and CPU use on Windows, macOS and Linux. |
 | [FAQ](docs/faq.md) | Cost, AI clients, access control and data flow. |

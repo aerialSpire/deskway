@@ -115,6 +115,17 @@ current endpoint, `PUT /api/push {endpoint, p256dh, auth}` subscribes and `DELET
 The server accepts only HTTPS endpoints of the Google, Apple, Mozilla and Microsoft push services, and
 forgets a subscription when its push service answers 404 or 410.
 
+Account notifications are off by default. A signed-in browser reads preferences with
+`GET /api/notifications` and sends same-origin JSON to `POST /api/notifications`. The `action` field
+selects `enable` or `disable` for the account, or `mute` or `unmute` for one `event` (`waiting`, `done`,
+`failed`). Both channels share these filters and a 30-second interval per terminal and event.
+
+Use `webhook` with a public HTTPS `url` on port 443 and a `format` of `json` or `text`. Use `format` to
+change the format, `test-webhook` to test delivery and `clear` to remove the webhook. Browser visibility
+does not suppress webhooks. The server posts JSON once without following redirects or retrying.
+The `json` format includes `event`, `terminal` (number) and `text`. The `text` format sends
+`{"msg_type":"text","content":{"text":"Deskway · #3 · done"}}` for a completed task on terminal 3.
+
 ## The computer you are using
 
 ```

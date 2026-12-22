@@ -143,11 +143,13 @@ Al escribir en la búsqueda, después de los terminales encontrados aparecen tam
 
 En **Notificaciones**, activa Web Push y **Notificaciones del terminal** para recibir una notificación del sistema cuando un terminal empiece
 a esperar una respuesta, o cuando termine sin que nadie haya visto su resultado. Una espera cuenta a partir de los cinco
-segundos. No llega ninguna notificación mientras una página de Deskway de este navegador está en primer plano, ni mientras el
+segundos. El navegador no muestra notificaciones del sistema mientras una página de Deskway de este navegador está en primer plano, ni mientras el
 terminal tiene el foco en Deskway Shell en el equipo. **También con Deskway cerrado** entrega la notificación por web push a
 través del servicio push de tu navegador (Google, Apple, Mozilla o Microsoft), que solo transporta un mensaje cifrado. Está
 desactivado de forma predeterminada. En iPhone y iPad, primero agrega Deskway a la pantalla de inicio.
 Al seleccionar una notificación se abre el terminal, y el icono de la aplicación muestra cuántos terminales requieren atención.
+
+Configura un [webhook](terminal-status-rules.md) en tu cuenta para recibir avisos incluso con el navegador en primer plano. La campana pausa ambos canales. Puedes elegir por separado los avisos de espera, finalización y error.
 
 Con **Todos los equipos** seleccionado, si hay varios equipos listos, al abrir un terminal nuevo, dividir un panel o crear un grupo
 desde el pie de la barra lateral se te pide que elijas uno. El cuadro de diálogo se abre
@@ -189,6 +191,7 @@ o anterior incluso con el foco en el terminal.
 - En la **Configuración** de los terminales, **Shell de los terminales nuevos** permite elegir el shell de cada equipo cuando hay más de uno disponible. Los terminales nuevos suelen iniciarse en el último directorio de trabajo que registró el host y, si no está disponible, en la carpeta personal. Al iniciar un terminal en un grupo se puede usar la carpeta de ese grupo.
 - **Buscar**, en la sección **Terminal**, está disponible para el búfer normal. Se oculta mientras un programa a pantalla completa usa la pantalla alternativa. En pantallas táctiles, desliza un dedo para desplazarte o pellizca para cambiar el tamaño del texto. Mantén pulsada la salida normal para entrar en el modo de copia, selecciona el texto y elige **Copiar** o **Listo**.
 - Define **Líneas de historial** en **Configuración**. Al principio del búfer normal, **Cargar salida anterior** está disponible cuando el host tiene salida anterior y el búfer aún tiene espacio.
+- En la barra del teclado, abre **Gestionar comandos** para guardar o editar comandos de una línea. Arrastra el tirador para ordenarlos. Al elegir uno en **cmd**, se ejecuta de inmediato. El navegador guarda listas separadas por cuenta y programa. Evita guardar contraseñas o claves.
 - Cuando el shell marca sus comandos (OSC 133: fish lo hace por sí mismo; los demás shells, una vez configurada su integración de shell), cada comando terminado muestra una barra a su lado, verde si se completó correctamente y roja si falló. Selecciona la barra para copiar el comando o su salida, o para devolver el comando al prompt, donde pulsas Enter para ejecutarlo. Mientras lees la salida extensa de un comando, su prompt permanece fijo en la parte superior; selecciónalo para volver a él. **Ctrl+Flecha arriba** y **Ctrl+Flecha abajo** (**Command+Flecha arriba** y **Command+Flecha abajo** en macOS) recorren los comandos. Deskway nunca modifica tu shell para añadir las marcas; sin ellas, estas teclas llegan al programa.
 - Pegar varias líneas en un programa que no ha activado el pegado entre corchetes (bracketed paste) ejecutaría cada línea. Deskway muestra las líneas y pide confirmación antes de pegarlas.
 - Al abrir un terminal se muestra el progreso mientras se conecta el canal, llega el historial y se dibuja la salida. Si se agota el tiempo al abrir un terminal existente, se reintenta una vez automáticamente. **No se pudo abrir #{id}** ofrece **Reintentar** y **Elegir otro terminal**. Si se agota el tiempo de una solicitud de terminal nuevo, se abre el selector para que puedas revisar la lista antes de iniciar otro shell.

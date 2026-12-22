@@ -122,7 +122,7 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.2.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -147,7 +147,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.2.0   # the release you want to run; omit to build the latest main
+git checkout v0.3.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -290,7 +290,7 @@ TURN ポートや範囲を独自に指定するフラグは、ユニットに残
 ホストのネットワークを使用してください。TURN リレーには UDP 3478 と 49160–49359 の範囲全体が必要で、さらにサーバーの実際のパブリックアドレスを認識できなければなりません。Docker のプロキシ経由で 200 個のポートをマッピングすると、遅く不安定になります。
 
 ```sh
-tag=0.2.0   # the release version, without the leading "v"
+tag=0.3.0   # the release version, without the leading "v"
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway
