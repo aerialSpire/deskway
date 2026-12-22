@@ -143,11 +143,13 @@ Während Sie in die Suche tippen, erscheinen nach den gefundenen Terminals auch 
 
 Aktivieren Sie unter **Benachrichtigungen** Web Push und **Terminal-Benachrichtigungen**, um eine Systembenachrichtigung zu erhalten, sobald ein Terminal
 auf eine Antwort wartet oder fertig wird, ohne dass jemand das Ergebnis angesehen hat. Als Warten gilt ein Terminal nach fünf
-Sekunden. Es kommt keine Benachrichtigung, solange eine Deskway-Seite dieses Browsers im Vordergrund ist oder das Terminal auf dem
+Sekunden. Der Browser zeigt keine Systembenachrichtigung an, solange eine Deskway-Seite dieses Browsers im Vordergrund ist oder das Terminal auf dem
 Computer in Deskway Shell den Fokus hat. **Auch wenn Deskway geschlossen ist** stellt die Benachrichtigung per Web-Push über den
 Push-Dienst Ihres Browsers (Google, Apple, Mozilla oder Microsoft) zu, der nur eine verschlüsselte Nachricht übermittelt. Die Option
 ist standardmäßig deaktiviert. Auf iPhone und iPad fügen Sie Deskway zuerst zum Home-Bildschirm hinzu.
 Ein Klick auf eine Benachrichtigung öffnet das Terminal, und das App-Symbol zeigt an, wie viele Terminals Aufmerksamkeit erfordern.
+
+Ein [Webhook](terminal-status-rules.md) für Ihr Konto meldet Ereignisse auch bei aktivem Browserfenster. Die Glocke pausiert beide Kanäle. Meldungen zu wartenden, abgeschlossenen und fehlgeschlagenen Aufgaben lassen sich einzeln aktivieren.
 
 Ist **Alle Computer** ausgewählt und sind mehrere Computer bereit, werden Sie beim Öffnen eines neuen Terminals, beim Teilen eines Bereichs oder beim Erstellen
 einer Gruppe über die Fußzeile der Seitenleiste gefragt, welchen Computer Sie verwenden möchten. Der Dialog wählt zunächst
@@ -188,6 +190,7 @@ oder vorherigen Treffer, auch wenn der Fokus im Terminal liegt.
 - In den **Einstellungen** der Terminals legt **Shell für neue Terminals** die Shell jedes Computers fest, sofern mehrere verfügbar sind. Neue Terminals starten normalerweise im letzten Arbeitsverzeichnis, das der Host erfasst hat, ersatzweise im Benutzerordner. Ein in einer Gruppe gestartetes Terminal kann den Ordner dieser Gruppe verwenden.
 - **Suchen** im Abschnitt **Terminal** ist für den normalen Puffer verfügbar. Solange ein Vollbildprogramm den alternativen Bildschirm verwendet, ist die Suche ausgeblendet. Auf Touchscreens scrollen Sie mit einem Finger und ändern die Schriftgröße durch Aufziehen oder Zusammenziehen mit zwei Fingern. Halten Sie gewöhnliche Ausgabe gedrückt, um in den Kopiermodus zu wechseln, wählen Sie Text aus und tippen Sie dann auf **Kopieren** oder **Fertig**.
 - Legen Sie in den **Einstellungen** die **Zeilen im Scrollverlauf** fest. Am Anfang des normalen Puffers steht **Frühere Ausgabe laden** zur Verfügung, wenn der Host ältere Ausgaben hat und im Puffer noch Platz ist.
+- Über **Befehle verwalten** in der Tastaturleiste speichern und bearbeiten Sie einzeilige Befehle. Ziehen Sie am Griff, um sie zu sortieren. Die Auswahl unter **cmd** führt den Befehl sofort aus. Der Browser speichert die Listen getrennt nach Konto und Programm. Speichern Sie keine Zugangsdaten.
 - Markiert die Shell ihre Befehle (OSC 133: fish tut dies von sich aus, andere Shells nach Einrichtung ihrer Shell-Integration), erhält jeder abgeschlossene Befehl daneben eine Leiste – grün bei Erfolg, rot bei einem Fehler. Wählen Sie die Leiste aus, um den Befehl oder seine Ausgabe zu kopieren oder den Befehl wieder in die Eingabezeile zu übernehmen, wo Sie ihn mit Enter ausführen. Während Sie die lange Ausgabe eines Befehls lesen, bleibt seine Eingabezeile oben stehen; wählen Sie sie aus, um zurückzuspringen. **Ctrl+Up** und **Ctrl+Down** (unter macOS **Command+Up** und **Command+Down**) springen zwischen den Befehlen. Deskway verändert Ihre Shell nie, um die Markierungen hinzuzufügen; ohne sie gehen diese Tasten an das Programm.
 - Fügen Sie mehrere Zeilen in ein Programm ein, das Bracketed Paste nicht aktiviert hat, würde jede Zeile ausgeführt. Deskway zeigt die Zeilen an und fragt zuerst nach.
 - Beim Öffnen eines Terminals wird der Fortschritt angezeigt, während der Kanal verbunden, der Verlauf übertragen und die Ausgabe gezeichnet wird. Läuft das Öffnen eines vorhandenen Terminals in eine Zeitüberschreitung, wird es einmal automatisch wiederholt. **#{id} konnte nicht geöffnet werden** bietet **Erneut versuchen** und **Anderes Terminal auswählen** an. Läuft die Anforderung eines neuen Terminals in eine Zeitüberschreitung, öffnet sich die Auswahl, damit Sie die Liste prüfen können, bevor Sie eine weitere Shell starten.

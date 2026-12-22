@@ -140,11 +140,13 @@ Ao digitar na pesquisa, as ações correspondentes também aparecem, com seus at
 
 Em **Notificações**, ative o Web Push e **Notificações do terminal** para receber uma notificação do sistema quando um terminal começar
 a aguardar uma resposta ou terminar sem que ninguém tenha visto o resultado. Uma espera só conta após cinco
-segundos. Nenhuma notificação chega enquanto uma página do Deskway deste navegador estiver em primeiro plano ou enquanto o terminal
+segundos. O navegador não exibe notificações do sistema enquanto uma página do Deskway deste navegador estiver em primeiro plano ou enquanto o terminal
 estiver em foco no Deskway Shell do computador. **Também com o Deskway fechado** entrega a notificação por
 web push, pelo serviço de push do seu navegador (Google, Apple, Mozilla ou Microsoft), que transporta apenas
 uma mensagem criptografada. Essa opção vem desativada por padrão. No iPhone e no iPad, adicione primeiro o Deskway à Tela de Início.
 Selecionar uma notificação abre o terminal, e o ícone do app mostra quantos terminais requerem atenção.
+
+Configure um [webhook](terminal-status-rules.md) na conta para receber avisos mesmo com o navegador em primeiro plano. O sino pausa os dois canais. Você pode escolher separadamente os avisos de espera, conclusão e falha.
 
 Com **Todos os computadores** selecionado, abrir um novo terminal, dividir um painel ou criar um grupo
 pelo rodapé da barra lateral pede que você escolha o computador quando há vários prontos. A caixa de diálogo começa
@@ -186,6 +188,7 @@ ou anterior mesmo com o foco no terminal.
 - Nas **Configurações** dos terminais, **Novos terminais usam** escolhe o shell de cada computador quando há mais de um disponível. Novos terminais normalmente começam no último diretório de trabalho registrado pelo host, com a pasta pessoal como alternativa. Iniciar um terminal em um grupo pode usar a pasta desse grupo.
 - **Pesquisar**, na seção **Terminal**, está disponível para o buffer normal. A opção fica oculta enquanto um programa de tela cheia usa a tela alternativa. Em telas sensíveis ao toque, deslize um dedo para rolar ou faça o gesto de pinça para redimensionar o texto. Toque e mantenha pressionada a saída comum para entrar no modo de cópia, selecione o texto e escolha **Copiar** ou **Concluído**.
 - Defina **Linhas do histórico de rolagem** em **Configurações**. No início do buffer normal, **Carregar saída anterior** fica disponível quando o host tem saída anterior e o buffer ainda tem espaço.
+- Na barra do teclado, abra **Gerenciar comandos** para salvar ou editar comandos de uma linha. Arraste a alça para reordená-los. Ao escolher um comando em **cmd**, ele é executado imediatamente. O navegador salva listas separadas por conta e programa. Evite salvar senhas ou chaves.
 - Quando o shell marca seus comandos (OSC 133: o fish faz isso por conta própria; outros shells, depois que a integração de shell é configurada), cada comando concluído ganha uma barra ao lado, verde quando foi bem-sucedido e vermelha quando falhou. Selecione a barra para copiar o comando ou a saída dele, ou para devolver o comando ao prompt, onde você pressiona Enter para executá-lo. Enquanto você lê a saída longa de um comando, o prompt dele fica fixo no topo; selecione-o para voltar. **Ctrl+Up** e **Ctrl+Down** (**Command+Up** e **Command+Down** no macOS) navegam entre os comandos. O Deskway nunca altera o seu shell para adicionar as marcas; sem elas, essas teclas vão para o programa.
 - Colar várias linhas em um programa que não ativou o bracketed paste executaria cada linha. Por isso, o Deskway mostra as linhas e pede confirmação antes.
 - Ao abrir um terminal, o progresso é exibido enquanto o canal se conecta, o histórico chega e a saída é renderizada. Se a abertura de um terminal existente exceder o tempo limite, ela é repetida automaticamente uma vez. **Não foi possível abrir #{id}** oferece **Tentar novamente** e **Escolher outro terminal**. Se a solicitação de um novo terminal exceder o tempo limite, o seletor é aberto para que a lista possa ser conferida antes de iniciar outro shell.

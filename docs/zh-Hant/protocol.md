@@ -34,6 +34,10 @@ AI 用戶端使用 P-256 簽章證明身分。電腦會檢查對應授權和本�
 
 主機 `status` 中的每個 `TerminalStatus` 在終端機需要有人處理時會帶上 `attention`：`waiting` 表示正在等候回答（或執行中有待回答的問題），`done` 和 `failed` 表示有尚未有人看過的結果。在電腦本機 Deskway Shell 中取得焦點的窗格（窗格的 `focus`，直到 `blur`）不回報 `attention`。這組內容有變化時，主機會重新傳送狀態。頁面在每次建立連線，以及切到前景或背景時傳送 `visible {on}`。終端機開始需要處理時（`waiting` 須持續 5 秒），伺服器會通知電腦擁有者的每個瀏覽器一次：該瀏覽器有頁面在前景時不通知；已訂閱 Web Push 的瀏覽器收到推播；其他瀏覽器已開啟的頁面收到 `notify {device, terminal, number, state, count}` 並自行顯示。推播內容與 `notify` 相同，依 RFC 8291 為該瀏覽器加密，並以伺服器的 VAPID 金鑰（RFC 8292）簽署。`GET /api/push` 回傳此金鑰與目前的訂閱，`PUT /api/push` 訂閱，`DELETE /api/push` 取消。伺服器只接受 Google、Apple、Mozilla 和 Microsoft 推播服務的 HTTPS 位址，推播服務回應 404 或 410 時會刪除該訂閱。
 
+帳號通知預設關閉。登入後用 `GET /api/notifications` 讀取設定，向 `POST /api/notifications` 傳送同源 JSON 請求。`action` 為 `enable` 或 `disable` 時控制整個帳號，為 `mute` 或 `unmute` 時控制指定的 `event`（`waiting`、`done`、`failed`）。兩種管道共用這些設定，同一終端機的同類事件每 30 秒最多提醒一次。
+
+用 `webhook` 設定公開 HTTPS 網址 `url`（連接埠 443）和 `format`（`json` 或 `text`）。用 `format` 變更格式，`test-webhook` 測試傳送，`clear` 移除。瀏覽器在前景時仍傳送 Webhook。伺服器用 POST 傳送 JSON，不跟隨重新導向，失敗時不重試。`json` 格式包含 `event`、`terminal`（編號）和 `text`。例如，3 號終端機執行完畢時，`text` 格式傳送 `{"msg_type":"text","content":{"text":"Deskway · #3 · done"}}`。
+
 ## 更新與撤銷
 
 伺服器為各台電腦保存金鑰更新佇列。電腦檢查重設與移除狀態，執行撤銷後才處理佇列。金鑰更新使用 AES-GCM 包裝新電腦金鑰，並產生 96 位元的隨機 nonce。包裝金鑰由 HKDF-SHA256 從舊電腦金鑰衍生，`info` 依序包含 `rekey`、帳號識別碼、電腦識別碼及來源版本，各欄位都有長度前綴。附加驗證資料在這些欄位之後加入更新識別碼和目標版本。版本以十進位文字表示。逐筆寫入成功後回覆確認。[英文協定文件](../protocol.md)

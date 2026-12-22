@@ -86,7 +86,7 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 | [Host en macOS](docs/es/install-host-macos.md) | Instala la aplicación y concede los permisos de macOS. |
 | [Host en Linux](docs/es/install-host-linux.md) | Registra un host sin interfaz gráfica y ejecútalo con systemd. |
 | [Clientes de IA](docs/es/ai-clients.md) | Conecta un cliente MCP local o una aplicación remota. |
-| [Reglas de estado del terminal](docs/es/terminal-status-rules.md) | Cómo se reconoce si un terminal está en ejecución, en espera o ha terminado. |
+| [Reglas de estado del terminal](docs/es/terminal-status-rules.md) | Cómo se detecta el estado del terminal y se configuran los avisos por Web Push y webhook. |
 | [Cuentas](docs/es/accounts.md) | Invita a miembros, gestiona los inicios de sesión y recupera el acceso. |
 | [Uso de recursos del host](docs/es/host-resources.md) | Consumo medido de memoria y CPU en Windows, macOS y Linux. |
 | [Preguntas frecuentes](docs/es/faq.md) | Costes, clientes de IA, control de acceso y flujo de datos. |

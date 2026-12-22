@@ -178,7 +178,7 @@ Baixe o pacote da sua arquitetura e verifique-o antes de extraí-lo.
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.2.0   # a versão a executar; consulte https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # a versão a executar; consulte https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 ou arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -205,7 +205,7 @@ que uma versão publicada contém:
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.2.0   # a versão que você quer executar; omita para compilar a main mais recente
+git checkout v0.3.0   # a versão que você quer executar; omita para compilar a main mais recente
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -407,7 +407,7 @@ precisa enxergar o endereço público real do servidor; mapear duzentas portas p
 lento e frágil.
 
 ```sh
-tag=0.2.0   # a versão publicada, sem o "v" inicial
+tag=0.3.0   # a versão publicada, sem o "v" inicial
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway

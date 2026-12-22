@@ -191,7 +191,7 @@ Laden Sie das Archiv für Ihre Architektur herunter und verifizieren Sie es vor 
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.2.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 oder arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -218,7 +218,7 @@ dieselben Dateien zusammen, die ein Release enthält:
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.2.0   # das gewünschte Release; weglassen, um den aktuellen Stand von main zu erstellen
+git checkout v0.3.0   # das gewünschte Release; weglassen, um den aktuellen Stand von main zu erstellen
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -426,7 +426,7 @@ Verwenden Sie das Netzwerk des Hosts. Das TURN-Relay benötigt UDP 3478 und den 
 den Docker-Proxy weiterzuleiten, ist langsam und fehleranfällig.
 
 ```sh
-tag=0.2.0   # die Release-Version ohne führendes „v“
+tag=0.3.0   # die Release-Version ohne führendes „v“
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway

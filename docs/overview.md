@@ -132,11 +132,13 @@ Typing in the search also lists the matching actions, with their shortcuts, afte
 
 Under **Notifications**, turn on Web Push and **Terminal notifications** to get a system notification when a terminal starts
 waiting for an answer, or finishes while nobody has looked at its result. A wait counts after five
-seconds. Nothing arrives while a Deskway page of this browser is in front, or while the terminal has
+seconds. This browser suppresses system notifications while a Deskway page of this browser is in front, or while the terminal has
 focus in Deskway Shell on the computer. **Also when Deskway is closed** delivers the notification by
 web push through your browser's push service (Google, Apple, Mozilla or Microsoft), which carries only
 an encrypted message. It is off by default. On iPhone and iPad, add Deskway to the Home Screen first.
 Selecting a notification opens the terminal, and the app icon shows how many terminals need attention.
+
+For alerts even while this browser is in front, configure an account [webhook](terminal-status-rules.md). The bell pauses both channels. Choose which events to receive for waiting, completed and failed tasks.
 
 With **All computers** selected, opening a new terminal, splitting a pane or creating a group
 from the sidebar footer asks you to choose when several computers are ready. The dialog starts
@@ -178,6 +180,7 @@ or previous match even with focus in the terminal.
 - In the terminals' **Settings**, **New terminals use** chooses each computer's shell when more than one is available. New terminals normally start in the last working directory the host recorded, with the home folder as fallback. Starting a terminal in a group can use that group’s folder.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
 - Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
+- On the keyboard bar, open **Manage commands** to save or edit a single line. Drag the handle to reorder commands. Choose a command under **cmd** to run it immediately. This browser stores lists separately for each account and program. Avoid saving secrets.
 - When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deskway never changes your shell to add the marks; without them, these keys go to the program.
 - Pasting several lines into a program that has not turned on bracketed paste would run each line. Deskway shows the lines and asks first.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open #{id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.

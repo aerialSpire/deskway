@@ -6,12 +6,16 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 - AI clients can list, read and type into the Deskway terminals people open. An AI client takes a
   terminal as another device would, and people see it taken by the AI client and can take it back.
-- Terminal notifications: a system notification when a terminal waits for an answer or finishes
-  while nobody is looking, never while a Deskway page of the browser is in front. Optionally by web
-  push with Deskway closed, through the browser's push service. The app icon counts the terminals
-  that need attention.
+- Choose which terminal events trigger alerts across your account. Receive browser notifications
+  for waiting, completed or failed tasks, enable Web Push with Deskway closed, or configure a
+  webhook. The bell pauses all channels. The app icon counts terminals that need attention.
+- Save, edit and run single-line commands from the terminal keyboard bar. Paste or drop local
+  images into a terminal to upload them and insert their remote paths.
+- Switch to German, Japanese, Spanish or Brazilian Portuguese from the language menu.
 - Commands that the shell marks (OSC 133) show a bar beside them: copy the command or its output,
   put it back at the prompt, keep the prompt in view while reading the output and jump between commands.
 - Pasting several lines that would each run asks first. The terminal search lists matching actions

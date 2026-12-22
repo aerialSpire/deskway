@@ -86,7 +86,7 @@ Claude Code、Codex、ChatGPT をはじめ、MCP に対応したクライアン�
 | [macOS のホスト](docs/ja/install-host-macos.md) | アプリをインストールし、macOS の権限を付与する手順です。 |
 | [Linux のホスト](docs/ja/install-host-linux.md) | ヘッドレスのホストを登録し、systemd で実行する手順です。 |
 | [AI クライアント](docs/ja/ai-clients.md) | ローカルの MCP クライアントやリモートアプリケーションを接続する方法です。 |
-| [ターミナルの状態ルール](docs/ja/terminal-status-rules.md) | 実行中、応答待ち、終了したターミナルをどのように判定するかを説明します。 |
+| [ターミナルの状態ルール](docs/ja/terminal-status-rules.md) | ターミナルの状態の判定方法と Web Push および Webhook の通知設定。 |
 | [アカウント](docs/ja/accounts.md) | メンバーの招待、サインインの管理、アクセスの回復について説明します。 |
 | [ホストのリソース使用量](docs/ja/host-resources.md) | Windows、macOS、Linux で実測したメモリと CPU の使用量です。 |
 | [よくある質問](docs/ja/faq.md) | 費用、AI クライアント、アクセス制御、データの流れについての質問に答えます。 |

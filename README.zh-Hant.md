@@ -86,7 +86,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 | [macOS 主機端](docs/zh-Hant/install-host-macos.md) | 安裝應用程式並授予 macOS 權限。 |
 | [Linux 主機端](docs/zh-Hant/install-host-linux.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
-| [終端機狀態規則](docs/zh-Hant/terminal-status-rules.md) | 辨識終端機的執行中、等待輸入和已完成狀態。 |
+| [終端機狀態規則](docs/zh-Hant/terminal-status-rules.md) | 瞭解終端機狀態辨識規則，設定 Web Push 和 Webhook 提醒。 |
 | [帳號](docs/zh-Hant/accounts.md) | 邀請成員、管理登入及復原帳號。 |
 | [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
 | [常見問題](docs/zh-Hant/faq.md) | 費用、AI 用戶端、權限機制與資料流向。 |
