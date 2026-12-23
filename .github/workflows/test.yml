@@ -178,7 +178,8 @@ jobs:
           persist-credentials: false
       - name: Android SDK platform, build tools and NDK
         shell: bash
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" >/dev/null
+        # yes ends with SIGPIPE once the licences are answered, which pipefail would count.
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" >/dev/null
       - name: Host bridge tests and the host for both ABIs
         shell: bash
         run: |

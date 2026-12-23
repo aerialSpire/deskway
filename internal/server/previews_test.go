@@ -192,6 +192,10 @@ func TestAProxiedDevicePreviewNeedsItsHostAndItsAccount(t *testing.T) {
 	pc1.send(proto.Msg{Type: proto.TypeStatus, Proxied: []proto.ProxiedDevice{phone(phoneID, "Pixel")}})
 	b.next(proto.TypeDevices)
 	pc1.send(proto.Msg{Type: proto.TypeThumb, Device: phoneID, Screen: "0", Data: "early"})
+	// The host's messages are handled in order: once its next status is broadcast, the early
+	// thumb was handled (and dropped) before the device is turned on.
+	pc1.send(proto.Msg{Type: proto.TypeStatus, Proxied: []proto.ProxiedDevice{phone(phoneID, "Pixel")}})
+	b.next(proto.TypeDevices)
 	if err := f.s.store.EnableProxied(f.id("me"), "pc1", phone(phoneID, "Pixel")); err != nil {
 		t.Fatal(err)
 	}
