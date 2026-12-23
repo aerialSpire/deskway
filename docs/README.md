@@ -13,6 +13,7 @@ English · [简体中文](zh-Hans/README.md) · [繁體中文](zh-Hant/README.md
 ## Use
 
 - [AI clients](ai-clients.md)
+- [Devices](devices.md)
 - [Accounts](accounts.md)
 - [Host resource use](host-resources.md)
 - [FAQ](faq.md)

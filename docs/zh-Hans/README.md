@@ -17,6 +17,7 @@
 ## 使用
 
 - [AI 客户端](ai-clients.md)
+- [设备](devices.md)
 - [账号](accounts.md)
 - [主机资源占用](host-resources.md)
 - [常见问题](faq.md)
