@@ -242,6 +242,9 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	if s.RetiredHosts[body.ID] {
 		return loginBinding{}, "", errStaleEnrollment
 	}
+	if s.Proxied[body.ID] != nil {
+		return loginBinding{}, "", errKeyConflict
+	}
 	// The early credential check cannot see the old service's token. The elevated
 	// recheck carries the epoch and replacement, so it can validate the full request.
 	if check && body.Epoch == 0 {

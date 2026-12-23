@@ -99,6 +99,13 @@ func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	if _, _, err := s.enrollHost(first, "first", now, false); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.EnableProxied("account", first.ID, phone(hexID(100), "Phone")); err != nil {
+		t.Fatal(err)
+	}
+	asPhone := hostEnrollment{loginCredential: login, ID: hexID(100), TokenHash: hashToken("phone")}
+	if _, _, err := s.enrollHost(asPhone, "phone", now, false); !errors.Is(err, errKeyConflict) {
+		t.Fatalf("a computer under a proxied device's id: %v", err)
+	}
 	for i := 1; i < DefaultLimits.HostsPerAccount; i++ {
 		other := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken(randomHex(32))}
 		if _, _, err := s.enrollHost(other, "", now, false); err != nil {
