@@ -82,7 +82,8 @@ export const area = {
       created: Math.floor(Date.now() / 1000),
       device: { role: 'ai', name: 'AI test', cred: 'test-credential', alg: -7, key: 'first key' },
     };
-    const sendApprovals = (approvals) => a.v(`d.serverSays(${lit({ type: 'approvals', approvals })})`);
+    const saying = (approvals) => `d.serverSays(${lit({ type: 'approvals', approvals })})`;
+    const sendApprovals = (approvals) => a.v(saying(approvals));
     await sendApprovals([pending]);
     await a.until(`!!document.querySelector('.dialog input')`, 'the AI approval dialog');
     const dialogCode = await keyCode(pending.device.key);
@@ -92,11 +93,13 @@ export const area = {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await a.until(`document.querySelector('.dialog button.primary')?.disabled === false`, 'the original key enables approval');
-    await sendApprovals([{ ...pending, device: { ...pending.device, key: 'different key' } }]);
-    await sendApprovals([pending]);
-    h.check('a changed approval key leaves Deny even if the original key comes back', await a.eval(`
-      document.querySelector('.dialog [role="status"]:not([hidden])')?.textContent === ${q('approve.aiChanged')} &&
-      [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')}`));
+    // In one step: the server's own list, without this request, may arrive at any other moment.
+    h.check('a changed approval key leaves Deny even if the original key comes back', await a.v(`(() => {
+      ${saying([{ ...pending, device: { ...pending.device, key: 'different key' } }])};
+      ${saying([pending])};
+      return document.querySelector('.dialog [role="status"]:not([hidden])')?.textContent === ${q('approve.aiChanged')} &&
+        [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')};
+    })()`));
     await sendApprovals([]);
 
     await a.until(`!!document.querySelector('button.list-row')`, 'Add an AI client in My devices');

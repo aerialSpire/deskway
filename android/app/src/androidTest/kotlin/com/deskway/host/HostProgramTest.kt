@@ -62,8 +62,8 @@ class HostProgramTest {
         assertTrue("notifications listed in\n$output", lines.any { Regex("""tool notifications: \d+ shown""").matches(it) })
         assertTrue("the element tree in\n$output", lines.any { Regex("""tool ui_tree: [1-9]\d* named elements""").matches(it) })
         val steps = listOf(
-            "bridge:", "screen:", "video: ", "video: key frame", "input: done", "tool device_info: \"android\"",
-            "status: Android ", "tool windows: com.android.settings", "tool key: nothing takes F5", "tool click, type: done", "tool app_list:", "tool clipboard_set: done",
+            "bridge:", "screen:", "video: ", "video: key frame", "input: done", "tool device_info: Android ", "tool windows: com.android.settings",
+            "tool key: nothing takes F5", "tool click, type: done", "tool app_list:", "tool clipboard_set: done",
             "tool ui_act: done", "tool notifications: ", "tool clipboard_get: not offered", "ok",
         )
         for (step in steps) {
