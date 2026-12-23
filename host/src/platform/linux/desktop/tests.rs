@@ -574,6 +574,7 @@ fn pinyin_types_chinese_into_the_terminal_the_editor_and_the_browser() {
     std::fs::write(profile.join("user.js"), settings.map(|(name, value)| format!("user_pref({name:?}, {value});\n")).concat()).unwrap();
     let browser = vec!["--profile".into(), profile.display().to_string(), format!("file://{}", page.display())];
     let mut input = XTest::new();
+    tools.ready("app_open").unwrap();
     for (name, args) in [("lxterminal", vec![]), ("mousepad", vec![]), ("firefox-esr", browser)] {
         done(tools.desktop(DesktopOp::AppOpen { name: name.into(), args }));
         let id = until(name, Duration::from_secs(40), || {
