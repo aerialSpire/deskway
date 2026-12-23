@@ -79,7 +79,15 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                 }
             }
             let mut args = m["params"]["arguments"].clone();
-            let device = args["device"].as_str().unwrap_or_default().to_string();
+            let mut device = args["device"].as_str().unwrap_or_default().to_string();
+            // These make several calls, all to the entry the name stands for now.
+            if matches!(name, "tunnel" | "copy_to" | "copy_from") && !device.is_empty() {
+                match ask(json!({ "op": "find", "device": device })) {
+                    Ok(found) if found["isError"] == true => return Some(reply(&id, found)),
+                    Ok(found) => device = found["id"].as_str().unwrap_or_default().to_string(),
+                    Err(e) => return Some(fail(e)),
+                }
+            }
             match name {
                 "devices" => ask(json!({ "op": "devices" })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
                 "release" => ask(json!({ "op": "release", "device": device })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
@@ -139,6 +147,24 @@ mod tests {
             assert_eq!(t["inputSchema"]["required"][0], "device", "{}", t["name"]);
             assert!(t["inputSchema"]["properties"]["device"].is_object(), "{}", t["name"]);
         }
+    }
+
+    /// A copy is many calls: a name that comes to stand for another entry meanwhile changes nothing.
+    #[test]
+    fn a_tool_of_several_calls_stays_with_the_device_its_name_stood_for() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let call = |device: &str| handle(&json!({ "id": 1, "method": "tools/call", "params": { "name": "tunnel", "arguments": { "device": device, "port": 80 } } }), Access::Local, |m| {
+            asked.borrow_mut().push((m["op"].as_str().unwrap().to_string(), m["device"].as_str().unwrap().to_string()));
+            Ok(match (m["op"].as_str().unwrap(), device) {
+                ("find", "Pixel") => json!({ "id": "A" }),
+                ("find", _) => crate::link::error_result("not_found", "no device", "Call devices."),
+                _ => json!({ "result": {} }),
+            })
+        }).unwrap();
+        call("Pixel");
+        assert_eq!(asked.take(), [("find", "Pixel"), ("call", "A"), ("tunnel", "A")].map(|(op, d)| (op.to_string(), d.to_string())));
+        assert_eq!(call("Nokia")["result"]["structuredContent"]["error"], "not_found");
+        assert_eq!(asked.take().len(), 1);
     }
 
     #[test]

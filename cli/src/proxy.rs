@@ -8,7 +8,8 @@
 //! Its clients reach it on 127.0.0.1 at the port in `proxy.json`, and prove themselves with the
 //! token there (a file only this user reads). One JSON line per request:
 //! `{"id", "op": "devices"}`, `{"id", "op": "call", "device", "request"}` (an MCP
-//! `tools/call`), `{"id", "op": "release", "device"}`, `{"id", "op": "quit"}` (signing out).
+//! `tools/call`), `{"id", "op": "find", "device"}` (the id a name stands for now),
+//! `{"id", "op": "release", "device"}`, `{"id", "op": "quit"}` (signing out).
 //! A gateway request can include an absolute `deadline`. Requests are answered
 //! `{"id", "result"}` or `{"id", "error"}` before expiry. With no client and no call for 10
 //! minutes the shared proxy leaves. A gateway that owns its proxy uses the same request queue
@@ -43,6 +44,8 @@ const REINSTALL: &str = "The server was upgraded and this deskway is too old, so
 /// What a client asks of the proxy.
 enum Request {
     Devices(Sender<Value>),
+    /// The device a name stands for, for a tool that makes several calls to it.
+    Find { device: String, reply: Sender<Value> },
     Call { device: String, request: Value, reply: Sender<Value> },
     CallerLeft(String),
     Release { device: String, reply: Sender<Value> },
@@ -57,6 +60,7 @@ impl Request {
         let device = || m["device"].as_str().unwrap_or_default().to_string();
         Some(match m["op"].as_str()? {
             "devices" => Self::Devices(reply),
+            "find" => Self::Find { device: device(), reply },
             "release" => Self::Release { device: device(), reply },
             "call" => {
                 let mut request = m["request"].clone();
@@ -211,6 +215,9 @@ impl Hub {
         match r {
             Request::Devices(reply) => {
                 let _ = reply.send(devices(&self.list));
+            }
+            Request::Find { device, reply } => {
+                let _ = reply.send(resolve(&self.list, &device).map_or_else(|e| not_found(&e), |d| json!({ "id": d["id"] })));
             }
             Request::CallerLeft(caller) => {
                 for (_, tx) in self.links.values() {
@@ -539,7 +546,7 @@ fn answer_incompatible_requests(requests: &Receiver<PendingRequest>, last_call: 
                 let _ = reply.send(crate::mcp::reply(&request["id"], result.clone()));
             }
             Request::CallerLeft(_) => {}
-            Request::Devices(reply) | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
+            Request::Devices(reply) | Request::Find { reply, .. } | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
                 let _ = reply.send(result.clone());
             }
         }
