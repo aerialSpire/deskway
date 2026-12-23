@@ -184,6 +184,7 @@
   "devices.renameTitle": "このデバイスの名前を変更",
   "devices.notRemoved": "削除されませんでした",
   "devices.notChanged": "変更されませんでした",
+  "devices.limit": "{name} でオンにできる台数の上限に達しています。先に 1 台をオフにしてください。",
   "devices.tagAI": "ローカル AI クライアント",
   "devices.tagRemoteMcp": "リモートアプリ · HTTPS",
   "mcp.title": "リモートアプリケーションを接続",

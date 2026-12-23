@@ -10,7 +10,7 @@ import { api, signedOut } from '../core/net.js';
 import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
-import { bindComputerStatus, problemText, statusOf, pageHead, viaText } from './common.js';
+import { bindComputerStatus, hostName, problemText, statusOf, pageHead, viaText } from './common.js';
 import { aiPermissions } from '../tools/ai/tool.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
@@ -107,7 +107,9 @@ function found(d) {
   const on = h('button', { class: 'btn compact', type: 'button', 'data-turn-on': d.id }, t('devices.turnOn'));
   on.onclick = () => busy(on, async () => {
     try {
-      if (!(await api('PUT', `/api/devices/${encodeURIComponent(d.id)}`)).ok) throw new Error('refused');
+      const res = await api('PUT', `/api/devices/${encodeURIComponent(d.id)}`);
+      if (res.status === 403) toast(t('devices.limit', { name: hostName(d) }));
+      else if (!res.ok) throw new Error('refused');
     } catch (e) {
       if (!signedOut(e)) toast(t('devices.notChanged'));
     }

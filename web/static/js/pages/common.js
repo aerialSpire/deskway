@@ -29,7 +29,7 @@ export const statusOf = (d, status = statusFor(pageComputers, d)) => {
 };
 
 // A proxied device's computer, by its name (null for a device running Deskway, or while its computer is not listed).
-const hostName = (d) => !isProxied(d) ? null : state.devices.find(({ id }) => id === d.host)?.name ?? null;
+export const hostName = (d) => !isProxied(d) ? null : state.devices.find(({ id }) => id === d.host)?.name ?? null;
 export const viaText = (d) => { const name = hostName(d); return name ? t('device.via', { name }) : ''; };
 
 // Why a proxied device cannot be reached, in the words the computers' states use: said once, on its picture.

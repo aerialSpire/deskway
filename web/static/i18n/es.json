@@ -184,6 +184,7 @@
   "devices.renameTitle": "Cambiar el nombre de este dispositivo",
   "devices.notRemoved": "No se quitó",
   "devices.notChanged": "No se cambió",
+  "devices.limit": "{name} ya tiene activado el máximo de dispositivos. Desactiva uno primero.",
   "devices.tagAI": "Cliente de IA local",
   "devices.tagRemoteMcp": "App remota · HTTPS",
   "mcp.title": "Conectar una aplicación remota",

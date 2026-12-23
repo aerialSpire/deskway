@@ -184,6 +184,7 @@
   "devices.renameTitle": "重新命名這台裝置",
   "devices.notRemoved": "沒有移除",
   "devices.notChanged": "沒有變更",
+  "devices.limit": "{name} 上啟用的裝置已達上限，請先停用一台",
   "devices.tagAI": "本機 AI 用戶端",
   "devices.tagRemoteMcp": "遠端應用程式 · HTTPS",
   "mcp.title": "連接遠端應用程式",

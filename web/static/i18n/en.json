@@ -184,6 +184,7 @@
   "devices.renameTitle": "Rename this device",
   "devices.notRemoved": "Not removed",
   "devices.notChanged": "Not changed",
+  "devices.limit": "{name} has as many devices turned on as it may have. Turn one off first.",
   "devices.tagAI": "Local AI client",
   "devices.tagRemoteMcp": "Remote app · HTTPS",
   "mcp.title": "Connect a remote application",

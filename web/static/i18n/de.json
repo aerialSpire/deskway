@@ -184,6 +184,7 @@
   "devices.renameTitle": "Dieses Gerät umbenennen",
   "devices.notRemoved": "Nicht entfernt",
   "devices.notChanged": "Nicht geändert",
+  "devices.limit": "Auf {name} ist die Höchstzahl eingeschalteter Geräte erreicht. Schalten Sie zuerst eines aus.",
   "devices.tagAI": "Lokaler KI-Client",
   "devices.tagRemoteMcp": "Remote-App · HTTPS",
   "mcp.title": "Remote-Anwendung verbinden",

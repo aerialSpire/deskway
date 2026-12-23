@@ -57,6 +57,10 @@ test('a phone shows beside its computer, one found is turned on in My devices al
     ['iPad Air', words('status.permissions') + ' · ' + words('device.via', { name: 'Workstation' }), true],
   ]);
   await capture(page, 'devices-handhelds');
+  await page.eval('window.serverFetch = fetch; window.fetch = async () => new Response(null, { status: 403 })');
+  await activate(page, '[data-turn-on=tab]');
+  await page.until(`document.body.textContent.includes(${lit(words('devices.limit', { name: 'Workstation' }))})`, 'the limit is named');
+  await page.eval('window.fetch = serverFetch');
   await activate(page, '[data-turn-on=tab]');
   await page.until("requests.some(([method, path]) => method === 'PUT' && path === '/api/devices/tab')", 'turned on');
   // The server lists it turned on: it joins the devices the pages and the workspace show.
