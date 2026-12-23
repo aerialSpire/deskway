@@ -253,9 +253,8 @@ computer over, asking its question there. When the person ends the session in th
 window closes. If the window takes over as it opens, outside any tap, it does not enter full
 screen on its own.
 
-The launch cover lifts when the first session content is ready or after a bounded wait for content
-on an open connection. If the session fails to start, the window shows the computer's detail page
-and the applicable notice.
+The launch cover lifts once the window's workspace is mounted. The desktop's place then says what it
+waits for, or why it cannot start, until the picture is there.
 
 ## The computer you are using
 
@@ -389,8 +388,8 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | # | Situation | Behaviour; what the person sees | Test |
 |---|---|---|---|
 | A1 | The computer is offline | its picture shows it offline and cannot be pressed | e2e `manage.test.mjs::"a lift that never came holds the page at most a moment…"` (offline: no pressable picture) |
-| A2 | The server is unreachable (the page knows its socket is down) | at once: "Can’t reach the server right now. Try again once it is back."; no session starts | e2e `takeover.test.mjs::"A2 pressing while the server is unreachable…"` |
-| A3 | The computer's version is too old | the update notice; no session | e2e `takeover.test.mjs::"A3 a computer too old…"` |
+| A2 | The server is unreachable (the page knows its socket is down) | the desktop opens and waits; it connects once the server is back | e2e `takeover.test.mjs::"A2 pressed while the server is out of reach…"` |
+| A3 | The computer's version is too old | the update notice in place of the picture; nothing to press | `controller-pages.test.mjs::"a needed update replaces card thumbnails and detail display tiles"` |
 | A4 | Computer-key proof fails | show the sign-in-again message | e2e admission and security |
 | A9 | The computer refuses (Mac permissions, failed authentication, full) | the reason | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows` |
 | A10 | No network path (direct and relays fail) | `failed` within 30 s: "Didn’t connect" with **Retry** and a network hint | `connection.test.mjs::"A10 connect deadline…"`; `peer::state::tests::connecting_that_never_connects_ends_with_bye_failed` |
@@ -408,7 +407,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | W3 | The host panel disconnects a workspace session | only that session ends, without auto-lock | `signal::tests::workspace_disconnection_leaves_the_other_page_and_never_locks` |
 | W4 | A browser verifies the operating system password while the workspace is locked | the same browser login can use Terminal and Files across pages and reconnects during that lock. Unlocking, changing or losing the workspace user, stopping the host, revoking the login or turning off remote access ends the verification | `session::terminal::registry::tests::a_locked_workspace_unlock_follows_the_login_and_current_lock`, `signal::tests::reconnect_reconciles_workspace_unlocks_before_key_sync` |
 | W5 | The host stops naming a workspace session in status | only the missing live session ends | `signaling_test.go::TestAttachAfterAServerRestart` |
-| B1 | **Disconnect** / back | leaves the view and closes its desk; the link follows its retention policy | `connection.test.mjs::"B1 A13 ending here…"`; e2e `takeover.test.mjs::"B1 going back ends the session"` |
+| B1 | **Disconnect** / back | leaves the view and closes its desk; the link follows its retention policy | `connection.test.mjs::"B1 A13 ending here…"`; e2e `lifecycle.test.mjs::"lifecycle: the back gesture ends the session"` |
 | B2 | Tab closed / app killed | `end{left}` if it can; otherwise the host ends it when consent fails (about 30 s) | `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` (the host's side; the page's `pagehide` is `leave()`, as B1) |
 | B3 | The browser's network drops briefly | "Network interrupted; reconnecting"; input paused, keys released; restarted on the same peer connection | `connection.test.mjs::"B3 recovering…"`; e2e `lifecycle.test.mjs::"an ICE restart keeps the same session and its picture"` |
 | B4 | The browser changes network (Wi-Fi to mobile data) | as B3; the restart gathers the new addresses | as B3 (the browser's restart gathers anew) |

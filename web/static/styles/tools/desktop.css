@@ -59,7 +59,7 @@
 .panels {
   --panels-top: calc(var(--toolbar-top, 0px) + var(--h-control) + var(--s1));
   position: absolute; z-index: 9; top: var(--panels-top); inset-inline: 0; margin-inline: auto;
-  width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
+  width: min(440px, calc(100% - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
 }
 .panels:empty { display: none; }
 .panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }

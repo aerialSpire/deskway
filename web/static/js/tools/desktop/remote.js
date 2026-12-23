@@ -1,6 +1,6 @@
 // One computer's desktop on its workspace link: the picture, what goes into it, and the seat that allows it. It lives
 // as long as the workspace shows this computer; hidden, it gives the seat back and keeps its choices.
-import { h } from '../../core/dom.js';
+import { h, onVisibleArea } from '../../core/dom.js';
 import { singleWindowApp, store } from '../../core/env.js';
 import { t } from '../../core/i18n.js';
 import { CAPS, Control } from '../../core/proto.js';
@@ -62,6 +62,9 @@ export class RemoteDesktop {
       event.preventDefault();
       event.returnValue = '';
     }, { signal });
+    // Wherever this desktop is shown (its tool, a pane, the layer, its own window), its keyboard and picture stay clear
+    // of the system's keyboard.
+    onVisibleArea(() => this.layout(), signal);
     this.toolbar.showStatus(link.status, this.device);
     this.unbind = [
       link.on('status', status => { this.toolbar.showStatus(status, this.device); this.tools?.refresh(); }),

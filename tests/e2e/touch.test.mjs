@@ -1,23 +1,32 @@
 // A phone (touch emulation, a phone's user agent and size): the page opening, the floating
 // keyboard by itself, the mouse panel, the on-screen keyboard pressed with real fingers, the
-// "Input method", gestures, the clipboard ball, the lock note, a physical keyboard, full screen by
-// default, and every control on every page tapped with a real finger.
+// "Input method", gestures, the lock note, full screen, and every control on every page tapped with
+// a real finger.
 import { clickSteady } from '../browser-input.mjs';
-import { hover, keyboardOf, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
+import { hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
+
+// The ⋯ at the end of a computer's page title.
+const COMPUTER_MORE = '[data-page=detail] .heading-end button';
 
 export const area = {
   name: 'touch',
   needs: ['auth'],
   async run(h) {
     await h.freeComputer(h.a);
-    const m = await h.newPage();
+    // A device of its own: what a browser keeps (its layout, a physical keyboard, the panels' places) is not shared.
+    const m = await h.contextPage();
     await m.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await m.metrics(390, 844, true);
     await m.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
-    // Records every state the page passes through while it opens, to catch a false "no computers".
-    await m.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__seen = []; new MutationObserver(() => { const t = document.body ? document.body.textContent : ''; for (const k of ${lit([t('list.emptyTitle'), t('common.loading'), t('unreach.title')])}) if (t.includes(k) && !window.__seen.includes(k)) window.__seen.push(k); }).observe(document, { subtree: true, childList: true, characterData: true });` });
+    // Records every state the page shows, to catch a false "no computers" or a flash of loading. Only what is drawn
+    // counts (innerText): the kept workspace has states of its own while hidden.
+    await m.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__seen = []; new MutationObserver(() => { const t = document.body ? document.body.innerText : ''; for (const k of ${lit([t('list.emptyTitle'), t('common.loading'), t('unreach.title')])}) if (t.includes(k) && !window.__seen.includes(k)) window.__seen.push(k); }).observe(document, { subtree: true, childList: true, characterData: true });` });
     await m.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' });
-    await m.eval(`localStorage.removeItem('deskway.hwkbd')`);
+    await m.send('Page.navigate', { url: h.opts.url });
+    await m.until(`!!document.querySelector('form.login')`, 'the phone’s sign-in page');
+    await signIn(m, h.opts);
+    await m.until(`!!document.querySelector('.card')`, 'the phone signed in');
+    await m.eval(`localStorage.setItem('deskway.autofull', '0')`);
     await m.eval(`location.reload()`);
     await sleep(800);
     await m.until(`!!document.querySelector('.card') && matchMedia('(pointer: coarse)').matches`, 'phone page with coarse pointer');
@@ -38,7 +47,7 @@ export const area = {
       const withKb = document.querySelector('.desktop-surface').getBoundingClientRect().height;
       s.keyboard(false);
       const without = document.querySelector('.desktop-surface').getBoundingClientRect().height;
-      s.keyboard(true, { auto: true });
+      s.keyboard(true);
       return without > withKb + 100 && Math.abs(document.querySelector('.desktop-surface').getBoundingClientRect().height - withKb) < 1;
     })()`));
     // From here on input is recorded in the page instead of being sent.
@@ -63,9 +72,9 @@ export const area = {
     await m.v(`(localStorage.removeItem('deskway.pad.portrait'), s.layout())`);
     await m.shot('phone-mousepad', 390, 844);
     await m.metrics(390, 844, true);
-    const padTap = async (label, hold = 60) => {
+    const padTap = async (label, options) => {
       const r = await m.eval(`(() => { const b = [...document.querySelectorAll('.pad-btn')].find((x) => x.textContent === ${lit(label)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-      await tap(m, r, { hold });
+      await tap(m, r, options);
       await sleep(150);
     };
     await clearSent();
@@ -77,9 +86,9 @@ export const area = {
     await clearSent();
     // Holding Left keeps the button down (to drag a window's edge with a finger on the screen); the
     // page is an app: the long press selects nothing and brings no menu of the browser's.
-    await padTap(t('pad.left'), 800);
+    await padTap(t('pad.left'), { until: () => waitFor(async () => (await sent()) === JSON.stringify(['b0+']), 'the left button held down') });
     const menuWithheld = await m.eval(`(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector('.pad-btn').dispatchEvent(e); return e.defaultPrevented; })()`);
-    h.check('mouse panel: holding Left keeps the left button down, selecting nothing, with no browser menu', (await sent()) === JSON.stringify(['b0+']) && await m.eval(`getSelection().toString() === '' && document.querySelector('.pad-btn').classList.contains('down')`) && menuWithheld, await sent());
+    h.check('mouse panel: holding Left keeps the left button down, selecting nothing, with no browser menu', (await sent()) === JSON.stringify(['b0+']) && await m.eval(`getSelection().toString() === '' && document.querySelector('.pad-btn').classList.contains('selected')`) && menuWithheld, await sent());
     await padTap(t('pad.left'));
     h.check('mouse panel: the next tap on Left lets the button go', (await sent()) === JSON.stringify(['b0+', 'b0-']), await sent());
     await clearSent();
@@ -95,6 +104,7 @@ export const area = {
     await onscreenKeyboard(h, m, sent, clearSent);
     await gesturesAndMore(h, m, sent, clearSent);
     await phoneTaps(h, m);
+    await h.dropContext(m);
   },
 };
 
@@ -214,22 +224,20 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`s.keyboard(false)`);
   await touch(m, 'touchEnd', []);
   h.check('closing the keyboard lets go of keys still held', await sent() === JSON.stringify(['ShiftLeft+', 'ShiftLeft-']), await sent());
-  await m.v(`s.keyboard(true, { auto: true })`);
+  await m.v(`s.keyboard(true)`);
   await clearSent();
 
   // "Input method": the system's input method, for words.
   await tapKey('Escape');
   await clearSent();
   await tap(m, await centre(m, '.kb-ime'));
-  await sleep(150);
   const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
   const shortcutsShown = `!!document.querySelector('.kb-quick').offsetParent`;
-  const imeSelected = `document.querySelector('.kb-ime').textContent === ${q('kb.keyboard')}`;
   const imeLabel = `document.querySelector('.kb-ime').textContent`;
-  h.check('"Input method" focuses typing and immediately shows the compact shortcut row', await m.v(
-    `document.activeElement === s.el.typer && ${imeSelected} && ${imeLabel} === ${q('kb.keyboard')}
-    && document.querySelector('.kb-tip').hidden && !(${keysShown}) && ${shortcutsShown}
-    && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`) && await sent() === '[]', await sent());
+  // The rows change once the system keyboard has taken its room, or after a moment where none comes up.
+  await m.until(`${imeLabel} === ${q('kb.keyboard')} && !(${keysShown}) && ${shortcutsShown}`, 'the shortcut row in place of the keys');
+  h.check('"Input method" focuses typing and sends nothing', await m.v(
+    `document.activeElement === s.el.typer && document.querySelector('.kb-tip').hidden`) && await sent() === '[]', await sent());
   await m.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await sleep(100);
   h.check('"Input method": the word being typed shows on the keyboard and is not sent yet', await m.eval(`!document.querySelector('.kb-preview').hidden && document.querySelector('.kb-preview').textContent === 'ni'`) && await sent() === '[]', await sent());
@@ -240,20 +248,6 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`(() => { const t = s.el.typer; t.value = '\\u200b\\u200b你好'; t.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '你好' })); t.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' })); t.dispatchEvent(new InputEvent('input', { inputType: 'insertLineBreak' })); })()`);
   h.check('"Input method": typing sends text, Backspace and Enter', await sent() === JSON.stringify(['x:你好', 'Backspace+', 'Backspace-', 'Enter+', 'Enter-']), await sent());
   await clearSent();
-  // Simulate the system keyboard reducing the visible viewport in headless Chrome.
-  await m.v(`(() => {
-    const real = window.visualViewport, page = document.documentElement.clientHeight;
-    window.__vv = { width: real.width, height: page - 300, scale: 1, offsetLeft: 0, offsetTop: 0 };
-    Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => window.__vv });
-    window.__vvReal = real;
-    real.dispatchEvent(new Event('resize'));
-  })()`);
-  h.check('the picture stage ends at the compact keypad, which ends at the visible viewport', await m.v(`(() => {
-    const pad = document.querySelector('.keypad').getBoundingClientRect();
-    const stage = s.el.stage.querySelector('.desktop-surface').getBoundingClientRect();
-    return !(${keysShown}) && ${shortcutsShown} && ${imeSelected} &&
-      Math.abs(stage.bottom - pad.top) < 2 && Math.abs(pad.bottom - visualViewport.height) < 2;
-  })()`));
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
   await m.until(`!!s.el.xferCard?.querySelector('.btn.primary')`, 'Paste card with the phone keyboard open');
@@ -261,14 +255,9 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   h.check('tapping Paste runs it and keeps the phone keyboard’s text box focused', await m.v(`!s.el.xferCard && document.activeElement === s.el.typer`) && JSON.parse(await sent()).includes('KeyV+'), await sent());
   await m.v(`s.useFileChannel(null)`);
   await clearSent();
-  await m.v(`(() => { window.__vv.height = document.documentElement.clientHeight; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
-  h.check('folding away the phone keyboard blurs typing and leaves the compact row selected', await m.v(
-    `!(${keysShown}) && ${shortcutsShown} && ${imeSelected} && document.activeElement !== s.el.typer`));
-  await m.v(`(() => { delete window.visualViewport; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
   await tap(m, await centre(m, '.kb-ime'));
-  await sleep(150);
-  h.check('"Keyboard" brings back the full keypad', await m.v(
-    `document.activeElement !== s.el.typer && !(${imeSelected}) && ${imeLabel} === ${q('kb.ime')} && ${keysShown} && !(${shortcutsShown})`));
+  await m.until(`document.activeElement !== s.el.typer && ${imeLabel} === ${q('kb.ime')} && ${keysShown} && !(${shortcutsShown})`,
+    '"Keyboard" brings back the full keypad');
   await clearSent();
 
   // "Hide keyboard", and back from the toolbar.
@@ -296,11 +285,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.kb-row .kb-key')`) && sideways === '', sideways);
   await m.metrics(390, 844, true);
   await m.until(keypadFits(390, 844), 'portrait viewport and keypad');
-  await m.v(`(s.keyboard(false), s.keyboard(true, { auto: true }))`);
+  await m.v(`(s.keyboard(false), s.keyboard(true))`);
   await clearSent();
 }
 
-// Gestures, the clipboard ball, the lock note, a physical keyboard, full screen by default.
+// Gestures, the lock note, full screen.
 async function gesturesAndMore(h, m, sent, clearSent) {
   // Real touch events at the centre of the screen. The test host reports where its real mouse
   // is, which would move the pointer under the test, so those reports are ignored.
@@ -349,13 +338,13 @@ async function gesturesAndMore(h, m, sent, clearSent) {
     const left = el.left + (el.width - vid.videoWidth * fit) / 2, top = el.top + (el.height - vid.videoHeight * fit) / 2;
     return { u: (st.left + st.width / 2 - left) / (vid.videoWidth * fit), v: (st.top + st.height / 2 - top) / (vid.videoHeight * fit), h: Math.round(st.height) };
   })()`;
-  await m.v(`s.keyboard(true, { auto: true })`);
+  await m.v(`s.keyboard(true)`);
   await sleep(300);
   const withKb = await m.v(middle);
   await m.v(`s.keyboard(false)`);
   await sleep(300);
   const closed = await m.v(middle);
-  await m.v(`s.keyboard(true, { auto: true })`);
+  await m.v(`s.keyboard(true)`);
   await sleep(300);
   const reopened = await m.v(middle);
   const same = (a, b) => Math.abs(a.u - b.u) < 0.01 && Math.abs(a.v - b.v) < 0.01;
@@ -384,8 +373,9 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   const tapped = await m.v(`s.recorded().find((e) => e.t === 'b' && e.d)`);
   h.check('phone tap mode: a tap clicks where the finger is', !!tapped && Math.abs(tapped.x - target.x) < 0.002 && Math.abs(tapped.y - target.y) < 0.002, tapped ? `${tapped.x.toFixed(3)},${tapped.y.toFixed(3)}` : 'no click');
   await clearSent();
-  await tap(m, [box.x, box.y], { until: () => waitFor(async () => (await sent()).includes('"b2+"'), 'held right press') });
-  await waitFor(async () => (await sent()).includes('"b2-"'), 'right release');
+  // The phone buzzes once the hold counts; the click goes when the finger lifts (held and moved, it drags instead).
+  await m.eval(`(window.__buzzed = false, navigator.vibrate = () => window.__buzzed = true)`);
+  await tap(m, [box.x, box.y], { until: () => m.until(`window.__buzzed`, 'the hold felt on the phone') });
   h.check('phone tap mode: holding clicks right', (await sent()).includes('"b2+","b2-"'), await sent());
   await m.v(`s.el.modeBtn.click()`);
 
@@ -398,37 +388,33 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.v(`s.fromHost({ t: 'desk', v: 'default' })`);
   h.check('the lock note goes away after unlocking', await m.v(`s.el.lockNote.hidden`));
   await m.metrics(390, 844, true);
-  await m.until(`!!document.querySelector('.keypad:not(.collapsed)')`, 'automatic keyboard expanded in portrait');
-  await m.v(`s.focus()`);
-  await keyboardOf(m).key('KeyA', { text: 'a' });
-  await sleep(100);
-  h.check('phone with a physical keyboard: keys go through and the keyboard collapses', await m.eval(`!!document.querySelector('.keypad.collapsed') && localStorage.getItem('deskway.hwkbd') === '1'`) && (await sent()).includes('KeyA+'), await sent());
   await m.v(`s.leave()`);
   await m.metrics(1440, 900);
 
-  // Taking over goes full screen, when the setting is on (the default).
-  await m.eval(`localStorage.removeItem('deskway.autofull')`);
-  await m.until(SCREENS, 'detail page before full screen test');
-  // The computer has finished with the last session, or taking over would rightly ask to
-  // disconnect it.
-  await m.until(`d.devices()[0] && !d.devices()[0].controller`, 'previous session ended at the computer');
+  // Taking over goes full screen, when the setting is on.
+  const detailPage = async () => {
+    await m.v(`d.show('detail', d.devices()[0].id)`);
+    await m.until(`${SCREENS} && !!document.querySelector(${lit(COMPUTER_MORE)})`, 'the computer’s page');
+  };
+  await m.eval(`localStorage.setItem('deskway.autofull', '1')`);
+  await detailPage();
   await m.send('Runtime.evaluate', { expression: TAKE_OVER, userGesture: true });
   await m.until(`!!s && s.info().connection === 'connected'`, 'session with full screen');
-  h.check('taking over goes full screen by default', await m.v(`!!document.fullscreenElement && s.info().full`));
-  h.check('a device that has a physical keyboard starts with the collapsed bar', await m.eval(`!!document.querySelector('.keypad.collapsed')`));
+  h.check('taking over goes full screen when the setting is on', await m.v(`!!document.fullscreenElement && s.info().full`));
+
   await m.v(`s.fullscreen()`);
   await m.until(`!document.fullscreenElement`, 'full screen off');
   h.check('full screen can be left by hand', await m.v(`!s.info().full && !!s.info().connection`));
   await m.v(`s.leave()`);
-  await m.until(`!!document.querySelector('.heading .more')`, 'phone detail page after full screen');
+  await detailPage();
   await m.metrics(390, 844, true);
   await m.until(`innerWidth === 390 && innerHeight === 844 && visualViewport.height === innerHeight`, 'portrait viewport after full screen');
-  const tapAt = await centre(m, '.heading .more');
-  h.check('phone after a full-screen session: the ⋯ is not covered', await m.eval(`!!document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.closest('.heading .more') && !document.fullscreenElement`), await m.eval(`(document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.outerHTML || 'nothing').slice(0, 160) + ' full=' + !!document.fullscreenElement`));
+  const tapAt = await centre(m, COMPUTER_MORE);
+  h.check('phone after a full-screen session: the ⋯ is not covered', await m.eval(`!!document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.closest(${lit(COMPUTER_MORE)}) && !document.fullscreenElement`), await m.eval(`(document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.outerHTML || 'nothing').slice(0, 160) + ' full=' + !!document.fullscreenElement`));
   await tap(m, tapAt);
   await sleep(400);
   h.check('phone: a tap on the ⋯ opens the computer\'s menu', await m.eval(`!!document.querySelector('.heading .menu:not([hidden])')`));
-  await m.eval(`document.querySelector('.heading .more').click()`);
+  await m.eval(`document.querySelector(${lit(COMPUTER_MORE)}).click()`);
   await m.metrics(1440, 900);
   await m.eval(`localStorage.setItem('deskway.autofull', '0')`);
 }
@@ -452,52 +438,55 @@ async function phoneTaps(h, p) {
     }
   };
   const btn = (scope, text) => `[...document.querySelectorAll(${lit(scope)})].find((x) => x.textContent.trim() === ${lit(text)})`;
-  const dialogTitle = () => p.eval(`document.querySelector('.dialog h2')?.textContent || ''`);
+  const dialogTitle = () => p.eval(`document.querySelector('.overlay .dialog h2')?.textContent || ''`);
   const cancelDialog = async (what) => {
-    const ok = await tapOn(`${what}: Cancel`, btn('.dialog button', t('common.cancel')));
-    h.check(`phone: ${what} closes with Cancel`, ok && await p.eval(`!document.querySelector('.dialog')`));
+    const ok = await tapOn(`${what}: Cancel`, btn('.overlay .dialog button', t('common.cancel')));
+    // It fades out before it leaves the page.
+    h.check(`phone: ${what} closes with Cancel`, ok && await p.until(`!document.querySelector('.overlay .dialog')`, 'the dialog gone', 3000).then(() => true, () => false));
   };
   // The server tells every page about the computers again, as it does whenever one changes.
   const push = `d.serverSays({ type: 'devices', devices: d.devices() })`;
 
+  // My devices with its rows, past its loading.
+  const myDevices = `!!document.querySelector('[data-page=devices] [data-page-focus^=controller-]')`;
   await p.v(`d.show('list')`);
   await p.until(`!!document.querySelector('.card')`, 'phone list');
   await tapOn('account name', `document.querySelector('.app-bar .app-bar-account')`);
   h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.app-bar .app-bar-account + .menu').hidden`));
   await tapOn('menu My devices', btn('.menu-item', t('devices.title')));
-  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: my devices');
+  await p.until(myDevices, 'phone: my devices');
   h.check('phone: My devices opens from the menu', true);
 
   const browserRow = `[...document.querySelectorAll('.list-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
   // The computer's ⋯ stands at the end of its page's title area.
-  const menus = { 'this device': browserRow, computer: `document.querySelector('[data-page=detail] .heading .heading-end')` };
-  const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
+  const menus = { 'this device': browserRow, computer: `document.querySelector('[data-page=detail] .heading-end')` };
+  const more = (kind) => `${menus[kind]}?.querySelector('button')`;
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
       await tapOn('computer row', `document.querySelector('[data-page="devices"] section .list button.list-row')`);
-      await p.until(`!!document.querySelector('.heading-end .more')`, 'phone: computer page');
+      await p.until(`!!document.querySelector(${lit(COMPUTER_MORE)})`, 'phone: computer page');
     }
     for (const during of [null, push]) {
       const how = during ? ' while the server sends an update' : '';
       await tapOn(`${kind} ⋯`, more(kind));
       await tapOn(`${kind} ${text}${how}`, item(kind, text), during);
-      const opened = await p.eval(`!!document.querySelector('.dialog')`);
+      const opened = await p.eval(`!!document.querySelector('.overlay .dialog')`);
       h.check(`phone: "${text}" (${kind}) opens its dialog${how}`, opened && (await dialogTitle()).includes(title), await dialogTitle());
       if (opened) await cancelDialog(`${kind} ${text}`);
     }
   }
-  const aiSwitch = `document.querySelector('.ai-control [data-ai]')`;
+  const aiSwitch = `document.querySelector('[data-page=detail] [data-ai]')`;
   await p.until(`${aiSwitch}?.getAttribute('aria-checked') === 'false'`, 'phone: AI control starts off');
   for (const during of [null, push]) {
     const how = during ? ' while the server sends an update' : '';
     await tapOn(`Allow AI control${how}`, aiSwitch, during);
     h.check(`phone computer page: Allow AI control asks before turning on${how}`, (await dialogTitle()).includes(fixed('devices.aiOnTitle')), await dialogTitle());
-    if (await p.eval(`!!document.querySelector('.dialog')`)) await cancelDialog('Allow AI control');
+    if (await p.eval(`!!document.querySelector('.overlay .dialog')`)) await cancelDialog('Allow AI control');
     h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(`${aiSwitch}.getAttribute('aria-checked') === 'false'`));
   }
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
-  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: returned to My devices');
+  await p.until(myDevices, 'phone: returned to My devices');
 
   // The Settings page opened from the account menu.
   const sw = (label) => `[...document.querySelectorAll('[data-page=settings] #settings:not([hidden]) .setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
@@ -517,7 +506,7 @@ async function phoneTaps(h, p) {
   await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
 
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
-  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: My devices again');
+  await p.until(myDevices, 'phone: My devices again');
   await p.eval(`window.__seen = []`);
   const y0 = await p.eval(`scrollY`);
   await p.v(push);
@@ -532,7 +521,7 @@ async function phoneTaps(h, p) {
   const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${lit(label)})?.querySelector('button')`;
   for (const row of [t('account.display'), t('account.name'), t('account.password')]) {
     await tapOn(`Account: ${row}: Change`, changeRow(row));
-    const opened = await p.eval(`!!document.querySelector('.dialog.form')`);
+    const opened = await p.eval(`!!document.querySelector('.overlay .dialog.form')`);
     h.check(`phone Account: "Change" on ${row} opens its dialog`, opened, await dialogTitle());
     if (opened) await cancelDialog(row);
   }

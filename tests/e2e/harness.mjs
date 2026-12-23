@@ -211,17 +211,19 @@ export class Page {
     await this.eval(`document.querySelectorAll(${lit(remote)}).forEach((e) => { e.style.visibility = ''; })`);
     if (this.h.opts.outDir) writeFileSync(join(this.h.opts.outDir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
   }
-
-  // A platform authenticator that always passes user verification, like Touch ID that says yes.
-
 }
 
 // Pages start in a known language (English unless asked) with the test API on, both
 // set before the client loads: most checks read the page's words. Set again on every load.
 // Sessions use a caps double so the input and file interfaces are exercised on any desktop
-// host. The lifecycle area also checks the real desktop hello against the advertised caps.
-export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
-const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
+// host: all a computer can have, so not the touch screen of a phone or tablet. The lifecycle
+// area also checks the real desktop hello against the advertised caps.
+const COMPUTER_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host' && c.name !== 'touch').map((c) => c.name);
+const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(COMPUTER_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
+
+// Runs `code` with the test API as `d` as soon as the page `p` loads next has it, before it signs in or connects.
+export const atStart = (p, code) => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, '__deskway', {
+  configurable: true, set(d) { Object.defineProperty(window, '__deskway', { value: d }); ${code}; } });` });
 
 // Presses a desktop tool on the picture by the name in its tip (an icon has no words).
 export const pressTool = (p, label) => p.pressed((name) => {
@@ -253,19 +255,6 @@ export const signIn = (p, { user, password }) => p.eval(`(() => {
   u.value = ${lit(user)}; pw.value = ${lit(password)};
   document.querySelector('.login button[type="submit"]').click();
 })()`);
-
-// A new device's first step on the waiting screen of `p`: its name (`name`, or the one filled
-// in), then "Continue". Returns the name it was given.
-export async function nameThisDevice(p, name) {
-  await p.until(`!!document.querySelector('.name-step input')`, 'the new device asks for its name');
-  return p.eval(`(() => {
-    const input = document.querySelector('.name-step input');
-    ${name ? `input.value = ${lit(name)};` : ''}
-    const given = input.value;
-    document.querySelector('.name-step button').click();
-    return given;
-  })()`);
-}
 
 const runCommand = promisify(execFile);
 
@@ -685,10 +674,10 @@ export class Harness {
   // ---- sessions ----
 
   // Ends every session open on this run's pages; with `watcher`, waits until the computer is
-  // free as the server tells it.
+  // free as the server tells it: a desktop left holds its seat for 30 s.
   async freeComputer(watcher) {
     for (const p of this.pages.filter((x) => !x.gone)) await p.v('s && s.leave()').catch(() => {});
-    if (watcher) await watcher.until(`d.devices()[0] && !d.devices()[0].controller`, 'the computer is free', 30000);
+    if (watcher) await watcher.until(`d.devices()[0] && !d.devices()[0].controller`, 'the computer is free', 35000);
   }
 
   // A session on `p`, connected and with a picture: the one open, or a new one taking over.

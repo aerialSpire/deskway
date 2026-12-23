@@ -1,7 +1,7 @@
 import { retryClient } from '../../client.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { $app } from '../../core/page-roots.js';
-import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
+import { byId as $, h, onVisibleArea, svg, visibleArea } from '../../core/dom.js';
 import { deviceIcon, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, windowControlsOverlay } from '../../core/env.js';
@@ -814,16 +814,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     root.style.setProperty('--tool-visible-height', `${h}px`);
     root.style.setProperty('--tool-visible-top', `${y}px`);
     input.layout();
-    tools.desktop.layout();
   }
   barsBuilt = true;
   workspace.initialize();
   signal.addEventListener('abort', onWindows(workspace.refresh), { once: true });
   viewport();
-  window.addEventListener('resize', viewport, { signal });
-  window.visualViewport?.addEventListener('resize', viewport, { signal });
-  window.visualViewport?.addEventListener('scroll', viewport, { signal });
-  navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
+  onVisibleArea(viewport, signal);
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
   // Back closes the layer first, then what the page has open.

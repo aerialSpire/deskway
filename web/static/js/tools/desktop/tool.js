@@ -113,7 +113,6 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
     refresh,
     portrait: () => shown ? { leaf: true, title: device(shown)?.name ?? '', named: true }
       : { title: toolName('desktop'), filter },
-    layout: () => place.remote?.layout(),
     // The layer shows this computer's desktop: the tool's own gives its desk up first, and takes it again when shown.
     lend(computer) { if (place.computer === computer) place.drop(); },
     slot: {

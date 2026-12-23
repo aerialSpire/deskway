@@ -30,6 +30,13 @@ export function visibleArea() {
     : { x: 0, y: 0, w: innerWidth, h: innerHeight, scale: 1 };
 }
 
+// Runs `changed` whenever that part may have changed: the window, the zoom, or the system's keyboard coming or going.
+export function onVisibleArea(changed, signal) {
+  window.addEventListener('resize', changed, { signal });
+  for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, changed, { signal });
+  navigator.virtualKeyboard?.addEventListener('geometrychange', changed, { signal });
+}
+
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
