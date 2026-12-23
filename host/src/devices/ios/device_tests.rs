@@ -4,7 +4,7 @@
 //! `cargo +1.95.0 test -p deskway-host devices::ios::device_tests -- --ignored --test-threads=1`
 //! (crates/wda/verify/mac-verify.sh runs it). The first run builds WebDriverAgent, which takes
 //! minutes. It installs nothing; it opens Settings, types into its search field, sets the
-//! simulator's pasteboard and writes one file in Photos' folder, which it deletes again.
+//! simulator's pasteboard and writes one file in Safari's folder, which it deletes again.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -93,7 +93,7 @@ fn a_simulator_answers_the_host_tools() {
     let apps = data("app_list", json!({}));
     assert!(apps.as_array().unwrap().iter().any(|a| a["path"] == "com.apple.Preferences"), "{apps:.300}");
 
-    let app = "/com.apple.mobileslideshow";
+    let app = "/com.apple.mobilesafari";
     let note = format!("{app}/Documents/deskway-test.txt");
     data("fs_write", json!({ "path": note, "text": "hi" }));
     assert_eq!(data("fs_read", json!({ "path": note }))["text"], "hi");

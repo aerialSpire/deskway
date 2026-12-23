@@ -49,7 +49,7 @@ fn wda_runs_on_two_simulators_at_once() {
         let sim = devices.iter().find(|d| &d.udid == udid).expect("simulator listed");
         assert_eq!(sim.state, SimState::Booted, "{udid} is booted");
         assert!(simctl::screenshot(udid).expect("simctl screenshot").starts_with(&[0x89, b'P', b'N', b'G']));
-        assert!(simctl::data_container(udid, "com.apple.mobileslideshow").expect("data container").is_dir());
+        assert!(simctl::data_container(udid, "com.apple.mobilesafari").expect("data container").is_dir());
     }
 
     let runs: Vec<_> = udids
