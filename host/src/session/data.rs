@@ -1,7 +1,6 @@
 //! The browser workspace. Opening a channel starts no host program.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,7 +12,6 @@ use wire::types::Reason;
 use super::terminal::registry::PresentationList;
 
 use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Terminal};
-use super::asked::WorkerSlot;
 use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::workspace::BrowserUser;
@@ -288,7 +286,7 @@ impl Data {
         let dispatch = self.browser.as_ref().and_then(|browser| {
             let url = crate::workspace::terminal_url(&text)?;
             let allowed = self.terminals.values().find_map(|terminal| terminal.open_url_guard(id))?;
-            Some((browser.open_url.clone(), url.to_string(), allowed, WorkerSlot::for_files()?))
+            Some((browser.open_url.clone(), url.to_string(), allowed, super::asked::WorkerSlot::for_files()?))
         });
         let own = self.own.clone();
         if let Some((open, url, allowed, slot)) = dispatch {
@@ -913,6 +911,7 @@ mod tests {
         let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
         let mut data = admitted(&registry, "session");
         let live = &mut data.live;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         let lookups = Arc::new(AtomicUsize::new(0));
         let calls = lookups.clone();
         live.unlock = crate::workspace::unlock::Unlock::testing(move |user|
