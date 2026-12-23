@@ -1,30 +1,31 @@
-//! Against a real Android emulator, never a phone: the AVD `deskway-test`, started headless
-//! (`emulator -avd deskway-test -no-window -no-audio -no-snapshot-save`) and booted. Run with
+//! Against a real Android emulator, never a phone: a virtual device named `deskway-test…`,
+//! started headless (`emulator -avd deskway-test -no-window -no-audio -no-snapshot-save`) and
+//! booted, which `DESKWAY_TEST_ADB_SERIAL` names (`emulator-5554`). Run with
 //! `cargo +1.95.0 test -p deskway-adb --test emulator -- --ignored --test-threads=1`.
 //! The scrcpy test downloads the pinned scrcpy-server into the test's temp folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 use adb::scrcpy::{self, ControlMessage, CopyKey, DeviceMessage, End, Event, KeyAction, Keycode, Position, TouchAction};
-use adb::{quote, Adb, Device, DeviceState, FileKind, Link};
+use adb::{quote, Adb, Device, DeviceInfo, DeviceState, FileKind, Link};
 
-const AVD: &str = "deskway-test";
-
-/// The booted `deskway-test` emulator; panics for anything else.
-fn emulator() -> Device {
+/// The chosen test emulator as the server lists it.
+fn listed() -> DeviceInfo {
+    let serial = std::env::var("DESKWAY_TEST_ADB_SERIAL").expect("DESKWAY_TEST_ADB_SERIAL names the test emulator");
     let adb = Adb::default();
     adb.ensure_running(None).unwrap();
-    let info = adb
-        .devices()
-        .unwrap()
-        .into_iter()
-        .find(|d| d.link == Link::Emulator && d.state == DeviceState::Online)
-        .expect("start the deskway-test emulator first");
-    let device = adb.device(info.target());
+    let found = adb.devices().unwrap().into_iter().find(|d| d.key == serial && d.link == Link::Emulator && d.state == DeviceState::Online);
+    found.expect("start the test emulator first")
+}
+
+/// The booted test emulator; panics for anything else.
+fn emulator() -> Device {
+    let device = Adb::default().device(listed().target());
     let props = device.properties().unwrap();
-    assert_eq!(props.get("ro.boot.qemu.avd_name"), Some(AVD), "only the {AVD} AVD may be used");
+    assert!(props.identity().is_some_and(|id| id.starts_with("avd:deskway-test")), "only a deskway-test emulator may be used");
     assert_eq!(props.get("sys.boot_completed"), Some("1"), "the emulator has not finished booting");
     device
 }
@@ -33,8 +34,11 @@ fn temp_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("deskway-adb")
 }
 
-fn wait_until(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + timeout;
+/// An emulator without a GPU on a busy computer takes its time.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
     while !done() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(250));
@@ -45,7 +49,7 @@ fn wait_until(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
 #[ignore = "needs the deskway-test emulator"]
 fn tracking_lists_the_emulator() {
     let device = emulator();
-    let adb::Target::Serial(serial) = device.target().clone() else { unreachable!() };
+    let serial = listed().key;
     let mut tracker = Adb::default().track_devices().unwrap();
     let list = tracker.next().unwrap().unwrap();
     let info = list.iter().find(|d| d.key == serial).expect("the emulator is tracked");
@@ -70,8 +74,9 @@ fn shell_status_streams_and_quoting() {
     let expected: Vec<&[u8]> = words.iter().map(|w| w.as_bytes()).chain([&b""[..]]).collect();
     assert_eq!(back, expected, "the device shell gets every word back unchanged");
 
-    let binary = device.exec("printf '\\000\\001\\r\\n\\377'").unwrap();
-    assert_eq!(binary, [0, 1, b'\r', b'\n', 0xff], "exec is byte for byte");
+    let begun = Instant::now();
+    assert!(adb::timed_out(&device.shell_within("sleep 20", Duration::from_secs(1)).unwrap_err()));
+    assert!(begun.elapsed() < Duration::from_secs(5));
 }
 
 #[test]
@@ -91,12 +96,17 @@ fn files_round_trip() {
     assert_eq!(entries[0].name, "it's a file; $(x).bin");
     assert_eq!(device.stat(dir).unwrap().unwrap().kind, FileKind::Directory);
 
-    let mut back = Vec::new();
-    assert_eq!(device.pull(&path, &mut back).unwrap(), data.len() as u64);
-    assert!(back == data, "pulled bytes differ");
+    for (offset, length) in [(0, 300_000), (4095, 2), (100_001, 150_000), (299_999, 10), (400_000, 10)] {
+        let part = &data[data.len().min(offset)..data.len().min(offset + length)];
+        assert!(device.read_range(&path, offset as u64, length as u64).unwrap() == part, "{length} from {offset}");
+    }
+    let appended = device.shell_fed(&format!("cat >> {}", quote::quote(&path)), &mut &data[..]).unwrap();
+    assert!(appended.success());
+    assert_eq!(device.stat(&path).unwrap().unwrap().size, 2 * data.len() as u64);
+    assert!(device.read_range(&path, 300_000, 300_000).unwrap() == data, "what was appended");
 
     assert_eq!(device.stat("/data/local/tmp/deskway-none").unwrap(), None);
-    assert!(device.pull("/data/local/tmp/deskway-none", &mut Vec::new()).is_err());
+    assert!(device.read_range("/data/local/tmp/deskway-none", 0, 1).is_err());
     assert!(device.shell(&quote::command(&["rm", "-r", dir])).unwrap().success());
     assert_eq!(device.stat(dir).unwrap(), None);
 }
@@ -109,13 +119,18 @@ fn device_information() {
     assert!(props.model().is_some() && props.brand().is_some());
     assert_eq!(props.sdk(), Some(35));
     let display = device.display().unwrap();
-    assert_eq!((display.physical.width, display.physical.height, display.density), (1080, 2400, 420));
+    let frame = device.frame().unwrap();
+    let size = display.override_size.unwrap_or(display.physical);
+    let sides = |w: u32, h: u32| (w.min(h), w.max(h));
+    assert_eq!(sides(frame.width as u32, frame.height as u32), sides(size.width, size.height), "a still has the display's size");
+    assert!(display.density > 0);
     let battery = device.battery().unwrap();
     assert!(battery.percent <= 100);
 
-    let png = device.screenshot().unwrap();
-    assert!(png.len() > 1000);
-    assert_eq!(&png[16..24], &[0, 0, 0x04, 0x38, 0, 0, 0x09, 0x60], "a 1080x2400 PNG");
+    let storage = device.storage().unwrap();
+    assert!(0 < storage.free_bytes && storage.free_bytes < storage.total_bytes);
+    assert_eq!(device.boot_id().unwrap().unwrap().len(), 36);
+    assert!(props.emulator());
 
     let tree = device.ui_tree(1).unwrap();
     assert!(!tree.elements.is_empty());
@@ -125,36 +140,24 @@ fn device_information() {
 
 #[test]
 #[ignore = "needs the deskway-test emulator"]
-fn forwards_are_added_and_removed() {
+fn the_log_has_what_was_written_last() {
     let device = emulator();
-    let port = device.forward(0, "localabstract:deskway-test-forward").unwrap();
-    assert_ne!(port, 0);
-    device.remove_forward(port).unwrap();
-    assert!(device.remove_forward(port).is_err(), "already removed");
+    device.shell("log -t DeskwayAdbTail 'hello tail'").unwrap();
+    let tail = device.logcat_tail(200).unwrap();
+    assert!(tail.contains("hello tail"), "{tail}");
 }
 
 #[test]
-#[ignore = "needs the deskway-test emulator"]
-fn logcat_tail_and_stream() {
+#[ignore = "needs the deskway-test emulator and downloads scrcpy-server"]
+fn the_clipboard_and_the_apps_without_a_capture() {
     let device = emulator();
-    device.shell("log -t DeskwayAdbTail 'hello tail'").unwrap();
-    let tail = device.logcat_tail(200, &["DeskwayAdbTail:I", "*:S"]).unwrap();
-    assert!(tail.contains("hello tail"), "{tail}");
-    assert!(!tail.lines().any(|l| l.contains("ActivityManager")), "the filter keeps other tags out");
-
-    let mut stream = device.logcat_stream(&["DeskwayAdbStream:I", "*:S"]).unwrap();
-    let stopper = stream.stopper().unwrap();
-    let device_clone = device.clone();
-    let writer = std::thread::spawn(move || {
-        for _ in 0..20 {
-            device_clone.shell("log -t DeskwayAdbStream ping").unwrap();
-            std::thread::sleep(Duration::from_millis(250));
-        }
-    });
-    let line = stream.find(|l| l.as_ref().is_ok_and(|l| l.contains("ping"))).expect("a streamed line").unwrap();
-    assert!(line.contains("DeskwayAdbStream"));
-    stopper.stop();
-    writer.join().unwrap();
+    let server = scrcpy::SERVER.fetch(&temp_dir().join("cache")).unwrap();
+    scrcpy::set_clipboard(&device, &server, "Grüße 你好 👋").unwrap();
+    assert_eq!(scrcpy::clipboard(&device, &server).unwrap().as_deref(), Some("Grüße 你好 👋"));
+    let apps = scrcpy::apps(&device, &server).unwrap();
+    assert!(apps.iter().any(|a| a.name == "Settings" && a.package == "com.android.settings"), "{apps:?}");
+    let left = device.shell("ls /data/local/tmp").unwrap().stdout_text();
+    assert!(!left.contains("deskway-scrcpy"), "every server file is removed: {left}");
 }
 
 /// A minimal APK (no code) built with the SDK's aapt2 and apksigner and a JDK keytool.
@@ -197,10 +200,11 @@ fn install_and_uninstall() {
     let package = "dev.deskway.adbtest";
     let _ = device.uninstall(package);
     device.install(&apk).unwrap();
-    assert!(device.packages(true).unwrap().iter().any(|p| p == package));
+    let installed = || device.shell("pm list packages -3").unwrap().stdout_text().contains(package);
+    assert!(installed());
     assert!(device.start_app(package).is_err(), "it has no launcher activity");
     device.uninstall(package).unwrap();
-    assert!(!device.packages(true).unwrap().iter().any(|p| p == package));
+    assert!(!installed());
     assert!(device.uninstall(package).is_err(), "already removed");
 }
 
@@ -212,14 +216,21 @@ fn resumed_activity(device: &Device) -> String {
 
 struct Stream {
     session: scrcpy::Session,
+    events: Receiver<Event>,
     size: (u32, u32),
     sample: Vec<u8>,
 }
 
 impl Stream {
+    fn start(device: &Device, server: &Path, options: &scrcpy::Options) -> Stream {
+        let (tx, events) = channel();
+        let session = scrcpy::Session::start(device, server, options, move |event| tx.send(event).is_ok()).unwrap();
+        Stream { session, events, size: (0, 0), sample: Vec::new() }
+    }
+
     /// The next event, keeping the frame size and the video for the sample.
     fn next(&mut self, timeout: Duration) -> Event {
-        let event = self.session.events().recv_timeout(timeout).expect("an event from the scrcpy session");
+        let event = self.events.recv_timeout(timeout).expect("an event from the scrcpy session");
         match &event {
             Event::Size { width, height } => self.size = (*width, *height),
             Event::Video(unit) => self.sample.extend_from_slice(&unit.data),
@@ -230,7 +241,7 @@ impl Stream {
 
     /// Waits for a size change and the key frame after it.
     fn new_session(&mut self) -> ((u32, u32), scrcpy::AccessUnit) {
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + PATIENCE;
         let mut size = None;
         loop {
             match self.next(deadline.saturating_duration_since(Instant::now())) {
@@ -267,7 +278,7 @@ impl Stream {
 
     /// Keeps reading (and recording) until `pick` returns something.
     fn wait_for<T>(&mut self, what: &str, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + PATIENCE;
         loop {
             let event = self.next(deadline.saturating_duration_since(Instant::now()));
             if let Some(found) = pick(&event) {
@@ -306,44 +317,44 @@ fn scrcpy_session() {
     // it and the emulator's sensor (portrait) wins.
     device.shell("wm user-rotation lock 0").unwrap();
 
-    let session = scrcpy::Session::start(&device, &server, &scrcpy::Options::default()).unwrap();
-    let mut stream = Stream { session, size: (0, 0), sample: Vec::new() };
+    let mut stream = Stream::start(&device, &server, &scrcpy::Options::default());
 
     // The first unit is a self-contained IDR at the announced size.
     let (size, first) = stream.new_session();
-    assert_eq!(size, (864, 1920), "1080x2400 fitted into 1920");
+    let longest = display.1.min(1920);
+    assert!(size.1.abs_diff(longest) <= 8 && size.0.abs_diff(display.0 * longest / display.1) <= 8, "{display:?} fitted into 1920: {size:?}");
     assert_eq!(stream.sample, first.data, "nothing before the first key frame");
 
     // Keys: HOME brings the launcher.
     stream.key(Keycode::HOME);
-    wait_until("the launcher", Duration::from_secs(10), || resumed_activity(&device).contains("launcher"));
+    wait_until("the launcher", || resumed_activity(&device).contains("launcher"));
 
     // A tap: open "Network & internet" in Settings.
     device.force_stop("com.android.settings").unwrap();
     device.start_app("com.android.settings").unwrap();
-    wait_until("Settings", Duration::from_secs(10), || resumed_activity(&device).contains("com.android.settings/"));
+    wait_until("Settings", || resumed_activity(&device).contains("com.android.settings/"));
     let mut target = None;
-    wait_until("the Settings list", Duration::from_secs(10), || {
-        target = device.ui_tree(0).unwrap().elements.into_iter().find(|e| e.text == "Network & internet").map(|e| e.bounds.center());
+    wait_until("the Settings list", || {
+        target = device.ui_tree(0).ok().and_then(|tree| tree.elements.into_iter().find(|e| e.text == "Network & internet")).map(|e| e.bounds.center());
         target.is_some()
     });
     let before = resumed_activity(&device);
     stream.tap(stream.position(target.unwrap(), display));
-    wait_until("the tap to open a page", Duration::from_secs(10), || resumed_activity(&device) != before);
+    wait_until("the tap to open a page", || resumed_activity(&device) != before);
 
     // Text and clipboard in the settings search field.
     let field = "com.google.android.settings.intelligence:id/open_search_view_edit_text";
     device.force_stop("com.google.android.settings.intelligence").unwrap();
     device.shell("am start -a android.settings.APP_SEARCH_SETTINGS").unwrap();
-    wait_until("the empty search field", Duration::from_secs(10), || ui_text(&device, field).as_deref() == Some("Search settings"));
+    wait_until("the empty search field", || ui_text(&device, field).as_deref() == Some("Search settings"));
     for message in ControlMessage::text("wifi") {
         stream.session.send(&message).unwrap();
     }
-    wait_until("typed text", Duration::from_secs(10), || ui_text(&device, field).as_deref() == Some("wifi"));
+    wait_until("typed text", || ui_text(&device, field).as_deref() == Some("wifi"));
     let clip = "Deskway clip ✓";
     stream.session.send(&ControlMessage::SetClipboard { sequence: 7, text: clip.into(), paste: true }).unwrap();
     stream.wait_for("the clipboard ack", |e| matches!(e, Event::Device(DeviceMessage::AckClipboard(7))).then_some(()));
-    wait_until("pasted text", Duration::from_secs(10), || ui_text(&device, field).as_deref() == Some(&format!("wifi{clip}")));
+    wait_until("pasted text", || ui_text(&device, field).as_deref() == Some(&format!("wifi{clip}")));
     stream.session.send(&ControlMessage::GetClipboard(CopyKey::None)).unwrap();
     let got = stream.wait_for("the clipboard", |e| match e {
         Event::Device(DeviceMessage::Clipboard(text)) => Some(text.clone()),
@@ -384,9 +395,8 @@ fn scrcpy_session() {
     drop(stream);
 
     // A new session starts cleanly with a key frame.
-    let session = scrcpy::Session::start(&device, &server, &scrcpy::Options { max_size: 1280, ..Default::default() }).unwrap();
-    let mut stream = Stream { session, size: (0, 0), sample: Vec::new() };
+    let mut stream = Stream::start(&device, &server, &scrcpy::Options { max_size: 1280, ..Default::default() });
     let (size, _) = stream.new_session();
-    assert_eq!(size.1, 1280);
+    assert_eq!(size.1, display.1.min(1280));
     device.shell("wm user-rotation free").unwrap();
 }

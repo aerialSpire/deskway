@@ -357,6 +357,8 @@ wire_values! {
     /// Why a host cannot use a proxied device now.
     pub enum Problem {
         "unauthorized" => Unauthorized, "offline" => Offline, "needs_setup" => NeedsSetup, "failed" => Failed,
+        // It gives no serial number of its own, or the same one as another connected device.
+        "indistinct" => Indistinct,
     }
 }
 

@@ -1,20 +1,11 @@
-//! Screenshots with `screencap`, which works without the scrcpy server.
+//! Stills with `screencap`, which works without the scrcpy server.
 
 use anyhow::{bail, ensure, Result};
 
 use crate::server::Device;
 
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-
 impl Device {
-    /// The screen as a PNG.
-    pub fn screenshot(&self) -> Result<Vec<u8>> {
-        let png = self.exec("screencap -p")?;
-        ensure!(png.starts_with(PNG_SIGNATURE), "screencap did not return a PNG: {}", excerpt(&png));
-        Ok(png)
-    }
-
-    /// The screen as raw pixels, which is faster than a PNG: nothing to compress or decode.
+    /// The screen now, as raw pixels: nothing to compress or decode.
     pub fn frame(&self) -> Result<Frame> {
         parse_frame(self.exec("screencap")?)
     }

@@ -27,6 +27,7 @@
   "err.noServer": "Server nicht erreichbar",
   "err.notSaved": "Nicht gespeichert. Bitte versuchen Sie es erneut.",
   "err.checkNetwork": "Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.",
+  "status.indistinct": "Nicht von anderen Geräten zu unterscheiden",
   "status.offline": "Offline",
   "vitals.title": "Systemstatus",
   "vitals.cpu": "CPU",

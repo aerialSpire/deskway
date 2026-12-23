@@ -4,6 +4,7 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
@@ -23,6 +24,31 @@ impl UiTree {
     /// The element `id` names, unless it is from another dump.
     pub fn get(&self, id: ElementId) -> Option<&Element> {
         (id.generation == self.generation).then(|| self.elements.get(id.index as usize)).flatten()
+    }
+
+    /// The element of this newer dump that `id` named in `was`: the only one in both that is the
+    /// same by all it says of itself and what it is in. None when it is gone, says something
+    /// else now, or is one of several alike whose screen changed in any way.
+    pub fn same(&self, was: &UiTree, id: ElementId) -> Option<&Element> {
+        let element = was.get(id)?;
+        let what = was.traits(element);
+        let alike = |tree: &UiTree| tree.elements.iter().filter(|e| tree.traits(e) == what).count();
+        match (alike(was), alike(self)) {
+            (1, 1) => self.elements.iter().find(|e| self.traits(e) == what),
+            (_, 0) => None,
+            _ => {
+                let unchanged = was.elements.len() == self.elements.len()
+                    && was.elements.iter().zip(&self.elements).all(|(a, b)| was.traits(a) == self.traits(b));
+                unchanged.then(|| &self.elements[id.index as usize])
+            }
+        }
+    }
+
+    /// What tells `element` from others: its own words, and the kinds it is in. A field keeps
+    /// its identity whatever is typed in it.
+    fn traits<'a>(&'a self, element: &'a Element) -> (Option<&'a str>, &'a str, Vec<(&'a str, &'a str, &'a str)>) {
+        let kinds = std::iter::successors(Some(element), |e| self.get(e.parent?)).map(|e| (e.class.as_str(), e.resource_id.as_str(), e.package.as_str()));
+        ((!element.editable()).then_some(element.text.as_str()), &element.content_desc, kinds.collect())
     }
 }
 
@@ -88,6 +114,13 @@ pub struct Element {
     pub scrollable: bool,
 }
 
+impl Element {
+    /// Whether it is a field text goes into.
+    pub fn editable(&self) -> bool {
+        self.class.ends_with("EditText")
+    }
+}
+
 pub(crate) fn parse_tree(xml: &str, generation: u32) -> Result<UiTree> {
     let start = xml.find("<?xml").or_else(|| xml.find("<hierarchy")).context("no UI hierarchy in the dump")?;
     let end = xml.rfind("</hierarchy>").map(|i| i + "</hierarchy>".len()).context("the UI dump is cut short")?;
@@ -135,11 +168,22 @@ fn add(tree: &mut UiTree, node: roxmltree::Node, parent: Option<ElementId>) {
 /// every device. `$$` keeps concurrent dumps apart.
 const DUMP: &str = r#"f=/data/local/tmp/deskway-ui-$$.xml; uiautomator dump "$f" >/dev/null && cat "$f"; s=$?; rm -f "$f"; exit $s"#;
 
+/// A dump fails while one app gives way to another, and while another dump runs.
+const DUMP_TRIES: u32 = 3;
+const DUMP_PAUSE: Duration = Duration::from_millis(500);
+
 impl Device {
     /// The current UI tree, its ids tagged with `generation` (the caller's dump counter).
     pub fn ui_tree(&self, generation: u32) -> Result<UiTree> {
-        let output = self.shell(DUMP)?.checked("uiautomator dump")?;
-        parse_tree(&output.stdout_text(), generation)
+        let mut output = self.shell(DUMP)?;
+        for _ in 1..DUMP_TRIES {
+            if output.success() {
+                break;
+            }
+            std::thread::sleep(DUMP_PAUSE);
+            output = self.shell(DUMP)?;
+        }
+        parse_tree(&output.checked("reading the screen's elements")?.stdout_text(), generation)
     }
 }
 
@@ -177,6 +221,28 @@ mod tests {
         assert!(tree.get("9.99".parse().unwrap()).is_none());
         for bad in ["", "9", "a.1", "9.-1"] {
             assert!(bad.parse::<ElementId>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_id_finds_the_same_element_in_a_newer_dump_or_nothing() {
+        let node = |class: &str, text: &str, top: i32, inner: &str| format!(r#"<node class="{class}" text="{text}" bounds="[0,{top}][10,{}]">{inner}</node>"#, top + 10);
+        let tree = |generation, inner: &str| parse_tree(&format!("<hierarchy>{}</hierarchy>", node("Frame", "", 0, inner)), generation).unwrap();
+        let (ok, cancel) = (node("Button", "OK", 100, ""), node("Button", "Cancel", 200, ""));
+        let list = |rows: &[&str]| rows.iter().enumerate().map(|(i, t)| node("Row", t, i as i32 * 10, "")).collect::<String>();
+        // (before, which element, after) -> where it is now
+        for (what, before, index, after, want) in [
+            ("moved by another above it", format!("{ok}{cancel}"), 1, format!("{}{}", node("Text", "new", 0, ""), node("Button", "OK", 150, "")), Some(150)),
+            ("replaced at the same place", format!("{ok}{cancel}"), 1, format!("{}{cancel}", node("Button", "Delete", 100, "")), None),
+            ("a field with other text", node("android.widget.EditText", "a", 5, ""), 1, node("android.widget.EditText", "abc", 5, ""), Some(5)),
+            ("inside something else now", ok.clone(), 1, node("Dialog", "", 0, &ok), None),
+            ("one of several alike, nothing changed", list(&["Play", "Play"]), 2, list(&["Play", "Play"]), Some(10)),
+            ("one of several alike, the list changed", list(&["Play", "Play"]), 2, list(&["Play", "Play", "Play"]), None),
+            ("one of several alike, the other gone", list(&["Play", "Play"]), 2, list(&["Play"]), None),
+        ] {
+            let (was, now) = (tree(1, &before), tree(2, &after));
+            let id = was.elements[index].id;
+            assert_eq!(now.same(&was, id).map(|e| e.bounds.top), want, "{what}");
         }
     }
 

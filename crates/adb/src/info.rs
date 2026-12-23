@@ -1,8 +1,9 @@
-//! What a device is: system properties, display size and density, battery.
+//! What a device is: system properties and the identity in them, display size and density,
+//! battery, storage.
 
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 
 use crate::server::Device;
 
@@ -13,6 +14,26 @@ pub struct Properties(BTreeMap<String, String>);
 impl Properties {
     pub fn get(&self, key: &str) -> Option<&str> {
         self.0.get(key).map(String::as_str).filter(|v| !v.is_empty())
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.get(key) == Some("1")
+    }
+
+    /// Whether it is an Android emulator.
+    pub fn emulator(&self) -> bool {
+        self.flag("ro.boot.qemu") || self.flag("ro.kernel.qemu")
+    }
+
+    /// What tells this device from every other by its own word: an emulator's virtual device
+    /// (every emulator has the same serial number), any other's serial number. It stays the same
+    /// however the device is connected. None when the device names nothing of its own; two that
+    /// name the same are possible (a maker that numbers none, a copied firmware).
+    pub fn identity(&self) -> Option<String> {
+        if let Some(avd) = AVD_NAMES.iter().find_map(|key| self.get(key)) {
+            return Some(format!("avd:{avd}"));
+        }
+        SERIALS.iter().filter_map(|key| self.get(key)).find(|s| names_one(s)).map(str::to_string)
     }
 
     pub fn model(&self) -> Option<&str> {
@@ -36,6 +57,15 @@ impl Properties {
     pub fn sdk(&self) -> Option<u32> {
         self.get("ro.build.version.sdk")?.parse().ok()
     }
+}
+
+const AVD_NAMES: [&str; 2] = ["ro.boot.qemu.avd_name", "ro.kernel.qemu.avd_name"];
+const SERIALS: [&str; 2] = ["ro.serialno", "ro.boot.serialno"];
+
+/// Whether `serial` was given to one device: not what firmware without a number says.
+pub fn names_one(serial: &str) -> bool {
+    let placeholder = ["unknown", "0123456789abcdef", "1234567890abcdef"].iter().any(|p| serial.eq_ignore_ascii_case(p));
+    !placeholder && !serial.starts_with('(') && serial.bytes().any(|b| b != b'0' && b != b' ')
 }
 
 /// Parses `[key]: [value]` lines.
@@ -118,7 +148,34 @@ fn parse_battery(text: &str) -> Result<Battery> {
     })
 }
 
+/// The space for apps and files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Storage {
+    pub total_bytes: u64,
+    pub free_bytes: u64,
+}
+
+/// Parses `df -k`: filesystem, 1K blocks, used, available, … on the last line.
+fn parse_storage(text: &str) -> Result<Storage> {
+    let numbers: Vec<u64> = text.lines().last().unwrap_or_default().split_whitespace().filter_map(|w| w.parse().ok()).collect();
+    match numbers[..] {
+        [total, _, free, ..] => Ok(Storage { total_bytes: total * 1024, free_bytes: free * 1024 }),
+        _ => bail!("df gave no sizes"),
+    }
+}
+
 impl Device {
+    pub fn storage(&self) -> Result<Storage> {
+        parse_storage(&self.shell("df -k /data")?.checked("df")?.stdout_text())
+    }
+
+    /// A number the device made when it started: two connections with the same one lead to the
+    /// same running device. None where the shell user may not read it.
+    pub fn boot_id(&self) -> Result<Option<String>> {
+        let output = self.shell("cat /proc/sys/kernel/random/boot_id")?;
+        Ok(Some(output.stdout_text().trim().to_string()).filter(|id| output.success() && !id.is_empty()))
+    }
+
     pub fn properties(&self) -> Result<Properties> {
         Ok(parse_properties(&self.shell("getprop")?.checked("getprop")?.stdout_text()))
     }
@@ -147,6 +204,32 @@ mod tests {
         assert_eq!((props.android_version(), props.sdk()), (Some("15"), Some(35)));
         assert_eq!(props.get("empty"), None);
         assert_eq!(props.get("odd"), Some("a]: [b"));
+    }
+
+    #[test]
+    fn a_device_is_identified_by_what_it_says_about_itself() {
+        let of = |pairs: &[(&str, &str)]| Properties(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        for (pairs, want) in [
+            (&[("ro.serialno", "R58M123ABC")][..], Some("R58M123ABC")),
+            (&[("ro.serialno", ""), ("ro.boot.serialno", "R58M123ABC")], Some("R58M123ABC")),
+            (&[("ro.serialno", "unknown"), ("ro.boot.serialno", "R58M123ABC")], Some("R58M123ABC")),
+            (&[("ro.serialno", "EMULATOR37X2X12X0"), ("ro.boot.qemu.avd_name", "Pixel_8")], Some("avd:Pixel_8")),
+            (&[("ro.serialno", "EMULATOR30X1X4X0"), ("ro.kernel.qemu.avd_name", "Pixel_8")], Some("avd:Pixel_8")),
+            (&[("ro.serialno", "0123456789ABCDEF")], None),
+            (&[("ro.serialno", "00000000")], None),
+            (&[], None),
+        ] {
+            assert_eq!(of(pairs).identity().as_deref(), want, "{pairs:?}");
+        }
+        assert!(of(&[("ro.boot.qemu", "1")]).emulator() && !of(&[("ro.boot.qemu", "0")]).emulator());
+        assert!(!names_one("(no serial number)"));
+    }
+
+    #[test]
+    fn storage_is_read_from_df() {
+        let text = "Filesystem       1K-blocks    Used Available Use% Mounted on\n/dev/block/dm-46   6082144 1065628   4874304  18% /data/user/0\n";
+        assert_eq!(parse_storage(text).unwrap(), Storage { total_bytes: 6082144 * 1024, free_bytes: 4874304 * 1024 });
+        assert!(parse_storage("df: /data: Permission denied\n").is_err());
     }
 
     #[test]

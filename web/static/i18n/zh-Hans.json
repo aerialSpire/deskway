@@ -27,6 +27,7 @@
   "err.noServer": "无法连接服务器",
   "err.notSaved": "没有保存，请重试",
   "err.checkNetwork": "请检查网络后重试。",
+  "status.indistinct": "无法与其他设备区分",
   "status.offline": "离线",
   "vitals.title": "运行状况",
   "vitals.cpu": "CPU",

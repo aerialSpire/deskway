@@ -1,10 +1,9 @@
 //! One running scrcpy-server: pushed and started over the shell, its video and control sockets
 //! reached through the device's transport (`localabstract:scrcpy_<scid>`), one reader thread per
-//! socket and one for the server's own output. Everything arrives as [`Event`]s on one channel.
+//! socket and one for the server's own output. Everything they read is an [`Event`] for one sink.
 
 use std::fs::File;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -16,9 +15,11 @@ use anyhow::{bail, Context, Result};
 
 use super::control::{read_device_message, ControlMessage, DeviceMessage};
 use super::video::{read_codec, read_packet, AccessUnit, Assembler, Output};
-use super::{server_command, socket_name, Options, REMOTE_PATH};
+use super::{server_command, socket_name, Options};
+use crate::quote::quote;
 use crate::server::Device;
-use crate::shell::{ShellEvent, ShellProcess, Stopper};
+use crate::shell::{ShellEvent, ShellProcess};
+use crate::stream::{Limit, Stopper, Stream};
 
 /// How long the server has to start listening.
 const START_TIMEOUT: Duration = Duration::from_secs(15);
@@ -52,22 +53,28 @@ pub enum End {
     Failed(String),
 }
 
-/// Sends `Ended` once, whichever reader gets there first.
+/// Where a session's events go; false once nobody listens.
+type Sink = dyn Fn(Event) -> bool + Send + Sync;
+
+/// Sends `Ended` once, whichever reader gets there first, and nothing after it.
 #[derive(Clone)]
 struct Events {
-    tx: Sender<Event>,
+    sink: Arc<Sink>,
     ended: Arc<AtomicBool>,
 }
 
 impl Events {
-    /// False once nobody listens.
+    fn new(sink: Arc<Sink>) -> Events {
+        Events { sink, ended: Arc::default() }
+    }
+
     fn send(&self, event: Event) -> bool {
-        self.tx.send(event).is_ok()
+        !self.ended.load(Ordering::SeqCst) && (self.sink)(event)
     }
 
     fn end(&self, end: End) {
         if !self.ended.swap(true, Ordering::SeqCst) {
-            let _ = self.tx.send(Event::Ended(end));
+            (self.sink)(Event::Ended(end));
         }
     }
 }
@@ -89,27 +96,42 @@ impl Tail {
 }
 
 pub struct Session {
-    control: Mutex<TcpStream>,
-    /// One reader takes the events; the session itself may be shared between threads.
-    events: Mutex<Receiver<Event>>,
-    sockets: Vec<TcpStream>,
-    server: Stopper,
+    control: Mutex<Stream>,
+    /// Closed first when the session is dropped, which ends the readers.
+    connections: Vec<Stopper>,
     threads: Vec<JoinHandle<()>>,
 }
 
+/// Puts the server in `file` on the device under a name of its own, since each server removes
+/// its file as it starts; where it is.
+pub(super) fn push(device: &Device, file: &Path) -> Result<String> {
+    let mut jar = File::open(file).context("could not open scrcpy-server")?;
+    let mut name = [0u8; 8];
+    getrandom::getrandom(&mut name)?;
+    let remote = format!("/data/local/tmp/deskway-scrcpy-{:016x}.jar", u64::from_be_bytes(name));
+    device.push(&mut jar, &remote, 0o644).context("sending scrcpy-server to the device")?;
+    Ok(remote)
+}
+
 impl Session {
-    /// Pushes `server` (from [`super::SERVER`]), starts it and connects. To restart after
+    /// Pushes `server` (from [`super::SERVER`]), starts it and connects, which takes a moment.
+    /// Its events go to `sink`, the first ones before this returns. To restart after
     /// [`Event::Ended`], start a new session.
-    pub fn start(device: &Device, server: &Path, options: &Options) -> Result<Session> {
-        let mut jar = File::open(server).with_context(|| format!("could not open {}", server.display()))?;
-        device.push(&mut jar, REMOTE_PATH, 0o644).context("pushing scrcpy-server")?;
+    pub fn start(device: &Device, server: &Path, options: &Options, sink: impl Fn(Event) -> bool + Send + Sync + 'static) -> Result<Session> {
+        let remote = push(device, server)?;
+        Self::run(device, &remote, options, Arc::new(sink)).inspect_err(|_| {
+            // A server that did not start left its file.
+            let _ = device.shell(&format!("rm -f {}", quote(&remote)));
+        })
+    }
+
+    fn run(device: &Device, remote: &str, options: &Options, sink: Arc<Sink>) -> Result<Session> {
         let mut scid = [0u8; 4];
         getrandom::getrandom(&mut scid)?;
         let scid = u32::from_be_bytes(scid) & 0x7fff_ffff;
 
-        let (tx, events) = channel();
-        let events_out = Events { tx, ended: Arc::new(AtomicBool::new(false)) };
-        let shell = device.spawn_shell(&server_command(scid, options))?;
+        let events_out = Events::new(sink);
+        let shell = device.spawn_shell(&server_command(remote, scid, options), None)?;
         let server = shell.stopper()?;
         let tail = Arc::new(Mutex::new(Tail::default()));
         let (exited_tx, exited) = channel();
@@ -118,8 +140,7 @@ impl Session {
             move || watch_server(shell, &tail, &events, exited_tx)
         })?];
 
-        let connected = connect(device, &socket_name(scid), &exited, &tail);
-        let (video, control) = match connected {
+        let (video, control) = match connect(device, &socket_name(scid), options.video, &exited, &tail) {
             Ok(sockets) => sockets,
             Err(e) => {
                 server.stop();
@@ -129,18 +150,16 @@ impl Session {
                 return Err(e);
             }
         };
-        let sockets = vec![video.try_clone()?, control.try_clone()?];
+        let mut connections = vec![control.stopper()?];
         let control_reader = control.try_clone()?;
-        threads.push(spawn("scrcpy-video", {
+        if let Some(video) = video {
+            connections.push(video.stopper()?);
             let events = events_out.clone();
-            move || read_video(video, &events, &exited)
-        })?);
+            threads.push(spawn("scrcpy-video", move || read_video(video, &events, &exited))?);
+        }
+        connections.push(server);
         threads.push(spawn("scrcpy-control", move || read_control(control_reader, &events_out))?);
-        Ok(Session { control: Mutex::new(control), events: Mutex::new(events), sockets, server, threads })
-    }
-
-    pub fn events(&self) -> std::sync::MutexGuard<'_, Receiver<Event>> {
-        self.events.lock().unwrap()
+        Ok(Session { control: Mutex::new(control), connections, threads })
     }
 
     pub fn send(&self, message: &ControlMessage) -> Result<()> {
@@ -156,10 +175,9 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        for socket in &self.sockets {
-            let _ = socket.shutdown(Shutdown::Both);
+        for connection in &self.connections {
+            connection.stop();
         }
-        self.server.stop();
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
@@ -170,11 +188,12 @@ fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>
     Ok(thread::Builder::new().name(name.into()).spawn(f)?)
 }
 
-/// Connects the video socket, then the control socket. The server listens only once it has
-/// started, so the first connection is retried until the dummy byte shows it reached the server.
-fn connect(device: &Device, name: &str, exited: &Receiver<()>, tail: &Mutex<Tail>) -> Result<(TcpStream, TcpStream)> {
+/// Connects the video socket, if there is to be one, then the control socket. The server listens
+/// only once it has started, so the first connection is retried until the dummy byte shows it
+/// reached the server.
+fn connect(device: &Device, name: &str, video: bool, exited: &Receiver<()>, tail: &Mutex<Tail>) -> Result<(Option<Stream>, Stream)> {
     let deadline = Instant::now() + START_TIMEOUT;
-    let mut video = loop {
+    let mut first = loop {
         match exited.recv_timeout(RETRY_EVERY) {
             Err(RecvTimeoutError::Timeout) => {}
             _ => bail!("scrcpy-server stopped while starting: {}", tail.lock().unwrap().text()),
@@ -182,21 +201,22 @@ fn connect(device: &Device, name: &str, exited: &Receiver<()>, tail: &Mutex<Tail
         if Instant::now() > deadline {
             bail!("scrcpy-server did not start listening: {}", tail.lock().unwrap().text());
         }
-        let Ok(mut stream) = device.local_abstract(name) else { continue };
-        stream.set_read_timeout(Some(DUMMY_TIMEOUT))?;
+        let Ok(mut stream) = device.local_abstract(name, Limit::Total(DUMMY_TIMEOUT)) else { continue };
         let mut dummy = [0u8; 1];
         if matches!(stream.read(&mut dummy), Ok(1)) {
             break stream;
         }
     };
-    let control = device.local_abstract(name).context("connecting the scrcpy control socket")?;
+    if !video {
+        first.limit(Limit::Quiet);
+        return Ok((None, first));
+    }
+    let control = device.local_abstract(name, Limit::Quiet).context("connecting the scrcpy control socket")?;
     // The codec id follows once the encoder is configured.
-    video.set_read_timeout(Some(START_TIMEOUT))?;
-    read_codec(&mut video)?;
-    video.set_read_timeout(None)?;
-    control.set_read_timeout(None)?;
-    control.set_nodelay(true)?;
-    Ok((video, control))
+    first.limit(Limit::Total(START_TIMEOUT));
+    read_codec(&mut first)?;
+    first.limit(Limit::Quiet);
+    Ok((Some(first), control))
 }
 
 fn watch_server(mut shell: ShellProcess, tail: &Mutex<Tail>, events: &Events, exited: Sender<()>) {
@@ -211,7 +231,7 @@ fn watch_server(mut shell: ShellProcess, tail: &Mutex<Tail>, events: &Events, ex
     let _ = exited.send(());
 }
 
-fn read_video(mut video: TcpStream, events: &Events, exited: &Receiver<()>) {
+fn read_video(mut video: Stream, events: &Events, exited: &Receiver<()>) {
     let mut assembler = Assembler::default();
     let failure = loop {
         match read_packet(&mut video) {
@@ -239,7 +259,7 @@ fn read_video(mut video: TcpStream, events: &Events, exited: &Receiver<()>) {
     }
 }
 
-fn read_control(mut control: TcpStream, events: &Events) {
+fn read_control(mut control: Stream, events: &Events) {
     loop {
         match read_device_message(&mut control) {
             Ok(Some(message)) => {
@@ -247,7 +267,7 @@ fn read_control(mut control: TcpStream, events: &Events) {
                     return;
                 }
             }
-            // The video reader reports the end of the session.
+            // The server's watcher or the video reader reports the end of the session.
             Ok(None) => return,
             Err(e) => return events.end(End::Failed(format!("{e:#}"))),
         }
@@ -268,12 +288,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_end_is_sent() {
+    fn the_end_is_sent_once_and_last() {
         let (tx, rx) = channel();
-        let events = Events { tx, ended: Arc::new(AtomicBool::new(false)) };
+        let events = Events::new(Arc::new(move |event| tx.send(event).is_ok()));
+        assert!(events.send(Event::Size { width: 1, height: 2 }));
         events.clone().end(End::Disconnected);
         events.end(End::Failed("later".into()));
-        assert!(matches!(rx.try_recv(), Ok(Event::Ended(End::Disconnected))));
-        assert!(rx.try_recv().is_err());
+        assert!(!events.send(Event::Size { width: 1, height: 2 }));
+        let seen: Vec<Event> = rx.try_iter().collect();
+        assert!(matches!(seen[..], [Event::Size { .. }, Event::Ended(End::Disconnected)]), "{seen:?}");
     }
 }

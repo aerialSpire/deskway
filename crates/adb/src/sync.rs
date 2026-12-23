@@ -7,7 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, ensure, Context, Result};
 
+use crate::quote::quote;
 use crate::server::Device;
+use crate::stream::{Limit, Stream, TRANSFER_STALL};
 
 /// adbd's largest DATA chunk.
 const MAX_CHUNK: usize = 64 * 1024;
@@ -173,33 +175,6 @@ impl<S: Read + Write> Sync<S> {
         }
     }
 
-    fn pull(&mut self, path: &str, sink: &mut dyn Write) -> Result<u64> {
-        self.stream.write_all(&request(b"RECV", checked_path(path)?))?;
-        let mut total = 0u64;
-        let mut chunk = Vec::with_capacity(MAX_CHUNK);
-        loop {
-            let id = read_array::<4>(&mut self.stream)?;
-            let length = u32::from_le_bytes(read_array(&mut self.stream)?) as usize;
-            match &id {
-                b"DATA" => {
-                    ensure!(length <= MAX_CHUNK, "sync chunk of {length} bytes");
-                    chunk.resize(length, 0);
-                    self.stream.read_exact(&mut chunk)?;
-                    sink.write_all(&chunk)?;
-                    total += length as u64;
-                }
-                b"DONE" => return Ok(total),
-                b"FAIL" => {
-                    ensure!(length <= MAX_CHUNK, "sync failure of {length} bytes");
-                    let mut text = vec![0u8; length];
-                    self.stream.read_exact(&mut text)?;
-                    bail!("pull failed: {}", String::from_utf8_lossy(&text));
-                }
-                _ => bail!("unexpected pull reply"),
-            }
-        }
-    }
-
     fn push(&mut self, source: &mut dyn Read, path: &str, mode: u32, mtime: u32) -> Result<u64> {
         let target = format!("{},{}", std::str::from_utf8(checked_path(path)?)?, mode);
         self.stream.write_all(&request(b"SEND", target.as_bytes()))?;
@@ -233,11 +208,36 @@ impl<S: Write> Drop for Sync<S> {
     }
 }
 
+/// How much one [`Device::read_range`] reads at most.
+const MAX_RANGE: u64 = 16 << 20;
+const BLOCK: u64 = 4096;
+
+/// The whole blocks a range is in.
+struct Blocks {
+    skip: u64,
+    count: u64,
+    /// Where in them the range starts.
+    before: usize,
+}
+
+impl Blocks {
+    fn holding(offset: u64, length: u64) -> Blocks {
+        let before = offset % BLOCK;
+        Blocks { skip: offset / BLOCK, count: (before + length).div_ceil(BLOCK), before: before as usize }
+    }
+
+    fn cut(&self, mut data: Vec<u8>, length: u64) -> Vec<u8> {
+        data.drain(..self.before.min(data.len()));
+        data.truncate(length as usize);
+        data
+    }
+}
+
 impl Device {
-    fn sync(&self) -> Result<Sync<std::net::TcpStream>> {
+    fn sync(&self) -> Result<Sync<Stream>> {
         let features = self.features()?;
         let has = |name: &str| features.iter().any(|f| f == name);
-        Ok(Sync { v2_stat: has("stat_v2"), v2_list: has("ls_v2"), stream: self.open("sync:")? })
+        Ok(Sync { v2_stat: has("stat_v2"), v2_list: has("ls_v2"), stream: self.open("sync:", Limit::Stall(TRANSFER_STALL))? })
     }
 
     /// The file at `path`, or `None` when there is none.
@@ -250,9 +250,17 @@ impl Device {
         self.sync()?.list(path)
     }
 
-    /// Copies the device file at `path` into `sink`; returns the byte count.
-    pub fn pull(&self, path: &str, sink: &mut dyn Write) -> Result<u64> {
-        self.sync()?.pull(path, sink)
+    /// At most `length` bytes of the device file at `path` from `offset` on, fewer at its end.
+    /// The sync service only gives whole files, from the start, so this asks `dd` for the blocks
+    /// they are in: a part of a large file costs no more than that part.
+    pub fn read_range(&self, path: &str, offset: u64, length: u64) -> Result<Vec<u8>> {
+        ensure!(length <= MAX_RANGE, "a range of {length} bytes");
+        let blocks = Blocks::holding(offset, length);
+        let output = self.shell(&format!(
+            "dd if={} bs={BLOCK} skip={} count={}",
+            quote(std::str::from_utf8(checked_path(path)?)?), blocks.skip, blocks.count
+        ))?;
+        Ok(blocks.cut(output.checked("reading the file")?.stdout, length))
     }
 
     /// Writes `source` to the device file at `path`, replacing it; returns the byte count. `mode`
@@ -351,16 +359,17 @@ mod tests {
     }
 
     #[test]
-    fn pull_collects_chunks_and_reports_failure() {
-        let input = [&b"DATA\x03\0\0\0abc"[..], b"DATA\x02\0\0\0de", b"DONE\0\0\0\0"].concat();
-        let mut s = sync(input, false);
-        let mut sink = Vec::new();
-        assert_eq!(s.pull("/f", &mut sink).unwrap(), 5);
-        assert_eq!(sink, b"abcde");
-        assert_eq!(s.stream.sent, b"RECV\x02\0\0\0/f");
-
-        let mut s = sync(b"FAIL\x06\0\0\0denied".to_vec(), false);
-        assert_eq!(s.pull("/f", &mut Vec::new()).unwrap_err().to_string(), "pull failed: denied");
+    fn a_range_is_cut_out_of_its_blocks() {
+        let file: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
+        for (offset, length) in [(0, 10), (4095, 2), (5000, 9000), (4096, 4096), (19_990, 100), (50_000, 10), (7, 0)] {
+            let blocks = Blocks::holding(offset, length);
+            let part = |from: u64, n: u64| {
+                let at = (from as usize).min(file.len());
+                file[at..(at + n as usize).min(file.len())].to_vec()
+            };
+            let read = part(blocks.skip * BLOCK, blocks.count * BLOCK);
+            assert_eq!(blocks.cut(read, length), part(offset, length), "{length} from {offset}");
+        }
     }
 
     #[test]

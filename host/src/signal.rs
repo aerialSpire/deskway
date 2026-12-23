@@ -1455,7 +1455,7 @@ impl Host {
         }
         let Some(desk) = self.desk_seat(id) else { return };
         let activity = desk.seat.start(entry.clone());
-        let clip_share = own && self.clip_share;
+        let clip_share = self.clip_share && self.session_devices.get(id).is_none_or(|device| device.shares_clipboard);
         let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share, activity });
         self.status_changed();
     }
@@ -1676,8 +1676,9 @@ impl Host {
     /// The shared clipboard switched: the session in progress follows at once, the panel shows it.
     fn set_clip_share(&mut self, on: bool) {
         self.clip_share = on;
-        if let Some(c) = self.sessions.desk.current() {
-            let _ = c.handle.send(SessionEvent::ClipShare(on));
+        let devices = self.device_desks.values().filter(|desk| desk.device.shares_clipboard).map(|desk| &desk.seat);
+        for holder in std::iter::once(&self.sessions.desk).chain(devices).filter_map(|seat| seat.current()) {
+            let _ = holder.handle.send(SessionEvent::ClipShare(on));
         }
         self.report();
     }
@@ -3240,6 +3241,30 @@ mod tests {
         t.host.on_key_sync(on);
         port.unplug();
         assert_eq!(offer(&mut t, "d", 4), Some(json!("offline")));
+    }
+
+    /// The clipboard of a phone is shared with who controls it as the computer's own is, and
+    /// follows the same switch.
+    #[test]
+    fn a_proxied_device_shares_its_clipboard_as_the_computer_does() {
+        let mut t = Test::with_features("proxied-clip", true, true, Features {
+            desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
+        });
+        let port = Arc::new(crate::devices::testing::Port::default());
+        port.plug();
+        let device = crate::devices::Devices::testing(port).open(crate::devices::testing::ID).unwrap();
+        let session = t.workspace_session("s1", "one");
+        t.host.session_devices.insert("s1".into(), device.clone());
+        t.host.device_desks.insert(device.id.clone(), DeviceDesk { seat: Registry::default(), device });
+        t.host.clip_share = true;
+        t.host.open_desk("s1", desk_view(), None, false);
+        t.host.set_clip_share(false);
+        let shares: Vec<bool> = session.try_iter().filter_map(|e| match e {
+            SessionEvent::DeskGranted { clip_share, .. } => Some(clip_share),
+            SessionEvent::ClipShare(on) => Some(on),
+            _ => None,
+        }).collect();
+        assert_eq!(shares, [true, false]);
     }
 
     /// While the same phone is held through its other entry, a session here takes it over only when

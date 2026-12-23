@@ -27,6 +27,7 @@
   "err.noServer": "Can’t reach the server",
   "err.notSaved": "Not saved. Please try again.",
   "err.checkNetwork": "Check the network and try again.",
+  "status.indistinct": "Can't be told apart from another device",
   "status.offline": "Offline",
   "vitals.title": "Vitals",
   "vitals.cpu": "CPU",

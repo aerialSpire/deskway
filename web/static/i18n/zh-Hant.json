@@ -27,6 +27,7 @@
   "err.noServer": "無法連線到伺服器",
   "err.notSaved": "沒有儲存，請重試",
   "err.checkNetwork": "請檢查網路後重試。",
+  "status.indistinct": "無法與其他裝置區分",
   "status.offline": "離線",
   "vitals.title": "運作狀況",
   "vitals.cpu": "CPU",

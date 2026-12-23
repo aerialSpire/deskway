@@ -18,6 +18,7 @@ use crate::workspace::Workspace;
 // Its key names are shared with the Android app host (`platform::android`).
 pub(crate) mod android;
 pub mod ids;
+mod workspace;
 #[cfg(not(target_os = "android"))]
 pub mod ios;
 
@@ -160,6 +161,8 @@ pub struct Proxied {
     pub tools: &'static [&'static str],
     /// What it offers a browser session.
     pub caps: &'static [&'static str],
+    /// Its clipboard can be shared with the browser that controls it.
+    pub shares_clipboard: bool,
     /// Its own order of AI actions, so screen_changed compares actions on this device only.
     pub screen: Arc<crate::mcp::Screen>,
 }
@@ -167,7 +170,7 @@ pub struct Proxied {
 impl Proxied {
     /// What a browser session with it may use: no input on a view-only host.
     pub fn caps(&self, view_only: bool) -> Vec<String> {
-        self.caps.iter().chain(&[wire::caps::INSPECT]).filter(|cap| !(view_only && [wire::caps::INPUT, wire::caps::TOUCH].contains(cap))).map(|cap| cap.to_string()).collect()
+        self.caps.iter().filter(|cap| !(view_only && [wire::caps::INPUT, wire::caps::TOUCH].contains(cap))).map(|cap| cap.to_string()).collect()
     }
 }
 
@@ -220,7 +223,7 @@ pub(crate) mod testing {
                 id: ID.into(), name: "Phone".into(), os: "android", access: "adb", displays: Vec::new(),
                 platform: calls.clone(), workspace: calls.clone(),
                 router: Router::spawn_device(received), tools: &["screenshot", "click", "app_open", "audit_read"],
-                caps: &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH], screen: Arc::default(),
+                caps: &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH], shares_clipboard: true, screen: Arc::default(),
             }));
             calls
         }
@@ -262,6 +265,15 @@ pub(crate) mod testing {
             let ctx = Ctx { host: &self.session, seen: &self.shown };
             let granted = self.gate.check(name, &args, &ctx.facts(), |n| self.device.tools.contains(&n))?;
             crate::tools::function(name).expect("an offered tool")(&granted, &args, &ctx)
+        }
+
+        /// What a tool that must work answers.
+        pub fn data(&self, name: &str, args: Value) -> Value {
+            match self.call(name, args) {
+                Ok(Output::Data(v)) => v,
+                Ok(Output::Image { .. }) => panic!("{name}: an image"),
+                Err(e) => panic!("{name}: {e:?}"),
+            }
         }
     }
 

@@ -27,6 +27,7 @@
   "err.noServer": "Não foi possível acessar o servidor",
   "err.notSaved": "Não foi salvo. Tente novamente.",
   "err.checkNetwork": "Verifique a rede e tente novamente.",
+  "status.indistinct": "Não dá para diferenciar de outro dispositivo",
   "status.offline": "Offline",
   "vitals.title": "Status do sistema",
   "vitals.cpu": "CPU",

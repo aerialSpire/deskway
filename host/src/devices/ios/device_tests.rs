@@ -52,11 +52,7 @@ fn a_simulator_answers_the_host_tools() {
     let device = devices.open(&reported.id).expect("the simulator opens");
     let ai = AiTools::on(&devices, device);
     let call = |name: &str, args: Value| ai.call(name, args);
-    let data = |name: &str, args: Value| match call(name, args) {
-        Ok(Output::Data(v)) => v,
-        Ok(Output::Image { .. }) => panic!("{name}: an image"),
-        Err(e) => panic!("{name}: {e:?}"),
-    };
+    let data = |name: &str, args: Value| ai.data(name, args);
 
     // The first call starts (and on the first run builds) WebDriverAgent.
     let opened = data("app_open", json!({ "name": "com.apple.Preferences" }));

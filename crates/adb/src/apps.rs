@@ -3,12 +3,14 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 
 use crate::quote::{command, quote};
 use crate::server::Device;
-use crate::shell::MAX_OUTPUT;
+use crate::shell::{ShellOutput, MAX_OUTPUT};
+use crate::stream::Limit;
 
 fn checked_package(name: &str) -> Result<&str> {
     let valid = !name.is_empty()
@@ -18,11 +20,14 @@ fn checked_package(name: &str) -> Result<&str> {
     Ok(name)
 }
 
-/// Parses `pm list packages` (`package:com.example` lines), sorted.
-fn parse_packages(text: &str) -> Vec<String> {
-    let mut packages: Vec<String> = text.lines().filter_map(|l| l.trim().strip_prefix("package:")).map(str::to_string).collect();
-    packages.sort();
-    packages
+/// How long the package manager may take over an APK it was sent: it checks and compiles it
+/// without a word.
+const INSTALL_STALL: Duration = Duration::from_secs(180);
+
+/// `am start` says `Error: …` when nothing was started, and exits with 0 on some versions.
+fn started(output: &ShellOutput) -> bool {
+    let error = |text: &[u8]| String::from_utf8_lossy(text).lines().any(|l| l.trim_start().starts_with("Error"));
+    output.success() && !error(&output.stdout) && !error(&output.stderr)
 }
 
 /// The launcher activity in `cmd package resolve-activity --brief` output: its last line,
@@ -42,12 +47,6 @@ fn check_package_result(what: &str, output: &str) -> Result<()> {
 }
 
 impl Device {
-    /// Installed packages; with `third_party`, only the ones the person installed.
-    pub fn packages(&self, third_party: bool) -> Result<Vec<String>> {
-        let line = if third_party { "pm list packages -3" } else { "pm list packages" };
-        Ok(parse_packages(&self.shell(line)?.checked("pm list packages")?.stdout_text()))
-    }
-
     /// Starts `package` at its launcher activity, as tapping its icon would.
     pub fn start_app(&self, package: &str) -> Result<()> {
         let package = checked_package(package)?;
@@ -60,9 +59,14 @@ impl Device {
         let start = command(&[
             "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", component,
         ]);
-        let output = self.shell(&start)?.checked("am start")?;
-        let text = format!("{}{}", output.stdout_text(), String::from_utf8_lossy(&output.stderr));
-        ensure!(!text.contains("Error"), "am start failed: {}", text.trim());
+        ensure!(started(&self.shell(&start)?), "{package} could not be started");
+        Ok(())
+    }
+
+    /// Opens `url` in the app the device has for it. An error when it has none.
+    pub fn open_url(&self, url: &str) -> Result<()> {
+        let view = command(&["am", "start", "-a", "android.intent.action.VIEW", "-d", url]);
+        ensure!(started(&self.shell(&view)?), "no app on the device opens this address");
         Ok(())
     }
 
@@ -74,10 +78,10 @@ impl Device {
     /// Installs (or updates) the APK at `apk`. Streams it to the package manager when the device
     /// has `cmd` (Android 7 and later), else pushes it first.
     pub fn install(&self, apk: &Path) -> Result<()> {
-        let mut file = File::open(apk).with_context(|| format!("could not open {}", apk.display()))?;
+        let mut file = File::open(apk).context("could not open the APK")?;
         let size = file.metadata()?.len();
         if self.features()?.iter().any(|f| f == "cmd") {
-            let mut stream = self.exec_stream(&format!("cmd package install -r -S {size}"))?;
+            let mut stream = self.exec_stream(&format!("cmd package install -r -S {size}"), Limit::Stall(INSTALL_STALL))?;
             std::io::copy(&mut file, &mut stream).context("sending the APK")?;
             stream.flush()?;
             let mut output = String::new();
@@ -88,7 +92,7 @@ impl Device {
         getrandom::getrandom(&mut suffix)?;
         let remote = format!("/data/local/tmp/deskway-{}.apk", suffix.iter().map(|b| format!("{b:02x}")).collect::<String>());
         self.push(&mut file, &remote, 0o644)?;
-        let installed = self.shell(&format!("pm install -r {}", quote(&remote)));
+        let installed = self.shell_within(&format!("pm install -r {}", quote(&remote)), INSTALL_STALL);
         let removed = self.shell(&format!("rm -f {}", quote(&remote)));
         let output = installed?;
         removed?;
@@ -114,8 +118,12 @@ mod tests {
     }
 
     #[test]
-    fn packages_are_listed() {
-        assert_eq!(parse_packages("package:com.b\npackage:com.a\n\nnoise\n"), ["com.a", "com.b"]);
+    fn a_start_that_reports_an_error_did_not_start() {
+        let said = |status, stdout: &str, stderr: &str| started(&ShellOutput { status, stdout: stdout.into(), stderr: stderr.into() });
+        assert!(said(0, "Starting: Intent { act=android.intent.action.VIEW dat=https://a/Error }\n", ""));
+        assert!(said(0, "Starting: Intent { }\n", "Warning: Activity not started, its current task has been brought to the front\n"));
+        assert!(!said(0, "Starting: Intent { }\n", "Error: Activity not started, unable to resolve Intent { }\n"));
+        assert!(!said(1, "", ""));
     }
 
     #[test]

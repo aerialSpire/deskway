@@ -1,6 +1,7 @@
 //! Device ids for proxied devices: opaque and stable, derived from the physical device's private
-//! key (an ADB serial, an iOS UDID) with a secret only this host has. The key itself never leaves
-//! the host; another host, or this host after its secret is gone, gives the same device another id.
+//! key (the serial number an Android device says it has, an iOS UDID) with a secret only this
+//! host has. The key itself never leaves the host; another host, or this host after its secret is
+//! gone, gives the same device another id.
 
 use std::path::Path;
 

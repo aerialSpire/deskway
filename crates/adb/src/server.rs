@@ -8,15 +8,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 
 use crate::devices::{parse_devices, DeviceInfo, Tracker};
+use crate::stream::{Limit, Stream};
 
 /// The port the ADB server listens on unless told otherwise.
 pub const DEFAULT_PORT: u16 = 5037;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
-/// Host requests are answered at once; a stuck server must not hang the caller. Streams opened
-/// on a device have no timeout, since they may be idle for as long as the device is.
+/// The server answers at once; a stuck one must not hang the caller.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The local ADB server. Always reached on 127.0.0.1.
@@ -48,8 +48,9 @@ impl Adb {
 
     /// Sends `request` on a new connection and checks that the server accepted it. `what` names
     /// the request in errors, which never quote the request itself (it may hold a serial, a
-    /// command or a pairing code). The server's own reason may still name the device.
-    pub(crate) fn open(&self, request: &str, what: &str) -> Result<TcpStream> {
+    /// command or a pairing code). The server's own reason may still name the device, which
+    /// [`Device::open`] keeps to itself.
+    fn open(&self, request: &str, what: &str) -> Result<TcpStream> {
         let mut stream = self.dial()?;
         send_request(&mut stream, request)?;
         read_status(&mut stream).with_context(|| format!("adb {what}"))?;
@@ -136,11 +137,10 @@ impl Target {
         }
     }
 
-    /// The prefix of host requests about this device.
-    fn host_prefix(&self) -> String {
+    fn features_request(&self) -> String {
         match self {
-            Target::Serial(serial) => format!("host-serial:{serial}"),
-            Target::TransportId(id) => format!("host-transport-id:{id}"),
+            Target::Serial(serial) => format!("host-serial:{serial}:features"),
+            Target::TransportId(id) => format!("host-transport-id:{id}:features"),
         }
     }
 }
@@ -158,45 +158,37 @@ impl Device {
     }
 
     /// Opens `service` (`shell,v2,raw:…`, `exec:…`, `sync:`, `localabstract:…`) on the device.
-    pub(crate) fn open(&self, service: &str) -> Result<TcpStream> {
-        let mut stream = self.adb.open(&self.target.transport_request(), "transport")?;
+    /// The errors go to other computers and AI clients, so they say what is wrong without the
+    /// server's words, which name the device by its serial or address.
+    pub(crate) fn open(&self, service: &str, limit: Limit) -> Result<Stream> {
+        let mut stream = self.adb.dial()?;
+        send_request(&mut stream, &self.target.transport_request())?;
+        read_status(&mut stream).map_err(|e| anyhow!(unreachable(&e.to_string())))?;
         send_request(&mut stream, service)?;
-        read_status(&mut stream).with_context(|| format!("adb {}", service_name(service)))?;
-        stream.set_read_timeout(None)?;
-        stream.set_write_timeout(None)?;
-        Ok(stream)
+        read_status(&mut stream).map_err(|_| anyhow!("the device refused adb {}", service_name(service)))?;
+        Ok(Stream::new(stream, limit))
     }
 
     /// What the device's adbd supports (`shell_v2`, `cmd`, `stat_v2`, `ls_v2`, …).
     pub fn features(&self) -> Result<Vec<String>> {
-        let features = self.adb.query(&format!("{}:features", self.target.host_prefix()), "features")?;
+        let features = self.adb.query(&self.target.features_request(), "features").map_err(|e| anyhow!(unreachable(&format!("{e:#}"))))?;
         Ok(features.split(',').filter(|f| !f.is_empty()).map(str::to_string).collect())
     }
 
-    /// Forwards 127.0.0.1:`local_port` (0: a free port) to `remote` on the device
-    /// (`localabstract:name` or `tcp:port`). Returns the local port.
-    pub fn forward(&self, local_port: u16, remote: &str) -> Result<u16> {
-        let request = forward_request(&self.target.host_prefix(), local_port, remote)?;
-        let mut stream = self.adb.open(&request, "forward")?;
-        // The server answers twice: the request was accepted, then the forward was set up.
-        read_status(&mut stream).context("adb forward")?;
-        if local_port != 0 {
-            return Ok(local_port);
-        }
-        let port = read_string(&mut stream)?;
-        port.parse().with_context(|| format!("unexpected forward port {port:?}"))
-    }
-
-    pub fn remove_forward(&self, local_port: u16) -> Result<()> {
-        let request = format!("{}:killforward:tcp:{local_port}", self.target.host_prefix());
-        let mut stream = self.adb.open(&request, "forward --remove")?;
-        read_status(&mut stream).context("adb forward --remove")
-    }
-
     /// A connection to the abstract Unix socket `name` on the device.
-    pub fn local_abstract(&self, name: &str) -> Result<TcpStream> {
-        ensure!(!name.is_empty() && !name.contains(['\0', ';']), "invalid socket name {name:?}");
-        self.open(&format!("localabstract:{name}"))
+    pub(crate) fn local_abstract(&self, name: &str, limit: Limit) -> Result<Stream> {
+        self.open(&format!("localabstract:{name}"), limit)
+    }
+}
+
+/// Why a device cannot be reached, from the server's `reason`.
+fn unreachable(reason: &str) -> &'static str {
+    if reason.contains("unauthorized") {
+        "the device has not allowed this computer; unlock it and allow USB debugging"
+    } else if reason.contains("offline") {
+        "the device is offline"
+    } else {
+        "the device is not connected"
     }
 }
 
@@ -254,13 +246,6 @@ fn pair_request(address: &str, code: &str) -> Result<String> {
     Ok(format!("host:pair:{code}:{}", checked_address(address)?))
 }
 
-fn forward_request(prefix: &str, local_port: u16, remote: &str) -> Result<String> {
-    let valid = ["localabstract:", "tcp:"].iter().any(|p| remote.strip_prefix(p).is_some_and(|rest| !rest.is_empty()))
-        && !remote.contains([';', '\0']);
-    ensure!(valid, "unsupported forward target {remote:?}");
-    Ok(format!("{prefix}:forward:tcp:{local_port};{remote}"))
-}
-
 /// The `adb` program: `explicit` if given, else the first found on PATH, in `ANDROID_HOME` or in
 /// `ANDROID_SDK_ROOT` (`platform-tools/adb`).
 pub fn find_adb(explicit: Option<&Path>) -> Option<PathBuf> {
@@ -300,10 +285,10 @@ mod tests {
     fn devices_are_addressed_explicitly() {
         let serial = Target::Serial("emulator-5554".into());
         assert_eq!(serial.transport_request(), "host:transport:emulator-5554");
-        assert_eq!(serial.host_prefix(), "host-serial:emulator-5554");
+        assert_eq!(serial.features_request(), "host-serial:emulator-5554:features");
         let id = Target::TransportId(7);
         assert_eq!(id.transport_request(), "host:transport-id:7");
-        assert_eq!(id.host_prefix(), "host-transport-id:7");
+        assert_eq!(id.features_request(), "host-transport-id:7:features");
     }
 
     #[test]
@@ -334,21 +319,40 @@ mod tests {
     }
 
     #[test]
-    fn forwards_are_tcp_to_a_socket_or_port() {
-        assert_eq!(
-            forward_request("host-serial:emulator-5554", 0, "localabstract:scrcpy_0000002a").unwrap(),
-            "host-serial:emulator-5554:forward:tcp:0;localabstract:scrcpy_0000002a"
-        );
-        assert_eq!(forward_request("host-transport-id:3", 27183, "tcp:8080").unwrap(), "host-transport-id:3:forward:tcp:27183;tcp:8080");
-        for remote in ["tcp:", "jdwp:1", "localabstract:a;tcp:1", "localfilesystem:/x"] {
-            assert!(forward_request("p", 0, remote).is_err(), "{remote}");
-        }
-    }
-
-    #[test]
     fn errors_name_the_service_without_its_arguments() {
         assert_eq!(service_name("shell,v2,raw:rm -rf secret"), "shell");
         assert_eq!(service_name("sync:"), "sync");
         assert_eq!(service_name("localabstract:scrcpy_1"), "localabstract");
+    }
+
+    #[test]
+    fn a_device_that_hangs_is_given_up_and_never_named() {
+        use crate::fake::{Answer, Server};
+        let server = Server::start();
+        let adb = Adb::new(server.port);
+        let id = server.plug("SECRET-SERIAL", "device", |service| match service {
+            "shell,v2,raw:true" => Answer::Shell("hi\n".into(), 0),
+            "sync:" => Answer::Refuse,
+            "exec:screencap" => Answer::Play(std::sync::Arc::new(|mut stream| stream.write_all(b"no picture").unwrap())),
+            _ => Answer::Hang,
+        });
+        let device = adb.device(adb.devices().unwrap()[0].target());
+        assert_eq!(device.target(), &Target::TransportId(id));
+        assert_eq!(device.shell("true").unwrap().stdout_text(), "hi\n");
+
+        let begun = std::time::Instant::now();
+        let hung = device.shell_within("sleep", Duration::from_millis(200)).unwrap_err();
+        assert!(crate::timed_out(&hung) && begun.elapsed() < Duration::from_secs(5), "{hung:#}");
+        let refused = device.stat("/x").unwrap_err();
+        let picture = device.frame().unwrap_err();
+        assert_eq!(server.asked(id), ["shell,v2,raw:true", "shell,v2,raw:sleep", "sync:", "exec:screencap"]);
+        server.unplug(id);
+        // The same serial on another cable is not the device this one reaches.
+        server.plug("SECRET-SERIAL", "device", |_| Answer::Hang);
+        let gone = device.shell("true").unwrap_err();
+        assert_eq!(gone.to_string(), "the device is not connected");
+        for error in [hung, refused, picture, gone] {
+            assert!(!format!("{error:#}").contains("SECRET"), "{error:#}");
+        }
     }
 }

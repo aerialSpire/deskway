@@ -72,6 +72,7 @@ release on GitHub and checks against its SHA-256 before use.
 | Unauthorized | the phone has not allowed this computer | unlock the phone and allow USB debugging |
 | Offline | ADB lost the phone | reconnect the cable, or `adb reconnect` |
 | Failed | the phone did not answer the computer | check `adb devices -l` on the computer |
+| Can't be told apart from another device | the phone gives no serial number, or the same one as another connected phone | connect one of them at a time |
 
 ## iOS over WebDriverAgent
 

@@ -332,6 +332,9 @@ pub trait Workspace: Send + Sync {
         Err(unsupported())
     }
 
+    /// What `device_info` says of the device beyond what the host knows: fields and values.
+    fn facts(&self) -> serde_json::Map<String, serde_json::Value> { Default::default() }
+
     /// The workspace can carry requests out (the Windows worker is connected).
     fn clear_account(&self) -> Answer { self.call(Op::ClearAccount) }
 

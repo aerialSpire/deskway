@@ -12,7 +12,7 @@
       "screen": "none",
       "needs_user": false,
       "level": "view",
-      "description": "What this device is and what it allows now: its name and system, its displays, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
+      "description": "What this device is and what it allows now: its name and system, its displays, a phone's battery and storage, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
       "input": {
         "type": "object",
         "properties": {},
@@ -324,7 +324,7 @@
       "screen": "act",
       "needs_user": false,
       "level": "basic",
-      "description": "Types text where the focus is, as it is, whatever the device's keyboard layout. On screen_changed, take a new screenshot and decide again.",
+      "description": "Types text where the focus is, as it is, whatever the device's keyboard layout. On Android, text that no key types goes through the device's clipboard and stays there. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {

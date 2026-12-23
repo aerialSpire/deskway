@@ -27,6 +27,7 @@
   "err.noServer": "サーバーに接続できません",
   "err.notSaved": "保存されませんでした。もう一度お試しください。",
   "err.checkNetwork": "ネットワークを確認して、もう一度お試しください。",
+  "status.indistinct": "ほかの端末と区別できません",
   "status.offline": "オフライン",
   "vitals.title": "稼働状況",
   "vitals.cpu": "CPU",

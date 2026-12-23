@@ -9,7 +9,9 @@ use crate::server::{read_string, Target};
 /// One device as the ADB server lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceInfo {
-    /// The device's serial: stable across reconnections, private to the host.
+    /// What the server calls this connection: a USB device's serial number, an emulator's port
+    /// (`emulator-5554`) or a wireless device's address. It names the way to a device, not the
+    /// device ([`crate::Properties::identity`] does), and never leaves the host.
     pub key: String,
     pub state: DeviceState,
     pub link: Link,
@@ -21,8 +23,10 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
+    /// The device behind this connection and no later one: after it is gone every call fails,
+    /// whatever then has the same name. By name only on a server too old to number connections.
     pub fn target(&self) -> Target {
-        Target::Serial(self.key.clone())
+        self.transport_id.map_or_else(|| Target::Serial(self.key.clone()), Target::TransportId)
     }
 }
 

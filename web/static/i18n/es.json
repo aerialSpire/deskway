@@ -27,6 +27,7 @@
   "err.noServer": "No se puede conectar con el servidor",
   "err.notSaved": "No se guardó. Vuelve a intentarlo.",
   "err.checkNetwork": "Comprueba la red y vuelve a intentarlo.",
+  "status.indistinct": "No se distingue de otro dispositivo",
   "status.offline": "Sin conexión",
   "vitals.title": "Estado del sistema",
   "vitals.cpu": "CPU",

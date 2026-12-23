@@ -3,11 +3,12 @@
 //! binary output.
 
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 
 use crate::server::Device;
+use crate::stream::{Limit, Stopper, Stream, COMMAND_TIME, TRANSFER_STALL};
 
 const ID_STDIN: u8 = 0;
 const ID_STDOUT: u8 = 1;
@@ -16,6 +17,8 @@ const ID_EXIT: u8 = 3;
 const ID_CLOSE_STDIN: u8 = 4;
 /// adbd sends at most its buffer size per packet; anything far larger is a broken stream.
 const MAX_PACKET: usize = 1 << 20;
+/// How much of a command's input goes in one packet.
+const STDIN_CHUNK: usize = 64 << 10;
 /// Collected output larger than this is refused rather than held in memory.
 pub(crate) const MAX_OUTPUT: usize = 64 << 20;
 
@@ -65,7 +68,7 @@ fn next_event(r: &mut impl Read) -> Result<ShellEvent> {
 
 /// A running shell command.
 pub struct ShellProcess {
-    stream: TcpStream,
+    stream: Stream,
 }
 
 impl ShellProcess {
@@ -74,31 +77,10 @@ impl ShellProcess {
         next_event(&mut self.stream)
     }
 
-    pub fn write_stdin(&mut self, data: &[u8]) -> Result<()> {
-        for chunk in data.chunks(MAX_PACKET) {
-            self.stream.write_all(&encode_packet(ID_STDIN, chunk))?;
-        }
-        Ok(())
-    }
-
-    pub fn close_stdin(&mut self) -> Result<()> {
-        self.stream.write_all(&encode_packet(ID_CLOSE_STDIN, &[]))?;
-        Ok(())
-    }
-
     /// A handle that ends the command from another thread: closing the connection makes adbd
     /// hang up on the process.
     pub fn stopper(&self) -> Result<Stopper> {
-        Ok(Stopper(self.stream.try_clone()?))
-    }
-}
-
-/// Ends a [`ShellProcess`] or another device stream from any thread.
-pub struct Stopper(TcpStream);
-
-impl Stopper {
-    pub fn stop(&self) {
-        let _ = self.0.shutdown(Shutdown::Both);
+        Ok(self.stream.stopper()?)
     }
 }
 
@@ -140,20 +122,49 @@ fn collect(r: &mut impl Read) -> Result<ShellOutput> {
     }
 }
 
+/// Sends `input` as stdin, then its end.
+fn feed(w: &mut impl Write, input: &mut dyn Read) -> Result<()> {
+    let mut chunk = vec![0u8; STDIN_CHUNK];
+    loop {
+        match input.read(&mut chunk)? {
+            0 => return Ok(w.write_all(&encode_packet(ID_CLOSE_STDIN, &[]))?),
+            n => w.write_all(&encode_packet(ID_STDIN, &chunk[..n]))?,
+        }
+    }
+}
+
 impl Device {
-    /// Runs `command` (a shell command line; quote arguments with [`crate::quote`]) to the end.
+    /// Runs `command` (a shell command line; quote arguments with [`crate::quote`]) to the end,
+    /// at most [`COMMAND_TIME`].
     pub fn shell(&self, command: &str) -> Result<ShellOutput> {
-        collect(&mut self.open(&format!("shell,v2,raw:{command}"))?)
+        self.shell_within(command, COMMAND_TIME)
     }
 
-    /// Starts `command` and returns at once.
-    pub fn spawn_shell(&self, command: &str) -> Result<ShellProcess> {
-        Ok(ShellProcess { stream: self.open(&format!("shell,v2,raw:{command}"))? })
+    /// Runs `command` to the end, at most `time`.
+    pub fn shell_within(&self, command: &str, time: Duration) -> Result<ShellOutput> {
+        collect(&mut self.open_shell(command, Limit::Total(time))?)
+    }
+
+    /// Runs `command` to the end with `input` as its stdin, however long that takes to send.
+    pub fn shell_fed(&self, command: &str, input: &mut dyn Read) -> Result<ShellOutput> {
+        let mut stream = self.open_shell(command, Limit::Stall(TRANSFER_STALL))?;
+        feed(&mut stream, input)?;
+        collect(&mut stream)
+    }
+
+    /// Starts `command` and returns at once. It ends after `time`, or with the process when none
+    /// is given.
+    pub fn spawn_shell(&self, command: &str, time: Option<Duration>) -> Result<ShellProcess> {
+        Ok(ShellProcess { stream: self.open_shell(command, time.map_or(Limit::Quiet, Limit::Total))? })
+    }
+
+    fn open_shell(&self, command: &str, limit: Limit) -> Result<Stream> {
+        self.open(&format!("shell,v2,raw:{command}"), limit)
     }
 
     /// The raw stdout of `command`, byte for byte (no status, no stderr).
-    pub fn exec(&self, command: &str) -> Result<Vec<u8>> {
-        let mut stream = self.exec_stream(command)?;
+    pub(crate) fn exec(&self, command: &str) -> Result<Vec<u8>> {
+        let mut stream = self.exec_stream(command, Limit::Total(COMMAND_TIME))?;
         let mut stdout = Vec::new();
         (&mut stream).take(MAX_OUTPUT as u64 + 1).read_to_end(&mut stdout).context("exec")?;
         ensure!(stdout.len() <= MAX_OUTPUT, "exec output over {MAX_OUTPUT} bytes");
@@ -161,8 +172,8 @@ impl Device {
     }
 
     /// The raw stdin and stdout of `command`.
-    pub(crate) fn exec_stream(&self, command: &str) -> Result<TcpStream> {
-        self.open(&format!("exec:{command}"))
+    pub(crate) fn exec_stream(&self, command: &str, limit: Limit) -> Result<Stream> {
+        self.open(&format!("exec:{command}"), limit)
     }
 }
 
@@ -194,6 +205,15 @@ mod tests {
         assert_eq!((output.status, &output.stdout[..], &output.stderr[..]), (2, &b"hello world"[..], &b"warn"[..]));
         let error = output.checked("thing").unwrap_err();
         assert_eq!(error.to_string(), "thing failed with status 2: warn");
+    }
+
+    #[test]
+    fn input_is_sent_in_packets_and_ended() {
+        let mut sent = Vec::new();
+        feed(&mut sent, &mut &[7u8; STDIN_CHUNK + 1][..]).unwrap();
+        let mut r = &sent[..];
+        let packets: Vec<_> = std::iter::from_fn(|| read_packet(&mut r).unwrap()).map(|(id, data)| (id, data.len())).collect();
+        assert_eq!(packets, [(ID_STDIN, STDIN_CHUNK), (ID_STDIN, 1), (ID_CLOSE_STDIN, 0)]);
     }
 
     #[test]

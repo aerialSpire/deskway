@@ -181,6 +181,7 @@ const (
 	ProblemOffline      = "offline"
 	ProblemNeedsSetup   = "needs_setup"
 	ProblemFailed       = "failed"
+	ProblemIndistinct   = "indistinct"
 )
 
 // ProxiedDevice is a device a host proxies for its account, as the host reports it in status.

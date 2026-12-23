@@ -32,7 +32,7 @@ const hostName = (d) => !isProxied(d) ? null : state.devices.find(({ id }) => id
 export const viaText = (d) => { const name = hostName(d); return name ? t('device.via', { name }) : ''; };
 
 // Why a proxied device cannot be reached, in the words the computers' states use: said once, on its picture.
-const PROBLEMS = { unauthorized: 'status.permissions', offline: 'status.offline', needs_setup: 'status.needsSetup', failed: 'session.cantConnect' };
+const PROBLEMS = { unauthorized: 'status.permissions', offline: 'status.offline', needs_setup: 'status.needsSetup', failed: 'session.cantConnect', indistinct: 'status.indistinct' };
 export const problemText = (d) => PROBLEMS[d.problem] ? t(PROBLEMS[d.problem]) : '';
 
 // The other entry of the same physical device (`link`), when it is listed.

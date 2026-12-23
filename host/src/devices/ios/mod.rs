@@ -56,7 +56,7 @@ pub const DEVICE_TOOLS: &[&str] = &[
 ];
 
 /// What a usable device offers a browser session.
-const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH];
+const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH, wire::caps::INSPECT];
 
 /// How often the watcher looks for devices.
 const LOOK_EVERY: Duration = Duration::from_secs(10);
@@ -204,6 +204,8 @@ impl Provider for Ios {
             router: Router::spawn_device(received),
             tools: entry.tools(),
             caps: CAPS,
+            // iOS lets no app in the background read it: WebDriverAgent has to come to the front.
+            shares_clipboard: false,
             screen: Arc::default(),
         });
         entry.live = Some(live.clone());

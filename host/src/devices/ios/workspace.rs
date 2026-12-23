@@ -21,12 +21,11 @@ use wda::{Finger, WdaCode, WdaElement};
 use super::discover::Kind;
 use super::files;
 use super::link::{Connection, Failure, Link};
-use crate::workspace::apps::{App, Window};
-use crate::workspace::elements::{failed as ui_failed, Budget, Node, UiError};
+use crate::devices::workspace::{self as phone, ui_failed};
+use crate::workspace::apps::App;
+use crate::workspace::elements::{Budget, Node, UiError};
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op, UiAction, WorkError, Workspace};
 
-/// The device has one window as far as AI tools go: the app in front.
-const WINDOW: u64 = 1;
 /// How long a request waits for a WebDriverAgent that is starting.
 const WAIT: Duration = Duration::from_secs(120);
 /// How long a tapped text field may take to get the keyboard.
@@ -62,30 +61,26 @@ impl IosWorkspace {
 
     fn ui_tree(&self, depth: u32, max_nodes: usize) -> Answer {
         let (tree, scale) = self.on_device(|link| Ok((link.session.source()?, link.screen.scale)))?;
-        let mut budget = Budget::new(depth.clamp(1, 30), max_nodes.clamp(10, 2000));
-        let root = nodes(&tree, scale, &mut budget);
+        let answer = phone::ui_tree(depth, max_nodes, |budget| nodes(&tree, scale, budget));
         *self.tree.lock().unwrap() = Some(tree);
-        Ok(json!({ "window": WINDOW, "root": root, "truncated": budget.truncated }))
+        answer
     }
 
     /// Acts on an element of the latest tree given out, found again in what the screen shows
     /// now: the app may have moved it or put another one in its place meanwhile.
     fn ui_act(&self, element: &str, action: UiAction, value: Option<&str>) -> Answer {
-        let refused = |e: UiError| ui_failed(WINDOW, element, e);
-        if action == UiAction::SetValue && value.is_none() {
-            return Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it."));
-        }
+        let refused = |e: UiError| ui_failed(element, e);
+        phone::check_action(element, action, value)?;
         let old = {
             let tree = self.tree.lock().unwrap();
             let found = element.parse::<ElementId>().ok().and_then(|id| tree.as_ref()?.get(id).ok().cloned());
             found.ok_or_else(|| refused(UiError::NoElement))?
         };
-        let text = match action {
-            UiAction::Invoke | UiAction::Select | UiAction::Toggle | UiAction::Focus => None,
-            // Sliders and pickers have values too, in forms of their own; a drag sets them.
-            UiAction::SetValue if old.takes_text() => value,
-            UiAction::SetValue | UiAction::Expand | UiAction::Collapse => return Err(refused(UiError::Unsupported)),
-        };
+        let text = value.filter(|_| action == UiAction::SetValue);
+        // Sliders and pickers have values too, in forms of their own; a drag sets them.
+        if text.is_some() && !old.takes_text() {
+            return Err(refused(UiError::Unsupported));
+        }
         self.on_device(|link| act(link, &old, text))?.map_err(refused)?;
         Ok(json!({ "done": action, "element": element }))
     }
@@ -93,7 +88,7 @@ impl IosWorkspace {
     fn windows(&self) -> Answer {
         let (app, surface, scale) = self.on_device(|link| Ok((link.session.active_app()?, link.session.surface(link.screen.size)?, link.screen.scale)))?;
         let px = |points: f64| (points * scale).round() as i32;
-        Ok(json!([Window { id: WINDOW, title: app.name, app: app.bundle_id, pid: app.pid as u32, x: 0, y: 0, w: px(surface.size.width), h: px(surface.size.height), minimized: false, maximized: true, focused: true }]))
+        phone::windows(app.bundle_id, app.name, app.pid as u32, (px(surface.size.width), px(surface.size.height)))
     }
 
     fn apps(&self) -> Answer {
@@ -131,10 +126,9 @@ impl IosWorkspace {
 
     fn logs(&self, lines: u32, filter: Option<String>) -> Answer {
         let lines = wda::simctl::log_tail(&self.udid, lines.clamp(1, 5000) as usize, &self.stops).map_err(tool_failed)?;
-        let filter = filter.map(|f| f.to_lowercase());
         // Paths in a simulator's log hold its UDID.
-        let kept: Vec<String> = lines.into_iter().map(|l| l.replace(&self.udid, "(this simulator)")).filter(|l| filter.as_ref().is_none_or(|f| l.to_lowercase().contains(f))).collect();
-        Ok(json!({ "lines": kept }))
+        let told: Vec<String> = lines.into_iter().map(|l| l.replace(&self.udid, "(this simulator)")).collect();
+        phone::logs(told.iter().map(String::as_str), filter)
     }
 }
 
@@ -194,7 +188,7 @@ fn package<'a>(path: &'a str, kind: &Kind) -> Result<&'a Path, WorkError> {
 }
 
 /// The UI tree as nested nodes, in pixels of the screen as screenshots have them.
-fn nodes(tree: &UiTree, scale: f64, budget: &mut Budget) -> Node {
+fn nodes(tree: &UiTree, scale: f64, budget: &mut Budget) -> Vec<Node> {
     // The flat list is in document order with depths: each element's children follow it.
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); tree.elements.len()];
     let mut stack: Vec<usize> = Vec::new();
@@ -227,8 +221,7 @@ fn nodes(tree: &UiTree, scale: f64, budget: &mut Budget) -> Node {
             children: children[i].iter().filter_map(|&c| node(tree, children, c, depth + 1, scale, budget)).collect(),
         })
     }
-    let roots = roots.into_iter().filter_map(|r| node(tree, &children, r, 1, scale, budget)).collect();
-    Node { id: "root".into(), role: "screen".into(), children: roots, ..Node::default() }
+    roots.into_iter().filter_map(|r| node(tree, &children, r, 1, scale, budget)).collect()
 }
 
 fn failed(f: Failure) -> WorkError {
@@ -315,8 +308,8 @@ mod tests {
     fn the_ui_tree_nests_by_depth_in_pixels() {
         let tree = UiTree::from_json(&serde_json::from_str(include_str!("../../../../crates/wda/tests/fixtures/source.json")).unwrap()).unwrap();
         let mut budget = Budget::new(12, 400);
-        let root = nodes(&tree, 3.0, &mut budget);
-        let app = &root.children[0];
+        let roots = nodes(&tree, 3.0, &mut budget);
+        let app = &roots[0];
         assert_eq!((app.role.as_str(), app.name.as_str(), app.children.len()), ("Application", "Settings", 2));
         let window = &app.children[0];
         let roles: Vec<&str> = window.children.iter().map(|n| n.role.as_str()).collect();
@@ -328,7 +321,7 @@ mod tests {
 
         let mut small = Budget::new(2, 400);
         let shallow = nodes(&tree, 1.0, &mut small);
-        assert!(shallow.children[0].children.iter().all(|w| w.children.is_empty()), "two levels: the application and its windows");
+        assert!(shallow[0].children.iter().all(|w| w.children.is_empty()), "two levels: the application and its windows");
     }
     /// A screen with one row `label` of `kind` at `y`, named by an identifier.
     fn row(kind: &str, label: &str, y: i32) -> Value {

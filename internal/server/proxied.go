@@ -61,7 +61,7 @@ func validProxied(d proto.ProxiedDevice) bool {
 		return false
 	}
 	switch d.Problem {
-	case "", proto.ProblemUnauthorized, proto.ProblemOffline, proto.ProblemNeedsSetup, proto.ProblemFailed:
+	case "", proto.ProblemUnauthorized, proto.ProblemOffline, proto.ProblemNeedsSetup, proto.ProblemFailed, proto.ProblemIndistinct:
 	default:
 		return false
 	}

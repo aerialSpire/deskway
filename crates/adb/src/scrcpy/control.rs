@@ -13,11 +13,9 @@ const TYPE_INJECT_TOUCH_EVENT: u8 = 2;
 const TYPE_INJECT_SCROLL_EVENT: u8 = 3;
 const TYPE_BACK_OR_SCREEN_ON: u8 = 4;
 const TYPE_EXPAND_NOTIFICATION_PANEL: u8 = 5;
-const TYPE_EXPAND_SETTINGS_PANEL: u8 = 6;
 const TYPE_COLLAPSE_PANELS: u8 = 7;
 const TYPE_GET_CLIPBOARD: u8 = 8;
 const TYPE_SET_CLIPBOARD: u8 = 9;
-const TYPE_SET_DISPLAY_POWER: u8 = 10;
 const TYPE_ROTATE_DEVICE: u8 = 11;
 const TYPE_RESET_VIDEO: u8 = 17;
 
@@ -27,38 +25,17 @@ pub const INJECT_TEXT_MAX: usize = 300;
 /// type, sequence, paste flag, length.
 pub const CLIPBOARD_TEXT_MAX: usize = MESSAGE_MAX - 14;
 
-/// Android `KeyEvent` key codes.
+/// An Android `KeyEvent` key code: any of them; the ones named here have a meaning of their own
+/// on a phone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keycode(pub u32);
 
 impl Keycode {
     pub const HOME: Keycode = Keycode(3);
     pub const BACK: Keycode = Keycode(4);
-    pub const DPAD_UP: Keycode = Keycode(19);
-    pub const DPAD_DOWN: Keycode = Keycode(20);
-    pub const DPAD_LEFT: Keycode = Keycode(21);
-    pub const DPAD_RIGHT: Keycode = Keycode(22);
-    pub const VOLUME_UP: Keycode = Keycode(24);
-    pub const VOLUME_DOWN: Keycode = Keycode(25);
-    pub const POWER: Keycode = Keycode(26);
-    pub const TAB: Keycode = Keycode(61);
-    pub const SPACE: Keycode = Keycode(62);
     pub const ENTER: Keycode = Keycode(66);
     /// Backspace.
     pub const DEL: Keycode = Keycode(67);
-    pub const MENU: Keycode = Keycode(82);
-    pub const PAGE_UP: Keycode = Keycode(92);
-    pub const PAGE_DOWN: Keycode = Keycode(93);
-    pub const ESCAPE: Keycode = Keycode(111);
-    /// Delete.
-    pub const FORWARD_DEL: Keycode = Keycode(112);
-    pub const MOVE_HOME: Keycode = Keycode(122);
-    pub const MOVE_END: Keycode = Keycode(123);
-    pub const VOLUME_MUTE: Keycode = Keycode(164);
-    /// Recent apps.
-    pub const APP_SWITCH: Keycode = Keycode(187);
-    pub const SLEEP: Keycode = Keycode(223);
-    pub const WAKEUP: Keycode = Keycode(224);
 }
 
 /// Android `KeyEvent` meta state bits.
@@ -121,7 +98,6 @@ pub enum ControlMessage {
     /// Back, or switches the screen on when it is off.
     BackOrScreenOn(KeyAction),
     ExpandNotificationPanel,
-    ExpandSettingsPanel,
     CollapsePanels,
     /// Asks for the device clipboard (after pressing copy or cut, if given); it comes back as
     /// [`DeviceMessage::Clipboard`].
@@ -129,7 +105,6 @@ pub enum ControlMessage {
     /// Sets the device clipboard, then pastes it if `paste`; acknowledged with `sequence`
     /// (unless 0) as [`DeviceMessage::AckClipboard`].
     SetClipboard { sequence: u64, text: String, paste: bool },
-    SetDisplayPower(bool),
     RotateDevice,
     /// Restarts capture: a new session packet, new SPS/PPS and a key frame follow.
     ResetVideo,
@@ -185,7 +160,6 @@ impl ControlMessage {
             }
             ControlMessage::BackOrScreenOn(action) => b.extend([TYPE_BACK_OR_SCREEN_ON, *action as u8]),
             ControlMessage::ExpandNotificationPanel => b.push(TYPE_EXPAND_NOTIFICATION_PANEL),
-            ControlMessage::ExpandSettingsPanel => b.push(TYPE_EXPAND_SETTINGS_PANEL),
             ControlMessage::CollapsePanels => b.push(TYPE_COLLAPSE_PANELS),
             ControlMessage::GetClipboard(key) => b.extend([TYPE_GET_CLIPBOARD, *key as u8]),
             ControlMessage::SetClipboard { sequence, text, paste } => {
@@ -195,7 +169,6 @@ impl ControlMessage {
                 b.push(*paste as u8);
                 put_string(&mut b, text);
             }
-            ControlMessage::SetDisplayPower(on) => b.extend([TYPE_SET_DISPLAY_POWER, *on as u8]),
             ControlMessage::RotateDevice => b.push(TYPE_ROTATE_DEVICE),
             ControlMessage::ResetVideo => b.push(TYPE_RESET_VIDEO),
         }
@@ -370,10 +343,8 @@ mod tests {
         for (message, expected) in [
             (ControlMessage::BackOrScreenOn(KeyAction::Up), vec![0x04, 0x01]),
             (ControlMessage::ExpandNotificationPanel, vec![0x05]),
-            (ControlMessage::ExpandSettingsPanel, vec![0x06]),
             (ControlMessage::CollapsePanels, vec![0x07]),
             (ControlMessage::GetClipboard(CopyKey::Copy), vec![0x08, 0x01]),
-            (ControlMessage::SetDisplayPower(true), vec![0x0a, 0x01]),
             (ControlMessage::RotateDevice, vec![0x0b]),
             (ControlMessage::ResetVideo, vec![0x11]),
         ] {
