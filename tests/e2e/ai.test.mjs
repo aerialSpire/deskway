@@ -94,12 +94,13 @@ export const area = {
     })()`);
     await a.until(`document.querySelector('.dialog button.primary')?.disabled === false`, 'the original key enables approval');
     // In one step: the server's own list, without this request, may arrive at any other moment.
-    h.check('a changed approval key leaves Deny even if the original key comes back', await a.v(`(() => {
+    // And in the open layer: a dialog that closed fades out beside it.
+    const left = await a.v(`(() => {
       ${saying([{ ...pending, device: { ...pending.device, key: 'different key' } }])};
       ${saying([pending])};
-      return document.querySelector('.dialog [role="status"]:not([hidden])')?.textContent === ${q('approve.aiChanged')} &&
-        [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')};
-    })()`));
+      return [...document.querySelectorAll('#dialog-root :is([role="status"]:not([hidden]), button)')].map((e) => e.textContent);
+    })()`);
+    h.check('a changed approval key leaves Deny even if the original key comes back', left.join() === [t('approve.aiChanged'), t('common.deny')].join(), left.join());
     await sendApprovals([]);
 
     await a.until(`!!document.querySelector('button.list-row')`, 'Add an AI client in My devices');
