@@ -14,7 +14,9 @@ pub(crate) struct DeskParams {
     pub platform: Arc<dyn Platform>,
     pub view_only: bool,
     pub sound: bool,
-    pub share: Wake<bool>,
+    /// Where the browser's switch of the shared clipboard goes; None for a proxied device, which
+    /// is not the place to change the computer's setting.
+    pub share: Option<Wake<bool>>,
 }
 
 pub struct WorkspaceSession {

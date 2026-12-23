@@ -274,6 +274,7 @@ impl Forward for Screen {
             Call::MouseMove { x, y, .. } => self.send_input(|i| i.moved(x, y)),
             Call::MouseButton { button, down, .. } => self.send_input(|i| i.button(button, down)),
             Call::Wheel { dx, dy, .. } => self.send_input(|i| i.wheel(dx, dy)),
+            Call::Touch { points, .. } => self.send_input(|i| i.touch(points)),
             Call::Key { code, down, .. } => self.send_input(|i| i.key(&code, down)),
             Call::Char { ch, .. } => self.send_input(|i| i.text(&ch)),
             Call::Text { text, .. } => self.send_input(|i| i.text(&text)),

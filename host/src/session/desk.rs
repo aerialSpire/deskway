@@ -190,7 +190,7 @@ struct Desk {
     id: String,
     offer: String,
     display: Option<String>,
-    share: Wake<bool>,
+    share: Option<Wake<bool>>,
     platform: Arc<dyn Platform>,
     view_only: bool,
     lossy: Option<ChannelId>,
@@ -338,7 +338,7 @@ impl Desk {
                     }
                     Incoming::Control(c) => {
                         if matches!(c, Control::Key { .. } | Control::Char { .. } | Control::Text { .. }
-                            | Control::Button { .. } | Control::Wheel { .. }) {
+                            | Control::Button { .. } | Control::Wheel { .. } | Control::Touch { .. }) {
                             self.activity.record(Instant::now());
                         }
                         self.input.control(c, &self.id, &*self.platform);
@@ -389,7 +389,9 @@ impl Desk {
     fn on_clipboard(&mut self, cx: &mut Cx, c: Control) {
         let outs = match c {
             Control::ClipShare { on } => {
-                let _ = self.share.send(on);
+                if let Some(share) = &self.share {
+                    let _ = share.send(on);
+                }
                 Vec::new()
             }
             Control::Clipboard { formats, id, .. } => self.clip.browser_announced(formats.into_iter().map(Into::into).collect(), id),
@@ -405,7 +407,7 @@ impl Desk {
     fn write_frame(&mut self, cx: &mut Cx, data: Vec<u8>) {
         // A capture started before DTLS can still have delta frames on the way when we request
         // the first keyframe. They cannot start a new decoder.
-        if !self.showing() || !cx.rtc.is_connected() || (self.needs_first_idr && !media::has_idr(&data)) {
+        if !self.showing() || !cx.rtc.is_connected() || (self.needs_first_idr && !crate::video::annexb::has_idr(&data)) {
             return;
         }
         let (Some(m), Some(payload)) = (self.mid, self.pt) else { return };

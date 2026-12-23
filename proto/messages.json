@@ -15,6 +15,7 @@
   "capabilities": [
     { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
     { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
+    { "name": "touch", "who": "host", "meaning": "The desk takes several fingers at once (a phone or tablet): the browser may send touch instead of turning fingers into pointer moves." },
     { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
@@ -411,6 +412,14 @@
       "fields": {
         "sig": { "type": "string", "optional": false, "meaning": "Browser HMAC-SHA256 in base64url or AI ECDSA P-256 r||s in base64" },
         "hk": { "type": "string", "optional": false, "meaning": "empty for controllers, host SPKI in base64 for AI clients" }
+      }
+    },
+    "TouchPoint": {
+      "meaning": "One finger on the picture.",
+      "fields": {
+        "i": { "type": "integer", "optional": false, "meaning": "which finger, 0..255, the same from its first message until it is lifted" },
+        "x": { "type": "number", "optional": false, "meaning": "0..1 across the display" },
+        "y": { "type": "number", "optional": false, "meaning": "0..1 down the display" }
       }
     },
     "Mods": {
@@ -923,6 +932,13 @@
           "fields": {
             "dx": { "type": "number", "optional": false, "meaning": "horizontal, pixels" },
             "dy": { "type": "number", "optional": false, "meaning": "vertical, pixels" }
+          }
+        },
+        {
+          "type": "touch", "status": "current", "since": 18, "directions": ["browser->host"],
+          "meaning": "Every finger on the picture now, at most 10 (capability touch): a new one goes down, a known one moves, one no longer named is lifted. Empty: all are lifted.",
+          "fields": {
+            "points": { "type": "array", "items": "TouchPoint", "optional": false, "meaning": "the fingers down" }
           }
         },
         {

@@ -7,7 +7,6 @@
 //! The bridge's format, the device and workspace logic are plain code, tested on every system;
 //! the socket and the program's entries exist only on Android.
 
-mod annexb;
 pub mod bridge;
 mod device;
 #[cfg(target_os = "android")]

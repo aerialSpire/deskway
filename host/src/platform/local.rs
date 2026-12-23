@@ -231,6 +231,8 @@ impl Forward for Local {
             Call::Char { ch, mods, .. } => input(input::Command::Char(ch, mods)),
             Call::Text { text, .. } => input(input::Command::Text(text)),
             Call::SyncKeys { locks, mods, .. } => input(input::Command::Sync(locks, mods)),
+            // No desktop here offers `touch`.
+            Call::Touch { .. } => {}
             Call::PointerDisplay { display, .. } => input(input::Command::Display(display)),
             Call::ReleaseAll { .. } => input(input::Command::ReleaseAll),
             Call::InputDone { id, .. } => {

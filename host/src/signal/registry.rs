@@ -148,6 +148,9 @@ impl<T> Registry<T> {
         true
     }
 
+    #[cfg(test)]
+    pub fn activity(&self) -> DeskActivity { self.activity.clone() }
+
     pub fn holder(&self) -> Option<Holder> {
         self.current.as_ref().map(Current::holder)
     }

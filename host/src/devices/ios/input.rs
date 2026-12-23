@@ -102,25 +102,15 @@ impl Input {
     }
 }
 
-/// What a key types on a US layout, as XCTest's typing takes it. Keys a phone keyboard does
-/// not have (arrows, function keys) type nothing.
-fn typed(code: &str, shift: bool) -> Option<String> {
-    let special = match code {
-        "Enter" | "NumpadEnter" => Some("\n"),
-        "Backspace" => Some("\u{8}"),
-        "Tab" => Some("\t"),
-        "Space" => Some(" "),
-        _ => None,
-    };
-    if let Some(s) = special {
-        return Some(s.to_string());
+/// What a key types, as XCTest's typing takes it. Keys a phone keyboard does not have (arrows,
+/// function keys) type nothing.
+fn typed(code: &str, shift: bool) -> Option<char> {
+    match code {
+        "Enter" | "NumpadEnter" => Some('\n'),
+        "Backspace" => Some('\u{8}'),
+        "Tab" => Some('\t'),
+        _ => crate::input::keys::typed(code, shift),
     }
-    let one = |s: &str| (s.len() == 1).then(|| s.as_bytes()[0]);
-    if let Some(c) = code.strip_prefix("Key").and_then(one).filter(u8::is_ascii_uppercase) {
-        return Some(if shift { c as char } else { c.to_ascii_lowercase() as char }.to_string());
-    }
-    let d = code.strip_prefix("Digit").and_then(one).filter(u8::is_ascii_digit)?;
-    Some(if shift { ")!@#$%^&*(".as_bytes()[usize::from(d - b'0')] as char } else { d as char }.to_string())
 }
 
 /// A recorded press as one finger: down where it started, through each place it went with the

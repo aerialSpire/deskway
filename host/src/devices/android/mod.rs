@@ -13,7 +13,7 @@ use adb::{Adb, DeviceInfo, DeviceState, Link, Target};
 use wire::types::{Access, Display, Form, Problem, ProxiedDevice, ProxiedOs};
 
 use super::ids::Ids;
-use super::Proxied;
+use super::{Provider, Proxied};
 use crate::platform::Router;
 
 pub(crate) mod cli;
@@ -33,7 +33,7 @@ pub const TOOLS: &[&str] = &[
 ];
 
 /// What an online device offers a browser session.
-const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK];
+const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH];
 
 /// How often the watcher looks for an ADB server while none is running, and waits after the
 /// server's list ends (it restarted or stopped).
@@ -59,7 +59,7 @@ struct Entry {
 }
 
 /// The Android devices of this host.
-pub struct Android {
+pub(super) struct Android {
     ids: Arc<Ids>,
     /// Where scrcpy-server and an installed `adb` are kept.
     cache: PathBuf,
@@ -127,17 +127,15 @@ impl Android {
         let after: Vec<_> = entries.values().map(|e| (e.info.key.clone(), e.info.state.clone(), e.probe.clone())).collect();
         before != after
     }
+}
 
-    /// The devices as the host reports them in status.
-    pub fn report(&self) -> Vec<ProxiedDevice> {
+impl Provider for Android {
+    fn report(&self) -> Vec<ProxiedDevice> {
         let entries = self.entries.lock().unwrap();
         entries.values().map(|e| describe(&self.ids, &e.info, e.probe.as_ref(), TOOLS, CAPS)).collect()
     }
 
-    /// The device with this id while it is online and answered its probe: its screen and
-    /// workspace, made on first use.
-    /// A preview of an online device's screen, as JPEG.
-    pub fn thumbnail(&self, id: &str) -> Option<Vec<u8>> {
+    fn thumbnail(&self, id: &str) -> Option<Vec<u8>> {
         let target = {
             let entries = self.entries.lock().unwrap();
             let e = entries.values().find(|e| e.info.state == DeviceState::Online && self.ids.of("adb", &e.info.key) == id)?;
@@ -147,13 +145,12 @@ impl Android {
         crate::video::jpeg(&still, crate::video::THUMB_QUALITY)
     }
 
-    /// The devices in use now.
-    pub fn live(&self) -> Vec<Arc<Proxied>> {
+    fn live(&self) -> Vec<Arc<Proxied>> {
         self.entries.lock().unwrap().values().filter_map(|e| e.live.clone()).collect()
     }
 
-    /// And whether it was made now.
-    pub fn open(&self, id: &str) -> Option<(Arc<Proxied>, bool)> {
+    /// Its screen and workspace are made on first use, once it is online and answered its probe.
+    fn open(&self, id: &str) -> Option<(Arc<Proxied>, bool)> {
         let mut entries = self.entries.lock().unwrap();
         let entry = entries.values_mut().find(|e| self.ids.of("adb", &e.info.key) == id)?;
         let probe = entry.probe.clone().filter(|_| entry.info.state == DeviceState::Online)?;
@@ -170,7 +167,7 @@ impl Android {
         let workspace = Arc::new(workspace::AndroidWorkspace::new(device, screen.clone()));
         let live = Arc::new(Proxied {
             id: id.to_string(), name: probe.name, os: "android", access: "adb", displays: vec![display],
-            platform: screen, workspace, router: Router::spawn_device(received), tools: TOOLS,
+            platform: screen, workspace, router: Router::spawn_device(received), tools: TOOLS, caps: CAPS,
             screen: Arc::default(),
         });
         entry.live = Some(live.clone());

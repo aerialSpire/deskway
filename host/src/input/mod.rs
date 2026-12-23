@@ -19,6 +19,7 @@ use wire::moves::Move;
 use wire::types::{Locks, Mods};
 
 pub mod keys;
+pub mod touches;
 pub use keys::Key;
 
 /// The capabilities this input module gives a host that takes input, for its `hello` (which
@@ -81,6 +82,11 @@ impl Decoder {
                 p.mouse_button(session, button, down);
             }
             Control::Wheel { dx, dy } if dx.is_finite() && dy.is_finite() => p.wheel(session, dx, dy),
+            Control::Touch { points } => {
+                if let Some(points) = touches::checked(points) {
+                    p.touch(session, points);
+                }
+            }
             Control::Key { code, down } if !code.is_empty() => p.key(session, code, down),
             Control::Char { ch, mods } if ch.chars().count() == 1 => p.char_key(session, ch, mods),
             Control::Text { text } if !text.is_empty() => p.text(session, text),

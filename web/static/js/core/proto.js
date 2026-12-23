@@ -12,6 +12,7 @@ export const MIN_VERSION = PROTOCOL_VERSION;
 export const CAPS = Object.freeze({
   INPUT: 'input',
   DESK: 'desk',
+  TOUCH: 'touch',
   AUDIO: 'audio',
   WORKSPACE: 'workspace',
   SHELLS: 'shells',
@@ -88,6 +89,7 @@ export const TYPES = Object.freeze({
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },
+  TouchPoint: { i: 'i', x: 'n', y: 'n' },
   Mods: { shift: 'b', ctrl: 'b', alt: 'b', meta: 'b' },
   Locks: { caps: 'b', num: 'b', scroll: 'b' },
   Item: { n: 's', s: 'i' },
@@ -137,6 +139,7 @@ export const CHANNELS = Object.freeze({
       sync: msg(B2H, { locks: 'Locks', mods: 'Mods' }),
       b: msg(B2H, { b: 'i', d: 'b', x: 'n', y: 'n' }),
       w: msg(B2H, { dx: 'n', dy: 'n' }),
+      touch: msg(B2H, { points: '[TouchPoint]' }),
       m: msg(B2H, { x: 'n', y: 'n', s: 'i' }),
       mr: msg(B2H, { dx: 'n', dy: 'n', s: 'i' }),
       lc: msg(B2H, { on: 'b' }),
@@ -302,7 +305,7 @@ export const Signal = Object.freeze({
 });
 export const Control = Object.freeze({
   HELLO: 'hello', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
-  BUTTON: 'b', WHEEL: 'w', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
+  BUTTON: 'b', WHEEL: 'w', TOUCH: 'touch', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',

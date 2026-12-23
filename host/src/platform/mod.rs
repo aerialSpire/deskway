@@ -14,7 +14,7 @@
 //! late they arrive.
 
 use serde::{Deserialize, Serialize};
-use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
+use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods, TouchPoint};
 
 use crate::display::DisplayInfo;
 
@@ -220,6 +220,8 @@ platform! {
     fn mouse_move_by(dx: f64, dy: f64, seq: u64) => MouseMoveBy;
     fn mouse_button(button: u8, down: bool) => MouseButton;
     fn wheel(dx: f64, dy: f64) => Wheel;
+    /// Every finger on a touch screen now (`input::touches`); empty when all are lifted.
+    fn touch(points: Vec<TouchPoint>) => Touch;
     /// A key by its position (`KeyboardEvent.code`).
     fn key(code: String, down: bool) => Key;
     /// One character, typed with this computer's layout, with these modifiers held.
@@ -286,7 +288,7 @@ impl Call {
     pub fn is_input(&self) -> bool {
         matches!(
             self,
-            Call::MouseMove { .. } | Call::MouseMoveBy { .. } | Call::MouseButton { .. } | Call::Wheel { .. } | Call::Key { .. } | Call::Char { .. } | Call::Text { .. } | Call::PointerDisplay { .. } | Call::ReleaseAll { .. } | Call::InputDone { .. }
+            Call::MouseMove { .. } | Call::MouseMoveBy { .. } | Call::MouseButton { .. } | Call::Wheel { .. } | Call::Touch { .. } | Call::Key { .. } | Call::Char { .. } | Call::Text { .. } | Call::PointerDisplay { .. } | Call::ReleaseAll { .. } | Call::InputDone { .. }
         )
     }
 }

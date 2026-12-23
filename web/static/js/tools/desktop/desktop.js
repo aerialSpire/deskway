@@ -13,7 +13,7 @@ import { Displays } from './displays.js';
 import { Pip } from './pip.js';
 import { noteCard } from '../../ui/progress.js';
 
-const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
+const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TOUCH, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
 const ACTIVE_ONLY = new Set([...INPUT, Control.DISPLAY, Control.VIEW, Control.CLIP_SHARE, Control.CLIPBOARD, Control.CLIPBOARD_REQUEST]);
 const CLIPBOARD = new Set([Control.CLIP_SHARE, Control.CLIPBOARD, Control.CLIPBOARD_REQUEST, Control.CLIPBOARD_DATA, Control.CLIPBOARD_ERROR]);

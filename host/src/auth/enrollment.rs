@@ -186,6 +186,12 @@ impl Enrollment {
         }
     }
 
+    /// The browser half of a device's switch, as an applied update leaves it.
+    #[cfg(test)]
+    pub fn set_browser(&mut self, device: &str, counter: u64, browser: bool) {
+        self.switches.insert(device.into(), Switch { counter, allow: false, level: None, browser, admin: false });
+    }
+
     pub fn stop_ai(&mut self) -> bool {
         if matches!(self.ai_access(), AiAccess::On { .. }) {
             self.resume = Some(wire::challenge::new_nonce());

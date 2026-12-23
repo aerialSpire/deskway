@@ -372,6 +372,15 @@ impl Default for Role {
 }
 
 wire_struct! {
+    /// One finger on the picture.
+    pub struct TouchPoint {
+        "i" id: u8,
+        "x" x: f64,
+        "y" y: f64,
+    }
+}
+
+wire_struct! {
     /// Modifier state, as `getModifierState` reports it.
     pub struct Mods {
         "shift" shift: bool,

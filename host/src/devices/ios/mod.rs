@@ -13,7 +13,7 @@ use std::time::Duration;
 use wire::types::{Access, Display, Form, Problem as State, ProxiedDevice, ProxiedOs};
 
 use super::ids::Ids;
-use super::Proxied;
+use super::{Provider, Proxied};
 use crate::platform::Router;
 use crate::video::Still;
 
@@ -93,6 +93,12 @@ pub struct Ios {
 }
 
 impl Ios {
+    /// One that looks for nothing.
+    #[cfg(test)]
+    pub fn testing() -> Arc<Ios> {
+        Arc::new(Ios { ids: Arc::new(Ids::for_test()), dir: PathBuf::new(), entries: Mutex::default(), changed: Arc::new(|| {}), sim_built: Arc::default() })
+    }
+
     /// Looks for devices from now on; `changed` is called whenever what is reported may change.
     pub fn spawn(ids: Arc<Ids>, dir: PathBuf, changed: Arc<dyn Fn() + Send + Sync>) -> Arc<Ios> {
         let ios = Arc::new(Ios { ids, dir, entries: Mutex::default(), changed, sim_built: Arc::default() });
@@ -165,14 +171,20 @@ impl Ios {
         }
     }
 
-    pub fn report(&self) -> Vec<ProxiedDevice> {
+    /// `virtual_devices`: the simulators of this Mac.
+    pub fn virtual_devices(&self, args: &serde_json::Value) -> Result<serde_json::Value, crate::mcp::gate::ToolError> {
+        simulators::run(&self.ids, args)
+    }
+}
+
+impl Provider for Ios {
+    fn report(&self) -> Vec<ProxiedDevice> {
         let entries = self.entries.lock().unwrap();
         entries.values().map(|e| describe(&self.ids, &e.found, e.pixels(), e.failed(), e.tools())).collect()
     }
 
-    /// The device with this id while it can be used: its screen and workspace, made on first
-    /// use; and whether it was made now.
-    pub fn open(&self, id: &str) -> Option<(Arc<Proxied>, bool)> {
+    /// Its screen and workspace are made on first use.
+    fn open(&self, id: &str) -> Option<(Arc<Proxied>, bool)> {
         let mut entries = self.entries.lock().unwrap();
         let entry = entries.values_mut().find(|e| self.ids.of("wda", &e.found.key) == id)?;
         let reported = describe(&self.ids, &entry.found, entry.pixels(), entry.failed(), entry.tools());
@@ -195,15 +207,16 @@ impl Ios {
             workspace,
             router: Router::spawn_device(received),
             tools: entry.tools(),
+            caps: CAPS,
             screen: Arc::default(),
         });
         entry.live = Some(live.clone());
         Some((live, true))
     }
 
-    /// A preview of a device's screen, as JPEG: a simulator's from simctl, a real device's only
+    /// A simulator's from simctl, a real device's only
     /// while its WebDriverAgent runs (a preview never starts it).
-    pub fn thumbnail(&self, id: &str) -> Option<Vec<u8>> {
+    fn thumbnail(&self, id: &str) -> Option<Vec<u8>> {
         let (key, simulator, conn) = {
             let entries = self.entries.lock().unwrap();
             let e = entries.values().find(|e| e.found.problem.is_none() && self.ids.of("wda", &e.found.key) == id)?;
@@ -213,13 +226,7 @@ impl Ios {
         crate::video::jpeg(&png_still(&png, crate::video::THUMB_WIDTH)?, crate::video::THUMB_QUALITY)
     }
 
-    /// `virtual_devices`: the simulators of this Mac.
-    pub fn virtual_devices(&self, args: &serde_json::Value) -> Result<serde_json::Value, crate::mcp::gate::ToolError> {
-        simulators::run(&self.ids, args)
-    }
-
-    /// The devices in use now.
-    pub fn live(&self) -> Vec<Arc<Proxied>> {
+    fn live(&self) -> Vec<Arc<Proxied>> {
         self.entries.lock().unwrap().values().filter_map(|e| e.live.clone()).collect()
     }
 }

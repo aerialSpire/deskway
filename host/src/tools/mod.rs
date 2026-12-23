@@ -71,7 +71,7 @@ impl Session {
         let host = self.facts();
         let facts = Facts {
             id: device.id.clone(), access: device.access, name: device.name.clone(), os: device.os.into(), version: host.version,
-            displays: device.displays.clone(), levels: host.levels, ..Facts::default()
+            displays: device.displays.clone(), levels: host.levels, view_only: host.view_only, ..Facts::default()
         };
         Session {
             facts: Arc::new(std::sync::RwLock::new(facts)),

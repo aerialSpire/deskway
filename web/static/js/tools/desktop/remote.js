@@ -14,7 +14,7 @@ import { OnscreenKeyboard } from '../../ui/input/onscreen-keyboard.js';
 import { DesktopBar } from './bar.js';
 import { isHandheld } from '../../models/device-kind.js';
 
-const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL]);
+const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL, Control.TOUCH]);
 
 export class RemoteDesktop {
   // `notice({ kind, name })` says why there is no picture ('taken', 'ended', 'refused', 'typing') or null when there is one.

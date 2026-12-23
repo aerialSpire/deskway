@@ -55,6 +55,8 @@ pub mod caps {
     pub const INPUT: &str = "input";
     /// The host has a desktop: the picture, clipboard, displays and input desktop.
     pub const DESK: &str = "desk";
+    /// The desk takes several fingers at once (a phone or tablet).
+    pub const TOUCH: &str = "touch";
     /// The host sends its sound (its setting).
     pub const AUDIO: &str = "audio";
     /// Both sides support interactive shell settings on the live control link.
@@ -70,7 +72,7 @@ pub mod caps {
     /// The host starts its bandwidth estimate afresh when asked.
     pub const REPROBE: &str = "reprobe";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, REPROBE];
+    pub const ALL: &[&str] = &[INPUT, DESK, TOUCH, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, REPROBE];
 
 }
 

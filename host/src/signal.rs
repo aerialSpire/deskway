@@ -2,7 +2,7 @@
 //! AI devices and data-only browser pages use separate sets of slots. Losing signaling leaves
 //! the sessions in place, and their holders are reported again on reconnect.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -226,6 +226,14 @@ struct DeviceDesk {
     device: Arc<crate::devices::Proxied>,
 }
 
+/// The seat a session's desk messages are for, and what carries the holder's acts out: the
+/// host's own desktop or a proxied device.
+struct DeskSeat<'a> {
+    seat: &'a mut Registry<Sender<SessionEvent>>,
+    router: &'a crate::platform::Router,
+    platform: &'a dyn Platform,
+}
+
 pub struct DesktopParams {
     pub features: DesktopFeatures,
     pub platform: Arc<dyn Platform>,
@@ -345,7 +353,7 @@ struct Host {
     /// The desk seat of each proxied device a browser session is for (`devices`), and the device
     /// each such session is for. The host's own desk is `sessions.desk`.
     device_desks: HashMap<String, DeviceDesk>,
-    session_devices: HashMap<String, String>,
+    session_devices: HashMap<String, Arc<crate::devices::Proxied>>,
     /// The connect nonces issued, per session: one set for every session, whoever controls.
     nonces: Nonces,
     /// Sessions ended for new ones (replaced or taken over) whose threads have not finished
@@ -630,9 +638,13 @@ impl Host {
         self.status_changed();
     }
 
-    /// Previews of the proxied devices browsers may open, for the account's device list.
-    fn device_thumbnails(&self) {
-        let (Some(devices), Some(enrollment)) = (&self.devices, &self.cfg.enrollment) else { return };
+    /// Previews for the account's device list, of this host's devices browsers may open.
+    fn start_previews(&self) {
+        let Some(enrollment) = &self.cfg.enrollment else { return };
+        if let Some(desk) = self.desktop.as_ref().filter(|_| enrollment.browser_allowed(&self.cfg.id)) {
+            desk.platform.thumbnails(true);
+        }
+        let Some(devices) = &self.devices else { return };
         let ids = devices.report().into_iter().filter(|d| d.online && enrollment.browser_allowed(&d.id)).map(|d| d.id).collect();
         devices.thumbnails(ids, self.out_tx.clone());
     }
@@ -643,10 +655,7 @@ impl Host {
             return false;
         }
         if std::mem::take(&mut self.previews_pending) {
-            if let Some(desk) = &self.desktop {
-                desk.platform.thumbnails(true);
-            }
-            self.device_thumbnails();
+            self.start_previews();
         }
         std::mem::take(&mut self.vitals_pending)
     }
@@ -750,6 +759,29 @@ impl Host {
         self.authority = authority;
     }
 
+    /// The device a session is for: this host's own or a proxied one.
+    fn session_device(&self, session: &str) -> &str {
+        self.session_devices.get(session).map_or(&self.cfg.id, |device| &device.id)
+    }
+
+    /// Ends the browser sessions of devices whose switch no longer lets browsers in.
+    fn enforce_browser_access(&mut self) {
+        let Some(enrollment) = self.cfg.enrollment.clone() else { return };
+        self.retire_sessions(Reason::RemoteOff, |host, seat, entry| {
+            seat.is_none() && !enrollment.browser_allowed(host.session_device(&entry.id))
+        });
+    }
+
+    /// Ends the sessions of proxied devices that went away. One that came back is another
+    /// connection: its sessions start anew.
+    fn retire_lost_devices(&mut self) {
+        let Some(devices) = &self.devices else { return };
+        let lost: HashSet<String> = self.device_desks.iter().filter(|(_, desk)| !devices.current(&desk.device)).map(|(id, _)| id.clone()).collect();
+        if lost.is_empty() { return; }
+        self.retire_sessions(Reason::Offline, |host, _, entry| host.session_devices.get(&entry.id).is_some_and(|device| lost.contains(&device.id)));
+        self.device_desks.retain(|id, _| !lost.contains(id));
+    }
+
     fn request_key_sync(&mut self) {
         self.key_ready = false;
         self.key_revision += 1;
@@ -840,6 +872,7 @@ impl Host {
                     enrollment.merge_ai_stop(&resume);
                 }
                 self.cfg.enrollment = Some(enrollment);
+                self.enforce_browser_access();
                 if let Some(account) = self.pending_account.take() {
                     self.set_account(account);
                 }
@@ -947,6 +980,7 @@ impl Host {
         };
         let features = self.features();
         let browser = verified.role == types::Role::Browser;
+        self.retire_lost_devices();
         // A session for a proxied device: its screen and input only, never the host's workspace.
         let proxied = if device == self.cfg.id {
             None
@@ -989,7 +1023,7 @@ impl Host {
         let greeting = if browser {
             self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.retain_until());
             let caps = match &proxied {
-                Some(_) => vec![wire::caps::INPUT.to_string(), wire::caps::DESK.to_string()],
+                Some(proxied) => proxied.caps(self.view_only),
                 None => {
                     let mut caps = features.desk_caps(self.sound);
                     caps.extend(features.workspace_control_caps());
@@ -1028,12 +1062,12 @@ impl Host {
             let greeting = std::mem::take(&mut params.greeting);
             let desktop = match &proxied {
                 Some(proxied) => Some(crate::platform::DeskParams {
-                    session: session.clone(), offer: sdp, platform: proxied.platform.clone(), view_only: false,
-                    sound: false, share: self.share_tx.clone(),
+                    session: session.clone(), offer: sdp, platform: proxied.platform.clone(), view_only: self.view_only,
+                    sound: false, share: None,
                 }),
                 None => self.desktop.as_ref().map(|desktop| crate::platform::DeskParams {
                     session: session.clone(), offer: sdp, platform: desktop.platform.clone(), view_only: self.view_only,
-                    sound: self.sound, share: self.share_tx.clone(),
+                    sound: self.sound, share: Some(self.share_tx.clone()),
                 }),
             };
             let id = session.clone();
@@ -1060,7 +1094,7 @@ impl Host {
         let entry = Entry { id: session, name, user, controller: verified.controller, page: verified.page, since: crate::auth::unix_now(), handle: tx };
         if browser {
             if let Some(proxied) = proxied {
-                self.session_devices.insert(entry.id.clone(), proxied.id.clone());
+                self.session_devices.insert(entry.id.clone(), proxied.clone());
                 self.device_desks.entry(proxied.id.clone()).or_insert_with(|| DeviceDesk { seat: Registry::default(), device: proxied });
             }
             self.workspaces.start(entry);
@@ -1147,11 +1181,10 @@ impl Host {
                     let sample = on && vitals == Some(true) && self.machine.is_some();
                     if self.remote_enabled() {
                         self.previews_pending = false;
-                        if let Some(desk) = &self.desktop {
-                            desk.platform.thumbnails(on);
-                        }
                         if on {
-                            self.device_thumbnails();
+                            self.start_previews();
+                        } else if let Some(desk) = &self.desktop {
+                            desk.platform.thumbnails(false);
                         }
                         return sample;
                     }
@@ -1215,8 +1248,7 @@ impl Host {
             }
             SessionUpdate::Ended(id) => self.on_ended(&id),
             SessionUpdate::PathChanged(id, lost_at) => {
-                self.sessions.desk.path_changed(&id, lost_at.is_some());
-                if let Some(desk) = self.device_desk(&id) {
+                if let Some(desk) = self.desk_seat(&id) {
                     desk.seat.path_changed(&id, lost_at.is_some());
                 }
                 if let Some(terminal) = &self.terminal {
@@ -1238,10 +1270,8 @@ impl Host {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
             }
             SessionUpdate::DeskHeld(id) => {
-                if self.device_desk(&id).is_some_and(|desk| desk.seat.hold(&id)) {
-                    self.status_changed();
-                } else if self.sessions.desk.hold(&id) {
-                    self.note = None;
+                if self.desk_seat(&id).is_some_and(|desk| desk.seat.hold(&id)) {
+                    if !self.session_devices.contains_key(&id) { self.note = None; }
                     self.status_changed();
                 }
             }
@@ -1261,6 +1291,7 @@ impl Host {
         self.replaced.retain(|r| r != session);
         let desk = self.release_desk(session, None, true);
         self.session_devices.remove(session);
+        self.device_desks.retain(|_, desk| self.session_devices.values().any(|device| Arc::ptr_eq(device, &desk.device)));
         if self.release_ai(session) || self.workspaces.ended(session) || desk || self.replaced.len() != pending { self.status_changed(); }
     }
 
@@ -1280,85 +1311,65 @@ impl Host {
         }
     }
 
-    /// The desk of the proxied device a session is for; None for the host's own.
-    fn device_desk(&mut self, session: &str) -> Option<&mut DeviceDesk> {
-        let device = self.session_devices.get(session)?;
-        self.device_desks.get_mut(device)
+    /// The seat of the device a session is for; None when that device has no desk here now.
+    fn desk_seat(&mut self, session: &str) -> Option<DeskSeat<'_>> {
+        if let Some(device) = self.session_devices.get(session) {
+            let desk = self.device_desks.get_mut(&device.id).filter(|desk| Arc::ptr_eq(&desk.device, device))?;
+            return Some(DeskSeat { seat: &mut desk.seat, router: &desk.device.router, platform: &*desk.device.platform });
+        }
+        let desktop = self.desktop.as_ref()?;
+        Some(DeskSeat { seat: &mut self.sessions.desk, router: &desktop.router, platform: &*desktop.platform })
     }
 
     fn open_desk(&mut self, id: &str, view: types::View, display: Option<String>, force: bool) {
         use wire::control::{DeskCloseReason, DeskRefusal};
         let Some(mut entry) = self.workspaces.get(id).cloned() else { return };
         if self.remote_refusal().is_some() { return; }
-        if let Some(desk) = self.device_desk(id) {
-            // A proxied device's seat: taken and handed over as the host's own is.
-            if let Some(holder) = desk.seat.conflict(id, force, Instant::now()) {
-                let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskRefused { why: DeskRefusal::Active, holder: Some(holder) }));
-                return;
-            }
-            let previous = desk.seat.current().filter(|old| old.id != id).map(|old| old.id.clone());
-            if let Some(old) = previous {
-                self.release_desk(&old, Some((DeskCloseReason::Taken, Some(entry.name.clone()))), false);
-            }
-            let desk = self.device_desk(id).expect("the session's device desk");
-            if desk.seat.get(id).is_none() {
-                *desk.device.router.desk.lock().unwrap() = Some(entry.handle.clone());
-                desk.device.platform.desk_claim(id.into());
-                entry.since = crate::auth::unix_now();
-            }
-            let activity = desk.seat.start(entry.clone());
-            let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share: false, activity });
-            self.status_changed();
-            return;
-        }
+        let own = !self.session_devices.contains_key(id);
         let refusal = match &self.desktop {
+            _ if !own => None,
             None => Some(DeskRefusal::NoDesktop),
             Some(desktop) if !(desktop.can_host)() => Some(DeskRefusal::Permissions),
             _ => None,
         };
-        let holder = self.sessions.desk.conflict(id, force, Instant::now());
+        let holder = self.desk_seat(id).and_then(|desk| desk.seat.conflict(id, force, Instant::now()));
         if let Some(why) = refusal.or_else(|| holder.as_ref().map(|_| DeskRefusal::Active)) {
             let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskRefused { why, holder }));
             return;
         }
-        if self.sessions.desk.get(id).is_none() {
-            if let Some(old) = self.sessions.desk.current().map(|entry| entry.id.clone()) {
+        let Some(desk) = self.desk_seat(id) else { return };
+        if desk.seat.get(id).is_none() {
+            if let Some(old) = desk.seat.current().map(|entry| entry.id.clone()) {
                 self.release_desk(&old, Some((DeskCloseReason::Taken, Some(entry.name.clone()))), false);
             }
-            let desktop = self.desktop.as_ref().unwrap();
-            *desktop.router.desk.lock().unwrap() = Some(entry.handle.clone());
-            desktop.platform.desk_claim(id.into());
+            let Some(desk) = self.desk_seat(id) else { return };
+            *desk.router.desk.lock().unwrap() = Some(entry.handle.clone());
+            desk.platform.desk_claim(id.into());
             entry.since = crate::auth::unix_now();
-            self.note = None;
+            if own { self.note = None; }
         }
-        let activity = self.sessions.desk.start(entry.clone());
-        let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share: self.clip_share, activity });
+        let Some(desk) = self.desk_seat(id) else { return };
+        let activity = desk.seat.start(entry.clone());
+        let clip_share = own && self.clip_share;
+        let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share, activity });
         self.status_changed();
     }
 
     fn release_desk(&mut self, id: &str, message: Option<(wire::control::DeskCloseReason, Option<String>)>, lock: bool) -> bool {
-        if let Some(desk) = self.device_desk(id) {
-            let Some(entry) = desk.seat.get(id).cloned() else { return false };
-            desk.seat.ended(id);
-            *desk.device.router.desk.lock().unwrap() = None;
-            desk.device.platform.video_stop(id);
-            if let Some((reason, by)) = message {
-                let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskClosed { reason, by }));
-            }
-            return true;
-        }
-        let Some(entry) = self.sessions.desk.get(id).cloned() else { return false };
-        self.sessions.desk.ended(id);
-        if let Some(desktop) = &self.desktop {
-            *desktop.router.desk.lock().unwrap() = None;
-            desktop.platform.video_stop(id);
-        }
-        self.note = None;
-        self.display = None;
+        let own = !self.session_devices.contains_key(id);
+        let Some(desk) = self.desk_seat(id) else { return false };
+        let Some(entry) = desk.seat.get(id).cloned() else { return false };
+        desk.seat.ended(id);
+        *desk.router.desk.lock().unwrap() = None;
+        desk.platform.video_stop(id);
         if let Some((reason, by)) = message {
             let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskClosed { reason, by }));
         }
-        if lock && self.auto_lock && !self.quit && self.desktop.is_some() { self.lock_session(); }
+        if own {
+            self.note = None;
+            self.display = None;
+            if lock && self.auto_lock && !self.quit { self.lock_session(); }
+        }
         true
     }
 
@@ -1480,7 +1491,10 @@ impl Host {
                 }
             }
             Control::Report => self.report(),
-            Control::DevicesChanged => self.status_changed(),
+            Control::DevicesChanged => {
+                self.retire_lost_devices();
+                self.status_changed();
+            }
             Control::ServerAnnounced => {}
             #[cfg(target_os = "android")]
             Control::DeskChanged => self.hello_pending = true,
@@ -2474,18 +2488,23 @@ mod tests {
         }
 
         fn offer_from(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, sdp: &str) -> Vec<Value> {
+            self.offer_for("H1", 1, key, cred, session, sdp)
+        }
+
+        /// An offer for `device`, from the browser page numbered `page`.
+        fn offer_for(&mut self, device: &str, page: u8, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, sdp: &str) -> Vec<Value> {
             use p256::ecdsa::signature::Signer;
             use wire::host_key::{encode, mac};
             self.host.on_message(&json!({ "type": "challenge", "session": session }).to_string());
             let reply = self.sent().into_iter().find(|m| m["type"] == "nonce").expect("a nonce");
             let nonce = reply["nonce"].as_str().unwrap();
-            let page = if cred == PHONE { format!("+{}", encode(&[1; 16])) } else { String::new() };
+            let page = if cred == PHONE { format!("+{}", encode(&[page; 16])) } else { String::new() };
             let (ai, name) = match cred {
                 CLAUDE => (CLAUDE, "Claude"),
                 CURSOR => (CURSOR, "Cursor"),
                 _ => ("", "Phone"),
             };
-            let device = if ai.is_empty() { "H1" } else { "" };
+            let device = if ai.is_empty() { device } else { "" };
             let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, page: &page, ai, grant: ai, device };
             let mut auth = json!({ "nonce": nonce, "key_epoch": 1, "page": page });
             if ai.is_empty() {
@@ -2498,7 +2517,7 @@ mod tests {
                 auth["grant"] = json!(ai);
                 auth["sig"] = json!(encode(&signed.to_bytes()));
             }
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "user": "u2", "login_id": cred, "from": name, "auth": auth }).to_string());
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "user": "u2", "login_id": cred, "from": name, "device": (!device.is_empty()).then_some(device), "auth": auth }).to_string());
             self.sent()
         }
 
@@ -3049,6 +3068,85 @@ mod tests {
                 .filter(|op| *op == Op::LockScreen).count();
             assert_eq!(locked, usize::from(lock), "{what}");
         }
+    }
+
+    /// A phone the host proxies has a seat of its own: taken, handed over and given up as the
+    /// host's is, and its sessions last only as long as its connection and its browser switch.
+    #[test]
+    fn a_proxied_devices_seat_follows_its_connection_and_its_switch() {
+        use crate::devices::testing::{Port, ID};
+        let mut t = Test::new("proxied-seat", true, true);
+        let port = Arc::new(Port::default());
+        t.host.devices = Some(crate::devices::Devices::testing(port.clone()));
+        let key = t.controller_key();
+        let switch = |t: &Test, counter: u64, on: bool| {
+            let mut enrollment = t.host.cfg.enrollment.clone().unwrap();
+            enrollment.set_browser(ID, counter, on);
+            KeySync::Finished(t.host.key_revision, enrollment, Ok((KeyStatus::Ready, LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() })))
+        };
+        let refused = |sent: Vec<Value>| sent.iter().find(|m| m["type"] == "bye").map(|m| m["reason"].clone());
+        let offer = |t: &mut Test, session: &str, page: u8| {
+            let sent = t.offer_for(ID, page, &key, PHONE, session, BROWSER_SDP);
+            refused(sent)
+        };
+        let claims = |calls: &crate::devices::testing::Calls| calls.0.lock().unwrap().iter().filter_map(|c| match c {
+            Call::DeskClaim { session } => Some(format!("+{session}")),
+            Call::VideoStop { session } => Some(format!("-{session}")),
+            _ => None,
+        }).collect::<Vec<_>>();
+
+        let first = port.plug();
+        assert_eq!(offer(&mut t, "a", 1), Some(json!("remote_off")), "found, but not turned on");
+        let on = switch(&t, 1, true);
+        t.host.on_key_sync(on);
+        for (session, page) in [("a", 1), ("b", 2)] {
+            assert_eq!(offer(&mut t, session, page), None);
+        }
+        t.host.open_desk("a", desk_view(), None, false);
+        t.host.device_desks[ID].seat.activity().record(Instant::now());
+        t.host.open_desk("b", desk_view(), None, false);
+        assert_eq!(claims(&first), ["+a"], "someone is using it");
+        t.host.open_desk("b", desk_view(), None, true);
+        assert_eq!(claims(&first), ["+a", "-a", "+b"]);
+        assert!(t.host.sessions.desk.current().is_none() && t.calls.0.lock().unwrap().iter().all(|c| !matches!(c, Call::DeskClaim { .. })), "the host's own desk is another seat");
+
+        // Unplugged and plugged in again: another connection, whose sessions start anew.
+        let second = port.plug();
+        t.host.on_control(Control::DevicesChanged);
+        assert_eq!(claims(&first).last().unwrap(), "-b");
+        assert!(t.host.workspaces.get("a").is_none() && t.host.workspaces.get("b").is_none());
+        assert_eq!(offer(&mut t, "c", 3), None);
+        t.host.open_desk("c", desk_view(), None, false);
+        assert_eq!(claims(&second), ["+c"]);
+        for gone in ["a", "b"] { t.host.on_ended(gone); }
+        assert!(t.host.device_desks[ID].seat.get("c").is_some(), "the end of an old session leaves the new one's seat");
+
+        let off = switch(&t, 2, false);
+        t.host.on_key_sync(off);
+        assert_eq!(claims(&second), ["+c", "-c"]);
+        assert!(t.host.workspaces.get("c").is_none());
+        t.host.on_ended("c");
+        assert!(t.host.device_desks.is_empty() && t.host.session_devices.is_empty(), "nothing of it is kept");
+        let on = switch(&t, 3, true);
+        t.host.on_key_sync(on);
+        port.unplug();
+        assert_eq!(offer(&mut t, "d", 4), Some(json!("offline")));
+    }
+
+    /// The computer's own browser switch ends the sessions already open, terminals included.
+    #[test]
+    fn turning_browser_access_off_ends_open_sessions() {
+        let mut t = Test::new("browser-off", true, true);
+        let desk = t.holding(PHONE);
+        let mut enrollment = t.host.cfg.enrollment.clone().unwrap();
+        enrollment.set_browser("H1", 1, false);
+        let authority = LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() };
+        t.host.on_key_sync(KeySync::Finished(t.host.key_revision, enrollment, Ok((KeyStatus::Ready, authority))));
+        assert!(matches!(desk.try_iter().last(), Some(SessionEvent::End(End { reason: Reason::RemoteOff, .. }))));
+        assert!(t.host.workspaces.entries().next().is_none() && t.host.sessions.desk.current().is_none());
+        t.calls.0.lock().unwrap().clear();
+        t.host.on_message(&json!({ "type": "thumbs", "on": true }).to_string());
+        assert!(t.calls.0.lock().unwrap().is_empty(), "no previews of it either");
     }
 
     #[test]

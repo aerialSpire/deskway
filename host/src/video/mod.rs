@@ -9,6 +9,7 @@ use crate::platform::{Bytes, Desk, PlatformEvent};
 
 // The capturers that deliver BGRA, and proxied devices' stills, share its conversion.
 pub mod bgra;
+pub mod annexb;
 pub mod size;
 pub use crate::platform::{Constraints, CursorShape};
 pub use size::{FPS, MAX_FPS};

@@ -10,9 +10,10 @@
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 
-use super::annexb;
 use super::bridge::{AppMessage, Failure, HostMessage, TouchAction};
-use crate::devices::android::input::{android_key, modifier};
+use crate::devices::android::input::modifier;
+use crate::input::keys;
+use crate::video::annexb;
 use crate::display::DisplayInfo;
 use crate::platform::{obeyed, take, Bytes, Call, Constraints, Forward, Hand, PlatformEvent};
 use crate::video::size::{self, Level};
@@ -282,9 +283,9 @@ impl Forward for Device {
             Call::Key { code, down, .. } => {
                 if let Some(bit) = modifier(&code) {
                     s.meta = if down { s.meta | bit } else { s.meta & !bit };
-                } else if let Some(key) = android_key(&code).filter(|_| down) {
+                } else if let Some(key) = keys::android(&code).filter(|_| down) {
                     // The app presses and releases it: one press per key down.
-                    self.send(HostMessage::Key { code: key.0, meta: s.meta });
+                    self.send(HostMessage::Key { code: key, meta: s.meta });
                 }
             }
             Call::Char { ch, mods, .. } => {
@@ -306,7 +307,7 @@ impl Forward for Device {
 
             // Relative motion, the drawn pointer, display choice and modifier
             // state have nothing to act on with touch; the rest is not offered on the phone.
-            Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. } | Call::SyncKeys { .. }
+            Call::Touch { .. } | Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. } | Call::SyncKeys { .. }
             | Call::NetworkBehind { .. } | Call::Audio { .. } | Call::ClipboardShare { .. } | Call::ClipboardProvide { .. } | Call::FileMessage { .. } | Call::FileData { .. }
             | Call::AutoLock { .. } | Call::AutoStart { .. } | Call::SyncServerRoot {} => {}
         }

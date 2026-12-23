@@ -4,8 +4,12 @@
 //!
 //! The primary button is a finger: down, moves while held, up. The secondary button is Back and
 //! the middle one Home, as scrcpy does. A phone has no hover, so a pointer moving with nothing
-//! held sends nothing.
+//! held sends nothing. Fingers (`touch`) are fingers of their own beside the pointer's.
 
+use wire::types::TouchPoint;
+
+use crate::input::keys;
+use crate::input::touches::{Change, Fingers};
 use adb::scrcpy::{meta, ControlMessage, KeyAction, Keycode, Position, TouchAction, POINTER_FINGER};
 
 /// The pointer id of the one finger the pointer drives.
@@ -19,6 +23,7 @@ pub(super) struct Input {
     at: (f64, f64),
     /// The finger is down.
     pressed: bool,
+    fingers: Fingers,
     /// Modifier keys held, as Android meta state.
     meta: u32,
 }
@@ -36,26 +41,45 @@ impl Input {
         self.size.is_some()
     }
 
-    fn position(&self) -> Option<Position> {
+    fn position(&self, (x, y): (f64, f64)) -> Option<Position> {
         let (w, h) = self.size?;
         let place = |v: f64, max: u16| ((v.clamp(0.0, 1.0) * f64::from(max)).round() as i32).min(i32::from(max) - 1).max(0);
-        Some(Position { x: place(self.at.0, w), y: place(self.at.1, h), width: w, height: h })
+        Some(Position { x: place(x, w), y: place(y, h), width: w, height: h })
     }
 
-    fn touch(&self, action: TouchAction) -> Option<ControlMessage> {
+    fn finger(&self, pointer_id: u64, action: TouchAction, at: (f64, f64)) -> Option<ControlMessage> {
         let pressure = if action == TouchAction::Up { 0.0 } else { 1.0 };
-        Some(ControlMessage::InjectTouch { action, pointer_id: FINGER, position: self.position()?, pressure, action_button: 0, buttons: 0 })
+        Some(ControlMessage::InjectTouch { action, pointer_id, position: self.position(at)?, pressure, action_button: 0, buttons: 0 })
+    }
+
+    /// The pointer's finger.
+    fn press(&self, action: TouchAction) -> Option<ControlMessage> {
+        self.finger(FINGER, action, self.at)
+    }
+
+    /// Every finger on the screen now.
+    pub fn touch(&mut self, points: Vec<TouchPoint>) -> Vec<ControlMessage> {
+        if !self.ready() {
+            return Vec::new();
+        }
+        let changes = self.fingers.take(points);
+        let action = |change| match change {
+            Change::Down => TouchAction::Down,
+            Change::Move => TouchAction::Move,
+            Change::Up => TouchAction::Up,
+        };
+        changes.into_iter().filter_map(|(change, p)| self.finger(u64::from(p.id), action(change), (p.x, p.y))).collect()
     }
 
     pub fn moved(&mut self, x: f64, y: f64) -> Vec<ControlMessage> {
         self.at = (x, y);
-        if self.pressed { self.touch(TouchAction::Move).into_iter().collect() } else { Vec::new() }
+        if self.pressed { self.press(TouchAction::Move).into_iter().collect() } else { Vec::new() }
     }
 
     pub fn button(&mut self, button: u8, down: bool) -> Vec<ControlMessage> {
         match button {
             0 if down != self.pressed => {
-                let message = self.touch(if down { TouchAction::Down } else { TouchAction::Up });
+                let message = self.press(if down { TouchAction::Down } else { TouchAction::Up });
                 if message.is_some() {
                     self.pressed = down;
                 }
@@ -69,7 +93,7 @@ impl Input {
 
     /// Wheel deltas as a browser gives them, about 100 a notch; scrcpy takes -16..16 a message.
     pub fn wheel(&self, dx: f64, dy: f64) -> Vec<ControlMessage> {
-        let Some(position) = self.position() else { return Vec::new() };
+        let Some(position) = self.position(self.at) else { return Vec::new() };
         let notches = |d: f64| (-d / 100.0).clamp(-16.0, 16.0) as f32;
         vec![ControlMessage::InjectScroll { position, horizontal: notches(dx), vertical: notches(dy), buttons: 0 }]
     }
@@ -78,8 +102,8 @@ impl Input {
         if let Some(bit) = modifier(code) {
             self.meta = if down { self.meta | bit } else { self.meta & !bit };
         }
-        match android_key(code) {
-            Some(key) => keycode(key, down, self.meta),
+        match keys::android(code) {
+            Some(key) => keycode(Keycode(key), down, self.meta),
             None => Vec::new(),
         }
     }
@@ -88,11 +112,11 @@ impl Input {
         ControlMessage::text(text)
     }
 
-    /// Lifts the finger and every modifier.
+    /// Lifts every finger and modifier.
     pub fn release_all(&mut self) -> Vec<ControlMessage> {
-        let mut out = Vec::new();
+        let mut out = self.touch(Vec::new());
         if self.pressed {
-            out.extend(self.touch(TouchAction::Up));
+            out.extend(self.press(TouchAction::Up));
             self.pressed = false;
         }
         self.meta = 0;
@@ -112,55 +136,6 @@ pub(crate) fn modifier(code: &str) -> Option<u32> {
         "MetaLeft" | "MetaRight" => meta::META_ON,
         _ => return None,
     })
-}
-
-/// The Android key for a `KeyboardEvent.code`. Phones' own keys use the codes keyboards have for
-/// them: BrowserBack, BrowserHome, LaunchApp1 (recent apps), Power and the volume keys. The
-/// Android app host (`platform::android`) uses the same names.
-pub(crate) fn android_key(code: &str) -> Option<Keycode> {
-    let k = match code {
-        "BrowserBack" => Keycode::BACK,
-        "BrowserHome" => Keycode::HOME,
-        "LaunchApp1" => Keycode::APP_SWITCH,
-        "Power" => Keycode::POWER,
-        "AudioVolumeUp" => Keycode::VOLUME_UP,
-        "AudioVolumeDown" => Keycode::VOLUME_DOWN,
-        "AudioVolumeMute" => Keycode::VOLUME_MUTE,
-        "Enter" | "NumpadEnter" => Keycode::ENTER,
-        "Backspace" => Keycode::DEL,
-        "Delete" => Keycode::FORWARD_DEL,
-        "Tab" => Keycode::TAB,
-        "Escape" => Keycode::ESCAPE,
-        "Space" => Keycode::SPACE,
-        "ArrowUp" => Keycode::DPAD_UP,
-        "ArrowDown" => Keycode::DPAD_DOWN,
-        "ArrowLeft" => Keycode::DPAD_LEFT,
-        "ArrowRight" => Keycode::DPAD_RIGHT,
-        "Home" => Keycode::MOVE_HOME,
-        "End" => Keycode::MOVE_END,
-        "PageUp" => Keycode::PAGE_UP,
-        "PageDown" => Keycode::PAGE_DOWN,
-        "ContextMenu" => Keycode::MENU,
-        "ShiftLeft" => Keycode(59),
-        "ShiftRight" => Keycode(60),
-        "ControlLeft" => Keycode(113),
-        "ControlRight" => Keycode(114),
-        "AltLeft" => Keycode(57),
-        "AltRight" => Keycode(58),
-        "MetaLeft" => Keycode(117),
-        "MetaRight" => Keycode(118),
-        other => return letter_or_digit(other),
-    };
-    Some(k)
-}
-
-/// KeyA..KeyZ are Android keycodes 29..54, Digit0..Digit9 are 7..16.
-fn letter_or_digit(code: &str) -> Option<Keycode> {
-    let one = |s: &str| (s.len() == 1).then(|| s.as_bytes()[0]);
-    if let Some(c) = code.strip_prefix("Key").and_then(one).filter(u8::is_ascii_uppercase) {
-        return Some(Keycode(29 + u32::from(c - b'A')));
-    }
-    code.strip_prefix("Digit").and_then(one).filter(u8::is_ascii_digit).map(|c| Keycode(7 + u32::from(c - b'0')))
 }
 
 #[cfg(test)]
@@ -190,16 +165,29 @@ mod tests {
     }
 
     #[test]
+    fn fingers_go_down_move_and_lift_beside_the_pointer() {
+        let at = |id, x, y| TouchPoint { id, x, y };
+        let ids = |m: Vec<ControlMessage>| m.iter().map(|m| match m {
+            ControlMessage::InjectTouch { action, pointer_id, position, .. } => (*pointer_id, *action, position.x),
+            other => panic!("{other:?}"),
+        }).collect::<Vec<_>>();
+        let mut input = Input::default();
+        assert!(input.touch(vec![at(0, 0.5, 0.5)]).is_empty(), "no size yet");
+        input.resized(1000, 2000);
+        assert_eq!(ids(input.touch(vec![at(0, 0.4, 0.5), at(1, 0.6, 0.5)])), [(0, TouchAction::Down, 400), (1, TouchAction::Down, 600)]);
+        assert_eq!(ids(input.touch(vec![at(0, 0.2, 0.5), at(1, 0.6, 0.5)])), [(0, TouchAction::Move, 200)]);
+        assert_eq!(ids(input.release_all()), [(0, TouchAction::Up, 200), (1, TouchAction::Up, 600)]);
+    }
+
+    #[test]
     fn keys_become_android_keys_with_modifiers_held() {
         let mut input = Input::default();
         let code = |m: &[ControlMessage]| match m {
             [ControlMessage::InjectKeycode { keycode, meta_state, action, .. }] => Some((keycode.0, *meta_state, *action)),
             _ => None,
         };
-        for (name, want) in [("BrowserBack", 4), ("BrowserHome", 3), ("LaunchApp1", 187), ("Enter", 66), ("KeyA", 29), ("KeyZ", 54), ("Digit0", 7), ("Digit9", 16), ("ArrowLeft", 21)] {
-            assert_eq!(code(&input.key(name, true)).map(|c| c.0), Some(want), "{name}");
-        }
-        assert!(input.key("F13", true).is_empty() && input.key("Keya", true).is_empty() && input.key("KeyAB", true).is_empty());
+        assert_eq!(code(&input.key("BrowserBack", true)), Some((4, 0, KeyAction::Down)));
+        assert!(input.key("F13", true).is_empty(), "no such key on Android");
         input.key("ControlLeft", true);
         assert_eq!(code(&input.key("KeyC", true)), Some((31, meta::CTRL_ON, KeyAction::Down)));
         input.key("ControlLeft", false);

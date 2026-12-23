@@ -734,6 +734,7 @@ mod tests {
             Call::SyncServerRoot {},
             Call::DeskClaim { session: "s1".into() },
             Call::VideoPause { session: "s1".into() },
+            Call::Touch { session: "s1".into(), points: vec![wire::types::TouchPoint { id: 1, x: 0.5, y: 0.25 }] },
         ];
         // The compiler names any variant added later and missing here.
         let seen: std::collections::BTreeSet<usize> = calls
@@ -750,10 +751,10 @@ mod tests {
                 Call::ClipboardAnnounce { .. } => 24, Call::ClipboardProvide { .. } => 25, Call::ClipboardRead { .. } => 26,
                 Call::NetworkBehind { .. } => 27, Call::AiSessions { .. } => 28, Call::Snapshot { .. } => 29,
                 Call::InputDone { .. } => 30, Call::SyncServerRoot {} => 31, Call::Audio { .. } => 32,
-                Call::DeskClaim { .. } => 33, Call::VideoPause { .. } => 34,
+                Call::DeskClaim { .. } => 33, Call::VideoPause { .. } => 34, Call::Touch { .. } => 35,
             })
             .collect();
-        assert_eq!(seen.len(), 35);
+        assert_eq!(seen.len(), 36);
         calls.iter().for_each(round_trip);
 
         let events = vec![
