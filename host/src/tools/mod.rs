@@ -174,4 +174,5 @@ pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Mobile, "app_install", mobile::work),
     (Group::Mobile, "app_uninstall", mobile::work),
     (Group::Mobile, "logs", mobile::work),
+    (Group::Mobile, "notifications", mobile::work),
 ];

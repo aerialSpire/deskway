@@ -19,19 +19,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The host program as the app runs it, with no server: `bridge-selftest` goes through one
- * session (video, key frame, input, still, apps, element tree) against [HostSession], with the
- * accessibility service on.
+ * The host program as the app runs it, with no server: `bridge-selftest` goes through a desk
+ * session (video, key frame, input) and AI tools through the host's gate (screenshot, apps,
+ * windows, element tree, click, type, clipboard, notifications) against [HostSession], with
+ * the accessibility service and notification access on.
  */
 @RunWith(AndroidJUnit4::class)
 class HostProgramTest {
     @get:Rule
-    val accessibility = AccessibilityOn()
+    val access = AccessibilityOn(notifications = true)
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
     fun theProgramRunsFromTheNativeLibraryFolderAndCompletesASessionOverTheBridge() {
         assertTrue(File(context.applicationInfo.nativeLibraryDir, "libdeskway_host.so").canExecute())
+        // The self-test opens Settings: from its start, whatever an earlier run left open.
+        access.shell("am force-stop com.android.settings")
+        access.shell("am force-stop com.google.android.settings.intelligence")
+        access.shell("input keyevent KEYCODE_HOME")
         val output = StringBuilder()
         BridgeListener().use { listener ->
             val process = HostProgram.start(context, listOf("bridge-selftest"), listener.name)
@@ -53,9 +58,15 @@ class HostProgramTest {
             assertEquals(output.toString(), 0, process.exitValue())
         }
         val lines = output.lines()
-        assertTrue("a still of the screen in\n$output", lines.any { Regex("""still: \d+x\d+, \d+ bytes""").matches(it) })
-        assertTrue("the element tree in\n$output", lines.any { Regex("""tree: [1-9]\d* elements""").matches(it) })
-        for (step in listOf("bridge:", "video: first frame", "video: key frame", "input: done", "still: ", "apps: ", "tree: ", "ok")) {
+        assertTrue("a screenshot in\n$output", lines.any { Regex("""tool screenshot: \d+x\d+, \d+ bytes""").matches(it) })
+        assertTrue("notifications listed in\n$output", lines.any { Regex("""tool notifications: \d+ shown""").matches(it) })
+        assertTrue("the element tree in\n$output", lines.any { Regex("""tool ui_tree: [1-9]\d* named elements""").matches(it) })
+        val steps = listOf(
+            "bridge:", "screen:", "video: ", "video: key frame", "input: done", "tool device_info: \"android\"",
+            "tool windows: \"com.android.settings\"", "tool click, type: done", "tool app_list:", "tool clipboard_set: done",
+            "tool ui_act: done", "tool notifications: ", "tool clipboard_get: not offered", "ok",
+        )
+        for (step in steps) {
             assertTrue("$step in\n$output", lines.any { it.startsWith(step) })
         }
     }

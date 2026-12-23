@@ -294,6 +294,8 @@ impl Workspace for AndroidWorkspace {
                 let kept: Vec<&str> = text.lines().filter(|l| filter.as_ref().is_none_or(|f| l.to_lowercase().contains(f))).collect();
                 Ok(json!({ "lines": kept }))
             }
+            // Reading notifications needs the Deskway app on the phone: not offered here (`TOOLS`).
+            MobileOp::Notifications { .. } => Err(crate::workspace::unsupported()),
         }
     }
 }

@@ -24,8 +24,6 @@ class TestScreen(private val context: Context) : ScreenSource {
     private var display: VirtualDisplay? = null
     private var presentation: Presentation? = null
 
-    override fun screenSize() = Size(720, 1280)
-
     override fun attach(surface: Surface, size: Size) {
         val created = context.getSystemService(DisplayManager::class.java)
             .createVirtualDisplay("deskway-test", size.width, size.height, 160, surface, 0)

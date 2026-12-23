@@ -31,9 +31,10 @@ pub struct WorkspaceSession {
 pub struct DesktopFeatures {
     pub caps: fn(bool) -> Vec<String>,
     pub ai_awake: fn(bool),
-    /// The desktop's system offers windows, apps, an accessibility tree and a clipboard to AI
-    /// tools (Windows, macOS); without them only the screen tools are offered.
-    pub apps: bool,
+    /// The screen, apps and phone-only tools it offers, when not a computer's (None: the screen
+    /// and apps groups whole): the Linux virtual desktop has the screen only, the Android app's
+    /// phone what its system lets it do.
+    pub tools: Option<&'static [&'static str]>,
 }
 
 /// Identity of the current sign-in and whether it accepts browser workspace access.
@@ -96,13 +97,15 @@ impl Features {
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {
-        TOOLS.iter().filter(move |(group, _, _)| match group {
+        TOOLS.iter().filter(move |(group, name, _)| match group {
             Group::Base => true,
             Group::Work => self.work,
             Group::Terminal => self.browser,
-            Group::Screen => self.desktop.is_some(),
-            Group::Apps => self.desktop.is_some_and(|d| d.apps),
-            Group::Mobile => false,
+            Group::Screen | Group::Apps | Group::Mobile => match self.desktop.map(|d| d.tools) {
+                None => false,
+                Some(None) => !matches!(group, Group::Mobile),
+                Some(Some(only)) => only.contains(name),
+            },
         })
     }
 
@@ -131,7 +134,8 @@ mod tests {
             "run", "proc_start", "proc_write", "proc_read", "proc_kill", "proc_list",
             "fs_list", "fs_stat", "fs_read", "fs_write", "fs_hash", "fs_move", "fs_delete",
         ];
-        let screen = ["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+        const SCREEN: &[&str] = &["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+        let screen = SCREEN;
         let clipboard = ["clipboard_get", "clipboard_set"];
         let network = ["tunnel"];
         let terminals = ["terminal_list", "terminal_read", "terminal_write"];
@@ -144,7 +148,7 @@ mod tests {
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
             // A desktop whose system has no apps, windows or accessibility tree for AI tools (the
             // Linux virtual desktop): the screen tools only.
-            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, apps: false }), work: true, ..Features::default() },
+            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(SCREEN) }), work: true, ..Features::default() },
                 [&base[..], &screen, &work, &network].concat()),
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
@@ -155,7 +159,17 @@ mod tests {
             }
         }
         let mobile: Vec<&str> = TOOLS.iter().filter(|(g, _, _)| matches!(g, Group::Mobile)).map(|(_, n, _)| *n).collect();
-        assert_eq!(mobile, ["app_install", "app_uninstall", "logs"], "only phones and simulators have these");
+        assert_eq!(mobile, ["app_install", "app_uninstall", "logs", "notifications"], "only phones and simulators have these");
+        // The Android app's phone offers exactly its own list, a phone-only tool included, in the
+        // table's order.
+        let phone = DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(crate::platform::android::TOOLS) };
+        let offered: Vec<&str> = Features { desktop: Some(phone), work: true, browser: true, ..Features::default() }.tools().collect();
+        let mut listed = crate::platform::android::TOOLS.to_vec();
+        listed.sort_unstable();
+        let mut sorted = offered.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, listed, "every listed tool, nothing else");
+        assert!(offered.contains(&"notifications") && !offered.contains(&"window_act"));
         for t in wire::tools::all() {
             assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
         }

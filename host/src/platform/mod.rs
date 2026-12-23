@@ -38,11 +38,11 @@ pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     // Desktop-independent signaling tests use a stand-in for the session thread.
     caps: |_| vec![wire::caps::DESK.into()],
     ai_awake: |_| {},
-    apps: true,
+    tools: None,
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, apps: true };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, tools: None };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;

@@ -15,7 +15,7 @@ use super::ids::Ids;
 use super::Proxied;
 use crate::platform::Router;
 
-mod input;
+pub(crate) mod input;
 mod screen;
 #[cfg(test)]
 mod device_tests;

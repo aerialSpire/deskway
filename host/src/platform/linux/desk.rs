@@ -11,6 +11,10 @@ use super::desktop::{control, setup, supervise::VirtualDesktop};
 use crate::platform::{DesktopFeatures, Local};
 use crate::signal::DesktopParams;
 
+/// The virtual desktop's tools for AI clients: its screen and input. It has no accessibility
+/// tree, windows or apps an AI tool could read reliably, so those are not offered.
+const SCREEN_TOOLS: &[&str] = &["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+
 pub use super::desktop::capture::Capture as NativeCapture;
 pub use super::desktop::clipboard::Clipboard as NativeClipboard;
 pub use super::desktop::input::XTest as NativeInput;
@@ -36,7 +40,7 @@ pub(super) fn desk_params(desktop: &Arc<VirtualDesktop>) -> DesktopParams {
     let desktop = desktop.clone();
     DesktopParams {
         // An AI client's work keeps nothing awake here: see `keep_awake`.
-        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, apps: false },
+        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, tools: Some(SCREEN_TOOLS) },
         platform,
         events: platform_events,
         can_host: Box::new(move || desktop.can_host()),

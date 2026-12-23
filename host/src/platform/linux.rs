@@ -18,6 +18,7 @@ use crate::i18n::t;
 use crate::settings::Settings;
 use crate::signal::{self, Control};
 use crate::wake::Wake;
+#[cfg(target_os = "linux")]
 use crate::workspace::Local;
 
 mod programs;
@@ -139,12 +140,19 @@ pub fn run() -> Result<()> {
             }
             problem.replace(status.problem);
         }
-    }), |_| {})
+    }), None, Arc::new(Local::default()), |_| {})
 }
 
-/// Runs the host until it is told to quit: `notify` hears its status, and `attach` gets the
-/// channel that controls it (the Android app's bridge stops the host through it).
-pub(crate) fn serve(notify: signal::Notifier, attach: impl FnOnce(Wake<Control>)) -> Result<()> {
+/// Runs the host until it is told to quit: `notify` hears its status, `desktop` and `workspace`
+/// are what sessions and AI tools reach (the Android app's phone; on Linux, None: the virtual
+/// desktop when it is installed),
+/// and `attach` gets the channel that controls it (the app's bridge stops the host through it).
+pub(crate) fn serve(
+    notify: signal::Notifier,
+    desktop: Option<signal::DesktopParams>,
+    workspace: Arc<dyn crate::workspace::Workspace>,
+    attach: impl FnOnce(Wake<Control>),
+) -> Result<()> {
     let (control, requests) = signal::control_channel();
     // Whoever finds this process through the lock file may signal it at once.
     let signals = block_signals()?;
@@ -158,10 +166,9 @@ pub(crate) fn serve(notify: signal::Notifier, attach: impl FnOnce(Wake<Control>)
     attach(control.clone());
     #[cfg(target_os = "linux")]
     let virtual_desktop = desk::virtual_desktop()?;
+    // A Linux computer's own desktop is its optional virtual desktop.
     #[cfg(target_os = "linux")]
-    let desktop = virtual_desktop.as_ref().map(desk::desk_params);
-    #[cfg(not(target_os = "linux"))]
-    let desktop = None;
+    let desktop = desktop.or_else(|| virtual_desktop.as_ref().map(desk::desk_params));
     let reload = {
         let settings = settings.clone();
         #[cfg(target_os = "linux")]
@@ -179,7 +186,8 @@ pub(crate) fn serve(notify: signal::Notifier, attach: impl FnOnce(Wake<Control>)
     receive_signals(signals, control, reload)?;
     signal::run(signal::Params {
         cfg, view_only: false, desktop, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
-        notify, settings, workspace: Some(Arc::new(Local::default())), admin: None, devices: config::dir().ok(),
+        // A phone running the app reaches no other devices.
+        notify, settings, workspace: Some(workspace), admin: None, devices: if cfg!(target_os = "linux") { config::dir().ok() } else { None },
     }, requests)
 }
 

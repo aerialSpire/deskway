@@ -4,18 +4,22 @@ import android.app.UiAutomation
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import com.deskway.host.control.ControlService
+import com.deskway.host.control.NotificationService
 import org.junit.rules.ExternalResource
 
 /**
- * Turns the app's accessibility service on through the shell for a test, as the person would in
- * Settings (emulator only), waits until it is connected, and restores the setting afterwards.
+ * Turns the app's accessibility service (and with [notifications], its notification access) on
+ * through the shell for a test, as the person would in Settings (emulator only), waits until it
+ * is connected, and restores the settings afterwards.
  */
-class AccessibilityOn : ExternalResource() {
+class AccessibilityOn(private val notifications: Boolean = false) : ExternalResource() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val automation: UiAutomation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
     private var before = ""
+    private val listener = "${instrumentation.targetContext.packageName}/${NotificationService::class.java.name}"
 
-    private fun shell(command: String): String =
+    /** Runs a shell command as the emulator's shell user. */
+    fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).bufferedReader().readText().trim()
 
     /** The connected service. */
@@ -26,9 +30,14 @@ class AccessibilityOn : ExternalResource() {
         shell("settings put secure enabled_accessibility_services ${instrumentation.targetContext.packageName}/${ControlService::class.java.name}")
         shell("settings put secure accessibility_enabled 1")
         service
+        if (notifications) {
+            shell("cmd notification allow_listener $listener")
+            waitFor("notification listener") { NotificationService.instance.value }
+        }
     }
 
     override fun after() {
+        if (notifications) shell("cmd notification disallow_listener $listener")
         shell(if (before.isEmpty() || before == "null") "settings delete secure enabled_accessibility_services" else "settings put secure enabled_accessibility_services $before")
     }
 }

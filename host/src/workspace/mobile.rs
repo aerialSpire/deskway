@@ -20,4 +20,19 @@ pub enum MobileOp {
         #[serde(default)]
         filter: Option<String>,
     },
+    /// The notifications shown now, or a reply to one of them (`key` from the list).
+    Notifications {
+        action: NotificationAction,
+        #[serde(default)]
+        key: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum NotificationAction {
+    List,
+    Reply,
 }

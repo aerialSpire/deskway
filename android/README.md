@@ -15,17 +15,18 @@ service), notifications (notification listener) and the permission screens.
 
 | What works | Needs |
 | --- | --- |
-| Online, terminal in the app's sandbox | Signed in, host started |
-| Control: taps, gestures, typing (any language), Back/Home/Recents, opening apps | The Deskway accessibility service |
-| Screenshots, element tree | The accessibility service |
-| Live view | Screen recording consent; Android asks each time it starts |
-| Notifications: read and reply | Notification access |
+| Online, terminal and AI file/program tools in the app's sandbox | Signed in, host started |
+| Control (browser input, AI `click`/`type`/`key`/…): taps, gestures, typing in any language, Back/Home/Recents | The Deskway accessibility service |
+| Screenshots, `ui_tree`/`ui_act`, `windows`, `app_open` | The accessibility service |
+| Live view (the browser's desk) | Screen recording consent; Android asks each time it starts |
+| `notifications` (list, reply) | Notification access |
+| `clipboard_set`, `app_list` | Nothing more |
 | Files from the phone | Picked in the app (system file picker); copied to Downloads in the host's home |
 
-The program's server connection, sign-in, terminal and file tools run as on Linux. The phone's
-screen and input reach sessions through `android::Device` (host/src/platform/android/device.rs),
-the host's `Platform` for Android; the session side that offers the desk on Android is not
-enabled yet, so controllers do not see live view or control from this app today.
+What the host offers follows the permissions: browsers see the desk only while screen recording
+is allowed and input only while the accessibility service is on. Android lets no app read the
+clipboard from the background, quit another app, move windows, install apps or read the system
+log without ADB, so those tools are not offered (`TOOLS` in host/src/platform/android/mod.rs).
 
 Protected screens (FLAG_SECURE) and the lock screen come out black in live view and refuse
 screenshots; the system's own consent dialogs are never clicked by the app.
@@ -61,7 +62,7 @@ Keep the keystore: updates must be signed with the same key.
   editing, scrolling): `./gradlew testDebugUnitTest`. The host's side of the contract:
   `cargo +1.95.0 test -p deskway-host platform::android`.
 - On an emulator (API 30+, x86_64 host program built): `./gradlew connectedDebugAndroidTest`.
-  It runs the host program from the native library folder in `bridge-selftest` mode (one
-  session over the bridge without a server), encodes a private virtual display and checks the
+  It runs the host program from the native library folder in `bridge-selftest` mode (a desk
+  session and AI tools through the host's gate, over the bridge without a server), encodes a private virtual display and checks the
   key frames, and turns the accessibility service on through the shell to tap and type into the
   app's own sign-in form. Screen recording consent cannot be automated and is not covered.

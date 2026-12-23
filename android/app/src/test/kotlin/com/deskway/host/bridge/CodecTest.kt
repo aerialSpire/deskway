@@ -17,29 +17,33 @@ class CodecTest {
     fun everyHostLineDecodes() {
         val decoded = lines("host").map { Codec.decode(it.toString()) }
         assertEquals(HostMessage.Status(false, "Cannot reach the server"), decoded[1])
-        assertEquals(HostMessage.VideoStart(1280, 720, 30, 2_000_000), decoded[2])
+        assertEquals(HostMessage.VideoStart(720, 1600, 30, 2_000_000), decoded[2])
         assertEquals(HostMessage.Touch(TouchAction.DOWN, 0.25, 0.75), decoded[7])
         assertEquals(HostMessage.Text("你好, hello"), decoded[9])
-        assertEquals(HostMessage.Nav(NavAction.RECENTS), decoded[11])
-        assertEquals(HostMessage.Launch("l1", "com.android.settings"), decoded[15])
-        assertEquals(18, decoded.map { it::class }.toSet().size)
+        assertEquals(HostMessage.Key(31, 4096), decoded[10])
+        assertEquals(HostMessage.Act("u1", 1, "set_value", "Wi-Fi"), decoded[13])
+        assertEquals(HostMessage.Clipboard("c1", "复制 copy"), decoded[15])
+        assertEquals(HostMessage.Launch("l1", "com.android.settings"), decoded[17])
+        assertEquals(20, decoded.map { it::class }.toSet().size)
     }
 
     @Test
     fun everyAppMessageEncodesAsItsLine() {
         val messages = listOf(
-            AppMessage.Hello(VERSION, "Pixel 9", 35),
-            AppMessage.State(accessibility = true, projection = false, notifications = true),
+            AppMessage.Hello(VERSION, "Pixel 9", 35, 42),
+            AppMessage.State(accessibility = true, projection = false, notifications = true, width = 1080, height = 2400),
             AppMessage.Capture(720, 1600),
             AppMessage.CaptureEnded,
             AppMessage.Frame(true, byteArrayOf(0, 0, 0, 1, 0x67, 0x42, 0, 0)),
             AppMessage.Snapshot("s1", 216, 480, byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte(), 0, 0x10)),
             AppMessage.Failed("s2", Failure.PROTECTED),
+            AppMessage.Failed("u2", Failure.GONE),
             AppMessage.Done("d1"),
             AppMessage.Tree("t1", listOf(
-                UiNode(0, "android.widget.FrameLayout", null, null, intArrayOf(0, 0, 1080, 2400), clickable = false, editable = false, focused = false),
-                UiNode(1, "android.widget.EditText", "Search", "Search box", intArrayOf(40, 200, 1040, 320), clickable = true, editable = true, focused = true),
+                UiNode(0, "android.widget.FrameLayout", null, null, intArrayOf(0, 0, 1080, 2400), clickable = false, editable = false, enabled = true, focused = false),
+                UiNode(1, "android.widget.EditText", "Search", "Search box", intArrayOf(40, 200, 1040, 320), clickable = true, editable = true, enabled = true, focused = true),
             )),
+            AppMessage.Front("f1", "com.android.settings"),
             AppMessage.Apps("a1", listOf(AppEntry("com.android.settings", "Settings"))),
             AppMessage.Notifications("n1", listOf(
                 NotificationEntry("0|com.example|1|null|10123", "com.example", "Ana", "Lunch?", 1766448000000, replyable = true),

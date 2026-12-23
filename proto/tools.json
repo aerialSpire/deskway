@@ -274,7 +274,7 @@
         "properties": {
           "keys": {
             "type": "string",
-            "description": "Keys joined by +: modifiers (ctrl, shift, alt, cmd or win) and one key (a letter, a digit, Enter, Escape, Tab, Backspace, Delete, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1 to F12)."
+            "description": "Keys joined by +: modifiers (ctrl, shift, alt, cmd or win) and one key (a letter, a digit, Enter, Escape, Tab, Backspace, Delete, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1 to F12). On a phone or tablet also back, home_screen, recents, power, volume_up and volume_down."
           }
         },
         "required": [
@@ -992,6 +992,37 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "notifications",
+      "annotations": {"title": "Read and answer notifications"},
+      "devices": "phones",
+      "screen": "none",
+      "needs_user": false,
+      "level": "full",
+      "description": "A phone or tablet's notifications as they are shown now (app, title, text, time, and whether it can be answered), or a reply sent through one that can: list them, then reply with its key. Notifications can hold personal data and messages from any app; a reply is sent as the person.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list", "reply"],
+            "description": "list the notifications, or reply to one."
+          },
+          "key": {
+            "type": "string",
+            "description": "For reply: the notification's key, as list gives it."
+          },
+          "text": {
+            "type": "string",
+            "description": "For reply: what to send."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
       }
     },
     {

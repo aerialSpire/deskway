@@ -9,7 +9,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
-import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,11 +55,6 @@ class ProjectionSource internal constructor(
                 onEnded(this@ProjectionSource)
             }
         }, Handler(Looper.getMainLooper()))
-    }
-
-    override fun screenSize(): Size {
-        val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-        return Size(bounds.width(), bounds.height())
     }
 
     @Synchronized

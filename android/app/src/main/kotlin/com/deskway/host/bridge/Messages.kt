@@ -9,15 +9,15 @@ import org.json.JSONObject
  * over a local socket, its type in "t". The host's side is host/src/platform/android/bridge.rs;
  * both sides change together and [VERSION] says which they speak.
  */
-const val VERSION = 1
+const val VERSION = 2
 
 /** What the host program asks of the app. */
 sealed interface HostMessage {
     data class Hello(val version: Int) : HostMessage
     /** Whether the host reaches its server, and why not when it does not. */
     data class Status(val online: Boolean, val problem: String?) : HostMessage
-    /** Start encoding the screen; [maxWidth]/[maxHeight] bound the size (0: unbounded). */
-    data class VideoStart(val maxWidth: Int, val maxHeight: Int, val fps: Int, val bitrate: Int) : HostMessage
+    /** Start encoding the screen at exactly this size (the host chose it for the viewer). */
+    data class VideoStart(val width: Int, val height: Int, val fps: Int, val bitrate: Int) : HostMessage
     data object VideoStop : HostMessage
     data object Keyframe : HostMessage
     data class Bitrate(val bps: Int) : HostMessage
@@ -26,12 +26,16 @@ sealed interface HostMessage {
     data class Touch(val action: TouchAction, val x: Double, val y: Double) : HostMessage
     data class Scroll(val x: Double, val y: Double, val dx: Double, val dy: Double) : HostMessage
     data class Text(val text: String) : HostMessage
-    /** An editing key by its `KeyboardEvent.code` (Enter, Backspace, arrows …). */
-    data class Key(val code: String) : HostMessage
-    data class Nav(val action: NavAction) : HostMessage
+    /** One key press: an Android keycode with Android meta state (modifiers held). */
+    data class Key(val code: Int, val meta: Int) : HostMessage
     /** Answer [AppMessage.Done] once everything sent before has been carried out. */
     data class Done(val id: String) : HostMessage
     data class Tree(val id: String) : HostMessage
+    /** Does [action] (`invoke`, `set_value` …) to element [node] of the latest tree answered. */
+    data class Act(val id: String, val node: Int, val action: String, val value: String?) : HostMessage
+    /** The app in front. */
+    data class Front(val id: String) : HostMessage
+    data class Clipboard(val id: String, val text: String) : HostMessage
     data class Apps(val id: String) : HostMessage
     data class Launch(val id: String, val pkg: String) : HostMessage
     data class Notifications(val id: String) : HostMessage
@@ -40,14 +44,14 @@ sealed interface HostMessage {
 
 enum class TouchAction(val wire: String) { DOWN("down"), MOVE("move"), UP("up") }
 
-enum class NavAction(val wire: String) { BACK("back"), HOME("home"), RECENTS("recents"), NOTIFICATIONS("notifications") }
-
 /** Why a request under an id could not be answered. */
 enum class Failure(val wire: String) {
     /** The permission it needs is not granted. */
     UNAVAILABLE("unavailable"),
     /** The screen shows protected content (FLAG_SECURE) or the lock screen. */
     PROTECTED("protected"),
+    /** The element asked for is no longer on screen. */
+    GONE("gone"),
     /** It was tried and did not work. */
     FAILED("failed"),
 }
@@ -60,6 +64,7 @@ data class UiNode(
     val bounds: IntArray,
     val clickable: Boolean,
     val editable: Boolean,
+    val enabled: Boolean,
     val focused: Boolean,
 )
 
@@ -76,9 +81,10 @@ data class NotificationEntry(
 
 /** What the app tells the host program. */
 sealed interface AppMessage {
-    data class Hello(val version: Int, val model: String, val sdk: Int) : AppMessage
-    /** The permissions in effect now. */
-    data class State(val accessibility: Boolean, val projection: Boolean, val notifications: Boolean) : AppMessage
+    /** [level]: the highest H.264 level_idc the phone's encoder has. */
+    data class Hello(val version: Int, val model: String, val sdk: Int, val level: Int) : AppMessage
+    /** The permissions in effect now, and the screen's size in pixels as it is turned now. */
+    data class State(val accessibility: Boolean, val projection: Boolean, val notifications: Boolean, val width: Int, val height: Int) : AppMessage
     /** The encoder runs at this size. */
     data class Capture(val width: Int, val height: Int) : AppMessage
     /** Screen projection ended (the person stopped it, or it was revoked): no more frames. */
@@ -89,6 +95,7 @@ sealed interface AppMessage {
     data class Failed(val id: String, val why: Failure) : AppMessage
     data class Done(val id: String) : AppMessage
     data class Tree(val id: String, val nodes: List<UiNode>) : AppMessage
+    data class Front(val id: String, val pkg: String?) : AppMessage
     data class Apps(val id: String, val apps: List<AppEntry>) : AppMessage
     data class Notifications(val id: String, val list: List<NotificationEntry>) : AppMessage
     /** The person stopped the host. */
@@ -108,7 +115,7 @@ object Codec {
             when (val t = o.getString("t")) {
                 "hello" -> HostMessage.Hello(o.getInt("v"))
                 "status" -> HostMessage.Status(o.getBoolean("online"), o.optStringOrNull("problem"))
-                "video_start" -> HostMessage.VideoStart(o.getInt("max_w"), o.getInt("max_h"), o.getInt("fps"), o.getInt("bitrate"))
+                "video_start" -> HostMessage.VideoStart(o.getInt("w"), o.getInt("h"), o.getInt("fps"), o.getInt("bitrate"))
                 "video_stop" -> HostMessage.VideoStop
                 "keyframe" -> HostMessage.Keyframe
                 "bitrate" -> HostMessage.Bitrate(o.getInt("bps"))
@@ -116,10 +123,12 @@ object Codec {
                 "touch" -> HostMessage.Touch(o.enumOf("action", TouchAction.entries) { it.wire }, o.getDouble("x"), o.getDouble("y"))
                 "scroll" -> HostMessage.Scroll(o.getDouble("x"), o.getDouble("y"), o.getDouble("dx"), o.getDouble("dy"))
                 "text" -> HostMessage.Text(o.getString("text"))
-                "key" -> HostMessage.Key(o.getString("code"))
-                "nav" -> HostMessage.Nav(o.enumOf("action", NavAction.entries) { it.wire })
+                "key" -> HostMessage.Key(o.getInt("code"), o.getInt("meta"))
                 "done" -> HostMessage.Done(o.getString("id"))
                 "tree" -> HostMessage.Tree(o.getString("id"))
+                "act" -> HostMessage.Act(o.getString("id"), o.getInt("node"), o.getString("action"), o.optStringOrNull("value"))
+                "front" -> HostMessage.Front(o.getString("id"))
+                "clipboard" -> HostMessage.Clipboard(o.getString("id"), o.getString("text"))
                 "apps" -> HostMessage.Apps(o.getString("id"))
                 "launch" -> HostMessage.Launch(o.getString("id"), o.getString("package"))
                 "notifications" -> HostMessage.Notifications(o.getString("id"))
@@ -134,8 +143,10 @@ object Codec {
     fun encode(message: AppMessage): String {
         val o = when (message) {
             is AppMessage.Hello -> typed("hello").put("v", message.version).put("model", message.model).put("sdk", message.sdk)
+                .put("level", message.level)
             is AppMessage.State -> typed("state").put("accessibility", message.accessibility)
                 .put("projection", message.projection).put("notifications", message.notifications)
+                .put("w", message.width).put("h", message.height)
             is AppMessage.Capture -> typed("capture").put("w", message.width).put("h", message.height)
             AppMessage.CaptureEnded -> typed("capture_ended")
             is AppMessage.Frame -> typed("frame").put("key", message.key).put("data", base64(message.data))
@@ -146,8 +157,10 @@ object Codec {
             is AppMessage.Tree -> typed("tree").put("id", message.id).put("nodes", JSONArray(message.nodes.map { n ->
                 JSONObject().put("depth", n.depth).put("class", n.cls).putOpt("text", n.text)
                     .putOpt("desc", n.description).put("bounds", JSONArray(n.bounds.toList()))
-                    .put("clickable", n.clickable).put("editable", n.editable).put("focused", n.focused)
+                    .put("clickable", n.clickable).put("editable", n.editable).put("enabled", n.enabled)
+                    .put("focused", n.focused)
             }))
+            is AppMessage.Front -> typed("front").put("id", message.id).putOpt("package", message.pkg)
             is AppMessage.Apps -> typed("apps").put("id", message.id).put("apps", JSONArray(message.apps.map {
                 JSONObject().put("package", it.pkg).put("label", it.label)
             }))

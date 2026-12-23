@@ -2,6 +2,8 @@ package com.deskway.host.capture
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecInfo.CodecProfileLevel as L
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Bundle
 import android.os.Handler
@@ -13,9 +15,6 @@ import java.util.concurrent.TimeUnit
 
 /** Where the encoder's input surface gets the screen from. */
 interface ScreenSource {
-    /** The screen's size in pixels, as it is now. */
-    fun screenSize(): Size
-
     /** Shows the screen on [surface] at [size] until [detach]. */
     fun attach(surface: Surface, size: Size)
     fun detach()
@@ -23,27 +22,19 @@ interface ScreenSource {
 
 data class Size(val width: Int, val height: Int)
 
-/**
- * Fits [source] into a box of [boxLong] × [boxShort] pixels whichever way it is turned (0: no
- * bound), keeping its shape; sides are multiples of [align], as hardware encoders want.
- */
-fun fitSize(source: Size, boxLong: Int, boxShort: Int, align: Int = 16): Size {
-    val portrait = source.height > source.width
-    val long = maxOf(source.width, source.height).toLong()
-    val short = minOf(source.width, source.height).toLong()
-    // The scale as a fraction num/den, the smallest of 1 and each bound's (exact, no rounding drift).
-    var num = 1L
-    var den = 1L
-    for ((bound, side) in listOf(boxLong.toLong() to long, boxShort.toLong() to short)) {
-        if (bound in 1 until side && bound * den < num * side) {
-            num = bound
-            den = side
-        }
-    }
-    fun aligned(side: Long) = maxOf(align.toLong(), side * num / den / align * align).toInt()
-    val (w, h) = aligned(long) to aligned(short)
-    return if (portrait) Size(h, w) else Size(w, h)
-}
+/** MediaCodec's AVC level constants and the `level_idc` each is. */
+private val LEVEL_IDC = mapOf(
+    L.AVCLevel1 to 10, L.AVCLevel1b to 9, L.AVCLevel11 to 11, L.AVCLevel12 to 12, L.AVCLevel13 to 13,
+    L.AVCLevel2 to 20, L.AVCLevel21 to 21, L.AVCLevel22 to 22, L.AVCLevel3 to 30, L.AVCLevel31 to 31,
+    L.AVCLevel32 to 32, L.AVCLevel4 to 40, L.AVCLevel41 to 41, L.AVCLevel42 to 42, L.AVCLevel5 to 50,
+    L.AVCLevel51 to 51, L.AVCLevel52 to 52, L.AVCLevel6 to 60, L.AVCLevel61 to 61, L.AVCLevel62 to 62,
+)
+
+/** The highest H.264 `level_idc` an encoder on this phone has (0: none found). */
+fun encoderLevel(): Int = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+    .filter { it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes }
+    .flatMap { it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).profileLevels.asList() }
+    .maxOfOrNull { LEVEL_IDC[it.level] ?: 0 } ?: 0
 
 /**
  * H.264 from a [ScreenSource] through MediaCodec. Key frames come only when asked for; on a
@@ -60,11 +51,10 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
 
     private var running: Running? = null
 
-    /** Starts encoding; returns the encoded size. A running encoder is replaced. */
+    /** Starts encoding at [size] (the host chose it, `video::size`). A running encoder is replaced. */
     @Synchronized
-    fun start(maxWidth: Int, maxHeight: Int, fps: Int, bitrate: Int): Size {
+    fun start(size: Size, fps: Int, bitrate: Int) {
         stop()
-        val size = fitSize(source.screenSize(), maxOf(maxWidth, maxHeight), minOf(maxWidth, maxHeight))
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate.coerceAtLeast(MIN_BITRATE))
@@ -108,7 +98,6 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
             throw e
         }
         running = run
-        return size
     }
 
     @Synchronized

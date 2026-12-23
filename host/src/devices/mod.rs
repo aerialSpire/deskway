@@ -14,7 +14,8 @@ use crate::display::DisplayInfo;
 use crate::platform::{Platform, Router};
 use crate::workspace::Workspace;
 
-mod android;
+// Its key names are shared with the Android app host (`platform::android`).
+pub(crate) mod android;
 pub mod ids;
 
 pub use android::Android;

@@ -22,15 +22,3 @@ class AccessUnitsTest {
         assertArrayEquals(p, next.data)
     }
 }
-
-class FitSizeTest {
-    @Test
-    fun fitsTheBoxWhicheverWayTheScreenIsTurnedAndAligns() {
-        assertEquals("unbounded", Size(1072, 2400), fitSize(Size(1080, 2400), 0, 0))
-        assertEquals("a landscape box holds a portrait screen turned", Size(864, 1920), fitSize(Size(1080, 2400), 1920, 1080))
-        assertEquals(Size(528, 1200), fitSize(Size(1080, 2400), 1200, 1200))
-        assertEquals("exact scale, no drift below the bound", Size(1280, 576), fitSize(Size(2400, 1080), 1280, 720))
-        assertEquals("never upscaled", Size(720, 1280), fitSize(Size(720, 1280), 3840, 2160))
-        assertEquals("never below one block", Size(16, 16), fitSize(Size(1080, 2400), 20, 10))
-    }
-}

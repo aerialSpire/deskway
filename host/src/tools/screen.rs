@@ -209,6 +209,13 @@ fn code(name: &str) -> Option<String> {
         "pageup" => "PageUp",
         "pagedown" => "PageDown",
         "insert" => "Insert",
+        // A phone's or tablet's own keys, as the codes keyboards have for them.
+        "back" => "BrowserBack",
+        "home_screen" => "BrowserHome",
+        "recents" => "LaunchApp1",
+        "power" => "Power",
+        "volume_up" => "AudioVolumeUp",
+        "volume_down" => "AudioVolumeDown",
         _ => "",
     };
     if !named.is_empty() {
@@ -301,6 +308,9 @@ mod tests {
         assert_eq!(p("alt+F4").unwrap(), "AltLeft↓ F4↓ F4↑ AltLeft↑");
         assert_eq!(p("cmd+space").unwrap(), "MetaLeft↓ Space↓ Space↑ MetaLeft↑");
         assert_eq!(p("7").unwrap(), "Digit7↓ Digit7↑");
+        assert_eq!(p("back").unwrap(), "BrowserBack↓ BrowserBack↑", "a phone's keys");
+        assert_eq!(p("recents").unwrap(), "LaunchApp1↓ LaunchApp1↑");
+        assert_eq!(p("home").unwrap(), "Home↓ Home↑", "home stays the editing key");
         for bad in ["ctrl+", "hyper+x", "F13", "ab"] {
             assert!(p(bad).is_err(), "{bad}");
         }

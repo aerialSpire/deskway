@@ -12,7 +12,7 @@ use crate::auth::ClientIdentity;
 pub mod apps;
 pub mod elements;
 mod desktop;
-mod mobile;
+pub(crate) mod mobile;
 mod files;
 pub(crate) mod terminal_path;
 mod local;
@@ -188,7 +188,7 @@ pub type Answer = Result<Value, WorkError>;
 
 /// What a workspace answers for a kind of request it does not carry out. The tools behind them
 /// are not offered there, so only a confused caller sees it.
-fn unsupported() -> WorkError {
+pub(crate) fn unsupported() -> WorkError {
     WorkError::new(Code::Failed, "this device does not do that", "Call devices to see which tools it has.")
 }
 

@@ -104,7 +104,7 @@ fn keycode(keycode: Keycode, down: bool, meta_state: u32) -> Vec<ControlMessage>
     vec![ControlMessage::InjectKeycode { action: if down { KeyAction::Down } else { KeyAction::Up }, keycode, repeat: 0, meta_state }]
 }
 
-fn modifier(code: &str) -> Option<u32> {
+pub(crate) fn modifier(code: &str) -> Option<u32> {
     Some(match code {
         "ShiftLeft" | "ShiftRight" => meta::SHIFT_ON,
         "ControlLeft" | "ControlRight" => meta::CTRL_ON,
@@ -115,8 +115,9 @@ fn modifier(code: &str) -> Option<u32> {
 }
 
 /// The Android key for a `KeyboardEvent.code`. Phones' own keys use the codes keyboards have for
-/// them: BrowserBack, BrowserHome, LaunchApp1 (recent apps), Power and the volume keys.
-fn android_key(code: &str) -> Option<Keycode> {
+/// them: BrowserBack, BrowserHome, LaunchApp1 (recent apps), Power and the volume keys. The
+/// Android app host (`platform::android`) uses the same names.
+pub(crate) fn android_key(code: &str) -> Option<Keycode> {
     let k = match code {
         "BrowserBack" => Keycode::BACK,
         "BrowserHome" => Keycode::HOME,

@@ -201,6 +201,9 @@ pub enum Control {
     DevicesChanged,
     /// The pinned local server announced itself while signaling was offline.
     ServerAnnounced,
+    /// What the desk offers changed (the Android app's permissions): the hello says it again.
+    #[cfg(target_os = "android")]
+    DeskChanged,
     #[cfg(target_os = "macos")]
     ClearAccount(AccountCleanupReply),
     #[cfg(desktop_host)]
@@ -1478,6 +1481,8 @@ impl Host {
             Control::Report => self.report(),
             Control::DevicesChanged => self.status_changed(),
             Control::ServerAnnounced => {}
+            #[cfg(target_os = "android")]
+            Control::DeskChanged => self.hello_pending = true,
             #[cfg(target_os = "macos")]
             Control::ClearAccount(reply) => {
                 let workspaces = self.account_workspaces();

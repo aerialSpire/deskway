@@ -1,7 +1,11 @@
 package com.deskway.host
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.deskway.host.bridge.AppEntry
@@ -12,12 +16,16 @@ import com.deskway.host.bridge.HostMessage
 import com.deskway.host.bridge.TouchAction
 import com.deskway.host.capture.AccessUnits
 import com.deskway.host.capture.ScreenEncoder
+import com.deskway.host.capture.ScreenSize
 import com.deskway.host.capture.ScreenSource
+import com.deskway.host.capture.Size
 import com.deskway.host.control.ControlService
 import com.deskway.host.control.NotificationService
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,13 +56,14 @@ class HostSession(
     private var encoder: ScreenEncoder? = null
     private var wanted: HostMessage.VideoStart? = null
     private var touch: Touch? = null
+    private val screenSize = ScreenSize(context)
 
     /** A touch in progress: its points so far and when it began. */
     private class Touch(val points: MutableList<Pair<Double, Double>>, val start: Long)
 
     init {
-        combine(ControlService.instance, screen, NotificationService.instance) { control, source, listener ->
-            AppMessage.State(control != null, source != null, listener != null)
+        combine(ControlService.instance, screen, NotificationService.instance, screenSize.size) { control, source, listener, size ->
+            AppMessage.State(control != null, source != null, listener != null, size.width, size.height)
         }.distinctUntilChanged().onEach(::send).launchIn(scope)
         screen.onEach { source -> synchronized(this) { restartVideo(source) } }.launchIn(scope)
     }
@@ -88,12 +97,20 @@ class HostSession(
             is HostMessage.Touch -> input.execute { touch(message) }
             is HostMessage.Scroll -> input.execute { control()?.gesture(scrollPath(message), SCROLL_MS) }
             is HostMessage.Text -> input.execute { control()?.type(message.text) }
-            is HostMessage.Key -> input.execute { control()?.key(message.code) }
-            is HostMessage.Nav -> input.execute { control()?.navigate(message.action) }
+            is HostMessage.Key -> input.execute { control()?.key(message.code, message.meta) }
             is HostMessage.Done -> input.execute { send(AppMessage.Done(message.id)) }
             is HostMessage.Tree -> queries.execute {
                 send(control()?.let { AppMessage.Tree(message.id, it.tree()) } ?: AppMessage.Failed(message.id, Failure.UNAVAILABLE))
             }
+            is HostMessage.Act -> input.execute {
+                val control = control()
+                val why = if (control == null) Failure.UNAVAILABLE else control.act(message.node, message.action, message.value)
+                send(if (why == null) AppMessage.Done(message.id) else AppMessage.Failed(message.id, why))
+            }
+            is HostMessage.Front -> queries.execute {
+                send(control()?.let { AppMessage.Front(message.id, it.front()) } ?: AppMessage.Failed(message.id, Failure.UNAVAILABLE))
+            }
+            is HostMessage.Clipboard -> input.execute { answer(message.id, setClipboard(message.text)) }
             is HostMessage.Apps -> queries.execute { send(AppMessage.Apps(message.id, apps())) }
             is HostMessage.Launch -> input.execute { answer(message.id, launch(message.pkg)) }
             is HostMessage.Notifications -> queries.execute {
@@ -123,7 +140,8 @@ class HostSession(
         }
         val next = ScreenEncoder(source) { frame: AccessUnits.Frame -> send(AppMessage.Frame(frame.key, frame.data)) }
         try {
-            val size = next.start(want.maxWidth, want.maxHeight, want.fps, want.bitrate)
+            val size = Size(want.width, want.height)
+            next.start(size, want.fps, want.bitrate)
             encoder = next
             send(AppMessage.Capture(size.width, size.height))
         } catch (e: Exception) {
@@ -165,6 +183,16 @@ class HostSession(
             .sortedBy { it.label.lowercase() }
     }
 
+    /** Android lets any app put text on the clipboard; only reading it is kept from the background. */
+    private fun setClipboard(text: String): Boolean {
+        val done = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Deskway", text))
+            done.countDown()
+        }
+        return done.await(CLIPBOARD_WAIT_S, TimeUnit.SECONDS)
+    }
+
     private fun launch(pkg: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return control()?.launch(intent) ?: false
@@ -173,6 +201,7 @@ class HostSession(
     /** Stops video and everything queued. */
     fun close() {
         scope.cancel()
+        screenSize.close()
         synchronized(this) {
             wanted = null
             restartVideo(null)
@@ -184,6 +213,7 @@ class HostSession(
     private companion object {
         const val TAG = "HostSession"
         const val SCROLL_MS = 300L
+        const val CLIPBOARD_WAIT_S = 5L
     }
 }
 

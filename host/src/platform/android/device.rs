@@ -3,30 +3,43 @@
 //! as on every platform ([`obeyed`]); the app carries out whatever it is sent.
 //!
 //! A touch screen has no pointer of its own: the primary button pressed, moved and released is
-//! one touch; the secondary and middle buttons are Back and Home, as other Android remote tools
-//! map them. The app has no lock, sound, clipboard or file channel through this path.
+//! one touch; the secondary and middle buttons are Back and Home, as for devices reached over ADB
+//! (`devices::android::input`, whose key names this shares). The app has no lock, sound,
+//! clipboard or file channel through this path.
 
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 
 use super::annexb;
-use super::bridge::{AppMessage, Failure, HostMessage, NavAction, TouchAction};
+use super::bridge::{AppMessage, Failure, HostMessage, TouchAction};
+use crate::devices::android::input::{android_key, modifier};
 use crate::display::DisplayInfo;
 use crate::platform::{obeyed, take, Bytes, Call, Constraints, Forward, Hand, PlatformEvent};
+use crate::video::size::{self, Level};
 
 /// The one display, as sessions name it.
 const SCREEN: &str = "screen";
 /// The longer side of a device-list preview.
 const THUMB_MAX: u32 = 480;
 
+/// Android keycodes of the phone's own keys the middle and secondary buttons press.
+const KEYCODE_HOME: u32 = 3;
+const KEYCODE_BACK: u32 = 4;
+
 pub struct Device {
     out: Sender<HostMessage>,
     events: Sender<PlatformEvent>,
+    /// The highest level the phone's encoder has.
+    encoder: Level,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
+    /// The screen in pixels as the app last reported it (0 until it has).
+    screen: (u32, u32),
+    /// The modifier keys held, as Android meta state.
+    meta: u32,
     owner: Option<String>,
     ai: Vec<String>,
     /// The session and generation frames go to, while video runs.
@@ -65,15 +78,40 @@ impl State {
         }
     }
 
-    fn video_start(&self) -> HostMessage {
-        let (max_w, max_h) = if self.view.max_w > 0 { (self.view.max_w, self.view.max_h) } else { (self.view.w, self.view.h) };
-        HostMessage::VideoStart { max_w, max_h, fps: self.view.fps, bitrate: self.bitrate }
-    }
+}
+
+/// The one display of a screen of `w`×`h` pixels.
+fn display(w: u32, h: u32) -> DisplayInfo {
+    DisplayInfo { id: SCREEN.into(), x: 0, y: 0, w: w as i32, h: h as i32, primary: true }
 }
 
 impl Device {
-    pub fn new(out: Sender<HostMessage>, events: Sender<PlatformEvent>) -> Device {
-        Device { out, events, state: Mutex::new(State::default()) }
+    /// `encoder_level`: the `level_idc` the app reported for its encoder (an unknown one counts as
+    /// level 3.1, which every Android encoder has).
+    pub fn new(out: Sender<HostMessage>, events: Sender<PlatformEvent>, encoder_level: u8) -> Device {
+        let encoder = Level::from_idc(encoder_level).or(Level::from_idc(31)).expect("level 3.1 exists");
+        Device { out, events, encoder, state: Mutex::new(State::default()) }
+    }
+
+    /// The size to encode at for the viewer's constraints, like every platform's (`video::size`).
+    fn encoding(&self, s: &State) -> HostMessage {
+        let e = size::choose((s.screen.0 as usize, s.screen.1 as usize), &s.view, self.encoder);
+        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, bitrate: s.bitrate.min(e.max_bitrate) }
+    }
+
+    /// The screen's size changed (or became known): sessions see the display; video that runs is
+    /// encoded afresh for it.
+    pub fn screen(&self, w: u32, h: u32) {
+        let mut s = self.state.lock().unwrap();
+        if s.screen == (w, h) {
+            return;
+        }
+        s.screen = (w, h);
+        let _ = self.events.send(PlatformEvent::DisplaysChanged(vec![display(w, h)]));
+        if s.capture.is_some() {
+            s.awaiting_key = true;
+            self.send(self.encoding(&s));
+        }
     }
 
     fn send(&self, message: HostMessage) {
@@ -102,9 +140,10 @@ impl Device {
         };
         match message {
             AppMessage::Capture { w, h } => {
-                let screen = DisplayInfo { id: SCREEN.into(), x: 0, y: 0, w: w as i32, h: h as i32, primary: true };
+                let screen = display(s.screen.0, s.screen.1);
                 update(&s, PlatformEvent::Capturing { list: vec![screen.clone()], current: screen });
-                update(&s, PlatformEvent::EncodedSize { w, h, max_bitrate: s.bitrate });
+                let max_bitrate = size::choose((w as usize, h as usize), &Constraints::default(), self.encoder).max_bitrate;
+                update(&s, PlatformEvent::EncodedSize { w, h, max_bitrate });
                 update(&s, PlatformEvent::CaptureAvailable(true));
             }
             AppMessage::CaptureEnded => update(&s, PlatformEvent::CaptureAvailable(false)),
@@ -151,19 +190,6 @@ fn take_id(ids: &mut Vec<String>, id: &str) -> bool {
     ids.len() != before
 }
 
-/// What a key pressed means on the phone: a navigation, an editing key, or nothing.
-fn key(code: &str) -> Option<HostMessage> {
-    let nav = |action| Some(HostMessage::Nav { action });
-    match code {
-        "BrowserBack" => nav(NavAction::Back),
-        "BrowserHome" => nav(NavAction::Home),
-        "Enter" | "NumpadEnter" | "Backspace" | "Delete" | "Tab" | "Escape" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown" => {
-            Some(HostMessage::Key { code: code.into() })
-        }
-        _ => None,
-    }
-}
-
 impl Forward for Device {
     fn forward(&self, call: Call) {
         let mut s = self.state.lock().unwrap();
@@ -187,7 +213,7 @@ impl Forward for Device {
                     s.view = view;
                     s.bitrate = bitrate;
                     s.awaiting_key = true;
-                    self.send(s.video_start());
+                    self.send(self.encoding(&s));
                 }
             }
             Call::VideoPause { .. } => self.stop_video(&mut s),
@@ -208,7 +234,7 @@ impl Forward for Device {
                 s.view = Constraints { w, h, max_w, max_h, fps, level };
                 if s.capture.is_some() {
                     s.awaiting_key = true;
-                    self.send(s.video_start());
+                    self.send(self.encoding(&s));
                 }
             }
             Call::Thumbnails { on } => {
@@ -245,17 +271,20 @@ impl Forward for Device {
                         self.send(pointer.touch(if down { TouchAction::Down } else { TouchAction::Up }));
                     }
                 }
-                1 if down => self.send(HostMessage::Nav { action: NavAction::Home }),
-                2 if down => self.send(HostMessage::Nav { action: NavAction::Back }),
+                1 if down => self.send(HostMessage::Key { code: KEYCODE_HOME, meta: 0 }),
+                2 if down => self.send(HostMessage::Key { code: KEYCODE_BACK, meta: 0 }),
                 _ => {}
             },
             Call::Wheel { dx, dy, .. } => {
                 let pointer = *s.pointer(hand);
                 self.send(HostMessage::Scroll { x: pointer.x, y: pointer.y, dx, dy });
             }
-            Call::Key { code, down: true, .. } => {
-                if let Some(message) = key(&code) {
-                    self.send(message);
+            Call::Key { code, down, .. } => {
+                if let Some(bit) = modifier(&code) {
+                    s.meta = if down { s.meta | bit } else { s.meta & !bit };
+                } else if let Some(key) = android_key(&code).filter(|_| down) {
+                    // The app presses and releases it: one press per key down.
+                    self.send(HostMessage::Key { code: key.0, meta: s.meta });
                 }
             }
             Call::Char { ch, mods, .. } => {
@@ -275,9 +304,9 @@ impl Forward for Device {
                 let _ = self.events.send(PlatformEvent::ClipboardAnnounced { gen, why: Some(wire::types::ClipboardError::Unsupported) });
             }
 
-            // A key's release, relative motion, the drawn pointer, display choice and modifier
+            // Relative motion, the drawn pointer, display choice and modifier
             // state have nothing to act on with touch; the rest is not offered on the phone.
-            Call::Key { .. } | Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. } | Call::SyncKeys { .. }
+            Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. } | Call::SyncKeys { .. }
             | Call::NetworkBehind { .. } | Call::Audio { .. } | Call::ClipboardShare { .. } | Call::ClipboardProvide { .. } | Call::FileMessage { .. } | Call::FileData { .. }
             | Call::AutoLock { .. } | Call::AutoStart { .. } | Call::SyncServerRoot {} => {}
         }
@@ -294,7 +323,10 @@ mod tests {
     fn device() -> (Device, Receiver<HostMessage>, Receiver<PlatformEvent>) {
         let (out, sent) = channel();
         let (events, reported) = channel();
-        (Device::new(out, events), sent, reported)
+        let device = Device::new(out, events, 42);
+        device.screen(1080, 2400);
+        let _ = reported.try_recv();
+        (device, sent, reported)
     }
 
     fn view() -> Constraints {
@@ -325,7 +357,8 @@ mod tests {
         assert!(sent.try_recv().is_err(), "nobody holds the phone yet");
         d.desk_claim("s1".into());
         d.video_start("s1".into(), 1, view(), None, 2_000_000, false);
-        assert_eq!(sent.try_recv().unwrap(), HostMessage::VideoStart { max_w: 1920, max_h: 1080, fps: 30, bitrate: 2_000_000 });
+        // The portrait screen fitted into the 1280×720 viewport, as `video::size` chooses.
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 324, h: 720, fps: 30, bitrate } if bitrate <= 2_000_000));
         for data in [P, IDR, P] {
             assert!(d.receive(frame(data)).is_none());
         }
@@ -336,6 +369,9 @@ mod tests {
             d.receive(frame(data));
         }
         assert_eq!(frames(&reported), [IDR.to_vec()], "frames wait for the key frame asked for");
+        d.screen(2400, 1080);
+        assert_eq!(reported.try_recv().unwrap(), PlatformEvent::DisplaysChanged(vec![display(2400, 1080)]));
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 1280, h: 576, .. }), "turned: encoded afresh");
     }
 
     #[test]
@@ -353,8 +389,8 @@ mod tests {
             HostMessage::Touch { action: TouchAction::Down, x: 0.25, y: 1.0 },
             HostMessage::Touch { action: TouchAction::Move, x: 0.5, y: 0.5 },
             HostMessage::Touch { action: TouchAction::Up, x: 0.5, y: 0.5 },
-            HostMessage::Nav { action: NavAction::Back },
-            HostMessage::Nav { action: NavAction::Home },
+            HostMessage::Key { code: KEYCODE_BACK, meta: 0 },
+            HostMessage::Key { code: KEYCODE_HOME, meta: 0 },
         ]);
     }
 
@@ -381,16 +417,21 @@ mod tests {
         d.text("ai", "你好".into());
         d.char_key("ai", "c".into(), Mods { shift: false, ctrl: true, alt: false, meta: false });
         d.key("ai", "Enter".into(), true);
-        d.key("ai", "KeyA".into(), true);
-        d.key("ai", "BrowserBack".into(), true);
+        d.key("ai", "Enter".into(), false);
+        d.key("ai", "ControlLeft".into(), true);
+        d.key("ai", "KeyC".into(), true);
+        d.key("ai", "ControlLeft".into(), false);
+        d.key("ai", "F13".into(), true);
+        d.key("ai", "LaunchApp1".into(), true);
         d.keyframe("ai");
         d.input_done("ai", "d1".into());
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
             HostMessage::Text { text: "你好".into() },
-            HostMessage::Key { code: "Enter".into() },
-            HostMessage::Nav { action: NavAction::Back },
+            HostMessage::Key { code: 66, meta: 0 },
+            HostMessage::Key { code: 31, meta: 4096 },
+            HostMessage::Key { code: 187, meta: 0 },
             HostMessage::Done { id: "d1".into() },
-        ]);
+        ], "keys by the names devices over ADB use; Ctrl held as meta state");
         assert!(d.receive(AppMessage::Done { id: "d1".into() }).is_none());
         assert_eq!(reported.try_recv().unwrap(), PlatformEvent::InputDone { id: "d1".into() });
     }

@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -15,7 +16,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import com.deskway.host.bridge.Failure
-import com.deskway.host.bridge.NavAction
 import com.deskway.host.bridge.UiNode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -75,15 +75,6 @@ class ControlService : AccessibilityService() {
         return dispatched && done.await(durationMs + GESTURE_GRACE_MS, TimeUnit.MILLISECONDS) && completed
     }
 
-    fun navigate(action: NavAction): Boolean = performGlobalAction(
-        when (action) {
-            NavAction.BACK -> GLOBAL_ACTION_BACK
-            NavAction.HOME -> GLOBAL_ACTION_HOME
-            NavAction.RECENTS -> GLOBAL_ACTION_RECENTS
-            NavAction.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS
-        },
-    )
-
     /** The input connection of the field being edited, where the system grants one (Android 13+). */
     private fun connection() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         inputMethod?.currentInputConnection
@@ -102,12 +93,16 @@ class ControlService : AccessibilityService() {
         return setText(field, edit.insert(text))
     }
 
-    /** Presses an editing key by its `KeyboardEvent.code`. */
-    fun key(code: String): Boolean {
-        val keyCode = KEY_CODES[code] ?: return false
+    /**
+     * Presses an Android key with [meta] held. The phone's own keys are the system's global
+     * actions (no app may inject them); others go to the field being edited.
+     */
+    fun key(keyCode: Int, meta: Int): Boolean {
+        GLOBAL_KEYS[keyCode]?.let { return performGlobalAction(it) }
         connection()?.let {
-            it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-            it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            val now = SystemClock.uptimeMillis()
+            it.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+            it.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
             return true
         }
         val field = focusedField() ?: return false
@@ -141,7 +136,7 @@ class ControlService : AccessibilityService() {
         false
     }
 
-    /** One JPEG of the screen at most [max] pixels on its longer side, or why there is none. */
+    /** One JPEG of the screen at most [max] pixels wide, or why there is none. */
     fun screenshot(executor: Executor, max: Int, answer: (Shot?, Failure?) -> Unit) {
         takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
@@ -149,7 +144,7 @@ class ControlService : AccessibilityService() {
                 val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                 buffer.close()
                 if (hardware == null) return answer(null, Failure.FAILED)
-                val scale = minOf(1.0, max.toDouble() / maxOf(hardware.width, hardware.height))
+                val scale = minOf(1.0, max.toDouble() / hardware.width)
                 val w = maxOf(1, (hardware.width * scale).toInt())
                 val h = maxOf(1, (hardware.height * scale).toInt())
                 val scaled = Bitmap.createScaledBitmap(hardware.copy(Bitmap.Config.ARGB_8888, false), w, h, true)
@@ -169,11 +164,41 @@ class ControlService : AccessibilityService() {
 
     class Shot(val width: Int, val height: Int, val jpeg: ByteArray)
 
+    /** The package of the app in front, if a window is active. */
+    fun front(): String? = rootInActiveWindow?.packageName?.toString()
+
+    /** The elements of the latest [tree], by their place in it: what [act] acts on. */
+    @Volatile private var latest: List<AccessibilityNodeInfo> = emptyList()
+
+    /**
+     * Does a `ui_act` action to element [index] of the latest tree; null when done, or why not.
+     * `invoke` and `toggle` click it, or the nearest element around it that takes clicks (a
+     * label inside a list row); `set_value` sets the text of an editable element.
+     */
+    fun act(index: Int, action: String, value: String?): Failure? {
+        val node = latest.getOrNull(index)?.takeIf { it.refresh() } ?: return Failure.GONE
+        val clickable = generateSequence(node) { it.parent }.firstOrNull { it.isClickable }
+        val done = when (action) {
+            "invoke", "toggle" -> clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            "select" -> node.performAction(AccessibilityNodeInfo.ACTION_SELECT) || clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            "focus" -> node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) || node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+            "expand" -> node.performAction(AccessibilityNodeInfo.ACTION_EXPAND)
+            "collapse" -> node.performAction(AccessibilityNodeInfo.ACTION_COLLAPSE)
+            "set_value" -> value != null && node.isEditable && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            })
+            else -> false
+        }
+        return if (done) null else Failure.FAILED
+    }
+
     /** The elements of the windows on screen, depth first; password text is left out. */
     fun tree(): List<UiNode> {
         val nodes = mutableListOf<UiNode>()
+        val infos = mutableListOf<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo, depth: Int) {
             if (nodes.size >= MAX_NODES) return
+            infos += node
             val bounds = Rect().also(node::getBoundsInScreen)
             nodes += UiNode(
                 depth = depth,
@@ -183,11 +208,13 @@ class ControlService : AccessibilityService() {
                 bounds = intArrayOf(bounds.left, bounds.top, bounds.right, bounds.bottom),
                 clickable = node.isClickable,
                 editable = node.isEditable,
+                enabled = node.isEnabled,
                 focused = node.isFocused,
             )
             for (i in 0 until node.childCount) node.getChild(i)?.let { visit(it, depth + 1) }
         }
         windows.mapNotNull { it.root }.forEach { visit(it, 0) }
+        latest = infos
         return nodes
     }
 
@@ -201,21 +228,12 @@ class ControlService : AccessibilityService() {
         private const val JPEG_QUALITY = 70
         private const val MAX_NODES = 2_000
 
-        private val KEY_CODES = mapOf(
-            "Enter" to KeyEvent.KEYCODE_ENTER,
-            "NumpadEnter" to KeyEvent.KEYCODE_ENTER,
-            "Backspace" to KeyEvent.KEYCODE_DEL,
-            "Delete" to KeyEvent.KEYCODE_FORWARD_DEL,
-            "Tab" to KeyEvent.KEYCODE_TAB,
-            "Escape" to KeyEvent.KEYCODE_ESCAPE,
-            "ArrowLeft" to KeyEvent.KEYCODE_DPAD_LEFT,
-            "ArrowRight" to KeyEvent.KEYCODE_DPAD_RIGHT,
-            "ArrowUp" to KeyEvent.KEYCODE_DPAD_UP,
-            "ArrowDown" to KeyEvent.KEYCODE_DPAD_DOWN,
-            "Home" to KeyEvent.KEYCODE_MOVE_HOME,
-            "End" to KeyEvent.KEYCODE_MOVE_END,
-            "PageUp" to KeyEvent.KEYCODE_PAGE_UP,
-            "PageDown" to KeyEvent.KEYCODE_PAGE_DOWN,
+        /** Android keycodes of the phone's own keys, and the global action each is. */
+        private val GLOBAL_KEYS = mapOf(
+            KeyEvent.KEYCODE_BACK to GLOBAL_ACTION_BACK,
+            KeyEvent.KEYCODE_HOME to GLOBAL_ACTION_HOME,
+            KeyEvent.KEYCODE_APP_SWITCH to GLOBAL_ACTION_RECENTS,
+            KeyEvent.KEYCODE_POWER to GLOBAL_ACTION_LOCK_SCREEN,
         )
     }
 }

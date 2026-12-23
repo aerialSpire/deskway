@@ -8,7 +8,9 @@ use std::io::{self, BufRead};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 1;
+use crate::workspace::UiAction;
+
+pub const VERSION: u32 = 2;
 
 /// The longest line accepted: a key frame at the highest bitrate, in base64, fits many times.
 const MAX_LINE: u64 = 16 << 20;
@@ -24,23 +26,36 @@ pub enum HostMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<String>,
     },
-    /// Start encoding the screen within `max_w`×`max_h` (0: unbounded).
-    VideoStart { max_w: u32, max_h: u32, fps: u32, bitrate: u32 },
+    /// Start encoding the screen at exactly `w`×`h` (chosen by `video::size` from the screen the
+    /// app reported and the viewer's limits).
+    VideoStart { w: u32, h: u32, fps: u32, bitrate: u32 },
     VideoStop,
     Keyframe,
     Bitrate { bps: u32 },
-    /// One still at most `max` pixels on its longer side, answered `Snapshot` or `Failed`.
+    /// One still at most `max` pixels wide, answered `Snapshot` or `Failed`.
     Snapshot { id: String, max: u32 },
     /// One step of a touch at a position on the screen, 0..1 each way.
     Touch { action: TouchAction, x: f64, y: f64 },
     Scroll { x: f64, y: f64, dx: f64, dy: f64 },
     Text { text: String },
-    /// An editing key by its `KeyboardEvent.code`.
-    Key { code: String },
-    Nav { action: NavAction },
+    /// One key press, as an Android keycode with Android meta state (the modifiers held). Back,
+    /// Home and recent apps are carried out as the system's global actions.
+    Key { code: u32, meta: u32 },
     /// Answered `Done` once everything sent before has been carried out.
     Done { id: String },
     Tree { id: String },
+    /// Does `action` to element `node` of the latest `Tree` answered.
+    Act {
+        id: String,
+        node: u32,
+        action: UiAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+    },
+    /// The app in front: answered `Front`.
+    Front { id: String },
+    /// Puts text on the clipboard: answered `Done` or `Failed`.
+    Clipboard { id: String, text: String },
     Apps { id: String },
     Launch { id: String, package: String },
     Notifications { id: String },
@@ -55,15 +70,6 @@ pub enum TouchAction {
     Up,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum NavAction {
-    Back,
-    Home,
-    Recents,
-    Notifications,
-}
-
 /// Why a request under an id was not answered.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +78,8 @@ pub enum Failure {
     Unavailable,
     /// The screen shows protected content (FLAG_SECURE) or the lock screen.
     Protected,
+    /// The element asked for is no longer on screen.
+    Gone,
     Failed,
 }
 
@@ -87,6 +95,7 @@ pub struct UiNode {
     pub bounds: [i32; 4],
     pub clickable: bool,
     pub editable: bool,
+    pub enabled: bool,
     pub focused: bool,
 }
 
@@ -113,9 +122,10 @@ pub struct NotificationEntry {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum AppMessage {
-    Hello { v: u32, model: String, sdk: u32 },
-    /// The permissions in effect now.
-    State { accessibility: bool, projection: bool, notifications: bool },
+    /// `level`: the highest H.264 level_idc the phone's encoder has.
+    Hello { v: u32, model: String, sdk: u32, level: u8 },
+    /// The permissions in effect now, and the screen's size in pixels as it is turned now.
+    State { accessibility: bool, projection: bool, notifications: bool, w: u32, h: u32 },
     /// The encoder runs at this size.
     Capture { w: u32, h: u32 },
     /// Screen projection ended (stopped by the person or revoked): no more frames.
@@ -125,7 +135,13 @@ pub enum AppMessage {
     Snapshot { id: String, w: u32, h: u32, jpeg: Base64 },
     Failed { id: String, why: Failure },
     Done { id: String },
+    /// The elements on screen, depth first; `Act` names them by their place in this list.
     Tree { id: String, nodes: Vec<UiNode> },
+    Front {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        package: Option<String>,
+    },
     Apps { id: String, apps: Vec<AppEntry> },
     Notifications { id: String, list: Vec<NotificationEntry> },
     /// The person stopped the host.
@@ -198,8 +214,8 @@ mod tests {
     #[test]
     fn the_contract_covers_every_message() {
         let types = |side: &str| lines(side).iter().map(|l| l["t"].as_str().unwrap().to_string()).collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(types("host").len(), 18, "one line per host message");
-        assert_eq!(types("app").len(), 12, "one line per app message");
+        assert_eq!(types("host").len(), 20, "one line per host message");
+        assert_eq!(types("app").len(), 13, "one line per app message");
         for side in ["host", "app"] {
             let hello = lines(side).into_iter().find(|l| l["t"] == "hello").unwrap();
             assert_eq!(hello["v"], VERSION, "the contract is of this version");
