@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::workspace::apps::Window;
 use crate::workspace::elements::{check_value, failed, Budget, Node, UiError};
-use crate::workspace::{Answer, Code, UiAction, WorkError};
+use crate::workspace::{Answer, UiAction, WorkError};
 
 /// A phone has one window as far as AI tools go: the app in front.
 pub const WINDOW: u64 = 1;
@@ -59,6 +59,7 @@ pub fn logs<'a>(lines: impl Iterator<Item = &'a str>, filter: Option<String>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::Code;
 
     #[test]
     fn a_phone_taps_and_types_but_does_not_expand() {

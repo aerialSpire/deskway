@@ -20,6 +20,7 @@ fail() { echo "mac-verify: $*" >&2; exit 1; }
 xcodebuild -version >/dev/null 2>&1 || fail "Xcode is missing or not selected: install it, open it once, then sudo xcode-select -s /Applications/Xcode.app"
 xcrun simctl help >/dev/null 2>&1 || fail "xcrun simctl does not run; open Xcode once to finish its setup"
 command -v cargo >/dev/null || fail "cargo is missing (https://rustup.rs)"
+command -v cmake >/dev/null || fail "cmake is missing (https://cmake.org/download); the host's audio codec is built with it"
 xcodebuild -version | head -1
 
 echo "== unit tests"

@@ -6,7 +6,7 @@ other systems.
 
 ## Simulators (scripted)
 
-On a Mac with Xcode, an iOS simulator runtime and Rust 1.95:
+On a Mac with Xcode, an iOS simulator runtime, Rust 1.95 and CMake:
 
 ```bash
 bash crates/wda/verify/mac-verify.sh

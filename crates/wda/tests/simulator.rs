@@ -42,6 +42,8 @@ fn wda_runs_on_two_simulators_at_once() {
     let udids: Vec<String> = env[0].split(',').map(str::to_string).collect();
     assert_eq!(udids.len(), 2, "DESKWAY_WDA_SIMULATORS holds two UDIDs");
 
+    // First: a simulator just made is busy with itself for minutes, and slow to answer.
+    let (project, derived) = build_for(&udids[0]);
     let devices = simctl::devices().expect("simctl list");
     for udid in &udids {
         let sim = devices.iter().find(|d| &d.udid == udid).expect("simulator listed");
@@ -50,7 +52,6 @@ fn wda_runs_on_two_simulators_at_once() {
         assert!(simctl::data_container(udid, "com.apple.mobileslideshow").expect("data container").is_dir());
     }
 
-    let (project, derived) = build_for(&udids[0]);
     let runs: Vec<_> = udids
         .iter()
         .enumerate()
