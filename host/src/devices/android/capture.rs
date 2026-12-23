@@ -174,16 +174,17 @@ impl Capture {
 
     /// Whether a session is to be started now, for a viewer.
     pub fn start_due(&self, now: Instant) -> bool {
-        match self.running {
-            None => self.retry_at.is_none_or(|at| at <= now),
-            Some(_) => self.at_once || self.restart_at().is_some_and(|at| at <= now),
-        }
+        let wanted = self.running.is_none() || self.at_once || self.restart_at().is_some_and(|at| at <= now);
+        wanted && self.retry_at.is_none_or(|at| at <= now)
     }
 
-    /// When `start_due` or `key_due` may change by time alone.
-    pub fn wake(&self) -> Option<Instant> {
-        let start = if self.running.is_some() { self.restart_at() } else { self.retry_at };
-        let key = self.key_asked.filter(|_| self.key_wanted).map(|at| at + KEY_PAUSE);
+    /// When `start_due` or `key_due` may change by time alone; `starting`: a session is being
+    /// started, so no other one is due.
+    pub fn wake(&self, starting: bool) -> Option<Instant> {
+        let restart = self.running.and_then(|_| self.restart_at());
+        let wanted = !starting && (self.running.is_none() || self.at_once || restart.is_some());
+        let start = if wanted { restart.max(self.retry_at) } else { None };
+        let key = self.key_asked.filter(|_| self.key_wanted && !self.behind).map(|at| at + KEY_PAUSE);
         [start, key].into_iter().flatten().min()
     }
 
@@ -202,9 +203,19 @@ impl Capture {
         if self.running.take().is_some_and(|(_, since)| now - since >= SOUND) {
             self.failures = 0;
         }
+        self.blank = true;
+        self.back_off(now)
+    }
+
+    /// The session meant to replace the running one did not start: that one goes on, and the
+    /// other is tried again after a pause.
+    pub fn not_replaced(&mut self, now: Instant) {
+        self.back_off(now);
+    }
+
+    fn back_off(&mut self, now: Instant) -> Ended {
         let pause = RETRY.get(self.failures).copied();
         self.failures += 1;
-        self.blank = true;
         self.retry_at = Some(now + pause.unwrap_or(RETRY_SLOW));
         if pause.is_some() { Ended::Again } else { Ended::Unavailable }
     }
@@ -299,7 +310,7 @@ mod tests {
         for (what, change, due) in cases {
             let mut c = running(view(1400, 1400), 1_000_000, now);
             change(&mut c, now);
-            assert_eq!(c.wake(), due.map(|d| now + d), "{what}");
+            assert_eq!(c.wake(false), due.map(|d| now + d), "{what}");
             for t in [0, 499, 500, 2999, 3000, 9999, 10_000, 100_000] {
                 assert_eq!(c.start_due(now + ms(t)), due.is_some_and(|d| ms(t) >= d), "{what} after {t} ms");
             }
@@ -311,7 +322,7 @@ mod tests {
         c.rate(400_000, now + ms(2500));
         assert!(!c.start_due(now + ms(5000)) && c.start_due(now + ms(5500)));
         c.started(c.plan(), now + ms(5500));
-        assert_eq!(c.wake(), None, "the new session is what is wanted");
+        assert_eq!(c.wake(false), None, "the new session is what is wanted");
     }
 
     #[test]
@@ -325,7 +336,7 @@ mod tests {
         c.started(c.plan(), now);
         assert!(!c.start_due(now + ms(60_000)));
         c.unwatch();
-        assert!(!c.start_due(now + ms(60_000)) && c.wake().is_none(), "what runs is kept for the next viewer");
+        assert!(!c.start_due(now + ms(60_000)) && c.wake(false).is_none(), "what runs is kept for the next viewer");
         c.watch(view(1080, 2400), 9_000_000, false, now);
         assert!(!c.start_due(now) && c.key_due(now), "the same viewer again needs only a key frame");
     }
@@ -355,8 +366,23 @@ mod tests {
         assert!(c.key_due(now + ms(10_000)));
         c.keyframe();
         c.keyframe();
-        assert_eq!((c.key_due(now + ms(10_999)), c.wake()), (false, Some(now + ms(11_000))));
+        assert_eq!((c.key_due(now + ms(10_999)), c.wake(false)), (false, Some(now + ms(11_000))));
         assert!(c.key_due(now + ms(11_000)) && !c.key_due(now + ms(20_000)));
+    }
+
+    #[test]
+    fn a_session_that_cannot_be_replaced_goes_on() {
+        let now = Instant::now();
+        let mut c = running(view(1080, 2400), 9_000_000, now);
+        assert!(c.passes(true));
+        c.view(view(400, 800), now);
+        let due = now + SIZE_FOR;
+        assert!(c.start_due(due));
+        assert_eq!(c.wake(true), None, "one is being started");
+        c.not_replaced(due);
+        assert!(c.passes(false), "the picture does not stop");
+        assert!(!c.start_due(due) && c.start_due(due + RETRY[0]));
+        assert_eq!(c.wake(false), Some(due + RETRY[0]));
     }
 
     #[test]
@@ -370,11 +396,11 @@ mod tests {
             c.started(c.plan(), now);
         }
         for _ in 0..2 {
-            assert_eq!((c.ended(now), c.wake()), (Ended::Unavailable, Some(now + RETRY_SLOW)));
+            assert_eq!((c.ended(now), c.wake(false)), (Ended::Unavailable, Some(now + RETRY_SLOW)));
         }
         now += RETRY_SLOW;
         c.started(c.plan(), now);
-        assert_eq!((c.ended(now + SOUND), c.wake()), (Ended::Again, Some(now + SOUND + RETRY[0])), "it ran well: a new problem");
+        assert_eq!((c.ended(now + SOUND), c.wake(false)), (Ended::Again, Some(now + SOUND + RETRY[0])), "it ran well: a new problem");
         // A new viewer does not wait for a pause of the last one.
         c.watch(view(1080, 2400), 9_000_000, false, now + SOUND);
         assert!(c.start_due(now + SOUND));

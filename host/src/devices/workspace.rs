@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use crate::workspace::apps::Window;
-use crate::workspace::elements::{failed, Budget, Node, UiError};
+use crate::workspace::elements::{check_value, failed, Budget, Node, UiError};
 use crate::workspace::{Answer, Code, UiAction, WorkError};
 
 /// A phone has one window as far as AI tools go: the app in front.
@@ -35,14 +35,6 @@ pub fn check_action(element: &str, action: UiAction, value: Option<&str>) -> Res
         UiAction::Expand | UiAction::Collapse => Err(ui_failed(element, UiError::Unsupported)),
         _ => check_value(action, value),
     }
-}
-
-/// `set_value` comes with the text to set.
-pub fn check_value(action: UiAction, value: Option<&str>) -> Result<(), WorkError> {
-    if action == UiAction::SetValue && value.is_none() {
-        return Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it."));
-    }
-    Ok(())
 }
 
 /// What `device_info` says of a phone beyond a computer's facts: the system's version, the battery

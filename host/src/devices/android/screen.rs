@@ -183,7 +183,7 @@ impl Worker {
 
     /// When there is something to do by time alone.
     fn wake(&self) -> Option<Instant> {
-        let capture = self.watching.as_ref().and_then(|_| self.capture.wake());
+        let capture = self.watching.as_ref().and_then(|_| self.capture.wake(self.starting.is_some()));
         let queued = self.queue.front().map(|q| q.since + START_WAIT);
         let pause = self.pause.as_ref().map(|p| match p {
             Pause::Paste { until, .. } | Pause::Until(until) => *until,
@@ -277,8 +277,11 @@ impl Worker {
             }
             Err(e) => {
                 eprintln!("Android capture did not start: {e:#}");
-                // One that was to follow a running session leaves that one as it is.
-                self.ended(now);
+                if self.session.is_some() {
+                    self.capture.not_replaced(now);
+                } else {
+                    self.ended(now);
+                }
             }
         }
     }
@@ -295,7 +298,7 @@ impl Worker {
         self.paste_ended(false);
     }
 
-    /// There is no session, or the one meant to replace it failed.
+    /// There is no session.
     fn ended(&mut self, now: Instant) {
         if self.watching.is_none() {
             self.capture.stopped();
@@ -409,7 +412,14 @@ impl Worker {
                     self.leave(now);
                 }
             }
-            Call::AiSessions { sessions } => self.ai = sessions,
+            Call::AiSessions { sessions } => {
+                // Nothing an ended session asked for is still carried out or held.
+                if self.ai.iter().any(|id| !sessions.contains(id)) {
+                    self.forget(Hand::Ai);
+                    self.release(Hand::Ai, now);
+                }
+                self.ai = sessions;
+            }
             Call::VideoStart { session, generation, view, bitrate, behind, .. } if self.owner.as_deref() == Some(session.as_str()) => {
                 self.watch(session, generation, view, bitrate, behind, now);
             }
@@ -464,10 +474,15 @@ impl Worker {
         if self.hand(hand).ready() {
             self.enqueue(hand, Item::Release, now);
         } else {
-            let (dropped, kept): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.queue).into_iter().partition(|q| q.hand == hand);
-            self.queue = kept;
-            dropped.into_iter().for_each(|q| self.fail(q));
+            self.forget(hand);
         }
+    }
+
+    /// Drops what `hand` still waits to do.
+    fn forget(&mut self, hand: Hand) {
+        let (dropped, kept): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.queue).into_iter().partition(|q| q.hand == hand);
+        self.queue = kept;
+        dropped.into_iter().for_each(|q| self.fail(q));
     }
 
     /// Carries out what waits, as far as it can be now.
@@ -860,6 +875,18 @@ mod tests {
         rig.screen.forward(Call::InputDone { session: "ai".into(), id: "ai".into() });
         assert_eq!(rig.until("answer", answered), "ai");
         assert_eq!(rig.noted(), ["finger down", "finger up"]);
+
+        // An AI session that ends lets go of what it holds; what it still waited to do is dropped.
+        rig.phone.lock().unwrap().silent = true;
+        let ai = |text: &str| rig.screen.forward(Call::Text { session: "ai".into(), text: text.into() });
+        rig.screen.forward(Call::Touch { session: "ai".into(), points: vec![wire::types::TouchPoint { id: 0, x: 0.5, y: 0.5 }] });
+        ai("é");
+        ai("dropped");
+        rig.screen.forward(Call::AiSessions { sessions: Vec::new() });
+        rig.say("the person's");
+        rig.done("person");
+        assert_eq!(rig.until("answer", answered), "person");
+        assert_eq!(rig.noted(), ["finger down", "paste é", "finger up", "text the person's"]);
     }
 
     #[test]

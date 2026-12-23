@@ -49,9 +49,6 @@ fn for_this_platform() -> Result<(&'static Artifact, &'static str)> {
     }
 }
 
-/// The port go-ios's tunnel agent reports tunnels on, on 127.0.0.1.
-pub const TUNNEL_INFO_PORT: u16 = 28100;
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct GoIosDevice {
     #[serde(rename = "Udid")]
@@ -103,6 +100,19 @@ pub fn parse_tunnels(json: &[u8]) -> Result<Vec<GoIosTunnel>> {
     serde_json::from_slice(json).map_err(|e| Error::Protocol(format!("go-ios tunnels: {e}")))
 }
 
+/// A device's tunnel, up for as long as this lives. Each has a go-ios agent of its own, on a port
+/// of its own on 127.0.0.1 where go-ios's other commands find it.
+pub struct Tunnel {
+    service: Service,
+    port: u16,
+}
+
+impl Tunnel {
+    pub fn is_running(&mut self) -> bool {
+        self.service.is_running()
+    }
+}
+
 pub struct GoIos {
     binary: PathBuf,
 }
@@ -146,23 +156,24 @@ impl GoIos {
     }
 
     /// Starts go-ios's userspace tunnel for an iOS 17+ device and waits until it is up. The pair
-    /// record go-ios creates is kept in `records`. Runs for as long as the returned service lives.
-    pub fn start_tunnel(&self, udid: &str, records: &Path, timeout: Duration) -> Result<Service> {
+    /// record go-ios creates is kept in `records`.
+    pub fn start_tunnel(&self, udid: &str, records: &Path, timeout: Duration) -> Result<Tunnel> {
+        let port = crate::free_port()?;
         let records = records.to_str().ok_or_else(|| Error::Unsupported("pair record path is not UTF-8".into()))?;
-        let mut cmd = self.command(&["tunnel", "start", "--userspace", &format!("--udid={udid}"), &format!("--pair-record-path={records}"), &format!("--tunnel-info-port={TUNNEL_INFO_PORT}")]);
+        let mut cmd = self.command(&["tunnel", "start", "--userspace", &format!("--udid={udid}"), &format!("--pair-record-path={records}"), &format!("--tunnel-info-port={port}")]);
         let mut service = Service::start(TOOL, &mut cmd)?;
         let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build();
         let deadline = Instant::now() + timeout;
         loop {
             let up = agent
-                .get(&format!("http://127.0.0.1:{TUNNEL_INFO_PORT}/tunnels"))
+                .get(&format!("http://127.0.0.1:{port}/tunnels"))
                 .call()
                 .ok()
                 .and_then(|r| r.into_string().ok())
                 .and_then(|body| parse_tunnels(body.as_bytes()).ok())
                 .is_some_and(|tunnels| tunnels.iter().any(|t| crate::same_udid(&t.udid, udid)));
             if up {
-                return Ok(service);
+                return Ok(Tunnel { service, port });
             }
             if !service.is_running() {
                 // Reads to the end of the output, which gives the typed failure.
@@ -176,14 +187,15 @@ impl GoIos {
     }
 
     /// Starts WebDriverAgent that is already installed on the device (built and signed on a Mac
-    /// with the same signing) and waits until it serves.
-    pub fn run_wda(&self, target: &Target, ports: Ports) -> Result<WdaRun> {
+    /// with the same signing) and waits until it serves. iOS 17 and later need the `tunnel`.
+    pub fn run_wda(&self, target: &Target, ports: Ports, tunnel: Option<&Tunnel>) -> Result<WdaRun> {
         let Target::Device { udid, signing, .. } = target else {
             return Err(Error::Unsupported("go-ios runs WebDriverAgent on real devices; simulators use xcodebuild".into()));
         };
         let runner = format!("{}.xctrunner", signing.runner_bundle_id());
         let mut args = vec!["runwda".to_string(), format!("--bundleid={runner}"), format!("--testrunnerbundleid={runner}"), "--xctestconfig=WebDriverAgentRunner.xctest".into(), format!("--udid={udid}")];
         args.extend(xcodebuild::wda_env(target, ports).into_iter().map(|(k, v)| format!("--env={k}={v}")));
+        args.extend(tunnel.map(|t| format!("--tunnel-info-port={}", t.port)));
         let mut cmd = Command::new(&self.binary);
         cmd.args(&args);
         let mut service = Service::start(TOOL, &mut cmd)?;

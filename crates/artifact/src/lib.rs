@@ -1,11 +1,12 @@
 //! Third-party files Deskway does not ship but fetches when a person first needs them: each is
 //! pinned by version, URL and SHA-256 and checked before anything uses it.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -78,6 +79,19 @@ impl Artifact {
     /// The file in `dir`, downloaded first unless the pinned one is there. A download that does
     /// not match is deleted.
     pub fn fetch(&self, dir: &Path) -> Result<PathBuf> {
+        self.alone(dir, || self.fetch_alone(dir))
+    }
+
+    /// Runs `work` while nobody else in this process fetches or unpacks this file in `dir`: two
+    /// that need it at once would write over each other.
+    fn alone<T>(&self, dir: &Path, work: impl FnOnce() -> T) -> T {
+        static BUSY: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+        let turn = BUSY.lock().unwrap_or_else(|e| e.into_inner()).entry(dir.join(self.name)).or_default().clone();
+        let _turn = turn.lock().unwrap_or_else(|e| e.into_inner());
+        work()
+    }
+
+    fn fetch_alone(&self, dir: &Path) -> Result<PathBuf> {
         if let Some(path) = self.stored(dir) {
             return Ok(path);
         }
@@ -136,10 +150,14 @@ impl Artifact {
     /// The unpacked archive's folder in `dir`, fetched and unpacked first unless it is there. The
     /// folder appears whole or not at all, so an interrupted run is simply repeated.
     pub fn unpack(&self, dir: &Path) -> Result<PathBuf> {
+        self.alone(dir, || self.unpack_alone(dir))
+    }
+
+    fn unpack_alone(&self, dir: &Path) -> Result<PathBuf> {
         if let Some(folder) = self.unpacked(dir) {
             return Ok(folder);
         }
-        let archive = self.fetch(dir)?;
+        let archive = self.fetch_alone(dir)?;
         let folder = self.folder(dir);
         let part = dir.join(format!("{}.unpacking", self.name));
         if part.exists() {
@@ -217,7 +235,13 @@ mod tests {
         assert_eq!(tool.unpacked(dir.path()), None);
         // What an interrupted run left is not taken for the tool.
         fs::create_dir_all(dir.path().join("tool-1.0.zip.unpacking/old")).unwrap();
-        let folder = tool.unpack(dir.path()).unwrap();
+        // Two that need it at once fetch it once: the server answers one request.
+        let folder = std::thread::scope(|s| {
+            let both = [(); 2].map(|()| s.spawn(|| tool.unpack(dir.path()).unwrap()));
+            let [one, other] = both.map(|t| t.join().unwrap());
+            assert_eq!(one, other);
+            one
+        });
         assert_eq!(fs::read(folder.join("tools/run")).unwrap(), b"\x7fELF");
         assert!(!folder.join("old").exists());
         #[cfg(unix)]

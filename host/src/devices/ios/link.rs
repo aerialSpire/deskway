@@ -100,7 +100,8 @@ impl Start {
                         *built = true;
                     }
                 }
-                let ports = Ports { wda: free_port()?, mjpeg: free_port()? };
+                // A simulator shares the Mac's ports.
+                let ports = Ports { wda: wda::free_port()?, mjpeg: wda::free_port()? };
                 let mut run = xcodebuild::run(&project, &target, &derived, ports)?;
                 let url = |p: u16| format!("http://127.0.0.1:{p}");
                 Link::open(Box::new(move || run.is_running()), &url(ports.wda), url(ports.mjpeg), None)
@@ -120,7 +121,7 @@ impl Start {
                 let mut tunnel = if *tunnel { Some(go_ios.start_tunnel(&self.udid, &work.join("pair-records"), READY)?) } else { None };
                 // go-ios starts what is installed; the team only matters for building it.
                 let signing = xcodebuild::Signing { team_id: String::new(), bundle_prefix };
-                let mut run = go_ios.run_wda(&Target::Device { udid: self.udid.clone(), signing }, Ports::default())?;
+                let mut run = go_ios.run_wda(&Target::Device { udid: self.udid.clone(), signing }, Ports::default(), tunnel.as_ref())?;
                 self.over_usb(move || run.is_running() && tunnel.as_mut().is_none_or(|t| t.is_running()), None)
             }
         }
@@ -139,11 +140,6 @@ impl Start {
         };
         Link::open(Box::new(running), &wda_url, mjpeg_url, usb)
     }
-}
-
-/// A loopback port free now, for a simulator's WebDriverAgent (it shares the Mac's ports).
-fn free_port() -> std::io::Result<u16> {
-    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }
 
 /// Why something asked of a device was not done.

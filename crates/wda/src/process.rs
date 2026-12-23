@@ -70,11 +70,24 @@ fn spawn(tool: &'static str, cmd: &mut Command) -> Result<Child> {
     })
 }
 
+/// How much of a command's output is kept: the newest. Only a busy simulator's log is longer.
+const KEPT_BYTES: usize = 16 << 20;
+
 fn drain(mut r: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = r.read_to_end(&mut buf);
-        buf
+        let (mut kept, mut part) = (Vec::new(), vec![0; 64 << 10]);
+        loop {
+            match r.read(&mut part) {
+                Ok(n) if n > 0 => kept.extend_from_slice(&part[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                _ => break,
+            }
+            if kept.len() > 2 * KEPT_BYTES {
+                kept.drain(..kept.len() - KEPT_BYTES);
+            }
+        }
+        kept.drain(..kept.len().saturating_sub(KEPT_BYTES));
+        kept
     })
 }
 
@@ -193,6 +206,14 @@ mod tests {
             c.args(["-c", script]);
             c
         }
+    }
+
+    #[test]
+    fn the_newest_of_a_long_output_is_kept() {
+        let long = std::io::repeat(b'a').take(3 * KEPT_BYTES as u64).chain(&b"end"[..]);
+        let kept = drain(long).join().unwrap();
+        assert_eq!((kept.len(), &kept[kept.len() - 4..]), (KEPT_BYTES, &b"aend"[..]));
+        assert_eq!(drain(&b"short"[..]).join().unwrap(), b"short");
     }
 
     #[test]

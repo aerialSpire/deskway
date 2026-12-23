@@ -8,6 +8,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use crate::error::{Error, Result};
 use crate::plist::Plist;
@@ -19,6 +20,9 @@ const VERSION: u32 = 1;
 const PLIST_MESSAGE: u32 = 8;
 /// No usbmuxd reply is this large; a bigger length is a broken stream.
 const MAX_MESSAGE: u32 = 4 << 20;
+
+/// How long usbmuxd may take to answer a request; what a device sends afterwards may take any time.
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UsbmuxConnection {
@@ -62,6 +66,14 @@ impl Stream {
             #[cfg(unix)]
             Self::Unix(s) => Self::Unix(s.try_clone()?),
         })
+    }
+
+    fn set_read_timeout(&self, wait: Option<Duration>) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.set_read_timeout(wait),
+            #[cfg(unix)]
+            Self::Unix(s) => s.set_read_timeout(wait),
+        }
     }
 
     fn shutdown_write(&self) {
@@ -118,7 +130,9 @@ impl Usbmux {
             #[cfg(unix)]
             Address::Unix(p) => std::os::unix::net::UnixStream::connect(p).map(Stream::Unix),
         };
-        stream.map_err(|_| Error::Problem(Problem::NoUsbmuxd))
+        let stream = stream.map_err(|_| Error::Problem(Problem::NoUsbmuxd))?;
+        stream.set_read_timeout(Some(ANSWER_WAIT))?;
+        Ok(stream)
     }
 
     pub fn devices(&self) -> Result<Vec<UsbmuxDevice>> {
@@ -159,7 +173,10 @@ impl Usbmux {
         send(&mut s, &request("Connect", vec![("DeviceID".into(), Plist::Integer(device.device_id)), ("PortNumber".into(), Plist::Integer(i64::from(port.swap_bytes())))]))?;
         let reply = receive(&mut s)?;
         match reply.get("Number").and_then(Plist::as_int) {
-            Some(0) => Ok(s),
+            Some(0) => {
+                s.set_read_timeout(None)?;
+                Ok(s)
+            }
             Some(3) => Err(Error::Transport(format!("nothing listens on port {port} on the device"))),
             Some(2) => Err(Error::Transport("the device went away".into())),
             other => Err(Error::Protocol(format!("usbmuxd Connect answered {other:?}"))),

@@ -83,11 +83,17 @@ pub fn tree(window: u64, depth: u32, nodes: usize) -> Answer {
 
 #[cfg(desktop_tools)]
 pub fn act(window: u64, element: &str, action: UiAction, value: Option<&str>) -> Answer {
+    check_value(action, value)?;
+    native::act(window, element, action, value).map_err(|e| failed(window, element, e))?;
+    Ok(json!({ "done": action, "element": element }))
+}
+
+/// `set_value` comes with the text to set.
+pub(crate) fn check_value(action: UiAction, value: Option<&str>) -> Result<(), WorkError> {
     if action == UiAction::SetValue && value.is_none() {
         return Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it."));
     }
-    native::act(window, element, action, value).map_err(|e| failed(window, element, e))?;
-    Ok(json!({ "done": action, "element": element }))
+    Ok(())
 }
 
 /// What an AI client is told when an element cannot be found or acted on.

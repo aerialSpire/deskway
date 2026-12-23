@@ -2,6 +2,7 @@
 //! WDA listens on the device; the host reaches it through a USB forward or, for a simulator,
 //! directly on 127.0.0.1. WDA carries out one command at a time, in the order they arrive.
 
+use std::io::Read;
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -18,6 +19,8 @@ pub const DEFAULT_PORT: u16 = 8100;
 /// The longest a command may take besides the time a gesture or typing takes by itself. Building
 /// the UI tree of a busy app is the slowest one.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+/// The largest reply taken: a full screenshot of a large iPad is well below it.
+const MAX_REPLY: u64 = 64 << 20;
 /// The characters a second WDA types (its `maxTypingFrequency`).
 pub const TYPING_RATE: u32 = 60;
 
@@ -126,10 +129,10 @@ impl Wda {
             None => request.call(),
         };
         let text = match reply {
-            Ok(r) => r.into_string().map_err(|e| Error::Transport(e.to_string()))?,
+            Ok(r) => text(r)?,
             // WDA sends WebDriver errors with 4xx and 5xx statuses and a JSON body.
             Err(ureq::Error::Status(code, r)) => {
-                let text = r.into_string().unwrap_or_default();
+                let text = text(r).unwrap_or_default();
                 if serde_json::from_str::<Value>(&text).ok().and_then(|v| wda_error(&v)).is_none() {
                     return Err(Error::Protocol(format!("HTTP {code} for {method} {path}")));
                 }
@@ -143,6 +146,15 @@ impl Wda {
         }
         Ok(v.get("value").cloned().unwrap_or(Value::Null))
     }
+}
+
+fn text(reply: ureq::Response) -> Result<String> {
+    let mut body = Vec::new();
+    reply.into_reader().take(MAX_REPLY + 1).read_to_end(&mut body).map_err(|e| Error::Transport(e.to_string()))?;
+    if body.len() as u64 > MAX_REPLY {
+        return Err(Error::Protocol("the reply is too large".into()));
+    }
+    String::from_utf8(body).map_err(|_| Error::Protocol("the reply is not UTF-8".into()))
 }
 
 fn wda_error(reply: &Value) -> Option<Error> {

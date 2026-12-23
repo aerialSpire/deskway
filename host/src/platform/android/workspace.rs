@@ -111,7 +111,7 @@ impl AppWorkspace {
     }
 
     fn ui_act(&self, element: &str, action: UiAction, value: Option<String>) -> Answer {
-        phone::check_value(action, value.as_deref())?;
+        crate::workspace::elements::check_value(action, value.as_deref())?;
         let named = element.split_once('.').and_then(|(tree, node)| Some((tree.parse().ok()?, node.parse().ok()?)));
         let (tree, node) = named.ok_or_else(|| phone::ui_failed(element, UiError::NoElement))?;
         match self.requests.ask(|id| HostMessage::Act { id, tree, node, action, value }) {

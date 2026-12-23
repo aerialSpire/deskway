@@ -47,6 +47,11 @@ pub struct InstalledApp {
     pub name: String,
 }
 
+/// A loopback port free now, for a tool that is told which one to listen on.
+pub fn free_port() -> std::io::Result<u16> {
+    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
+}
+
 /// The same device whatever form its UDID takes: usbmuxd, devicectl and capture devices differ
 /// in dashes and case.
 pub(crate) fn same_udid(a: &str, b: &str) -> bool {
