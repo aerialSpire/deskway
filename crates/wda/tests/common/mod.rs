@@ -41,12 +41,21 @@ pub fn exercise(label: &str, wda_url: &str, mjpeg_url: &str, usb_udid: Option<&s
     eprintln!("[{label}] screen {:?} @{}x, turned {surface:?}", screen.size, screen.scale);
     assert!(s.screenshot().expect("screenshot").starts_with(&[0x89, b'P', b'N', b'G']), "screenshot is a PNG");
 
-    let tree = s.source().expect("source");
-    assert_eq!(tree.elements[0].kind, "Application");
-    let general = tree.elements.iter().find(|e| e.label.as_deref() == Some("General") && e.visible).expect("Settings shows General").clone();
+    // A new simulator's first app takes a while to draw itself.
+    let drawn = Instant::now() + Duration::from_secs(60);
+    let button = loop {
+        let tree = s.source().expect("source");
+        assert_eq!(tree.elements[0].kind, "Application");
+        // Whichever it is: a simulator speaks the Mac's language.
+        if let Some(button) = tree.elements.iter().find(|e| e.kind == "Button" && e.label.is_some() && e.visible) {
+            break button.clone();
+        }
+        assert!(Instant::now() < drawn, "Settings shows no button: {:?}", tree.elements);
+        std::thread::sleep(Duration::from_millis(500));
+    };
     let now = s.source().expect("source again");
-    assert_eq!(now.find_again(&general).expect("General is found again").rect, general.rect);
-    assert!(matches!(now.get(general.id), Err(wda::Error::StaleSnapshot)), "ids of older snapshots are refused");
+    assert_eq!(now.find_again(&button).expect("the button is found again").rect, button.rect);
+    assert!(matches!(now.get(button.id), Err(wda::Error::StaleSnapshot)), "ids of older snapshots are refused");
 
     let mid = Point { x: surface.size.width / 2.0, y: surface.size.height / 2.0 };
     let at = |dx: f64, dy: f64| Point { x: mid.x + dx, y: mid.y + dy };

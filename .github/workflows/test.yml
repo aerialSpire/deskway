@@ -292,11 +292,13 @@ jobs:
           DESKWAY_TEST_APK_ID: com.deskway.host
           DESKWAY_TEST_APK_TEXT: Sign in to your Deskway server
         run: DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
-      - name: Emulator log
+      - name: The app's failed tests and the emulator's log
         if: failure()
         shell: bash
-        # A step before the emulator may be what failed.
-        run: tail -n 100 "$RUNNER_TEMP/emulator.log" || true
+        # Gradle names no failed test, and a step before the emulator may be what failed.
+        run: |
+          grep -rh -B1 -A20 "<failure" android/app/build/outputs/androidTest-results --include='*.xml' || true
+          tail -n 100 "$RUNNER_TEMP/emulator.log" || true
 
   # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
   # the runner's Xcode. It needs no Apple account and starts no simulator.

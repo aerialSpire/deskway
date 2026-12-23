@@ -65,7 +65,7 @@ test('browser refusals explain the failure instead of announcing success', { tim
       surface.requestPointerLock = refuse;
       stage.style.position = 'relative';
       const bar = window.bar = new DesktopBar({ screen: () => stage, stage });
-      bar.use({ buttons: {} });
+      bar.use({ buttons: {}, keys: [] });
       pointer.lockBtn.hidden = false;
       stage.append(bar.el, pointer.lockBtn);
       pointer.lockBtn.style.marginTop = '60px';
@@ -170,7 +170,7 @@ for (const [action, message] of [
       Object.defineProperty(navigator, 'keyboard', { value: { lock: async () => { attempts++; throw Error(); } } });
       stage.style.position = 'relative';
       const bar = window.bar = new DesktopBar({ screen: () => stage, stage });
-      bar.use({ buttons: {} });
+      bar.use({ buttons: {}, keys: [] });
       stage.append(bar.el);
       document.querySelector('#app').replaceChildren(stage);
     })`);
