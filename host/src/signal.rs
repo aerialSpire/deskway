@@ -629,8 +629,8 @@ impl Host {
         }
     }
 
-    /// Changes what AI clients may do, and tells their sessions. Commands still running on a
-    /// proxied device end with its full level.
+    /// Changes what AI clients may do, and tells their sessions. On a proxied device, commands
+    /// still running end with its full level, and input still under way with the right to act.
     fn change_ai_access(&self, change: impl FnOnce(&mut Access)) {
         let old = gate::read(&self.access).clone();
         let mut new = old.clone();
@@ -643,6 +643,12 @@ impl Host {
         let full = |access: &Access, device: &str| access.levels.get(device) == Some(&types::Level::Full);
         if let Some(devices) = &self.devices {
             devices.stop_programs(|device| full(&old, device) && !full(&new, device));
+            for entry in self.sessions.ai.entries() {
+                let acts = |access: &Access, device: &str| {
+                    !access.paused.contains(&entry.controller) && access.levels.get(device).is_some_and(|level| level.allows(types::Level::Basic))
+                };
+                devices.release_input(&entry.id, |device| acts(&old, device) && !acts(&new, device));
+            }
         }
     }
 
@@ -3361,6 +3367,30 @@ mod tests {
         }
         t.host.on_control(Control::SetRemoteAccess(false));
         stops(3);
+    }
+
+    /// What an AI client still types on a phone ends when it is paused or may only look.
+    #[test]
+    fn input_on_a_phone_ends_with_the_right_to_act() {
+        use crate::devices::testing::{Port, ID};
+        use types::Level::{Basic, Full, View};
+        let mut t = Test::new("phone-input", true, true);
+        let port = Arc::new(Port::default());
+        t.host.devices = Some(crate::devices::Devices::testing(port.clone()));
+        let phone = port.plug();
+        let _claude = t.seated(Seat::Ai, "a1", CLAUDE);
+        let _cursor = t.seated(Seat::Ai, "a2", CURSOR);
+        let released = || std::mem::take(&mut *phone.0.lock().unwrap()).into_iter()
+            .filter_map(|call| if let Call::ReleaseAll { session } = call { Some(session) } else { None }).collect::<Vec<_>>();
+        let level = |t: &Test, level| t.host.change_ai_access(|access| { access.levels.insert(ID.into(), level); });
+        level(&t, Full);
+        level(&t, Basic);
+        assert!(released().is_empty(), "it may still act");
+        t.host.change_ai_access(|access| { access.paused.insert(CLAUDE.into()); });
+        assert_eq!(released(), ["a1"], "the paused client's alone");
+        t.host.change_ai_access(|access| { access.paused.clear(); });
+        level(&t, View);
+        assert_eq!(released(), ["a1", "a2"]);
     }
 
     /// The computer's own browser switch ends the sessions already open, terminals included.

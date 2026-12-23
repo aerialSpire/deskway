@@ -118,6 +118,14 @@ impl Devices {
         *self.ai.lock().unwrap() = sessions;
     }
 
+    /// Ends the input of an AI session still under way on the devices in use that `which` picks:
+    /// typing on an iPhone takes its time.
+    pub fn release_input(&self, session: &str, which: impl Fn(&str) -> bool) {
+        for device in self.providers.iter().flat_map(|p| p.live()).filter(|d| which(&d.id)) {
+            device.platform.release_all(session);
+        }
+    }
+
     /// Ends the commands AI clients run on the devices in use that `which` picks. Each on a
     /// thread of its own: a phone may take a while to answer.
     pub fn stop_programs(&self, which: impl Fn(&str) -> bool) {
