@@ -115,7 +115,7 @@ fn a_simulator_answers_the_host_tools() {
 
     let logs = data("logs", json!({ "lines": 20 }));
     assert!(logs["lines"].as_array().is_some_and(|l| !l.is_empty()));
-    data("key", json!({ "keys": "BrowserHome" }));
+    data("key", json!({ "keys": "home_screen" }));
     data("app_quit", json!({ "name": "com.apple.Preferences" }));
 
     // A tool the device lacks is not offered.
