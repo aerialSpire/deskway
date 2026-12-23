@@ -225,7 +225,7 @@ export class WorkspaceLink {
     }).on('ended', (result) => {
       this.tracks.clear();
       this.connection = this.channel = undefined;
-      this.deskRequest = undefined;
+      this.clearDeskRequest();
       this.deskState = 'closed';
       this.endReason = result.reason;
       if (result.reason === 'ended' && !result.established && this.page.startsWith('=')) {
@@ -260,10 +260,10 @@ export class WorkspaceLink {
     if (!message) return;
     if (message.t === Control.SEND_RATE) this.stats.report(message);
     if (message.t === Control.DESK_OPENED || message.t === Control.DESK_CLOSED || message.t === Control.DESK_REFUSED) {
-      this.deskRequest = undefined;
+      this.clearDeskRequest();
       this.deskState = message.t === Control.DESK_OPENED ? 'open' : message.reason === 'held' ? 'held' : 'closed';
       if (message.t === Control.DESK_REFUSED || ['taken', 'ended'].includes(message.reason)) this.deskWanted = undefined;
-      this.emit('desk', message);
+      if (message.t !== Control.DESK_OPENED || this.deskWanted) this.emit('desk', message);
       this.syncDesk();
     } else this.emit('message', message);
   }
@@ -279,15 +279,36 @@ export class WorkspaceLink {
     this.syncDesk();
   }
 
-  syncDesk() {
-    if (this.connection?.state !== 'active' || !this.channel?.caps || this.deskRequest) return;
-    if (this.deskWanted && this.deskState !== 'open') {
-      if (!this.channel.send({ t: Control.DESK_OPEN, ...this.deskWanted })) return;
-      this.deskRequest = 'open';
-      this.deskState = 'opening';
-    } else if (!this.deskWanted && this.deskState === 'open') {
-      if (this.channel.send({ t: Control.DESK_CLOSE })) this.deskRequest = 'close';
+  clearDeskRequest() {
+    this.deps.timers.clear(this.deskTimer);
+    this.deskTimer = undefined;
+  }
+
+  syncDesk(retry = false) {
+    if (this.connection?.state !== 'active' || !this.channel?.caps || this.deskTimer !== undefined) return;
+    const opening = !!this.deskWanted;
+    if (opening && this.deskState === 'open') return;
+    if (!opening && ['closed', 'held'].includes(this.deskState)) return;
+    this.deskState = opening ? 'opening' : 'closing';
+    this.channel.send(opening ? { t: Control.DESK_OPEN, ...this.deskWanted } : { t: Control.DESK_CLOSE });
+    // A takeover is a single user action, never a standing instruction across retries or reconnects.
+    if (this.deskWanted?.force) {
+      const { force, ...options } = this.deskWanted;
+      this.deskWanted = options;
     }
+    // Media can keep arriving without a seat reply. Reconcile the latest intent on this same peer.
+    this.deskTimer = this.deps.timers.set(() => {
+      this.deskTimer = undefined;
+      if (this.connection?.state !== 'active') return;
+      if (opening !== !!this.deskWanted) return this.syncDesk();
+      if (!retry) return this.syncDesk(true);
+      this.deskState = 'closed';
+      if (opening) {
+        this.deskWanted = undefined;
+        this.channel.send({ t: Control.DESK_CLOSE });
+        this.emit('desk', { t: Control.DESK_REFUSED, why: 'failed' });
+      }
+    }, TIMING.deskReply);
   }
 
   subscribeDetails({ methods, readings }) {

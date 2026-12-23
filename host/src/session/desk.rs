@@ -46,20 +46,27 @@ pub(super) struct Desktop {
     generation: u32,
     strategy: RateStrategy,
     requested: bool,
+    pending_reply: Option<Control>,
     pending_layout: Option<PlatformEvent>,
 }
 
 impl Desktop {
     pub fn new(params: Params) -> Self {
         Self { params, role: None, lossy: None, file: None, generation: 0, strategy: RateStrategy::Standard,
-            requested: false, pending_layout: None }
+            requested: false, pending_reply: None, pending_layout: None }
     }
 
     pub fn request(&mut self) { self.requested = true; }
 
     pub fn owns_desk(&self) -> bool { self.role.is_some() }
 
+    // Only the latest seat state is valid. A close must supersede a grant still waiting for SCTP space.
+    pub fn reply(&mut self, cx: &mut Cx, message: Control) {
+        self.pending_reply = (!cx.try_send_control(&message)).then_some(message);
+    }
+
     pub fn opened(&mut self, cx: &mut Cx, view: View, display: Option<String>, clip_share: bool, activity: DeskActivity) {
+        self.reply(cx, Control::DeskOpened {});
         let fresh = self.role.is_none();
         let desk = self.role.get_or_insert_with(|| Desk::new(&self.params, activity, clip_share, self.generation));
         let View { w, h, max_w, max_h, fps } = view;
@@ -68,7 +75,6 @@ impl Desktop {
         let restart = fresh || desk.held_until.take().is_some();
         desk.lossy = self.lossy;
         desk.file_ch = self.file;
-        send_message(cx.rtc, cx.control(), &Control::DeskOpened {});
         if !self.requested {
             self.close(cx);
             return;
@@ -86,7 +92,7 @@ impl Desktop {
         if let Some(desk) = &mut self.role {
             if desk.hold(cx, Instant::now()) {
                 cx.update(SessionUpdate::DeskHeld(self.params.session.clone()));
-                send_message(cx.rtc, cx.control(), &Control::DeskClosed { reason: DeskCloseReason::Held, by: None });
+                self.reply(cx, Control::DeskClosed { reason: DeskCloseReason::Held, by: None });
             }
         }
     }
@@ -162,6 +168,12 @@ impl Desktop {
     }
 
     pub fn before_wait(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
+        if let Some(reply) = self.pending_reply.take() { self.reply(cx, reply); }
+        let retry = self.pending_reply.as_ref().map(|_| Instant::now() + Duration::from_millis(50));
+        self.poll_desk(cx, queued).into_iter().chain(retry).min()
+    }
+
+    fn poll_desk(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
         let desk = self.role.as_mut()?;
         desk.files.flush(cx.rtc, desk.file_ch);
         if let Some(until) = desk.held_until {

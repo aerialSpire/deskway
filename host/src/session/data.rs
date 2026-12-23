@@ -200,16 +200,10 @@ impl Data {
         if !live.unlocking { live.unlock_reply = Some(reply(UnlockResult::Unavailable)); }
     }
 
-    fn send_workspace(cx: &mut Cx, message: &Control) -> bool {
-        let bytes = serde_json::to_vec(message).unwrap();
-        cx.control().and_then(|id| cx.rtc.channel(id))
-            .is_some_and(|mut channel| channel.write(false, &bytes).unwrap_or(false))
-    }
-
     fn sync_workspace(&mut self, cx: &mut Cx) -> Option<Instant> {
         #[cfg(desktop_host)]
         if let Some(reply) = &self.live.unlock_reply {
-            if !Self::send_workspace(cx, reply) {
+            if !cx.try_send_control(reply) {
                 return Some(Instant::now() + Duration::from_millis(50));
             }
             self.live.unlock_reply = None;
@@ -245,7 +239,7 @@ impl Data {
             Some(Reason::ViewOnly) => Some(WorkspaceRefusal::ViewOnly),
             Some(_) => Some(WorkspaceRefusal::NoUserSession),
         };
-        if Self::send_workspace(cx, &Control::WorkspaceAccess { reason: reason_value, account: access.account.clone() }) {
+        if cx.try_send_control(&Control::WorkspaceAccess { reason: reason_value, account: access.account.clone() }) {
             live.published = Some(access);
             retry
         } else {

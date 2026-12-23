@@ -134,8 +134,9 @@ impl Role for Browser {
 
     fn desk_message(&mut self, cx: &mut Cx, message: Control) {
         #[cfg(desktop_host)]
-        if matches!(message, Control::DeskClosed { .. }) {
-            if let Some(desk) = &mut self.desktop { desk.end(); }
+        if let Some(desk) = &mut self.desktop {
+            if matches!(message, Control::DeskClosed { .. }) { desk.end(); }
+            return desk.reply(cx, message);
         }
         send_message(cx.rtc, cx.control(), &message);
     }

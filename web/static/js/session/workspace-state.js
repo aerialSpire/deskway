@@ -8,6 +8,7 @@ export const TIMING = Object.freeze({
   latency: 2_000,      // Give the display time to settle between readings.
   showBusy: 300,       // Hide brief negotiations and path flaps.
   deadline: 30_000,    // Match the host's negotiation and ICE recovery deadlines.
+  deskReply: 5_000,    // Wait for a seat reply before retrying on the live control channel.
   iceRefresh: 1_000,   // Use existing relay credentials if signaling is slow.
   retry: Object.freeze([1_000, 2_000, 5_000, 10_000, 30_000]), // Rebuild promptly, then back off.
   wakeProbe: 1_000,    // Give the current path one sample to prove it still works.
