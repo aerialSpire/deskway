@@ -14,9 +14,9 @@ use serde_json::{json, Value};
 
 use super::screen::Screen;
 use super::ScrcpyServer;
-use crate::devices::workspace::{self as phone, ui_failed};
+use crate::devices::workspace::{self as phone, ui_failed, Element};
 use crate::workspace::apps::App;
-use crate::workspace::elements::{Budget, Node, UiError};
+use crate::workspace::elements::{Node, UiError};
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, MobileOp, Op, UiAction, WorkError, Workspace, READ_MOST};
 
 /// How long a tap has to move the focus before text is typed into it.
@@ -163,9 +163,7 @@ impl AndroidWorkspace {
 
     fn ui_tree(&self, depth: u32, max_nodes: usize) -> Answer {
         let tree = self.dump()?;
-        let answer = phone::ui_tree(depth, max_nodes, |budget| {
-            tree.elements.iter().filter(|e| e.parent.is_none()).filter_map(|e| node(&tree, e.id, 1, budget)).collect()
-        });
+        let answer = phone::ui_tree(depth, max_nodes, tree.elements.iter().map(element));
         *self.tree.lock().unwrap() = Some(tree);
         answer
     }
@@ -211,19 +209,12 @@ fn current_size(displays: &str) -> Option<(i32, i32)> {
     Some((w.parse().ok()?, h.parse().ok()?))
 }
 
-/// One element and as many of its children as the budget allows.
-fn node(tree: &UiTree, id: ElementId, depth: u32, budget: &mut Budget) -> Option<Node> {
-    if depth > budget.depth || !budget.take() {
-        return None;
-    }
-    let e = tree.get(id)?;
-    let role = e.class.rsplit('.').next().unwrap_or(&e.class).to_string();
+fn element(e: &adb::Element) -> Element {
     let name = if e.text.is_empty() { e.content_desc.clone() } else { e.text.clone() };
-    let children = e.children.iter().filter_map(|c| node(tree, *c, depth + 1, budget)).collect();
-    Some(Node {
-        id: e.id.to_string(), role, name, value: None,
+    Element::android(e.depth, &e.class, e.clickable || e.scrollable || e.editable(), Node {
+        id: e.id.to_string(), name,
         x: e.bounds.left, y: e.bounds.top, w: e.bounds.right - e.bounds.left, h: e.bounds.bottom - e.bounds.top,
-        disabled: !e.enabled, focused: e.focused, children,
+        disabled: !e.enabled, focused: e.focused, ..Node::default()
     })
 }
 

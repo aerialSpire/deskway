@@ -118,7 +118,11 @@ impl Wda {
     pub fn create_session(&self) -> Result<Session> {
         let v = self.call("POST", "/session", Some(json!({"capabilities": {"alwaysMatch": {}}})), COMMAND_TIMEOUT)?;
         let id = v.get("sessionId").and_then(Value::as_str).ok_or_else(|| Error::Protocol("no sessionId".into()))?;
-        Ok(Session { wda: self.clone(), id: id.to_string() })
+        let session = Session { wda: self.clone(), id: id.to_string() };
+        // WDA would wait for the app to stand still before and after each touch, seconds long in
+        // one that never does (a video, a spinner). Who touches it sees the screen.
+        session.post("/appium/settings", json!({ "settings": { "waitForIdleTimeout": 0, "animationCoolOffTimeout": 0 } }))?;
+        Ok(session)
     }
 
     /// One command; returns the reply's `value`, or the WebDriver error it carries.
@@ -316,6 +320,7 @@ fn typing(text: &str) -> (Vec<String>, Duration) {
 mod tests {
     use super::*;
     use crate::test_support::{FakeServer, Reply, Request};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     fn ok(value: Value) -> Reply {
@@ -333,11 +338,13 @@ mod tests {
     /// it was sent there.
     fn session(answer: impl Fn(&Request, &str) -> Option<Reply> + Send + Sync + 'static) -> (FakeServer, Session, Sent) {
         let sent = Arc::new(Mutex::new(Vec::new()));
-        let log = sent.clone();
+        let created = Arc::new(AtomicBool::new(false));
+        let (log, ready) = (sent.clone(), created.clone());
         let server = FakeServer::start(move |req| match req.path.strip_prefix("/session/S1") {
             Some(path) => {
                 log.lock().unwrap().push((format!("{} {path}", req.method), req.json()));
-                answer(req, path).unwrap_or_else(|| failure(404, "unknown command"))
+                // The settings a session starts with.
+                if ready.load(Ordering::SeqCst) { answer(req, path).unwrap_or_else(|| failure(404, "unknown command")) } else { ok(Value::Null) }
             }
             None if req.path == "/status" => ok(json!({"ready": true, "state": "success"})),
             None if req.path == "/session" => ok(json!({"sessionId": "S1", "capabilities": {"device": "iphone"}})),
@@ -346,6 +353,9 @@ mod tests {
         let wda = Wda::new(&server.url());
         wda.wait_ready(Duration::from_secs(5)).unwrap();
         let session = wda.create_session().unwrap();
+        created.store(true, Ordering::SeqCst);
+        let first = std::mem::take(&mut *sent.lock().unwrap());
+        assert_eq!(first, [("POST /appium/settings".to_string(), json!({"settings": {"waitForIdleTimeout": 0, "animationCoolOffTimeout": 0}}))], "no touch waits for the app");
         (server, session, sent)
     }
 

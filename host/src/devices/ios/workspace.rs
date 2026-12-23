@@ -21,9 +21,9 @@ use wda::{Finger, WdaCode, WdaElement};
 use super::discover::Kind;
 use super::files;
 use super::link::{Connection, Failure, Link};
-use crate::devices::workspace::{self as phone, ui_failed};
+use crate::devices::workspace::{self as phone, ui_failed, Element};
 use crate::workspace::apps::App;
-use crate::workspace::elements::{Budget, Node, UiError};
+use crate::workspace::elements::{Node, UiError};
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op, UiAction, WorkError, Workspace};
 
 /// How long a tool waits for a WebDriverAgent that is starting.
@@ -61,7 +61,7 @@ impl IosWorkspace {
 
     fn ui_tree(&self, depth: u32, max_nodes: usize) -> Answer {
         let (tree, scale) = self.on_device(|link| Ok((link.session.source()?, link.screen.scale)))?;
-        let answer = phone::ui_tree(depth, max_nodes, |budget| nodes(&tree, scale, budget));
+        let answer = phone::ui_tree(depth, max_nodes, tree.elements.iter().map(|e| element(e, scale)));
         *self.tree.lock().unwrap() = Some(tree);
         answer
     }
@@ -156,8 +156,14 @@ fn focused(link: &Link, tapped: &UiElement) -> wda::Result<Option<WdaElement>> {
     loop {
         if let Some(field) = s.focused()? {
             match s.rect(&field) {
-                Ok(rect) if at.contains(rect.center()) => return Ok(Some(field)),
-                Ok(_) => at = s.source()?.find_again(tapped).map_or(at, |e| e.rect),
+                Ok(rect) => {
+                    if !at.contains(rect.center()) {
+                        at = s.source()?.find_again(tapped).map_or(at, |e| e.rect);
+                    }
+                    if at.contains(rect.center()) {
+                        return Ok(Some(field));
+                    }
+                }
                 Err(wda::Error::Wda { code: WdaCode::StaleElement | WdaCode::NoSuchElement, .. }) => {}
                 Err(e) => return Err(e),
             }
@@ -187,41 +193,20 @@ fn package<'a>(path: &'a str, kind: &Kind) -> Result<&'a Path, WorkError> {
     Ok(file)
 }
 
-/// The UI tree as nested nodes, in pixels of the screen as screenshots have them.
-fn nodes(tree: &UiTree, scale: f64, budget: &mut Budget) -> Vec<Node> {
-    // The flat list is in document order with depths: each element's children follow it.
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); tree.elements.len()];
-    let mut stack: Vec<usize> = Vec::new();
-    let mut roots = Vec::new();
-    for (i, e) in tree.elements.iter().enumerate() {
-        while stack.last().is_some_and(|&p| tree.elements[p].depth >= e.depth) {
-            stack.pop();
-        }
-        match stack.last() {
-            Some(&p) => children[p].push(i),
-            None => roots.push(i),
-        }
-        stack.push(i);
-    }
-    fn node(tree: &UiTree, children: &[Vec<usize>], i: usize, depth: u32, scale: f64, budget: &mut Budget) -> Option<Node> {
-        if depth > budget.depth || !budget.take() {
-            return None;
-        }
-        let e = &tree.elements[i];
-        let px = |v: f64| (v * scale).round() as i32;
-        Some(Node {
-            id: e.id.to_string(),
-            role: e.kind.clone(),
-            name: e.label.clone().or_else(|| e.name.clone()).unwrap_or_default(),
-            value: e.value.clone(),
+/// An element in pixels of the screen, as screenshots have them.
+fn element(e: &UiElement, scale: f64) -> Element {
+    let px = |v: f64| (v * scale).round() as i32;
+    let name = e.label.clone().or_else(|| e.name.clone()).unwrap_or_default();
+    Element {
+        depth: e.depth,
+        wrapper: e.kind == "Other" && name.is_empty() && e.value.is_none(),
+        node: Node {
+            id: e.id.to_string(), role: e.kind.clone(), name, value: e.value.clone(),
             x: px(e.rect.x), y: px(e.rect.y), w: px(e.rect.width), h: px(e.rect.height),
-            disabled: !e.enabled,
             // WebDriverAgent's tree does not say which element has the keyboard.
-            focused: false,
-            children: children[i].iter().filter_map(|&c| node(tree, children, c, depth + 1, scale, budget)).collect(),
-        })
+            disabled: !e.enabled, ..Node::default()
+        },
     }
-    roots.into_iter().filter_map(|r| node(tree, &children, r, 1, scale, budget)).collect()
 }
 
 fn failed(f: Failure) -> WorkError {
@@ -311,24 +296,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_ui_tree_nests_by_depth_in_pixels() {
+    fn elements_are_in_pixels_and_silent_containers_are_wrappers() {
         let tree = UiTree::from_json(&serde_json::from_str(include_str!("../../../../crates/wda/tests/fixtures/source.json")).unwrap()).unwrap();
-        let mut budget = Budget::new(12, 400);
-        let roots = nodes(&tree, 3.0, &mut budget);
-        let app = &roots[0];
-        assert_eq!((app.role.as_str(), app.name.as_str(), app.children.len()), ("Application", "Settings", 2));
-        let window = &app.children[0];
-        let roles: Vec<&str> = window.children.iter().map(|n| n.role.as_str()).collect();
-        assert_eq!(roles, ["NavigationBar", "Cell", "Cell"]);
-        let wifi = &window.children[1];
-        assert_eq!((wifi.name.as_str(), wifi.x, wifi.y, wifi.w, wifi.h), ("Wi-Fi", 0, 600, 1170, 132));
-        assert_eq!(wifi.children[0].value.as_deref(), Some("1"));
-        assert_eq!(wifi.id.parse::<ElementId>().ok().and_then(|id| tree.get(id).ok()).and_then(|e| e.label.clone()).as_deref(), Some("Wi-Fi"), "ids lead back to the snapshot");
-
-        let mut small = Budget::new(2, 400);
-        let shallow = nodes(&tree, 1.0, &mut small);
-        assert!(shallow[0].children.iter().all(|w| w.children.is_empty()), "two levels: the application and its windows");
+        let wifi = tree.elements.iter().find(|e| e.label.as_deref() == Some("Wi-Fi")).unwrap();
+        let Element { wrapper, node, .. } = element(wifi, 3.0);
+        assert_eq!((wrapper, node.name.as_str(), node.x, node.y, node.w, node.h), (false, "Wi-Fi", 0, 600, 1170, 132));
+        assert_eq!(node.id.parse::<ElementId>().ok(), Some(wifi.id), "ids lead back to the snapshot");
+        let other = |label: Option<&str>, value: Option<&str>| UiElement { kind: "Other".into(), name: None, label: label.map(Into::into), value: value.map(Into::into), ..wifi.clone() };
+        assert_eq!([other(None, None), other(Some("Map"), None), other(None, Some("50%"))].map(|e| element(&e, 1.0).wrapper), [true, false, false]);
     }
+
     /// A screen with one row `label` of `kind` at `y`, named by an identifier.
     fn row(kind: &str, label: &str, y: i32) -> Value {
         let row = json!({ "type": kind, "name": label, "label": label, "rect": { "x": 0, "y": y, "width": 390, "height": 44 }, "isVisible": "1", "isEnabled": "1" });

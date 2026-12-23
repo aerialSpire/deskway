@@ -101,7 +101,8 @@ impl Rect {
 pub struct Element {
     pub id: ElementId,
     pub parent: Option<ElementId>,
-    pub children: Vec<ElementId>,
+    /// How many elements it is in.
+    pub depth: u32,
     pub class: String,
     pub package: String,
     pub text: String,
@@ -132,19 +133,19 @@ pub(crate) fn parse_tree(xml: &str, generation: u32) -> Result<UiTree> {
     let rotation = root.attribute("rotation").and_then(|r| r.parse().ok()).unwrap_or(0);
     let mut tree = UiTree { generation, rotation, elements: Vec::new() };
     for node in root.children().filter(|n| n.has_tag_name("node")) {
-        add(&mut tree, node, None);
+        add(&mut tree, node, None, 0);
     }
     Ok(tree)
 }
 
-fn add(tree: &mut UiTree, node: roxmltree::Node, parent: Option<ElementId>) {
+fn add(tree: &mut UiTree, node: roxmltree::Node, parent: Option<ElementId>, depth: u32) {
     let id = ElementId { generation: tree.generation, index: tree.elements.len() as u32 };
     let text = |name: &str| node.attribute(name).unwrap_or("").to_string();
     let flag = |name: &str| node.attribute(name) == Some("true");
     tree.elements.push(Element {
         id,
         parent,
-        children: Vec::new(),
+        depth,
         class: text("class"),
         package: text("package"),
         text: text("text"),
@@ -156,11 +157,8 @@ fn add(tree: &mut UiTree, node: roxmltree::Node, parent: Option<ElementId>) {
         focused: flag("focused"),
         scrollable: flag("scrollable"),
     });
-    if let Some(parent) = parent {
-        tree.elements[parent.index as usize].children.push(id);
-    }
     for child in node.children().filter(|n| n.has_tag_name("node")) {
-        add(tree, child, Some(id));
+        add(tree, child, Some(id), depth + 1);
     }
 }
 
@@ -199,14 +197,14 @@ mod tests {
         assert_eq!(tree.rotation, 1);
         let e = &tree.elements;
         assert_eq!(e.len(), 4);
-        assert_eq!((e[0].parent, e[0].children.clone()), (None, vec![e[1].id, e[2].id]));
+        assert_eq!(e.iter().map(|e| (e.parent, e.depth)).collect::<Vec<_>>(), [(None, 0), (Some(e[0].id), 1), (Some(e[0].id), 1), (Some(e[2].id), 2)]);
         assert_eq!((e[1].text.as_str(), e[1].resource_id.as_str()), ("Network & internet", "android:id/title"));
         assert_eq!(e[1].bounds, Rect { left: 42, top: 200, right: 600, bottom: 260 });
         assert_eq!(e[1].bounds.center(), (321, 230));
         assert!(e[1].clickable && e[1].enabled && e[1].focused && !e[1].scrollable);
         assert_eq!(e[2].content_desc, "List \"a\"");
         assert!(e[2].scrollable && !e[2].enabled);
-        assert_eq!((e[3].parent, e[3].class.as_str(), e[3].package.as_str()), (Some(e[2].id), "android.widget.TextView", ""));
+        assert_eq!((e[3].class.as_str(), e[3].package.as_str()), ("android.widget.TextView", ""));
     }
 
     #[test]

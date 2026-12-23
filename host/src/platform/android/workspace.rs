@@ -12,9 +12,9 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::bridge::{AppMessage, Failure, HostMessage, UiNode};
-use crate::devices::workspace as phone;
+use crate::devices::workspace::{self as phone, Element};
 use crate::workspace::apps::App;
-use crate::workspace::elements::{Budget, Node, UiError};
+use crate::workspace::elements::{Node, UiError};
 use crate::workspace::mobile::NotificationAction;
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op, UiAction, WorkError, Workspace};
 
@@ -103,11 +103,11 @@ impl AppWorkspace {
     }
 
     fn ui_tree(&self, depth: u32, max_nodes: usize) -> Answer {
-        let (number, nodes) = match self.requests.ask(|id| HostMessage::Tree { id })? {
+        let (tree, nodes) = match self.requests.ask(|id| HostMessage::Tree { id })? {
             AppMessage::Tree { tree, nodes, .. } => (tree, nodes),
             other => return Err(unexpected(other)),
         };
-        phone::ui_tree(depth, max_nodes, |budget| tree(number, &nodes, budget))
+        phone::ui_tree(depth, max_nodes, nodes.iter().enumerate().map(|(place, n)| element(tree, place, n)))
     }
 
     fn ui_act(&self, element: &str, action: UiAction, value: Option<String>) -> Answer {
@@ -176,49 +176,15 @@ impl Workspace for AppWorkspace {
     }
 }
 
-/// The elements as `ui_tree` answers them: the app's list is depth first with each element's
-/// depth (0 for a window's root); an element's id is the tree's `number` and its place in that
-/// list, which `Act` takes. Elements past the budget are left out with what is under them.
-fn tree(number: u32, nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
-    fn level(number: u32, nodes: &[UiNode], at: &mut usize, depth: u32, budget: &mut Budget) -> Vec<Node> {
-        let mut out = Vec::new();
-        while let Some(n) = nodes.get(*at).filter(|n| n.depth == depth) {
-            let id = *at;
-            *at += 1;
-            if depth + 1 > budget.depth || !budget.take() {
-                if depth + 1 > budget.depth {
-                    budget.truncated = true;
-                }
-                while nodes.get(*at).is_some_and(|c| c.depth > depth) {
-                    *at += 1;
-                }
-                continue;
-            }
-            let children = level(number, nodes, at, depth + 1, budget);
-            let [left, top, right, bottom] = n.bounds;
-            out.push(Node {
-                id: format!("{number}.{id}"),
-                role: n.class.rsplit('.').next().unwrap_or(&n.class).to_string(),
-                name: n.text.clone().filter(|t| !t.is_empty()).or_else(|| n.desc.clone()).unwrap_or_default(),
-                value: None,
-                x: left, y: top, w: right - left, h: bottom - top,
-                disabled: !n.enabled, focused: n.focused, children,
-            });
-        }
-        out
-    }
-    let mut at = 0;
-    let mut roots = Vec::new();
-    while at < nodes.len() {
-        let before = at;
-        let depth = nodes[at].depth;
-        roots.extend(level(number, nodes, &mut at, depth, budget));
-        // A list that does not start at its shallowest depth still ends.
-        if at == before {
-            at += 1;
-        }
-    }
-    roots
+/// The element at `place` in the list of the app's `tree`, by which `Act` finds it again.
+fn element(tree: u32, place: usize, n: &UiNode) -> Element {
+    let [left, top, right, bottom] = n.bounds;
+    Element::android(n.depth, &n.class, n.clickable || n.editable, Node {
+        id: format!("{tree}.{place}"),
+        name: n.text.clone().filter(|t| !t.is_empty()).or_else(|| n.desc.clone()).unwrap_or_default(),
+        x: left, y: top, w: right - left, h: bottom - top,
+        disabled: !n.enabled, focused: n.focused, ..Node::default()
+    })
 }
 
 #[cfg(test)]
@@ -234,24 +200,10 @@ mod tests {
     }
 
     #[test]
-    fn the_flat_list_becomes_a_tree_with_ids_by_tree_and_place() {
-        let nodes = [n(0, "android.widget.FrameLayout", ""), n(1, "android.widget.Button", "OK"), n(2, "x.Inner", "deep"), n(1, "android.widget.EditText", ""), n(0, "a.Root2", "")];
-        let mut all = Budget::new(30, 2000);
-        let t = tree(3, &nodes, &mut all);
-        assert_eq!(t.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["3.0", "3.4"]);
-        assert_eq!(t[0].children.iter().map(|c| (c.id.as_str(), c.role.as_str(), c.name.as_str())).collect::<Vec<_>>(), [("3.1", "Button", "OK"), ("3.3", "EditText", "described")]);
-        assert_eq!(t[0].children[0].children[0].id, "3.2");
-        assert_eq!((t[0].h, t[0].w), (50, 100));
-        assert!(!all.truncated);
-
-        let mut shallow = Budget::new(2, 2000);
-        let t = tree(3, &nodes, &mut shallow);
-        assert!(t[0].children[0].children.is_empty() && shallow.truncated, "deeper elements left out");
-        assert_eq!(t[1].id, "3.4", "the next root still has its own id");
-
-        let mut few = Budget::new(30, 2);
-        let t = tree(3, &nodes, &mut few);
-        assert_eq!((t.len(), t[0].children.len(), few.truncated), (1, 1, true));
+    fn an_element_is_named_by_its_tree_and_place() {
+        let node = |text: &str| element(3, 7, &n(1, "android.widget.Button", text)).node;
+        assert_eq!((node("OK").id.as_str(), node("OK").name.as_str(), node("").name.as_str()), ("3.7", "OK", "described"));
+        assert_eq!((node("").w, node("").h), (100, 50));
     }
 
     #[test]
