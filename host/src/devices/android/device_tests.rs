@@ -53,12 +53,16 @@ struct Rig {
 
 impl Drop for Rig {
     fn drop(&mut self) {
+        let _ = device().shell("wm user-rotation free");
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
 impl Rig {
+    /// The device awake, unlocked and upright, whatever ran on it before.
     fn new() -> Rig {
+        device().shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; wm user-rotation lock 0").unwrap();
+        until("an upright screen", || device().shell("dumpsys window displays").unwrap().stdout_text().contains("mDisplayRotation=ROTATION_0").then_some(()));
         // One after another: a fixed name keeps scrcpy-server from being fetched for each.
         let dir = std::env::temp_dir().join(format!("deskway-android-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -208,7 +212,8 @@ fn text_reaches_the_focused_field_and_elements_are_what_they_were() {
         rig.ai.data("ui_act", json!({ "window": 1, "element": field["id"], "action": "set_value", "value": value }));
         field = named(value);
     }
-    // An entry opens its page, and then names nothing there.
+    // An entry opens its page, and then names nothing there. That page is not the one shown first.
+    device().force_stop("com.android.settings").unwrap();
     rig.ai.data("app_open", json!({ "name": "com.android.settings" }));
     let open = json!({ "window": 1, "element": rig.element("Network & internet")["id"], "action": "invoke" });
     rig.ai.data("ui_act", open.clone());
@@ -252,7 +257,8 @@ fn several_fingers_reach_the_device_at_once() {
 fn a_viewer_keeps_its_picture_through_turns_rates_and_a_dead_server() {
     let rig = Rig::new();
     let device = device();
-    device.shell("input keyevent KEYCODE_WAKEUP; wm user-rotation lock 0").unwrap();
+    // The home screen of a phone does not turn; Settings does.
+    device.shell("am start -W -a android.settings.SETTINGS").unwrap();
     let events = rig.watch(50_000_000);
     let upright = next(&events, "size", size);
     assert!(upright.0 < upright.1 && upright.1 <= 1920, "{upright:?}");
@@ -284,5 +290,4 @@ fn a_viewer_keeps_its_picture_through_turns_rates_and_a_dead_server() {
     assert_eq!(text, "copied on the phone \u{526a}");
 
     rig.phone.platform.video_stop("viewer");
-    device.shell("wm user-rotation free").unwrap();
 }
