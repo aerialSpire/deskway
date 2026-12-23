@@ -132,7 +132,8 @@ func (h *conn) aiView(device string, sw *proto.AiView, forAI bool) *proto.AiView
 	if sw == nil && h.aiState == "" && len(h.aiSessions) == 0 {
 		return nil
 	}
-	v := proto.AiView{State: proto.AIOff}
+	// Never switched: its host lets browsers open its own device only (Store.browserMayOpen).
+	v := proto.AiView{State: proto.AIOff, Browser: device == h.deviceID}
 	if sw != nil {
 		v = *sw
 	}

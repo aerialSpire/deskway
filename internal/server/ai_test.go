@@ -261,21 +261,23 @@ func TestTheAccountSeesTheSwitchAsTheComputerHoldsItAndWhoUsesIt(t *testing.T) {
 	elsewhere := map[string]string{"phone": proto.LevelFull}
 	for _, c := range []struct {
 		name   string
+		device string
 		sw     *proto.AiView
 		state  string
 		levels map[string]string
 		want   *proto.AiView
 	}{
-		{"never set", nil, "", nil, nil},
-		{"never set, the computer says off", nil, proto.AIOff, nil, &proto.AiView{State: proto.AIOff, Sessions: empty}},
-		{"on, as signed", signed, "", nil, signed},
-		{"on, as the computer applies it", signed, proto.AIOn, map[string]string{"pc1": proto.LevelView}, view(proto.AIOn, proto.LevelView)},
-		{"stopped at the computer", signed, proto.AIStopped, nil, view(proto.AIStopped, proto.LevelBasic)},
-		{"on for another of its devices only", signed, proto.AIOn, elsewhere, view(proto.AIOff, "")},
-		{"never set here, on for another device", nil, proto.AIOn, elsewhere, &proto.AiView{State: proto.AIOff, Sessions: empty}},
+		{"never set", "pc1", nil, "", nil, nil},
+		{"never set, the computer says off", "pc1", nil, proto.AIOff, nil, &proto.AiView{State: proto.AIOff, Browser: true, Sessions: empty}},
+		{"never set, on a device it reaches", "phone", nil, proto.AIOff, nil, &proto.AiView{State: proto.AIOff, Sessions: empty}},
+		{"on, as signed", "pc1", signed, "", nil, signed},
+		{"on, as the computer applies it", "pc1", signed, proto.AIOn, map[string]string{"pc1": proto.LevelView}, view(proto.AIOn, proto.LevelView)},
+		{"stopped at the computer", "pc1", signed, proto.AIStopped, nil, view(proto.AIStopped, proto.LevelBasic)},
+		{"on for another of its devices only", "pc1", signed, proto.AIOn, elsewhere, view(proto.AIOff, "")},
+		{"never set here, on for another device", "pc1", nil, proto.AIOn, elsewhere, &proto.AiView{State: proto.AIOff, Browser: true, Sessions: empty}},
 	} {
-		h := &conn{aiState: c.state, aiLevels: c.levels}
-		if got := h.aiView("pc1", c.sw, false); !reflect.DeepEqual(got, c.want) {
+		h := &conn{deviceID: "pc1", aiState: c.state, aiLevels: c.levels}
+		if got := h.aiView(c.device, c.sw, false); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
