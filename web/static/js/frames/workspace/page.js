@@ -2,7 +2,7 @@ import { retryClient } from '../../client.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { $app } from '../../core/page-roots.js';
 import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { deviceIcon, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
@@ -19,7 +19,7 @@ import { moveChild } from '../../ui/dom-update.js';
 import { closeDropdown, menuSeparator } from '../../ui/menu.js';
 import { appLayout, onLayout } from '../app/layout.js';
 import { frameBar, stickTitle } from '../app/frame.js';
-import { chooseLanguage, noDesktop } from '../../pages/common.js';
+import { chooseLanguage, noDesktop, noWorkspace } from '../../pages/common.js';
 import { workspaceViews } from './views.js';
 import { needsAttention, toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
@@ -31,6 +31,7 @@ import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
 import { cardWorkspace, readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
+import { appliedTo } from '../../models/named-layouts.js';
 import { workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
@@ -75,6 +76,9 @@ export function closeWorkspace() {
   mounted?.destroy();
   mounted = undefined;
 }
+
+// A named layout (frames/workspace/layouts.js) in place of the landscape tabs, once the workspace is there.
+export function useLayout(named) { mounted?.useLayout?.(named); }
 
 // Shows the workspace where `move` says (place.js), over the page that is open.
 // `fromPage`: entered from a page outside the workspace, which Back from where it lands returns to.
@@ -166,15 +170,19 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   let portraitMode = isPortrait();
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
   const save = () => saveWorkspace(account, { workspace: layoutState, place, expanded, folded, selectedComputers });
-  if (Array.isArray(layoutState?.layout?.tabs)) {
+  // The terminals of a layout stay listed, away, until their computers say whether they still run: a restored pane
+  // waits for its own terminal and never takes another.
+  function retainLayout(layout) {
+    if (!Array.isArray(layout?.tabs)) return;
     const ids = [];
     function retain(tree) {
       if (typeof tree === 'string') ids.push(tree);
       else if (tree && typeof tree === 'object') { retain(tree.first); retain(tree.second); }
     }
-    for (const { tree } of layoutState.layout.tabs) retain(tree);
+    for (const { tree } of layout.tabs) retain(tree);
     source.retain(ids);
   }
+  retainLayout(layoutState?.layout);
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   // The layout is the client's (frames/app/layout.js); the workspace's styles read it on its root too.
   root.toggleAttribute('data-card-window', ownCard);
@@ -283,7 +291,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       line: t('terminal.chooseComputer'),
       initialFocus: pane?.computer,
       rows: () => candidates().map((item) => ({
-        id: item.id, name: item.name, icon: computerIcon(item),
+        id: item.id, name: item.name, icon: deviceIcon(item),
       })),
     }).then((id) => {
       if (id === undefined || signal.aborted) return;
@@ -409,8 +417,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     computerMenu(id, item) {
       const d = state.devices.find((device) => device.id === id);
       if (!d) return [];
+      // A phone or tablet has its desktop only: no terminals or files (its caps say which).
       return [...TOOLS.filter((tool) => tool !== place.tool).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: id }),
-        { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' && noDesktop(d)) })),
+        { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' ? noDesktop(d) : noWorkspace(d)) })),
       item(t('computer.details'), () => navigate('detail', id), { leading: svg(ICONS.info) }), menuSeparator(), ...computerItems(d, item)];
     } });
   const paneLayers = new WeakMap();
@@ -810,8 +819,19 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const settingsContent = $('settings');
   const settingsHere = h('div', { hidden: true }, settingsContent);
   root.append(settingsHere);
+  // A named layout restores as the saved workspace does on a reload: a resource that is gone or offline keeps its pane
+  // as the vacancy it would show then. Portrait keeps its own view and shows the layout on the way back to landscape.
+  function useLayout(named) {
+    views.adopt(named.views);
+    retainLayout(named.layout);
+    landscape = named.layout;
+    layoutState = appliedTo(layoutState, { layout: landscape, views: views.snapshot(landscape) });
+    if (!portraitMode) workspace.switchLayout(landscape);
+    save();
+  }
+
   // The hidden workspace stays in the document so its parts can find each other by id.
-  return { signal, move: go, settings: {
+  return { signal, move: go, useLayout, settings: {
     el: settingsContent, relabel,
     shown() { workspace.settingsShown(); },
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },

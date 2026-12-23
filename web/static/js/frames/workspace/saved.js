@@ -3,6 +3,7 @@ import { ownCard } from '../app/windows.js';
 import { store, tabStore } from '../../core/env.js';
 import { sidebarWidth } from '../../ui/sidebar-motion.js';
 import { placeKey } from '../../models/place.js';
+import { namedLayouts } from '../../models/named-layouts.js';
 
 export const WORKSPACE_SIDEBAR_WIDTH = 288;
 
@@ -30,4 +31,18 @@ export function cardWorkspace({ id, tool, computer, view, epoch, layout, selecte
 
 export function saveWorkspace(account, { workspace, ...state }) {
   storage.set(placeKey(account), JSON.stringify({ ...state, workspace: workspace && { ...workspace, version: VERSION } }));
+}
+
+// Named layouts (models/named-layouts.js) stand beside the saved workspace, in the same format version: a layout of an
+// older format is not offered.
+const layoutsKey = (account) => placeKey(account) + '.layouts';
+
+export function readLayouts(account) {
+  let saved;
+  try { saved = JSON.parse(storage.get(layoutsKey(account))); } catch { return []; }
+  return saved?.version === VERSION ? namedLayouts(saved.layouts) : [];
+}
+
+export function saveLayouts(account, layouts) {
+  storage.set(layoutsKey(account), JSON.stringify({ version: VERSION, layouts }));
 }

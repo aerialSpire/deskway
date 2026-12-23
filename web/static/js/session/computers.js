@@ -95,9 +95,9 @@ export class Computers {
   get epoch() { return null; }
 
   get computers() {
-    return this.devices.map(({ id, name, os, last_seen }) => {
+    return this.devices.map(({ id, name, os, form, last_seen }) => {
       const { link, terminals } = this.entries.get(id);
-      return { id, name, os, status: link.status, ...(last_seen && { last_seen }), terminals: terminals.length };
+      return { id, name, os, ...(form && { form }), status: link.status, ...(last_seen && { last_seen }), terminals: terminals.length };
     });
   }
 

@@ -1,4 +1,5 @@
 import { h, svg } from '../core/dom.js';
+import { deviceGlyph } from '../models/device-kind.js';
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
   const style = size === 'heading' ? 'btn icon plain heading-action'
@@ -52,6 +53,8 @@ export const ICONS = {
   layoutPortrait: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><path d="M3 10h10"/></svg>',
   close: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5L9.5 9.5 M9.5 2.5L2.5 9.5"/></svg>',
   phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="6" y="2.5" width="8" height="15" rx="1.6"/><path d="M9 15h2"/></svg>',
+  tablet: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3.5" y="3" width="13" height="14" rx="1.6"/><path d="M9 15h2"/></svg>',
+  virtualDevice: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1"/><path d="M10 13.5v3M7 16.5h6"/><rect x="8.2" y="5.6" width="3.6" height="5.8" rx=".7"/></svg>',
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="4" y="4.5" width="12" height="8" rx="1"/><path d="M2.5 15.5h15"/></svg>',
   person: '<svg width="20" height="20" viewBox="1.9 1.9 16.2 16.2" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/></svg>',
   plus: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>',
@@ -90,6 +93,10 @@ export const ICONS = {
   sharp: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3M9.6 8a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 1 1 3.2 0"/></svg>',
   smooth: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5q3-3 6 0t6 0M2 8q3-3 6 0t6 0M2 12.5q3-3 6 0t6 0"/></svg>',
   // Open in a window of its own: a window with an arrow leaving it.
+  navBack: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5 4.5 8 11 12.5z"/></svg>',
+  navHome: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/></svg>',
+  navRecents: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>',
+  layouts: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M7.5 2.5v11M7.5 8H14"/></svg>',
   popout: thinIcon('<path d="M5 2H2v8h8V7M6 6l4.5-4.5M7 1.5h3.5V5"/>'),
   fullScreen: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>',
   pointerLock: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l5 12 1.8-5.2L14 7z"/></svg>',
@@ -112,7 +119,8 @@ export const ICONS = {
   hideKeyboard: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="11.5" rx="2"/><path d="M6 6.8h.01M9.3 6.8h.01M12.6 6.8h.01M15.9 6.8h.01M18 6.8h.01M6 10.6h.01M18 10.6h.01M9 10.6h6"/><path d="M8.5 18l3.5 3 3.5-3"/></svg>',
 };
 
-export const computerIcon = (computer) => computer ? ICONS[computer.os] ?? ICONS.screen : ICONS.sidebarMode;
+// A device's glyph (models/device-kind.js); without one, All computers.
+export const deviceIcon = (device) => device ? ICONS[deviceGlyph(device)] ?? ICONS.screen : ICONS.sidebarMode;
 
 export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true' }, h('i'));
 

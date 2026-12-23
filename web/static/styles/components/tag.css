@@ -8,3 +8,5 @@
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .tag.warn { background: var(--warn-soft); color: var(--warn); }
 .tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-tag); }
+.tag.link-tag { padding-inline: var(--s1); }
+.tag.link-tag > svg { width: var(--s4); height: var(--s4); }

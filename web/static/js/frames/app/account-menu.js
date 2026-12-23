@@ -12,6 +12,7 @@ import { canPromptInstall, promptInstall } from '../../core/pwa.js';
 import { appearanceOptions, browserAppearance } from '../../core/appearance.js';
 import { toast } from '../../ui/toast.js';
 import { gotIt } from '../../ui/page-dialogs.js';
+import { showLayouts } from '../workspace/layouts.js';
 
 const label = (text) => h('div', { class: 'menu-label' }, text);
 
@@ -58,6 +59,7 @@ export function accountMenu(actions) {
       me && item(t('files.transfer.title'), actions.transfers, { leading: svg(ICONS.transfers) }),
       me && item(t('scanOpen.title'), () => actions.scan(), { leading: svg(ICONS.qr) }),
       me && item(face.label, () => actions.layout.flip(), { leading: svg(face.icon) }),
+      me && item(t('layouts.title'), showLayouts, { leading: svg(ICONS.layouts) }),
       me && item(t('notify.title'), () => navigate('notifications'), { leading: svg(ICONS.bell) }),
       me && item(t('terminal.settings'), () => actions.settings(), { leading: svg(ICONS.settings) }),
       me && menuSeparator(),

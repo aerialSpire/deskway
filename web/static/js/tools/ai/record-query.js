@@ -1,5 +1,5 @@
 // What the AI tool's record asks a computer for (record.js), from what the person
-// chose: a time range, an AI client, a tool, failures only, and the page. Kept apart from the
+// chose: a time range, an AI client, a tool, a device, failures only, and the page. Kept apart from the
 // view so it is plain to test.
 //
 // Public surface: PER_PAGE, RANGES, auditQuery(choice, now).
@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60;
 // The start of the day `date` is in, local time, as unix seconds.
 const dayStart = (date) => Math.floor(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / 1000);
 
-// `choice`: { range, from, to ('YYYY-MM-DD', custom only), client, tool, failed, page }.
+// `choice`: { range, from, to ('YYYY-MM-DD', custom only), client, tool, target (a device's id), failed, page }.
 export function auditQuery(choice, now = new Date()) {
   const q = { limit: PER_PAGE, offset: (choice.page || 0) * PER_PAGE };
   const today = dayStart(now);
@@ -27,6 +27,7 @@ export function auditQuery(choice, now = new Date()) {
   }
   if (choice.client) q.client = choice.client;
   if (choice.tool) q.tool = choice.tool;
+  if (choice.target) q.target = choice.target;
   if (choice.failed) q.failed = true;
   return q;
 }

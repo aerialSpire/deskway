@@ -7,10 +7,14 @@ import { socket } from '../../core/net.js';
 import { closeDialogs, dialogOpen } from '../../ui/page-dialogs.js';
 import { Signal } from '../../core/proto.js';
 import { arrived } from '../transition.js';
+import { inWorkspace } from '../../models/device-kind.js';
 
 export const state = {
   me: null,
+  // The devices the account uses (models/device-kind.js, inWorkspace): every page and the workspace show these.
   devices: [],
+  // Proxied devices a computer found that the account has not turned on: only My devices shows them.
+  discovered: [],
   approvals: [],
   thumbs: {},
   // Thumbnails per display, keyed "<computer>|<display>".
@@ -33,7 +37,8 @@ const pages = {};
 const deviceObservers = new Set();
 
 export function setDevices(devices) {
-  state.devices = devices;
+  state.devices = devices.filter(inWorkspace);
+  state.discovered = devices.filter((d) => !inWorkspace(d));
   state.devicesLoaded = true;
   for (const notify of deviceObservers) notify(devices);
 }

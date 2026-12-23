@@ -10,6 +10,7 @@ import { ICONS } from '../../ui/controls.js';
 import { store, buzz } from '../../core/env.js';
 import { Control } from '../../core/proto.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
+import { isHandheld } from '../../models/device-kind.js';
 
 const ZOOM_MAX = 6;
 
@@ -17,13 +18,16 @@ export class Touch {
   constructor(s) {
     this.s = s;
     this.touches = new Map();
-    this.direct = store.get('deskway.touch') === 'direct';
+    // Kept per form (models/device-kind.js): a phone is tapped where the finger is, a computer led by a touchpad.
+    this.modeKey = `deskway.touch.${s.device.form ?? 'computer'}`;
+    const kept = store.get(this.modeKey);
+    this.direct = kept ? kept === 'direct' : isHandheld(s.device);
     this.modeBtn = toolButton({ icon: ICONS.trackpad, onclick: () => this.toggleMode() });
   }
 
   toggleMode() {
     this.direct = !this.direct;
-    store.set('deskway.touch', this.direct ? 'direct' : 'trackpad');
+    store.set(this.modeKey, this.direct ? 'direct' : 'trackpad');
     this.syncMode();
   }
 

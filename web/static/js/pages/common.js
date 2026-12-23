@@ -3,10 +3,11 @@
 import { syncChildren } from '../ui/dom-update.js';
 import { isTypingPlace } from '../ui/focus.js';
 import { finishClient } from '../client.js';
-import { pageHeading } from '../ui/page-bar.js';
 import { frameBar, framePage } from '../frames/app/frame.js';
 import { $app } from '../core/page-roots.js';
-import { h } from '../core/dom.js';
+import { h, svg } from '../core/dom.js';
+import { ICONS } from '../ui/controls.js';
+import { headingAction, pageHeading } from '../ui/page-bar.js';
 import { toast } from '../ui/toast.js';
 import { currentLang, setLanguage, t } from '../core/i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../core/proto.js';
@@ -15,6 +16,7 @@ import { aiNames, allAiNames } from '../ui/ai-names.js';
 import { computerState, latency, stateMark, statusDot, statusFor } from '../ui/computer-status.js';
 import { pageComputers } from '../session/computers.js';
 import { pendingPicture } from '../ui/waiting.js';
+import { isProxied, screenRatio } from '../models/device-kind.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
@@ -25,11 +27,33 @@ export const statusOf = (d, status = statusFor(pageComputers, d)) => {
   return { text, dot: statusDot(status, ai || holder) };
 };
 
+// A proxied device's computer, by its name (null for a device running Deskway, or while its computer is not listed).
+const hostName = (d) => !isProxied(d) ? null : state.devices.find(({ id }) => id === d.host)?.name ?? null;
+export const viaText = (d) => { const name = hostName(d); return name ? t('device.via', { name }) : ''; };
+
+// Why a proxied device cannot be reached, in the words the computers' states use: said once, on its picture.
+const PROBLEMS = { unauthorized: 'status.permissions', offline: 'status.offline', needs_setup: 'status.needsSetup', failed: 'session.cantConnect' };
+export const problemText = (d) => PROBLEMS[d.problem] ? t(PROBLEMS[d.problem]) : '';
+
+// The other entry of the same physical device (`link`), when it is listed.
+const linkedTo = (d) => d.link ? state.devices.find(({ id }) => id === d.link) ?? null : null;
+
+// The mark of a linked device beside its name; `open(other)`: a press on it goes to the other entry.
+export function linkTag(d, { open } = {}) {
+  const other = linkedTo(d);
+  if (!other) return null;
+  const label = t('device.linkedTo', { name: other.name });
+  return open ? headingAction(ICONS.link, label, { title: label, onclick: () => open(other) })
+    : h('span', { class: 'tag link-tag', role: 'img', title: label, 'aria-label': label }, svg(ICONS.link));
+}
+
 // This computer: the computer this browser runs on (here.js); null for any other.
 export const hereTag = (d) => (d.here ? h('span', { class: 'tag accent' }, t('here.tag')) : null);
 
 // The live hello supplies the caps. Before it arrives, the desk seat is unknown.
 export const noDesktop = (d) => d.online && Array.isArray(d.caps) && !d.caps.includes(CAPS.DESK);
+// A phone or tablet has its desktop only: no terminals or files.
+export const noWorkspace = (d) => Array.isArray(d.caps) && !d.caps.includes(CAPS.WORKSPACE);
 
 // Whether the computer takes AI control: it said which AI tools it carries out (an older
 // Deskway says none). Known while it is offline too: the server keeps what it last said.
@@ -77,7 +101,9 @@ export const statusLine = (d, onLabel) => {
       // Its whole text in the shared tip when it is cut short; with AI clients, every one of their names too.
       h('span', { class: 'presence tip-text', 'data-tip': allAiNames(aiSessions(d)) ? `${text} · ${allAiNames(aiSessions(d))}` : null }, presence),
       roundTrip,
-      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`) : null]);
+      // At the line's end: the installed version, or the computer a proxied device is reached through.
+      d.app ? h('span', { class: 'ver tip-text', 'data-tip': `v${d.app}` }, `v${d.app}`)
+        : viaText(d) ? h('span', { class: 'ver via tip-text', 'data-tip': viaText(d) }, viaText(d)) : null]);
     onLabel?.(text);
   });
 };
@@ -115,13 +141,15 @@ export function translatedError() {
 
 export function thumbPlaceholder(d) {
   if (needsComputerUpdate(d)) return 'update';
+  if (PROBLEMS[d.problem]) return PROBLEMS[d.problem];
   if (!d.online) return 'thumb.none';
   if (noDesktop(d)) return 'thumb.noDesktop';
   return null;
 }
 
 export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
-  const inner = h('div', { class: 'thumb-inner' });
+  const ratio = placeholder ? null : screenRatio(d);
+  const inner = h('div', { class: 'thumb-inner', 'data-ratio': ratio ? '' : null, style: ratio ? `--screen-ratio: ${ratio}` : null });
   if (placeholder) {
     inner.append(t(placeholder === 'update' ? 'thumb.none' : placeholder));
     return inner;

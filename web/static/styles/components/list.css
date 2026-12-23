@@ -26,3 +26,9 @@
 .link { color: var(--accent); }
 :where(:root:not([data-touch])) button.list-row:enabled:hover, :where(:root:not([data-touch])) a.list-row:hover { background: var(--hover); }
 :is(button.list-row:enabled, a.list-row):active { background: var(--press); }
+/* A row opened by its name (entryOpen in ui/controls.js) beside actions of its own: the name's press covers the row, the
+   end stands above it. */
+.list-row:has(.entry-open) { position: relative; }
+.list-row:has(.entry-open) > .list-end { position: relative; z-index: 2; }
+:where(:root:not([data-touch])) .list-row:has(.entry-open:enabled):hover { background: var(--hover); }
+.list-row:has(.entry-open:enabled):active { background: var(--press); }

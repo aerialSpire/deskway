@@ -1,12 +1,16 @@
-// A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
-// displays, where they sit), followed by the available actions, vitals, and AI: the permissions and the record.
+// A device's page: its name with the way back and its ⋯, its status, and its picture (or its displays, where they
+// sit), followed by the available actions, vitals, the entry of the same phone or tablet it is linked to, and AI: the
+// access settings and the record.
 import { $app } from '../core/page-roots.js';
-import { h } from '../core/dom.js';
+import { h, svg } from '../core/dom.js';
 import { syncChildren } from '../ui/dom-update.js';
-import { notice as statusNotice } from '../ui/controls.js';
+import { ICONS, notice as statusNotice, settingRow } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
-import { state, device, setView } from '../frames/app/state.js';
-import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
+import { api, signedOut } from '../core/net.js';
+import { state, device, navigate, setView } from '../frames/app/state.js';
+import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, linkTag, needsComputerUpdate } from './common.js';
+import { dropdown } from '../ui/menu.js';
+import { toast } from '../ui/toast.js';
 import { computerMenu } from './computer.js';
 import { openWorkspace } from '../frames/workspace/open.js';
 import { workspaceActions } from '../models/offer-message.js';
@@ -36,7 +40,8 @@ export function renderDetail() {
   const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
-    ...pageHead(d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
+    ...pageHead(d.name, { back: true, beside: [hereTag(d), linkTag(d, { open: (other) => navigate('detail', other.id) })],
+      end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
   ].filter(Boolean);
   const below = [
     notice ? h('div', { class: 'terminal-kept' }, statusNotice(notice, { tag: 'p' })) : null,
@@ -46,6 +51,7 @@ export function renderDetail() {
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
+    LINKABLE.has(d.form) ? h('div', { class: 'list device-link' }, linkSetting(d)) : null,
   ].filter(Boolean);
   // The record belongs to this computer, even when a placeholder replaces its preview.
   const previous = $app.firstElementChild;
@@ -57,6 +63,30 @@ export function renderDetail() {
   previews.set(page, cached);
   records.set(page, record);
   record.refresh();
+}
+
+// A phone or tablet can be listed twice (reached by USB from a computer, and running Deskway itself): the person says
+// which entries are the same device. Each keeps its own switch and record.
+const LINKABLE = new Set(['phone', 'tablet']);
+function linkSetting(d) {
+  const others = state.devices.filter(({ id, form }) => id !== d.id && LINKABLE.has(form));
+  const current = others.find(({ id }) => id === d.link);
+  const button = h('button', { class: 'btn compact picker', type: 'button', 'data-device-link': d.id, 'aria-label': `${t('device.link')}: ${d.name}` },
+    h('span', { class: 'tip-text' }, current?.name ?? t('device.notLinked')), svg(ICONS.chevron));
+  const link = async (other) => {
+    try {
+      const res = other ? await api('PUT', `/api/devices/${encodeURIComponent(d.id)}/link`, { other })
+        : await api('DELETE', `/api/devices/${encodeURIComponent(d.id)}/link`);
+      if (!res.ok) throw new Error(String(res.status));
+    } catch (e) {
+      if (!signedOut(e)) toast(t('devices.notChanged'));
+    }
+  };
+  const menu = dropdown(`device-link:${d.id}`, button, (item) => [
+    item(t('device.notLinked'), () => { if (current) link(null); }, { checked: !current }),
+    ...others.map((other) => item(other.name, () => { if (other !== current) link(other.id); }, { checked: other === current, key: other.id })),
+  ], { keyboard: true, className: 'menu-scroll' });
+  return settingRow(t('device.link'), t('device.linkSub'), menu.el);
 }
 
 function recordFor(page, d) {

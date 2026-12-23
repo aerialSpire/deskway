@@ -376,7 +376,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   h.check('phone: a stage with no area tells the host nothing, and coming back the same changes nothing', noArea.length === 0 && back.length === 0, JSON.stringify({ noArea, back }));
 
   await m.v(`s.el.modeBtn.click()`);
-  h.check('phone: the touch mode switches and is remembered', await m.v(`s.info().direct && localStorage.getItem('deskway.touch') === 'direct'`), await m.v(`s.el.modeBtn.textContent`));
+  h.check('phone: the touch mode switches and is remembered', await m.v(`s.info().direct && localStorage.getItem('deskway.touch.computer') === 'direct'`), await m.v(`s.el.modeBtn.textContent`));
   await clearSent();
   await tap(m, [box.x + 50, box.y + 30]);
   await sleep(100);

@@ -13,3 +13,7 @@
 /* The gap is for words under a setting's name; standing in the row itself, they keep its padding even above and below. */
 .setting-row > .sub { margin-top: 0; }
 .list .setting-row { padding-inline: var(--s4); border-bottom: 0; }
+/* A choice at the row's end (a picker opening its menu) ends where a switch does, and gives way to the label: a long
+   choice ends in an ellipsis. */
+.setting-row > .dropdown { display: flex; justify-content: flex-end; flex: none; min-width: 0; max-width: 50%; }
+.setting-row > .dropdown > .btn { min-width: 0; max-width: 100%; }

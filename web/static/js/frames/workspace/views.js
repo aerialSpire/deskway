@@ -20,12 +20,15 @@ function descriptor({ tool, computer = null, type, at }) {
   return { tool, computer, folder: tool === 'files' && !!computer && type === 'open', at };
 }
 
+// The saved descriptors of the shape this version reads.
+const savedViews = (saved) => Object.entries(saved ?? {}).filter(([id, value]) =>
+  id.startsWith('view:') && TOOLS.includes(value?.tool)
+  && (value.computer === null || typeof value.computer === 'string')
+  && (value.scope == null || Array.isArray(value.scope))
+  && (value.tool !== 'files' || value.at == null || Array.isArray(value.at)));
+
 export function workspaceViews({ saved, source, files, filter, problem, dropFiles, go, workspace, visible }) {
-  const entries = new Map(Object.entries(saved ?? {}).filter(([id, value]) =>
-    id.startsWith('view:') && TOOLS.includes(value?.tool)
-    && (value.computer === null || typeof value.computer === 'string')
-    && (value.scope == null || Array.isArray(value.scope))
-    && (value.tool !== 'files' || value.at == null || Array.isArray(value.at))));
+  const entries = new Map(savedViews(saved));
   const mounted = new Map();
   const name = id => source.computers.find(d => d.id === id)?.name;
   let draft, opening;
@@ -176,6 +179,8 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
   return {
     open, describe, create,
     descriptor: id => entries.get(id),
+    // A named layout's views join the ones shown; those its tabs no longer reach go with the next snapshot.
+    adopt(saved) { for (const [id, value] of savedViews(saved)) entries.set(id, structuredClone(value)); },
     overview(tool, duplicate) {
       go({ type: 'all' });
       open({ type: 'tool', tool }, duplicate);

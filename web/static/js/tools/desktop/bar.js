@@ -10,6 +10,9 @@ import { FloatingBar } from '../../ui/floating-bar.js';
 import { latency, linkMark } from '../../ui/computer-status.js';
 import { toast } from '../../ui/toast.js';
 
+// A phone's or tablet's own keys, sent as the KeyboardEvent codes its host maps to them: Back, Home and Recents.
+const PHONE_KEYS = [['BrowserBack', ICONS.navBack, 'tb.back'], ['BrowserHome', ICONS.navHome, 'tb.home'], ['LaunchApp1', ICONS.navRecents, 'tb.recents']];
+
 export class DesktopBar {
   constructor({ screen, stage, end }) {
     Object.assign(this, { screen, stage, isFull: false, panelKind: null, builders: {}, buttons: {} });
@@ -29,17 +32,19 @@ export class DesktopBar {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.isFull) this.applyFull(false); }, { signal });
   }
 
-  use({ displays, buttons, picture }) {
+  // `phoneKeys(code)`: a phone, tablet, emulator or simulator presses one of its own keys; absent for a computer.
+  use({ displays, buttons, picture, phoneKeys }) {
     this.displays = displays;
-    this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
+    const phone = phoneKeys ? PHONE_KEYS.map(([code, icon, label]) => toolButton({ icon, label, 'data-phone-key': code, onclick: () => phoneKeys(code) })) : [];
+    this.remote = [picture, ...Object.values(buttons), ...phone].filter(Boolean);
     const input = [buttons.touch, buttons.mouse].filter(Boolean);
     const hands = [buttons.keyboard, buttons.clipboard].filter(Boolean);
     const actions = [picture, buttons.sound, this.full, this.end].filter(Boolean);
     for (const button of input) button.classList.add('seg');
-    for (const button of [...input, ...hands, ...actions]) button.classList.add('on-dark');
+    for (const button of [...input, ...phone, ...hands, ...actions]) button.classList.add('on-dark');
     this.mark = linkMark();
     this.connection = h('span', { class: 'desktop-connection' });
-    this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', {}, ...hands),
+    this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', { class: 'phone-keys' }, ...phone), h('div', {}, ...hands),
       h('div', {}, this.connection, ...actions), this.tabsEl, this.ai);
     // Only changes of mode need an explanation beyond the visible controls.
     for (const button of [buttons.touch, picture]) {

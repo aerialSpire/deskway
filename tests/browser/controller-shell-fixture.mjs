@@ -14,7 +14,10 @@ import { startComputers } from '/js/session/computers.js';
 import { openWorkspace, ownPlace, openStartView } from '/js/frames/workspace/open.js';
 
 const wire = ({ id, name, os = 'windows', online = true }) =>
-  ({ id, name, os, online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
+  ({ id, host: id, name, os, form: 'computer', access: 'native', online, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.DESK] });
+// A phone the first computer reaches by USB and the account turned on: its desktop only, upright.
+const phone = { id: 'pixel', host: 'first', name: 'Pixel 8', os: 'android', form: 'phone', access: 'adb', enabled: true, online: true,
+  version: PROTOCOL_VERSION, caps: [CAPS.DESK], displays: [{ id: '0', x: 0, y: 0, w: 1080, h: 2400, primary: true }] };
 const folder = { id: 'ws:home', name: 'Home', kind: 'workspace' };
 const row = (id, title, shell, since, group = folder.id) => ({
   id, number: id, title, shell, since, group, workspace_group: folder.id, cwd: '/projects/deskway', name: '', attached: false, closable: true,
@@ -276,7 +279,9 @@ const deps = {
           return;
         }
         control.open();
-        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.FILE_BROWSER] });
+        // A proxied device's host answers for its desk alone.
+        const caps = host.device.form === 'computer' ? [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.FILE_BROWSER] : [CAPS.INPUT, CAPS.DESK];
+        control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
       });
@@ -302,6 +307,7 @@ if (query.has('portrait')) {
   hosts.push({ device: { ...old, version: PROTOCOL_VERSION - 1, caps: [] }, rows: [], groups: [] });
   hosts[2].device.last_seen = Math.floor(Date.now() / 1000) - 3600;
 }
+if (query.get('example') === 'phone') hosts.push({ device: phone, rows: [], groups: [] });
 if (query.get('example') === 'switcher') {
   const { rows } = hosts[0];
   Object.assign(rows[0], { id: 21, number: 2 });

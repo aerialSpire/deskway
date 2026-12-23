@@ -1,5 +1,5 @@
 import { h, svg } from '../../../core/dom.js';
-import { computerIcon, ICONS } from '../../controls.js';
+import { deviceIcon, ICONS } from '../../controls.js';
 import { t } from '../../../core/i18n.js';
 import { groupSections } from '../terminal-groups.js';
 import { barBack, pageBar } from '../../page-bar.js';
@@ -33,7 +33,7 @@ export function portraitOverview({ source, pictures, select, back }) {
   const choice = h('button', { class: 'btn text picker', type: 'button', 'data-keyboard-focus': true });
   const menu = dropdown('portrait-overview-computer', choice, (item) => source.computers.map((host) =>
     item(host.name, () => { computer = host.id; group = undefined; refresh(); },
-      { leading: svg(computerIcon(host)), checked: host.id === computer })),
+      { leading: svg(deviceIcon(host)), checked: host.id === computer })),
     { className: 'menu-scroll terminal-portrait-menu', keyboard: true, preferAbove: () => true });
   const el = h('section', { class: 'terminal-portrait-overview', hidden: true }, header, tiles,
     h('footer', { class: 'terminal-portrait-overview-footer' }, menu.el, groupName, groupMenu.el));
@@ -78,7 +78,7 @@ export function portraitOverview({ source, pictures, select, back }) {
     const hosts = source.computers;
     const host = hosts.find(({ id }) => id === computer) ?? hosts[0];
     computer = host?.id;
-    choice.replaceChildren(svg(computerIcon(host)), h('bdi', { class: 'tip-text' }, host?.name), svg(ICONS.chevron));
+    choice.replaceChildren(svg(deviceIcon(host)), h('bdi', { class: 'tip-text' }, host?.name), svg(ICONS.chevron));
     choice.disabled = !host;
     menu.refresh();
     sections = overviewPages(groupSections(source.groups.filter((entry) => entry.computer === computer),
