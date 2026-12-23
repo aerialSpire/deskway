@@ -1,0 +1,80 @@
+//! Devices this host proxies for its account besides itself (docs/devices.md): phones, tablets,
+//! emulators and simulators it reaches through tools already on it. Each gets an opaque id
+//! (`ids`); what identifies it physically stays here. The host reports them in its status;
+//! whether anyone may open one is decided by the account (enabling it on the server) and by
+//! its signed device switch, which the host enforces.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::Result;
+use wire::types::ProxiedDevice;
+
+use crate::display::DisplayInfo;
+use crate::platform::{Platform, Router};
+use crate::workspace::Workspace;
+
+mod android;
+pub mod ids;
+
+pub use android::Android;
+
+/// The proxied devices of this host.
+pub struct Devices {
+    android: Arc<Android>,
+    /// The host's admitted AI sessions: their input is carried out on a device too.
+    ai: std::sync::Mutex<Vec<String>>,
+}
+
+impl Devices {
+    /// Starts following the tools devices are reached with; `changed` is called whenever the
+    /// list changes. `dir` holds the id secret.
+    pub fn start(dir: &Path, changed: Arc<dyn Fn() + Send + Sync>) -> Result<Devices> {
+        let ids = Arc::new(ids::Ids::load(dir)?);
+        Ok(Devices { android: Android::spawn(ids, dir.join("android"), changed), ai: Default::default() })
+    }
+
+    /// The devices as the host reports them in status, at most `wire`'s limit.
+    pub fn report(&self) -> Vec<ProxiedDevice> {
+        let mut list = self.android.report();
+        list.truncate(MAX_REPORTED);
+        list
+    }
+
+    /// The device with this id while it can be used.
+    pub fn open(&self, id: &str) -> Option<Arc<Proxied>> {
+        let (device, new) = self.android.open(id)?;
+        if new {
+            device.platform.ai_sessions(self.ai.lock().unwrap().clone());
+        }
+        Some(device)
+    }
+
+    /// The AI sessions the host admitted now, for every device in use and every one opened later.
+    pub fn ai_sessions(&self, sessions: Vec<String>) {
+        for device in self.android.live() {
+            device.platform.ai_sessions(sessions.clone());
+        }
+        *self.ai.lock().unwrap() = sessions;
+    }
+}
+
+/// A proxied device in use: what host sessions and AI tools reach it through, as they reach the
+/// host's own desktop (a `Platform` for its screen and input, a `Workspace` for the rest).
+pub struct Proxied {
+    pub id: String,
+    pub name: String,
+    pub os: &'static str,
+    pub displays: Vec<DisplayInfo>,
+    pub platform: Arc<dyn Platform>,
+    pub workspace: Arc<dyn Workspace>,
+    /// Its platform's events: to its desk session and to whoever waits for an answer.
+    pub router: Arc<Router>,
+    /// The tools it has (proto/tools.json names).
+    pub tools: &'static [&'static str],
+    /// Its own order of AI actions, so screen_changed compares actions on this device only.
+    pub screen: Arc<crate::mcp::Screen>,
+}
+
+/// How many proxied devices one status names (proto/messages.json, status.proxied).
+const MAX_REPORTED: usize = 64;

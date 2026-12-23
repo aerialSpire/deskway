@@ -9,12 +9,10 @@ use serde_json::Value;
 
 use crate::auth::ClientIdentity;
 
-#[cfg(desktop_host)]
 pub mod apps;
-#[cfg(desktop_host)]
 pub mod elements;
-#[cfg(desktop_host)]
 mod desktop;
+mod mobile;
 mod files;
 pub(crate) mod terminal_path;
 mod local;
@@ -25,8 +23,8 @@ pub mod remote;
 pub use local::Local;
 #[cfg(desktop_host)]
 pub(crate) use files::new_partial_name;
-#[cfg(desktop_host)]
 pub use desktop::{DesktopOp, UiAction, WindowAction};
+pub use mobile::MobileOp;
 
 /// How long `run` waits by default.
 const WAIT_DEFAULT: u64 = 30_000;
@@ -187,6 +185,12 @@ impl WorkError {
 
 pub type Answer = Result<Value, WorkError>;
 
+/// What a workspace answers for a kind of request it does not carry out. The tools behind them
+/// are not offered there, so only a confused caller sees it.
+fn unsupported() -> WorkError {
+    WorkError::new(Code::Failed, "this device does not do that", "Call devices to see which tools it has.")
+}
+
 pub type ManageFiles = Arc<dyn Fn(wire::file_manager::Request, &dyn Fn() -> bool) -> wire::file_manager::Reply + Send + Sync>;
 pub type ReadContent = Arc<dyn Fn(&str, u64, usize, &dyn Fn() -> bool) -> Result<Vec<u8>, wire::file_manager::Error> + Send + Sync>;
 
@@ -304,8 +308,18 @@ pub struct BrowserUser {
 pub trait Workspace: Send + Sync {
     fn call(&self, op: Op) -> Answer;
 
-    #[cfg(desktop_host)]
-    fn desktop(&self, op: DesktopOp) -> Answer;
+    /// What concerns the person's desktop: windows, apps, the accessibility tree, the
+    /// clipboard. A workspace without one (a Linux host) refuses it.
+    fn desktop(&self, op: DesktopOp) -> Answer {
+        let _ = op;
+        Err(unsupported())
+    }
+
+    /// What only phones, tablets, emulators and simulators do (`crate::devices`).
+    fn mobile(&self, op: MobileOp) -> Answer {
+        let _ = op;
+        Err(unsupported())
+    }
 
     /// The workspace can carry requests out (the Windows worker is connected).
     fn clear_account(&self) -> Answer { self.call(Op::ClearAccount) }

@@ -189,15 +189,15 @@ pub(crate) fn fit(w: usize, h: usize, max: usize) -> Option<(usize, usize)> {
     Some((tw, (h * tw / w).max(1)))
 }
 
-fn jpeg(s: &Still, quality: u8) -> Option<Vec<u8>> {
+pub(crate) fn jpeg(s: &Still, quality: u8) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     jpeg_encoder::Encoder::new(&mut out, quality).encode(&s.rgb, s.w as u16, s.h as u16, jpeg_encoder::ColorType::Rgb).ok()?;
     Some(out)
 }
 
 /// Previews are small and soft; a screenshot an AI client reads text from is sharper.
-const THUMB_QUALITY: u8 = 70;
-const SNAPSHOT_QUALITY: u8 = 82;
+pub(crate) const THUMB_QUALITY: u8 = 70;
+pub(crate) const SNAPSHOT_QUALITY: u8 = 82;
 
 /// Where a still taken for `what` goes: encoded off the capture thread, sent as its event.
 fn deliver(out: Sender<PlatformEvent>, what: Wanted) -> Done {

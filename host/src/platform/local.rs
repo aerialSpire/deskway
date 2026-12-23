@@ -7,7 +7,7 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use super::{Call, Forward, Platform, PlatformEvent};
+use super::{obeyed, take, Call, Forward, Platform, PlatformEvent};
 use crate::clipboard::{self, Data, Native};
 use crate::input::Hand;
 use crate::{input, transfer, video};
@@ -36,25 +36,6 @@ struct State {
     ai_input: Option<String>,
     /// Lock the computer when a session ends without its controlling side (`Drop`).
     auto_lock: bool,
-}
-
-/// Who holds the computer: `session` takes it; true if another one held it before.
-fn take(owner: &mut Option<String>, session: String) -> bool {
-    let replaced = owner.as_deref().is_some_and(|o| o != session);
-    *owner = Some(session);
-    replaced
-}
-
-/// Whose `call` it is, when it is carried out: a session's act only from the session holding the
-/// computer, or input from the AI client's; what concerns the whole computer always (as the
-/// person's, which has no effect for calls that are no one's).
-fn obeyed(owner: Option<&str>, ai: &[String], call: &Call) -> Option<Hand> {
-    match call.held_by() {
-        None => Some(Hand::Person),
-        Some(s) if owner == Some(s) => Some(Hand::Person),
-        Some(s) if call.is_input() && ai.iter().any(|id| id == s) => Some(Hand::Ai),
-        Some(_) => None,
-    }
 }
 
 impl Local {

@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 deskway-wire = { path = "../crates/wire" }
+deskway-adb = { path = "../crates/adb" }
 deskway-peer = { path = "../crates/peer" }
 deskway-server-connection = { path = "../crates/server" }
 str0m = { workspace = true }

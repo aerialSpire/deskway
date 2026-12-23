@@ -12,7 +12,7 @@
 //!
 //! | Preset | Operations |
 //! |--------|------------|
-//! | view   | `screenshot`, `ui_tree`, `properties`, `display`, `battery`, a scrcpy session's video |
+//! | view   | `screenshot`, `frame`, `ui_tree`, `properties`, `display`, `battery`, a scrcpy session's video |
 //! | basic  | scrcpy control messages (touch, keys, text, scroll, clipboard, panels, rotate), `start_app`, `force_stop`, `packages` |
 //! | full   | `shell`, `exec`, `spawn_shell`, `push`, `pull`, `stat`, `list`, `install`, `uninstall`, `logcat_*`, `forward`, `local_abstract` |
 //!
@@ -34,6 +34,7 @@ mod ui;
 pub use devices::{DeviceInfo, DeviceState, Link, Tracker};
 pub use info::{Battery, BatteryStatus, Display, Properties, Size};
 pub use logcat::LogStream;
+pub use screen::Frame;
 pub use server::{find_adb, Adb, Device, Target, DEFAULT_PORT};
 pub use shell::{ShellEvent, ShellOutput, ShellProcess, Stopper};
 pub use sync::{Entry, FileKind, Stat};

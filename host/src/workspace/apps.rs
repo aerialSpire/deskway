@@ -2,12 +2,16 @@
 //! is open, opening and quitting apps, and moving windows. The system's calls are each
 //! platform's (`platform::apps`); what an AI client asks and is told is here, the same on both.
 
+#[cfg(desktop_host)]
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+#[cfg(desktop_host)]
 use serde_json::json;
 
+#[cfg(desktop_host)]
 use crate::workspace::{Answer, Code, WorkError};
+#[cfg(desktop_host)]
 use crate::platform::apps as native;
 
 pub use crate::workspace::WindowAction;
@@ -52,12 +56,15 @@ pub struct Place {
 }
 
 /// How long `app_quit` waits for the programs it asked to end.
+#[cfg(desktop_host)]
 const QUIT_WAIT: Duration = Duration::from_secs(5);
 
+#[cfg(desktop_host)]
 pub fn windows() -> Answer {
     Ok(json!(native::windows()))
 }
 
+#[cfg(desktop_host)]
 pub fn window_act(id: u64, action: WindowAction, x: Option<i32>, y: Option<i32>, w: Option<i32>, h: Option<i32>) -> Answer {
     let place = match (action, x, y) {
         (WindowAction::Move, Some(x), Some(y)) => Some(Place { x, y, size: w.zip(h) }),
@@ -73,16 +80,19 @@ pub fn window_act(id: u64, action: WindowAction, x: Option<i32>, y: Option<i32>,
     Ok(json!({ "done": action }))
 }
 
+#[cfg(desktop_host)]
 fn no_window(id: u64) -> WorkError {
     WorkError::new(Code::NotFound, format!("no window {id}"), "Call windows for the windows open now.")
 }
 
+#[cfg(desktop_host)]
 pub fn apps() -> Answer {
     Ok(json!(native::apps()))
 }
 
 /// Opens an app by its name (as `app_list` gives it, any case), a file or folder (with the app
 /// the person opens it with), or a web address.
+#[cfg(desktop_host)]
 pub fn open(name: &str, args: &[String]) -> Answer {
     let target = named(&native::apps(), name).map_or_else(|| name.to_string(), |a| a.path.clone());
     match native::open(&target, args) {
@@ -93,12 +103,14 @@ pub fn open(name: &str, args: &[String]) -> Answer {
 }
 
 /// The app called `name`: exactly that name, any case.
+#[cfg(desktop_host)]
 fn named<'a>(apps: &'a [App], name: &str) -> Option<&'a App> {
     apps.iter().find(|a| a.name.eq_ignore_ascii_case(name))
 }
 
 /// Ends the programs of an app (by its program's name, as `windows` gives it, with or without
 /// its extension) or one program: closing their windows, as the person would, or `force`d.
+#[cfg(desktop_host)]
 pub fn quit(name: Option<&str>, pid: Option<u32>, force: bool) -> Answer {
     let pids = match (pid, name) {
         (Some(pid), _) => vec![pid],
@@ -121,6 +133,7 @@ pub fn quit(name: Option<&str>, pid: Option<u32>, force: bool) -> Answer {
     Ok(json!({ "pids": pids, "still_running": running, "next": if running.is_empty() { "" } else { "It may be asking something (unsaved work): take a screenshot, or pass force." } }))
 }
 
+#[cfg(desktop_host)]
 #[cfg(test)]
 mod tests {
     use super::*;

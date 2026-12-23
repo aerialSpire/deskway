@@ -19,9 +19,8 @@ mod audit;
 mod info;
 pub mod tunnel;
 
-#[cfg(desktop_host)]
 mod desktop;
-#[cfg(desktop_host)]
+mod mobile;
 mod screen;
 mod terminal;
 mod work;
@@ -55,12 +54,37 @@ pub struct Session {
     pub audit: Arc<crate::audit::Audit>,
     /// The Deskway terminals, where the computer has them (`terminal_*`).
     pub terminals: Option<crate::session::terminal::registry::AiTerminals>,
+    /// The devices this host proxies, which a call may name (`crate::devices`).
+    pub devices: Option<Arc<crate::devices::Devices>>,
 }
 
 impl Session {
     pub(super) fn user_workspace(&self) -> Result<&dyn crate::workspace::Workspace, ToolError> {
         let (message, next) = crate::workspace::NO_USER_SESSION;
         self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", message, next))
+    }
+
+    /// This session's tools on a proxied device instead: its screen and workspace, and facts of
+    /// its own with the host's levels (the gate checks the device's).
+    pub fn for_device(&self, device: &crate::devices::Proxied) -> Session {
+        let host = self.facts();
+        let facts = Facts {
+            id: device.id.clone(), name: device.name.clone(), os: device.os.into(), version: host.version,
+            displays: device.displays.clone(), levels: host.levels, ..Facts::default()
+        };
+        Session {
+            facts: Arc::new(std::sync::RwLock::new(facts)),
+            platform: Some(device.platform.clone()),
+            client: self.client.clone(),
+            session: self.session.clone(),
+            replies: device.router.replies.clone(),
+            workspace: Some(device.workspace.clone()),
+            tunnels: tunnel::Allowed::default(),
+            admin: None,
+            audit: self.audit.clone(),
+            terminals: None,
+            devices: None,
+        }
     }
 
     /// The host's facts, with the workspace user's availability read at call time.
@@ -90,33 +114,33 @@ pub enum Output {
 
 pub(crate) type Tool = fn(&Granted, &Value, &Ctx) -> Result<Output, ToolError>;
 
+/// A tool's function, whoever offers it: a host's own device by its `Features`, a proxied
+/// device by its own list (`crate::devices`).
+pub(crate) fn function(name: &str) -> Option<Tool> {
+    TOOLS.iter().find(|(_, tool, _)| *tool == name).map(|(_, _, call)| *call)
+}
+
 pub(crate) enum Group {
     Base,
     Work,
     /// The Deskway terminals: where the computer has a browser workspace.
     Terminal,
     Desktop,
+    /// Only phones, tablets, emulators and simulators (`crate::devices`); never a computer's.
+    Mobile,
 }
 
 // Keep the hello's order on hosts that offer the full set.
 pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Base, "device_info", info::device_info),
     (Group::Base, "audit_read", audit::audit_read),
-    #[cfg(desktop_host)]
     (Group::Desktop, "screenshot", screen::screenshot),
-    #[cfg(desktop_host)]
     (Group::Desktop, "wait_for", screen::wait_for),
-    #[cfg(desktop_host)]
     (Group::Desktop, "click", screen::click),
-    #[cfg(desktop_host)]
     (Group::Desktop, "move", screen::pointer_move),
-    #[cfg(desktop_host)]
     (Group::Desktop, "drag", screen::drag),
-    #[cfg(desktop_host)]
     (Group::Desktop, "scroll", screen::scroll),
-    #[cfg(desktop_host)]
     (Group::Desktop, "key", screen::key),
-    #[cfg(desktop_host)]
     (Group::Desktop, "type", screen::type_text),
     (Group::Work, "run", work::start),
     (Group::Work, "proc_start", work::start),
@@ -134,23 +158,17 @@ pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Terminal, "terminal_list", terminal::list),
     (Group::Terminal, "terminal_read", terminal::read),
     (Group::Terminal, "terminal_write", terminal::write),
-    #[cfg(desktop_host)]
     (Group::Desktop, "clipboard_get", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "clipboard_set", desktop::work),
     (Group::Work, "tunnel", tunnel::tunnel),
-    #[cfg(desktop_host)]
     (Group::Desktop, "windows", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "window_act", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "app_list", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "app_open", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "app_quit", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "ui_tree", desktop::work),
-    #[cfg(desktop_host)]
     (Group::Desktop, "ui_act", desktop::work),
+    (Group::Mobile, "app_install", mobile::work),
+    (Group::Mobile, "app_uninstall", mobile::work),
+    (Group::Mobile, "logs", mobile::work),
 ];

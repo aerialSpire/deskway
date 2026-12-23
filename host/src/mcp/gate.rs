@@ -80,6 +80,13 @@ impl Gate {
         }
     }
 
+    /// A call refused before the gate could look at it (its device is gone), recorded as one
+    /// that failed at once.
+    pub fn refused(&self, name: &str, args: &Value, e: &ToolError) {
+        self.record(name, "start", what_was_asked(name, args), None);
+        self.record(name, e.code, short(&e.message, 200), Some(0));
+    }
+
     /// The call is over: recorded with what came of it.
     pub fn done(&self, g: &Granted, outcome: &Result<String, ToolError>) {
         let (what, detail) = match outcome {

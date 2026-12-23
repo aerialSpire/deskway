@@ -157,6 +157,7 @@ mod tests {
             audit: std::sync::Arc::new(crate::audit::Audit::new(None)),
             admin: admin.then(|| std::sync::Arc::new(Named("admin", admin_programs)) as std::sync::Arc<dyn Workspace>),
             terminals: None,
+            devices: None,
         }
     }
 

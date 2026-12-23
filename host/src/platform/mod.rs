@@ -16,11 +16,14 @@ use serde::{Deserialize, Serialize};
 use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 
 use crate::display::DisplayInfo;
+use crate::input::Hand;
 
 mod features;
 #[cfg(desktop_host)]
 pub(crate) use features::DeskParams;
 pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
+mod router;
+pub(crate) use router::Router;
 pub(crate) mod pty;
 pub(crate) mod shells;
 // Linux and macOS name their volumes' kinds; tests cover it everywhere.
@@ -279,6 +282,25 @@ impl Call {
             self,
             Call::MouseMove { .. } | Call::MouseMoveBy { .. } | Call::MouseButton { .. } | Call::Wheel { .. } | Call::Key { .. } | Call::Char { .. } | Call::Text { .. } | Call::PointerDisplay { .. } | Call::ReleaseAll { .. } | Call::InputDone { .. }
         )
+    }
+}
+
+/// Who holds the computer: `session` takes it; true if another one held it before.
+pub(crate) fn take(owner: &mut Option<String>, session: String) -> bool {
+    let replaced = owner.as_deref().is_some_and(|o| o != session);
+    *owner = Some(session);
+    replaced
+}
+
+/// Whose `call` it is (for every platform in this process: `Local`, proxied devices), when it is carried out: a session's act only from the session holding the
+/// computer, or input from the AI client's; what concerns the whole computer always (as the
+/// person's, which has no effect for calls that are no one's).
+pub(crate) fn obeyed(owner: Option<&str>, ai: &[String], call: &Call) -> Option<Hand> {
+    match call.held_by() {
+        None => Some(Hand::Person),
+        Some(s) if owner == Some(s) => Some(Hand::Person),
+        Some(s) if call.is_input() && ai.iter().any(|id| id == s) => Some(Hand::Ai),
+        Some(_) => None,
     }
 }
 

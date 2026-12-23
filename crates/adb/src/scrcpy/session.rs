@@ -90,7 +90,8 @@ impl Tail {
 
 pub struct Session {
     control: Mutex<TcpStream>,
-    events: Receiver<Event>,
+    /// One reader takes the events; the session itself may be shared between threads.
+    events: Mutex<Receiver<Event>>,
     sockets: Vec<TcpStream>,
     server: Stopper,
     threads: Vec<JoinHandle<()>>,
@@ -135,11 +136,11 @@ impl Session {
             move || read_video(video, &events, &exited)
         })?);
         threads.push(spawn("scrcpy-control", move || read_control(control_reader, &events_out))?);
-        Ok(Session { control: Mutex::new(control), events, sockets, server, threads })
+        Ok(Session { control: Mutex::new(control), events: Mutex::new(events), sockets, server, threads })
     }
 
-    pub fn events(&self) -> &Receiver<Event> {
-        &self.events
+    pub fn events(&self) -> std::sync::MutexGuard<'_, Receiver<Event>> {
+        self.events.lock().unwrap()
     }
 
     pub fn send(&self, message: &ControlMessage) -> Result<()> {

@@ -145,7 +145,7 @@ mod tests {
             facts: Arc::new(std::sync::RwLock::new(Facts { displays, ..Facts::default() })),
             platform: Some(desktop.clone()), client: Arc::new(ClientIdentity { device: name.into(), name: name.into() }),
             session: name.into(), replies: desktop.replies.clone(), workspace: None, tunnels: Default::default(),
-            admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None,
+            admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None,
         }
     }
 

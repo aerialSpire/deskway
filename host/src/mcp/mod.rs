@@ -118,6 +118,24 @@ struct Mcp {
 }
 
 impl Mcp {
+    /// One call through the gate to its tool, on the host's own device or (`tools`: what it has)
+    /// a proxied one.
+    fn call(&self, name: &str, args: &Value, session: &Session, screen: &Screen, caller: &Caller, tools: Option<&[&str]>) -> Result<Output, ToolError> {
+        let ctx = Ctx { host: session, shot: &caller.shot };
+        let facts = ctx.facts();
+        let call = match tools {
+            None => self.features.tool(name),
+            Some(tools) => tools.contains(&name).then(|| crate::tools::function(name)).flatten(),
+        };
+        self.gate.check(name, args, &facts, &facts.id, |_| call.is_some()).and_then(|g| {
+            let r = screen.call(name, &ctx, caller, &self.active, || {
+                call.expect("the gate lets only offered tools through")(&g, args, &ctx)
+            });
+            self.gate.done(&g, &r.as_ref().map(summary).map_err(Clone::clone));
+            r
+        })
+    }
+
     /// Calls answer from their worker thread, while notifications need no answer.
     fn handle(self: &Arc<Self>, text: &str, callers: &mut HashMap<String, Arc<Caller>>) -> Option<String> {
         let Ok(m) = serde_json::from_str::<Value>(text) else { return Some(error(&Value::Null, PARSE_ERROR, "not JSON")) };
@@ -140,19 +158,29 @@ impl Mcp {
             "tools/call" => {
                 let (name, args) = (m["params"]["name"].as_str().unwrap_or_default().to_string(), m["params"].get("arguments").cloned().unwrap_or(json!({})));
                 let Some(caller) = caller else { return Some(error(&id, INVALID_REQUEST, "missing or invalid caller")) };
-                let caller = callers.entry(caller.into()).or_insert_with(|| Arc::new(self.screen.caller(caller))).clone();
+                // A call names a device this host proxies, or none for the host's own.
+                let device = match m.get("device") {
+                    None => None,
+                    Some(Value::String(d)) if d.len() == 32 && d.bytes().all(|b| b.is_ascii_hexdigit()) => Some(d.clone()),
+                    Some(_) => return Some(error(&id, INVALID_REQUEST, "invalid device")),
+                };
+                let key = format!("{}/{caller}", device.as_deref().unwrap_or_default());
                 let mcp = self.clone();
+                let target = device.map(|d| (self.session.devices.as_ref().and_then(|all| all.open(&d)), d));
+                let caller = match &target {
+                    Some((Some(proxied), _)) => callers.entry(key).or_insert_with(|| Arc::new(proxied.screen.caller(caller))).clone(),
+                    _ => callers.entry(key).or_insert_with(|| Arc::new(self.screen.caller(caller))).clone(),
+                };
                 let spawned = std::thread::Builder::new().name("tool".into()).spawn(move || {
-                    let ctx = Ctx { host: &mcp.session, shot: &caller.shot };
-                    let facts = ctx.facts();
-                    let call = mcp.features.tool(&name);
-                    let result = mcp.gate.check(&name, &args, &facts, &facts.id, |_| call.is_some()).and_then(|g| {
-                        let r = mcp.screen.call(&name, &ctx, &caller, &mcp.active, || {
-                            call.expect("the gate lets only offered tools through")(&g, &args, &ctx)
-                        });
-                        mcp.gate.done(&g, &r.as_ref().map(summary).map_err(Clone::clone));
-                        r
-                    });
+                    let result = match target {
+                        None => mcp.call(&name, &args, &mcp.session, &mcp.screen, &caller, None),
+                        Some((Some(proxied), _)) => mcp.call(&name, &args, &mcp.session.for_device(&proxied), &proxied.screen, &caller, Some(proxied.tools)),
+                        Some((None, d)) => {
+                            let gone = ToolError::new("offline", format!("device {d} is not reachable from this computer now"), "Call devices to see which are online.");
+                            mcp.gate.refused(&name, &args, &gone);
+                            Err(gone)
+                        }
+                    };
                     let _ = mcp.out.send(SessionEvent::Mcp(fitting(&id, &result)));
                 });
                 spawned.err().map(|_| error(&m["id"], -32000, "could not start the call"))
@@ -218,7 +246,7 @@ mod tests {
             id: "pc".into(), name: "Desk".into(), os: "windows".into(),
             levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Facts::default()
         };
-        let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)), terminals: None };
+        let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)), terminals: None, devices: None };
         let (out, rx) = channel();
         (spawn(features, gate, ctx, Arc::default(), out), rx)
     }

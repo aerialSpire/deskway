@@ -130,7 +130,7 @@ pub fn run() -> Result<()> {
                 problem.replace(status.problem);
             }
         }),
-        settings, workspace: Some(Arc::new(Local::default())), admin: None,
+        settings, workspace: Some(Arc::new(Local::default())), admin: None, devices: config::dir().ok(),
     }, requests)
 }
 

@@ -24,7 +24,7 @@ use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
 use crate::mcp::{Facts, SharedFacts};
-use crate::platform::{Desk, DesktopFeatures, Features, Platform, PlatformEvent, Replies, WorkspaceState};
+use crate::platform::{Desk, DesktopFeatures, Features, Platform, PlatformEvent, Router, WorkspaceState};
 use wire::control::Control as Message;
 use wire::signal::Signal as Wire;
 use wire::types::{self as types, Reason};
@@ -197,6 +197,8 @@ pub enum Control {
     SetAutoStart(bool),
     /// A setting changed: the panel shows it.
     Report,
+    /// The devices this host proxies changed (`devices`): the status says so.
+    DevicesChanged,
     /// The pinned local server announced itself while signaling was offline.
     ServerAnnounced,
     #[cfg(target_os = "macos")]
@@ -214,81 +216,6 @@ pub struct AccountCleanupReply(pub Arc<Sender<Result<()>>>);
 impl PartialEq for AccountCleanupReply {
     fn eq(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
 }
-
-/// Sends platform events to the desk or the host. AI tools read the host's `Facts` and
-/// receive their own platform replies.
-struct Router {
-    desk: Mutex<Option<Sender<SessionEvent>>>,
-    host: Wake<PlatformEvent>,
-    /// Answers under an id go to whoever asked (`Replies`), before anything else.
-    replies: Arc<Replies>,
-}
-
-impl Router {
-    /// (for the desk session, for the host). Every event is placed here, so a new one cannot be
-    /// forgotten.
-    fn targets(e: &PlatformEvent) -> (bool, bool) {
-        match e {
-            PlatformEvent::CaptureUpdate { event, .. } => (true, matches!(**event, PlatformEvent::Capturing { .. })),
-            PlatformEvent::Frame(_)
-            | PlatformEvent::Audio { .. }
-            | PlatformEvent::CaptureAvailable(_)
-            | PlatformEvent::EncodedSize { .. }
-            | PlatformEvent::CursorShape(_)
-            | PlatformEvent::CursorPosition { .. }
-            | PlatformEvent::LayoutChanged { .. }
-            | PlatformEvent::FileMessage(_)
-            | PlatformEvent::FileData(_)
-            | PlatformEvent::ClipboardChanged { .. }
-            | PlatformEvent::ClipboardAnnounced { .. }
-            | PlatformEvent::ClipboardRender { .. }
-            | PlatformEvent::ClipboardData { .. }
-            | PlatformEvent::ClipboardFailed { .. } => (true, false),
-            PlatformEvent::Capturing { .. } | PlatformEvent::Desktop(_) => (true, true),
-            PlatformEvent::Thumbnail { .. } | PlatformEvent::DisplaysChanged(_) | PlatformEvent::TransferNote(_) => (false, true),
-            // Answers: handed over in `route`, before this is asked.
-            PlatformEvent::Snapshot { .. } | PlatformEvent::SnapshotFailed { .. } | PlatformEvent::InputDone { .. } | PlatformEvent::ServerRootSynced { .. } => (false, false),
-        }
-    }
-
-    fn route(&self, e: PlatformEvent) {
-        let Some(e) = self.replies.answer(e) else { return };
-        let to_session = |e: PlatformEvent| {
-            if let Some(s) = self.desk.lock().unwrap().as_ref() {
-                let _ = s.send(SessionEvent::Platform(e));
-            }
-        };
-        // Only the rare events for both are copied; video frames never are.
-        match Self::targets(&e) {
-            (true, true) => {
-                to_session(e.clone());
-                let _ = self.host.send(e);
-            }
-            (true, false) => to_session(e),
-            (false, true) => {
-                let _ = self.host.send(e);
-            }
-            (false, false) => {}
-        }
-    }
-
-    /// Routes until the platform's last sender is gone.
-    fn spawn(events: Receiver<PlatformEvent>, wake: &Waker) -> (Arc<Router>, Receiver<PlatformEvent>) {
-        let (host, host_rx) = wake.channel();
-        let router = Arc::new(Router { desk: Mutex::new(None), host, replies: Arc::default() });
-        let r = router.clone();
-        std::thread::Builder::new()
-            .name("platform-events".into())
-            .spawn(move || {
-                for e in events {
-                    r.route(e);
-                }
-            })
-            .expect("spawn event router");
-        (router, host_rx)
-    }
-}
-
 
 pub struct DesktopParams {
     pub features: DesktopFeatures,
@@ -325,6 +252,8 @@ pub struct Params {
     pub workspace: Option<Arc<dyn crate::workspace::Workspace>>,
     /// The person's workspace as an administrator, where it is apart (the Windows admin worker).
     pub admin: Option<Arc<dyn crate::workspace::Workspace>>,
+    /// Where proxied devices keep their id secret (`devices`); None: this host proxies none.
+    pub devices: Option<std::path::PathBuf>,
 }
 
 #[cfg(windows)]
@@ -412,6 +341,8 @@ struct Host {
     replaced: Vec<String>,
     /// What the AI side knows of this computer, kept here and read by AI sessions' tools.
     facts: SharedFacts,
+    /// The devices this host proxies (`devices`); None when they cannot be followed here.
+    devices: Option<Arc<crate::devices::Devices>>,
     screen: Arc<crate::mcp::Screen>,
     /// The person's workspace, whose programs outlive sessions (`workspace`).
     workspace: Option<Arc<dyn crate::workspace::Workspace>>,
@@ -712,7 +643,7 @@ impl Host {
         let terminals = self.terminal.as_ref().map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: Vec::new() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: self.devices.as_deref().map(crate::devices::Devices::report).unwrap_or_default() })
     }
 
     fn attention_changed(&self) -> bool {
@@ -1060,10 +991,7 @@ impl Host {
                 let gate = crate::mcp::gate::Gate { audit: self.audit.clone(), client: client.clone(), session: session.clone() };
                 let tunnels = crate::tools::tunnel::Allowed::default();
                 let platform = self.desktop.as_ref().map(|d| d.platform.clone());
-                if let Some(platform) = &platform {
-                    platform.ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone())
-                        .chain(std::iter::once(session.clone())).collect());
-                }
+                self.publish_ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone()).chain(std::iter::once(session.clone())).collect());
                 let ctx = crate::tools::Session {
                     facts: self.facts.clone(), client, session: session.clone(),
                     platform,
@@ -1071,6 +999,7 @@ impl Host {
                     workspace: self.workspace.clone(), tunnels: tunnels.clone(),
                     admin: self.admin.clone(), audit: self.audit.clone(),
                     terminals: self.terminal.as_ref().map(Terminals::ai_handle),
+                    devices: self.devices.clone(),
                 };
                 let screen = self.screen.clone();
                 session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, own.clone()), session::ai::IDLE, tunnels, own))
@@ -1272,10 +1201,18 @@ impl Host {
 
     fn release_ai(&mut self, id: &str) -> bool {
         if !self.sessions.ai.ended(id) { return false; }
-        if let Some(desktop) = &self.desktop {
-            desktop.platform.ai_sessions(self.sessions.ai.entries().map(|entry| entry.id.clone()).collect());
-        }
+        self.publish_ai_sessions(self.sessions.ai.entries().map(|entry| entry.id.clone()).collect());
         true
+    }
+
+    /// Whose input the host's own desktop and its proxied devices carry out besides the holder's.
+    fn publish_ai_sessions(&self, sessions: Vec<String>) {
+        if let Some(desktop) = &self.desktop {
+            desktop.platform.ai_sessions(sessions.clone());
+        }
+        if let Some(devices) = &self.devices {
+            devices.ai_sessions(sessions);
+        }
     }
 
     fn open_desk(&mut self, id: &str, view: types::View, display: Option<String>, force: bool) {
@@ -1441,6 +1378,7 @@ impl Host {
                 }
             }
             Control::Report => self.report(),
+            Control::DevicesChanged => self.status_changed(),
             Control::ServerAnnounced => {}
             #[cfg(target_os = "macos")]
             Control::ClearAccount(reply) => {
@@ -1868,7 +1806,7 @@ impl Host {
     /// The host as it starts: offline, nobody in control, with the trust store of `cfg`'s
     /// folder (None refuses every offer).
     fn new(p: Params, transport: Option<TransportKey>, controls: Controls) -> (Host, Queues) {
-        let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
+        let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin, devices,
             #[cfg(windows)]
             panel_presence,
             #[cfg(windows)]
@@ -1876,7 +1814,12 @@ impl Host {
             #[cfg(desktop_host)]
             local_terminals,
         } = p;
-        let Controls { rx: control, wake, .. } = controls;
+        let Controls { rx: control, wake, sender } = controls;
+        let devices = devices.and_then(|dir| crate::devices::Devices::start(&dir, Arc::new(move || {
+            if let Some(tx) = sender.upgrade() {
+                let _ = tx.send(Control::DevicesChanged);
+            }
+        })).map(Arc::new).map_err(|e| eprintln!("proxied devices unavailable: {e:#}")).ok());
         let (out_tx, out) = wake.channel();
         let (updates_tx, updates) = wake.channel();
         let (share_tx, share) = wake.channel();
@@ -1942,6 +1885,7 @@ impl Host {
             nonces: Nonces::default(),
             replaced: Vec::new(),
             facts: Arc::new(RwLock::new(Facts::default())),
+            devices,
             screen: Arc::default(),
             workspace,
             admin,
@@ -2359,7 +2303,7 @@ mod tests {
                 workspace_verifier: crate::platform::workspace::ConsoleVerifier::new(|| (WorkspaceState::READY, None)),
                 #[cfg(desktop_host)]
                 local_terminals: LocalSlot::default(),
-                settings: Arc::new(settings), workspace, admin: None };
+                settings: Arc::new(settings), workspace, admin: None, devices: None };
             prepare(&mut p);
             let (mut host, q) = Host::new(p, transport, control_rx);
             host.key_ready = trust;

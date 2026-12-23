@@ -101,6 +101,7 @@ impl Features {
             Group::Work => self.work,
             Group::Terminal => self.browser,
             Group::Desktop => self.desktop.is_some(),
+            Group::Mobile => false,
         })
     }
 
@@ -148,8 +149,8 @@ mod tests {
                 assert_eq!(features.tool(name).is_some(), expected.contains(name), "{name}");
             }
         }
-        // Tools only phones, tablets, emulators and simulators have (`devices`).
-        let mobile = ["app_install", "app_uninstall", "logs"];
+        let mobile: Vec<&str> = TOOLS.iter().filter(|(g, _, _)| matches!(g, Group::Mobile)).map(|(_, n, _)| *n).collect();
+        assert_eq!(mobile, ["app_install", "app_uninstall", "logs"], "only phones and simulators have these");
         for t in wire::tools::all() {
             assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
         }
