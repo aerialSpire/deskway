@@ -98,7 +98,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// Pushes `server` (from [`super::ensure_server`]), starts it and connects. To restart after
+    /// Pushes `server` (from [`super::SERVER`]), starts it and connects. To restart after
     /// [`Event::Ended`], start a new session.
     pub fn start(device: &Device, server: &Path, options: &Options) -> Result<Session> {
         let mut jar = File::open(server).with_context(|| format!("could not open {}", server.display()))?;

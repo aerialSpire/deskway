@@ -8,7 +8,7 @@
 //! - `simctl`: simulators; `devicectl`: real devices on macOS; `xcodebuild`: building and
 //!   running WDA; `problem`: why a device cannot be driven yet, with recovery steps.
 //! - `usbmux`: loopback forwards to device ports over USB; `goios`: go-ios for Windows and
-//!   Linux; `artifact`: pinned downloads (WDA source, go-ios) checked by SHA-256.
+//!   Linux. WDA's source and go-ios are fetched when first needed (the `artifact` crate).
 //!
 //! A device's UDID is its private `key`: it is used here and must never leave the host.
 //!
@@ -18,10 +18,9 @@
 //! |--------|------------|
 //! | view   | `Session::{screenshot, screen, window_size, source, find, find_all, orientation, is_locked, alert_text, app_state, running_apps}`, `ScreenStream`, `MjpegStream`, `simctl::screenshot`, device and simulator lists |
 //! | basic  | `Session::{touch, tap, long_press, swipe, pinch, tap_element, click, type_text, press, launch_app, activate_app, terminate_app, accept_alert, dismiss_alert, set_orientation, lock, unlock, configure_mjpeg}`, `simctl::{launch, terminate, open_url}` |
-//! | full   | `simctl::{install, grant, create, boot, shutdown, erase, delete}`, `xcodebuild::{build, run}`, `goios`, `artifact` |
+//! | full   | `simctl::{install, grant, create, boot, shutdown, erase, delete}`, `xcodebuild::{build, run}`, `goios` |
 
 pub mod actions;
-pub mod artifact;
 pub mod client;
 pub mod devicectl;
 pub mod error;

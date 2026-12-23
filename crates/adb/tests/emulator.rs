@@ -297,8 +297,8 @@ fn ui_text(device: &Device, resource_id: &str) -> Option<String> {
 fn scrcpy_session() {
     let device = emulator();
     let cache = temp_dir().join("cache");
-    let server = scrcpy::ensure_server(&cache).unwrap();
-    assert_eq!(scrcpy::ensure_server(&cache).unwrap(), server, "the cached copy is used");
+    let server = scrcpy::SERVER.fetch(&cache).unwrap();
+    assert_eq!(scrcpy::SERVER.fetch(&cache).unwrap(), server, "the cached copy is used");
     let display = device.display().unwrap().physical;
     let display = (display.width, display.height);
     device.shell("input keyevent KEYCODE_WAKEUP && wm dismiss-keyguard").unwrap();

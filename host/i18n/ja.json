@@ -535,14 +535,19 @@
   "ios.fix.locked": "デバイスのロックを解除し、起動が終わるまでロックしないでください。",
   "ios.fix.no_usbmuxd": "Apple のデバイスサポート（Windows では「Apple デバイス」アプリか iTunes、Linux では usbmuxd）をインストールして、デバイスを接続し直してください。",
   "device.state.failed": "応答なし",
-  "android.usage": "使い方: deskway-host android status | android setup",
+  "android.usage": "使い方: deskway-host android status | setup [--install-adb --accept-sdk-license] | pair ホスト:ポート コード | connect ホスト:ポート | disconnect ホスト:ポート",
   "android.adb": "adb: {path}",
-  "android.no_adb": "adb がインストールされていません。Android SDK Platform-Tools をインストールして adb を PATH に追加するか、ANDROID_HOME を設定してください。",
+  "android.no_adb": "adb がインストールされていません。deskway-host android setup --install-adb でインストールするか、Android SDK Platform-Tools の adb を PATH に追加してください。",
   "android.server": "ADB サーバーが動作中です（バージョン {version}）。",
-  "android.no_server": "ADB サーバーが動作していません。adb start-server で起動してください。Deskway が自分で起動することはありません。",
+  "android.no_server": "ADB サーバーが動作していません。adb start-server で起動してください。Deskway が起動するのは、自身でインストールした adb だけです。",
   "android.device": "{name}: {state}",
   "android.no_devices": "Android デバイスはありません。",
   "android.scrcpy_ready": "scrcpy-server {version} はダウンロードと検証が済んでいます。",
   "android.scrcpy_later": "scrcpy-server {version} は画面を初めて開くときにダウンロードされます。今すぐなら deskway-host android setup を実行してください。",
-  "android.scrcpy_saved": "scrcpy-server {version} をダウンロードして検証しました。"
+  "android.scrcpy_saved": "scrcpy-server {version} をダウンロードして検証しました。",
+  "android.adb_terms": "Google から adb をダウンロードします。Google の規約が適用されます: {url}\n同意する場合は、--accept-sdk-license を付けてもう一度実行してください。",
+  "android.adb_installed": "adb をインストールしました: {path}",
+  "android.paired": "ペア設定しました。続けて、スマートフォンの「ワイヤレス デバッグ」画面にあるアドレスに deskway-host android connect で接続してください。",
+  "android.connected": "接続しました。",
+  "android.disconnected": "切断しました。"
 }

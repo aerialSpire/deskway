@@ -64,7 +64,7 @@ impl Start {
         let work = config::work_dir(&self.dir);
         let (run, wda_url, mjpeg_url, forwards, tunnel) = match &self.kind {
             Kind::Simulator => {
-                let project = wda::artifact::wda_source(&work)?;
+                let project = xcodebuild::source(&work)?;
                 let derived = work.join("derived-simulator");
                 let target = Target::Simulator { udid: self.udid.clone() };
                 {
@@ -81,7 +81,7 @@ impl Start {
             }
             Kind::MacDevice { .. } => {
                 let signing = cfg.signing().ok_or(wda::Error::Problem(wda::Problem::NoTeam))?;
-                let project = wda::artifact::wda_source(&work)?;
+                let project = xcodebuild::source(&work)?;
                 let derived = work.join(format!("derived-{}", self.id));
                 let target = Target::Device { udid: self.udid.clone(), signing, loopback_only: true };
                 xcodebuild::build(&project, &target, &derived)?;

@@ -535,14 +535,19 @@
   "ios.fix.locked": "Entsperren Sie das Gerät und lassen Sie es entsperrt, bis es gestartet ist.",
   "ios.fix.no_usbmuxd": "Installieren Sie Apples Geräteunterstützung (unter Windows die App „Apple-Geräte“ oder iTunes, unter Linux usbmuxd) und verbinden Sie das Gerät erneut.",
   "device.state.failed": "antwortet nicht",
-  "android.usage": "Verwendung: deskway-host android status | android setup",
+  "android.usage": "Verwendung: deskway-host android status | setup [--install-adb --accept-sdk-license] | pair HOST:PORT CODE | connect HOST:PORT | disconnect HOST:PORT",
   "android.adb": "adb: {path}",
-  "android.no_adb": "adb ist nicht installiert. Installieren Sie die Android SDK Platform-Tools und nehmen Sie adb in den PATH auf, oder setzen Sie ANDROID_HOME.",
+  "android.no_adb": "adb ist nicht installiert. Installieren Sie es mit deskway-host android setup --install-adb oder nehmen Sie adb aus den Android SDK Platform-Tools in den PATH auf.",
   "android.server": "Der ADB-Server läuft (Version {version}).",
-  "android.no_server": "Der ADB-Server läuft nicht. Starten Sie ihn mit adb start-server; Deskway startet ihn nie selbst.",
+  "android.no_server": "Der ADB-Server läuft nicht. Starten Sie ihn mit adb start-server; Deskway startet nur das adb, das es selbst installiert hat.",
   "android.device": "{name}: {state}",
   "android.no_devices": "Keine Android-Geräte.",
   "android.scrcpy_ready": "scrcpy-server {version} ist heruntergeladen und geprüft.",
   "android.scrcpy_later": "scrcpy-server {version} wird beim ersten Öffnen eines Bildschirms heruntergeladen, oder jetzt mit deskway-host android setup.",
-  "android.scrcpy_saved": "scrcpy-server {version} heruntergeladen und geprüft."
+  "android.scrcpy_saved": "scrcpy-server {version} heruntergeladen und geprüft.",
+  "android.adb_terms": "Damit wird adb von Google heruntergeladen. Es gelten die Bedingungen von Google: {url}\nWenn Sie sie akzeptieren, führen Sie den Befehl erneut mit --accept-sdk-license aus.",
+  "android.adb_installed": "adb ist installiert: {path}",
+  "android.paired": "Gekoppelt. Verbinden Sie sich nun mit deskway-host android connect und der Adresse, die das Smartphone unter „Debugging über WLAN“ anzeigt.",
+  "android.connected": "Verbunden.",
+  "android.disconnected": "Getrennt."
 }

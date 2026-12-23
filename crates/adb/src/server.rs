@@ -267,13 +267,12 @@ pub fn find_adb(explicit: Option<&Path>) -> Option<PathBuf> {
     if let Some(path) = explicit {
         return path.is_file().then(|| path.to_path_buf());
     }
-    let name = if cfg!(windows) { "adb.exe" } else { "adb" };
     let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
     let sdk_dirs = ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
         .iter()
         .filter_map(std::env::var_os)
         .map(|sdk| PathBuf::from(sdk).join("platform-tools"));
-    path_dirs.into_iter().chain(sdk_dirs).map(|dir| dir.join(name)).find(|p| p.is_file())
+    path_dirs.into_iter().chain(sdk_dirs).map(|dir| dir.join(crate::platform_tools::PROGRAM)).find(|p| p.is_file())
 }
 
 #[cfg(windows)]

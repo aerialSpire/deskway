@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 deskway-wire = { path = "../crates/wire" }
 deskway-adb = { path = "../crates/adb" }
+deskway-artifact = { path = "../crates/artifact" }
 deskway-wda = { path = "../crates/wda" }
 deskway-peer = { path = "../crates/peer" }
 deskway-server-connection = { path = "../crates/server" }
@@ -53,7 +54,6 @@ x11rb = { version = "0.14", default-features = false, features = ["damage", "ran
 openh264 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
 openh264-sys2 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
 bzip2 = "0.6"
-native-tls = "0.2"
 
 # Android has no system OpenSSL for native-tls: it is built from source with the host.
 [target.'cfg(target_os = "android")'.dependencies]

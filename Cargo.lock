@@ -621,11 +621,20 @@ name = "deskway-adb"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "deskway-artifact",
  "getrandom 0.2.17",
- "native-tls",
  "roxmltree",
+]
+
+[[package]]
+name = "deskway-artifact"
+version = "0.2.0"
+dependencies = [
+ "native-tls",
  "sha2 0.10.9",
+ "tempfile",
  "ureq",
+ "zip",
 ]
 
 [[package]]
@@ -638,6 +647,7 @@ dependencies = [
  "block2",
  "bzip2",
  "deskway-adb",
+ "deskway-artifact",
  "deskway-peer",
  "deskway-server-connection",
  "deskway-wda",
@@ -731,8 +741,8 @@ name = "deskway-wda"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "deskway-artifact",
  "dispatch2",
- "native-tls",
  "objc2",
  "objc2-av-foundation",
  "objc2-core-foundation",
@@ -742,10 +752,8 @@ dependencies = [
  "objc2-foundation",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "ureq",
- "zip",
 ]
 
 [[package]]

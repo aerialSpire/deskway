@@ -535,14 +535,19 @@
   "ios.fix.locked": "解锁设备，并在启动期间保持解锁。",
   "ios.fix.no_usbmuxd": "安装 Apple 的设备支持（Windows 上为“Apple 设备”App 或 iTunes，Linux 上为 usbmuxd），然后重新连接设备。",
   "device.state.failed": "无响应",
-  "android.usage": "用法：deskway-host android status | android setup",
+  "android.usage": "用法：deskway-host android status | setup [--install-adb --accept-sdk-license] | pair 地址:端口 配对码 | connect 地址:端口 | disconnect 地址:端口",
   "android.adb": "adb：{path}",
-  "android.no_adb": "未安装 adb。请安装 Android SDK Platform-Tools 并把 adb 加入 PATH，或设置 ANDROID_HOME。",
+  "android.no_adb": "未安装 adb。可运行 deskway-host android setup --install-adb 安装，或把 Android SDK Platform-Tools 中的 adb 加入 PATH。",
   "android.server": "ADB 服务正在运行（版本 {version}）。",
-  "android.no_server": "ADB 服务未运行。请用 adb start-server 启动；Deskway 不会自行启动。",
+  "android.no_server": "ADB 服务未运行。请用 adb start-server 启动；Deskway 只启动由它安装的 adb。",
   "android.device": "{name}：{state}",
   "android.no_devices": "没有 Android 设备。",
   "android.scrcpy_ready": "scrcpy-server {version} 已下载并校验。",
   "android.scrcpy_later": "scrcpy-server {version} 会在首次打开画面时下载，也可以现在运行 deskway-host android setup。",
-  "android.scrcpy_saved": "已下载并校验 scrcpy-server {version}。"
+  "android.scrcpy_saved": "已下载并校验 scrcpy-server {version}。",
+  "android.adb_terms": "将从 Google 下载 adb，适用 Google 的条款：{url}\n如果接受，请加上 --accept-sdk-license 重新运行。",
+  "android.adb_installed": "adb 已安装：{path}",
+  "android.paired": "已配对。接着用 deskway-host android connect 连接手机“无线调试”页面上显示的地址。",
+  "android.connected": "已连接。",
+  "android.disconnected": "已断开。"
 }

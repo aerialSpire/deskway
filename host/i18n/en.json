@@ -535,14 +535,19 @@
   "ios.fix.locked": "Unlock the device and keep it unlocked while it starts.",
   "ios.fix.no_usbmuxd": "Install Apple's device support (the Apple Devices app or iTunes on Windows, usbmuxd on Linux) and connect the device again.",
   "device.state.failed": "not answering",
-  "android.usage": "Usage: deskway-host android status | android setup",
+  "android.usage": "Usage: deskway-host android status | setup [--install-adb --accept-sdk-license] | pair HOST:PORT CODE | connect HOST:PORT | disconnect HOST:PORT",
   "android.adb": "adb: {path}",
-  "android.no_adb": "adb is not installed. Install the Android SDK Platform-Tools and put adb on PATH, or set ANDROID_HOME.",
+  "android.no_adb": "adb is not installed. Install it with deskway-host android setup --install-adb, or put adb from the Android SDK Platform-Tools on PATH.",
   "android.server": "The ADB server is running (version {version}).",
-  "android.no_server": "The ADB server is not running. Start it with adb start-server; Deskway never starts it.",
+  "android.no_server": "The ADB server is not running. Start it with adb start-server; Deskway starts only the adb it installed.",
   "android.device": "{name}: {state}",
   "android.no_devices": "No Android devices.",
   "android.scrcpy_ready": "scrcpy-server {version} is downloaded and checked.",
   "android.scrcpy_later": "scrcpy-server {version} is downloaded when a screen is first opened, or now with deskway-host android setup.",
-  "android.scrcpy_saved": "scrcpy-server {version} downloaded and checked."
+  "android.scrcpy_saved": "scrcpy-server {version} downloaded and checked.",
+  "android.adb_terms": "This downloads adb from Google. Google's terms apply: {url}\nIf you accept them, run the command again with --accept-sdk-license.",
+  "android.adb_installed": "adb is installed: {path}",
+  "android.paired": "Paired. Now connect with deskway-host android connect and the address on the phone's Wireless debugging screen.",
+  "android.connected": "Connected.",
+  "android.disconnected": "Disconnected."
 }

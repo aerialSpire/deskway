@@ -535,14 +535,19 @@
   "ios.fix.locked": "Desbloquea el dispositivo y mantenlo desbloqueado mientras se inicia.",
   "ios.fix.no_usbmuxd": "Instala la compatibilidad de dispositivos de Apple (la app Dispositivos Apple o iTunes en Windows, usbmuxd en Linux) y vuelve a conectar el dispositivo.",
   "device.state.failed": "no responde",
-  "android.usage": "Uso: deskway-host android status | android setup",
+  "android.usage": "Uso: deskway-host android status | setup [--install-adb --accept-sdk-license] | pair HOST:PUERTO CÓDIGO | connect HOST:PUERTO | disconnect HOST:PUERTO",
   "android.adb": "adb: {path}",
-  "android.no_adb": "adb no está instalado. Instala Android SDK Platform-Tools y agrega adb al PATH, o define ANDROID_HOME.",
+  "android.no_adb": "adb no está instalado. Instálalo con deskway-host android setup --install-adb o agrega al PATH el adb de Android SDK Platform-Tools.",
   "android.server": "El servidor ADB está en ejecución (versión {version}).",
-  "android.no_server": "El servidor ADB no está en ejecución. Inícialo con adb start-server; Deskway nunca lo inicia por su cuenta.",
+  "android.no_server": "El servidor ADB no está en ejecución. Inícialo con adb start-server; Deskway solo inicia el adb que él mismo instaló.",
   "android.device": "{name}: {state}",
   "android.no_devices": "No hay dispositivos Android.",
   "android.scrcpy_ready": "scrcpy-server {version} está descargado y verificado.",
   "android.scrcpy_later": "scrcpy-server {version} se descarga al abrir una pantalla por primera vez, o ahora con deskway-host android setup.",
-  "android.scrcpy_saved": "scrcpy-server {version} descargado y verificado."
+  "android.scrcpy_saved": "scrcpy-server {version} descargado y verificado.",
+  "android.adb_terms": "Esto descarga adb de Google. Se aplican los términos de Google: {url}\nSi los aceptas, repite el comando con --accept-sdk-license.",
+  "android.adb_installed": "adb está instalado: {path}",
+  "android.paired": "Emparejado. Ahora conéctate con deskway-host android connect y la dirección que muestra el teléfono en Depuración inalámbrica.",
+  "android.connected": "Conectado.",
+  "android.disconnected": "Desconectado."
 }

@@ -31,7 +31,7 @@ const SETTLE: Duration = Duration::from_millis(250);
 
 pub(super) struct Screen {
     device: Device,
-    /// Where scrcpy-server is kept on this host (`scrcpy::ensure_server`).
+    /// Where scrcpy-server is kept on this host (`scrcpy::SERVER`).
     cache: PathBuf,
     display: DisplayInfo,
     events: Sender<PlatformEvent>,
@@ -65,7 +65,7 @@ impl Screen {
         if let Some(session) = &state.capture {
             return Some(session.clone());
         }
-        let server = scrcpy::ensure_server(&self.cache).map_err(|e| eprintln!("scrcpy-server unavailable: {e:#}")).ok()?;
+        let server = scrcpy::SERVER.fetch(&self.cache).map_err(|e| eprintln!("scrcpy-server unavailable: {e:#}")).ok()?;
         let options = Options { max_size: state.max_size, video_bit_rate: BITRATE, ..Options::default() };
         let session = Arc::new(scrcpy::Session::start(&self.device, &server, &options).map_err(|e| eprintln!("device capture did not start: {e:#}")).ok()?);
         state.capture = Some(session.clone());

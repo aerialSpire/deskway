@@ -64,8 +64,8 @@ pub enum Error {
     Problem(Problem),
     /// Waiting for `what` took longer than allowed.
     Timeout(&'static str),
-    /// A downloaded file does not match its pinned SHA-256.
-    Checksum { name: &'static str, expected: &'static str, actual: String },
+    /// A tool or source this crate needs could not be fetched, checked or unpacked.
+    Artifact(artifact::Error),
     /// The operation is not available here (platform, OS version or connection kind).
     Unsupported(String),
     Io(std::io::Error),
@@ -104,7 +104,7 @@ impl fmt::Display for Error {
             }
             Self::Problem(p) => f.write_str(p.recovery()),
             Self::Timeout(what) => write!(f, "timed out waiting for {what}"),
-            Self::Checksum { name, expected, actual } => write!(f, "{name}: SHA-256 {actual} does not match the pinned {expected}"),
+            Self::Artifact(e) => e.fmt(f),
             Self::Unsupported(m) => write!(f, "not supported: {m}"),
             Self::Io(e) => write!(f, "{e}"),
         }
@@ -112,6 +112,12 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<artifact::Error> for Error {
+    fn from(e: artifact::Error) -> Self {
+        Self::Artifact(e)
+    }
+}
 
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {

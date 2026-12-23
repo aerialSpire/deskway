@@ -12,7 +12,7 @@ pub use control::{
     meta, ControlMessage, CopyKey, DeviceMessage, KeyAction, Keycode, Position, TouchAction, BUTTON_PRIMARY, CLIPBOARD_TEXT_MAX,
     INJECT_TEXT_MAX, POINTER_FINGER, POINTER_MOUSE,
 };
-pub use release::{ensure_server, is_cached, SERVER_SHA256, SERVER_URL, VERSION};
+pub use release::{SERVER, VERSION};
 pub use session::{End, Event, Session};
 pub use video::AccessUnit;
 

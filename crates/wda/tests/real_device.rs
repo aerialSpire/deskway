@@ -24,7 +24,7 @@ fn wda_runs_on_a_usb_device() {
     }
 
     let work = common::work_dir();
-    let project = wda::artifact::wda_source(&work).expect("WDA source");
+    let project = wda::xcodebuild::source(&work).expect("WDA source");
     let derived = work.join("derived-device");
     let target = Target::Device { udid: udid.clone(), signing: Signing { team_id, bundle_prefix }, loopback_only };
     eprintln!("building and signing WebDriverAgent");

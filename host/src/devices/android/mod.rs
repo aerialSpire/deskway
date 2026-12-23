@@ -1,7 +1,8 @@
 //! Android devices this host reaches through the ADB server already running on it (docs/devices.md,
 //! Android): one watcher thread follows the server's device list, and each device that comes
-//! online is probed once for its name, form and screen. Nothing here starts the ADB server: a
-//! host whose person never uses ADB is left as it was.
+//! online is probed once for its name, form and screen. The server is started here only from the
+//! `adb` that `deskway-host android setup` installed: a host whose person never uses ADB is left
+//! as it was, and a host that runs as a service never runs a program from a person's folders.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -60,7 +61,7 @@ struct Entry {
 /// The Android devices of this host.
 pub struct Android {
     ids: Arc<Ids>,
-    /// Where scrcpy-server is kept.
+    /// Where scrcpy-server and an installed `adb` are kept.
     cache: PathBuf,
     entries: Mutex<BTreeMap<String, Entry>>,
 }
@@ -80,7 +81,8 @@ impl Android {
     fn watch(&self, changed: &dyn Fn()) {
         let adb = Adb::default();
         loop {
-            if adb.version().is_ok() {
+            let installed = adb::platform_tools::installed(&self.cache);
+            if adb.version().is_ok() || installed.is_some_and(|program| adb.ensure_running(Some(&program)).is_ok()) {
                 if let Ok(tracker) = adb.track_devices() {
                     for list in tracker {
                         let Ok(list) = list else { break };

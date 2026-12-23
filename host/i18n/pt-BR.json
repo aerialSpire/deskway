@@ -535,14 +535,19 @@
   "ios.fix.locked": "Desbloqueie o dispositivo e mantenha-o desbloqueado enquanto ele inicia.",
   "ios.fix.no_usbmuxd": "Instale o suporte a dispositivos da Apple (o app Dispositivos Apple ou o iTunes no Windows, usbmuxd no Linux) e conecte o dispositivo novamente.",
   "device.state.failed": "não responde",
-  "android.usage": "Uso: deskway-host android status | android setup",
+  "android.usage": "Uso: deskway-host android status | setup [--install-adb --accept-sdk-license] | pair HOST:PORTA CÓDIGO | connect HOST:PORTA | disconnect HOST:PORTA",
   "android.adb": "adb: {path}",
-  "android.no_adb": "O adb não está instalado. Instale o Android SDK Platform-Tools e coloque o adb no PATH, ou defina ANDROID_HOME.",
+  "android.no_adb": "O adb não está instalado. Instale-o com deskway-host android setup --install-adb ou coloque no PATH o adb do Android SDK Platform-Tools.",
   "android.server": "O servidor ADB está em execução (versão {version}).",
-  "android.no_server": "O servidor ADB não está em execução. Inicie-o com adb start-server; o Deskway nunca o inicia sozinho.",
+  "android.no_server": "O servidor ADB não está em execução. Inicie-o com adb start-server; o Deskway só inicia o adb que ele mesmo instalou.",
   "android.device": "{name}: {state}",
   "android.no_devices": "Nenhum dispositivo Android.",
   "android.scrcpy_ready": "O scrcpy-server {version} já foi baixado e verificado.",
   "android.scrcpy_later": "O scrcpy-server {version} é baixado ao abrir uma tela pela primeira vez, ou agora com deskway-host android setup.",
-  "android.scrcpy_saved": "scrcpy-server {version} baixado e verificado."
+  "android.scrcpy_saved": "scrcpy-server {version} baixado e verificado.",
+  "android.adb_terms": "Isto baixa o adb do Google. Aplicam-se os termos do Google: {url}\nSe você os aceita, repita o comando com --accept-sdk-license.",
+  "android.adb_installed": "O adb está instalado: {path}",
+  "android.paired": "Pareado. Agora conecte com deskway-host android connect e o endereço que o celular mostra em Depuração por Wi-Fi.",
+  "android.connected": "Conectado.",
+  "android.disconnected": "Desconectado."
 }

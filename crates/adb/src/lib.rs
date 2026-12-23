@@ -23,6 +23,7 @@ mod apps;
 mod devices;
 mod info;
 mod logcat;
+pub mod platform_tools;
 pub mod quote;
 mod screen;
 pub mod scrcpy;

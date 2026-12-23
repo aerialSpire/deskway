@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use artifact::Artifact;
 use serde::Deserialize;
 
-use crate::artifact::{self, Artifact};
 use crate::error::{Error, Result};
 use crate::process::{self, Service};
 use crate::xcodebuild::{self, Ports, Target, WdaRun};
@@ -26,19 +26,16 @@ pub const GO_IOS_MAC: Artifact = Artifact {
     name: "go-ios-1.3.2-mac.zip",
     url: "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-mac.zip",
     sha256: "100f225bfdd039081bcbdaf45029df3e67032673f3e0ca1fa3c050898c230c57",
-    license: "MIT",
 };
 pub const GO_IOS_LINUX: Artifact = Artifact {
     name: "go-ios-1.3.2-linux.zip",
     url: "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-linux.zip",
     sha256: "a55fdb4c507391c0548252e01d1deb6ae3c7fd99cfbce842c6f80569cc125604",
-    license: "MIT",
 };
 pub const GO_IOS_WINDOWS: Artifact = Artifact {
     name: "go-ios-1.3.2-win.zip",
     url: "https://github.com/danielpaulus/go-ios/releases/download/v1.3.2/go-ios-win.zip",
     sha256: "939c6bcaafed183a92afb9f79cc11b1f935fa6389bfc94d3902e3f52c4dff3fe",
-    license: "MIT",
 };
 
 /// The archive and the binary inside it for the platform this runs on.
@@ -114,20 +111,13 @@ impl GoIos {
     /// go-ios fetched, checked and unpacked under `dir` (once).
     pub fn install(dir: &Path) -> Result<Self> {
         let (artifact, name) = for_this_platform()?;
-        let unpacked = dir.join(artifact.name.trim_end_matches(".zip"));
-        let binary = unpacked.join(name);
-        if !binary.is_file() {
-            let archive = artifact::fetch(artifact, dir)?;
-            artifact::unpack_zip(&archive, &unpacked)?;
-        }
-        Ok(Self { binary })
+        Ok(Self { binary: artifact.unpack(dir)?.join(name) })
     }
 
     /// go-ios as `install` left it under `dir`; `None` when it is not there (nothing is fetched).
     pub fn installed(dir: &Path) -> Option<Self> {
         let (artifact, name) = for_this_platform().ok()?;
-        let binary = dir.join(artifact.name.trim_end_matches(".zip")).join(name);
-        binary.is_file().then_some(Self { binary })
+        Some(Self { binary: artifact.unpacked(dir)?.join(name) })
     }
 
     fn command(&self, args: &[&str]) -> Command {

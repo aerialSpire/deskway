@@ -3,11 +3,13 @@
 //! Real devices are signed with the user's own team and bundle id prefix; simulators need no
 //! signing.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use crate::error::Result;
+use artifact::Artifact;
+
+use crate::error::{Error, Result};
 use crate::process::{self, Service};
 
 const TOOL: &str = "xcodebuild";
@@ -107,8 +109,25 @@ fn run_env(target: &Target, ports: Ports) -> Vec<(String, String)> {
     env
 }
 
-/// Compiles WDA for `target` into `derived_data`. `project` is the folder from
-/// `artifact::wda_source`.
+/// appium/WebDriverAgent v16.15.3 (2026-10-16, BSD-3-Clause), the source archive GitHub generates
+/// for the tag.
+const WDA_SOURCE: Artifact = Artifact {
+    name: "WebDriverAgent-16.15.3.zip",
+    url: "https://github.com/appium/WebDriverAgent/archive/refs/tags/v16.15.3.zip",
+    sha256: "df5683539fe4f051756408fb2468c8e960ede5e55eb01dd4be1e86961e48afab",
+};
+
+/// The folder that holds `WebDriverAgent.xcodeproj`, its source fetched into `dir` first unless it
+/// is there.
+pub fn source(dir: &Path) -> Result<PathBuf> {
+    let project = WDA_SOURCE.unpack(dir)?.join("WebDriverAgent-16.15.3");
+    if !project.join("WebDriverAgent.xcodeproj").is_dir() {
+        return Err(Error::Protocol(format!("{} has no WebDriverAgent.xcodeproj", WDA_SOURCE.name)));
+    }
+    Ok(project)
+}
+
+/// Compiles WDA for `target` into `derived_data`. `project` is the folder from [`source`].
 pub fn build(project: &Path, target: &Target, derived_data: &Path) -> Result<()> {
     process::run(TOOL, Command::new("xcodebuild").args(common_args("build-for-testing", project, target, derived_data)), BUILD_TIMEOUT).map(drop)
 }
