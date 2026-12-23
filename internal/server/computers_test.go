@@ -27,7 +27,7 @@ func TestOwnerRenamesAndRemovesComputers(t *testing.T) {
 	f.s.mu.Lock()
 	f.s.hosts[host.deviceID] = host
 	f.s.mu.Unlock()
-	f.s.forwardThumb(host, "jpeg", "0")
+	f.s.forwardThumb(host, "", "jpeg", "0")
 	want(t, "remove", f.status(a, "DELETE", "/api/devices/pc1", nil), http.StatusNoContent)
 	if _, approved := f.s.store.HostOwner("pc1"); approved {
 		t.Fatal("still there")

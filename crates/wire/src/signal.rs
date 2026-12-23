@@ -46,7 +46,12 @@ wire_enum! {
             "memory" memory: Usage,
             "disks" disks: Vec<DiskUsage>,
         },
-        "thumb" => Thumb { "screen" screen: String, "data" data: String },
+        "thumb" => Thumb {
+            "screen" screen: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "device" device: Option<String>,
+            "data" data: String,
+        },
         "key-state" => KeyState {},
         "host-authority" => HostAuthority {
             "status" status: String,

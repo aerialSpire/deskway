@@ -554,7 +554,7 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		if len(m.Screen) > 64 {
 			return
 		}
-		s.forwardThumb(c, m.Data, m.Screen)
+		s.forwardThumb(c, m.Device, m.Data, m.Screen)
 		return
 	}
 	if len(m.Auth) > proto.MaxAuth {

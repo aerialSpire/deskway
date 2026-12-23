@@ -21,7 +21,7 @@ use crate::audio::Pcm;
 #[cfg(not(desktop_host))]
 pub enum Pcm {}
 
-const THUMB_WIDTH: usize = 480;
+pub(crate) const THUMB_WIDTH: usize = 480;
 const THUMB_EVERY: Duration = Duration::from_secs(3);
 /// After the screen stops changing the last image is encoded a few more times.
 /// Each pass refines it, then output stops completely so a static screen costs nothing.

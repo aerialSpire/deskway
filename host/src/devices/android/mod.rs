@@ -133,6 +133,17 @@ impl Android {
 
     /// The device with this id while it is online and answered its probe: its screen and
     /// workspace, made on first use.
+    /// A preview of an online device's screen, as JPEG.
+    pub fn thumbnail(&self, id: &str) -> Option<Vec<u8>> {
+        let target = {
+            let entries = self.entries.lock().unwrap();
+            let e = entries.values().find(|e| e.info.state == DeviceState::Online && self.ids.of("adb", &e.info.key) == id)?;
+            e.info.target()
+        };
+        let still = screen::still(&Adb::default().device(target), crate::video::THUMB_WIDTH as u32)?;
+        crate::video::jpeg(&still, crate::video::THUMB_QUALITY)
+    }
+
     /// The devices in use now.
     pub fn live(&self) -> Vec<Arc<Proxied>> {
         self.entries.lock().unwrap().values().filter_map(|e| e.live.clone()).collect()

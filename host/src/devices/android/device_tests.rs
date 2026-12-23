@@ -50,6 +50,11 @@ fn an_android_device_answers_the_host_tools() {
     };
     assert_eq!(reported.tools, super::TOOLS);
     assert_eq!(reported.displays.len(), 1);
+    // A preview for the device list, sent as the host's thumb for that device.
+    let (out, sent) = crate::wake::Waker::default().channel();
+    devices.thumbnails(vec![reported.id.clone()], out);
+    let thumb: Value = serde_json::from_str(&sent.recv_timeout(Duration::from_secs(20)).expect("a thumb")).unwrap();
+    assert_eq!((thumb["type"].as_str(), thumb["device"].as_str(), thumb["screen"].as_str()), (Some("thumb"), Some(reported.id.as_str()), Some("0")));
     let device = devices.open(&reported.id).expect("the device opens");
     devices.ai_sessions(vec!["ai-test".into()]);
 

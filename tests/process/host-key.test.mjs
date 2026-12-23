@@ -170,7 +170,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   assert.equal(id, first.host);
   assert.equal(token, first.token);
   assert.equal(enrollment.epoch, 1);
-  assert.equal(Object.keys(read(state).devices).length, 10);
+  assert.equal(Object.keys(read(state).hosts).length, 10);
 
   const next = await passwordKeys(nextPassword, original.salt, origin);
   const plan = await (await fetch(backend + '/api/password', { headers: { cookie: original.cookie } })).json();
@@ -212,7 +212,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   server = await runServer();
   running = runHost();
   await until(async () => (await snapshot(id, token)).queue?.length === undefined
-    && read(state).devices[id].key_epoch === 2, 'the retried acknowledgement');
+    && read(state).hosts[id].key_epoch === 2, 'the retried acknowledgement');
   assert.equal(read(config).enrollment.epoch, 2);
   await running.stop();
 
@@ -229,7 +229,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   assert.notEqual(replacement.id, overdue.host);
   assert.equal(replacement.enrollment.epoch, 3);
   assert.equal((await snapshot(overdue.host, overdue.token)).status, 'removed');
-  assert.equal(Object.keys(read(state).devices).length, 10);
+  assert.equal(Object.keys(read(state).hosts).length, 10);
 
   const transportKey = join(home, 'host-key');
   writeFileSync(transportKey, Buffer.alloc(31, 1));

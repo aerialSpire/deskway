@@ -167,17 +167,20 @@ impl Screen {
     fn snapshot(&self, id: String, max: u32) {
         let (device, events, display) = (self.device.clone(), self.events.clone(), self.display.id.clone());
         std::thread::spawn(move || {
-            let still = device.frame().ok().and_then(|f| {
-                let bgra: Vec<u8> = f.rgba.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect();
-                crate::video::bgra::still_of(&bgra, f.width, f.height, max as usize)
-            });
-            let event = match still.as_ref().and_then(|s: &Still| Some((jpeg(s, SNAPSHOT_QUALITY)?, s.w, s.h))) {
+            let event = match still(&device, max).as_ref().and_then(|s: &Still| Some((jpeg(s, SNAPSHOT_QUALITY)?, s.w, s.h))) {
                 Some((jpeg, w, h)) => PlatformEvent::Snapshot { id, display, jpeg: Bytes(jpeg), w: w as u32, h: h as u32 },
                 None => PlatformEvent::SnapshotFailed { id },
             };
             let _ = events.send(event);
         });
     }
+}
+
+/// The screen now, box-filtered to at most `max` wide.
+pub(super) fn still(device: &Device, max: u32) -> Option<Still> {
+    let f = device.frame().ok()?;
+    let bgra: Vec<u8> = f.rgba.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect();
+    crate::video::bgra::still_of(&bgra, f.width, f.height, max as usize)
 }
 
 /// The longer side a session should encode for a viewer: what it shows, within what scrcpy and

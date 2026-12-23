@@ -37,6 +37,11 @@ func (s *Server) handleLeave(w http.ResponseWriter, r *http.Request) {
 
 // forgetHostLocked drops what the server knows about a computer only while it is connected.
 func (s *Server) forgetHostLocked(id string) {
+	if h := s.hosts[id]; h != nil {
+		for _, d := range h.proxied {
+			delete(s.previews, d.ID)
+		}
+	}
 	delete(s.hosts, id)
 	delete(s.displays, id)
 	s.clearPreviewsLocked(id)

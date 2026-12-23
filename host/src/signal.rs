@@ -626,6 +626,13 @@ impl Host {
         self.status_changed();
     }
 
+    /// Previews of the proxied devices browsers may open, for the account's device list.
+    fn device_thumbnails(&self) {
+        let (Some(devices), Some(enrollment)) = (&self.devices, &self.cfg.enrollment) else { return };
+        let ids = devices.report().into_iter().filter(|d| d.online && enrollment.browser_allowed(&d.id)).map(|d| d.id).collect();
+        devices.thumbnails(ids, self.out_tx.clone());
+    }
+
     /// Starts pending previews and returns whether a vitals sample was requested.
     fn serve_pending_overview(&mut self) -> bool {
         if self.quit || !self.remote_enabled() {
@@ -635,6 +642,7 @@ impl Host {
             if let Some(desk) = &self.desktop {
                 desk.platform.thumbnails(true);
             }
+            self.device_thumbnails();
         }
         std::mem::take(&mut self.vitals_pending)
     }
@@ -1138,6 +1146,9 @@ impl Host {
                         if let Some(desk) = &self.desktop {
                             desk.platform.thumbnails(on);
                         }
+                        if on {
+                            self.device_thumbnails();
+                        }
                         return sample;
                     }
                     self.previews_pending = on;
@@ -1360,7 +1371,7 @@ impl Host {
                 if let Some(ws) = ws {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(&jpeg.0);
-                    ws.send(WsMessage::text(serde_json::to_string(&Wire::Thumb { screen: display, data })?))?;
+                    ws.send(WsMessage::text(serde_json::to_string(&Wire::Thumb { screen: display, device: None, data })?))?;
                 }
             }
             // A display plugged in or out: the controller's detail page shows the new layout.

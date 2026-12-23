@@ -686,6 +686,7 @@
           "meaning": "A preview picture.",
           "fields": {
             "screen": { "type": "string", "optional": false, "meaning": "display id" },
+            "device": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "a device the host proxies whose screen it is; absent: the host's own" },
             "data": { "type": "string", "optional": false, "meaning": "JPEG, base64" }
           }
         },

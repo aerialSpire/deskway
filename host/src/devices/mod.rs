@@ -50,6 +50,21 @@ impl Devices {
         Some(device)
     }
 
+    /// One round of previews of these devices, each sent on `out` as a host `thumb` as soon as
+    /// it is taken (off the caller's thread: a phone takes a moment).
+    pub fn thumbnails(self: &Arc<Self>, ids: Vec<String>, out: crate::wake::Wake<String>) {
+        let devices = self.clone();
+        std::thread::spawn(move || {
+            use base64::Engine;
+            for id in ids {
+                let Some(jpeg) = devices.android.thumbnail(&id) else { continue };
+                let data = base64::engine::general_purpose::STANDARD.encode(jpeg);
+                let thumb = wire::signal::Signal::Thumb { screen: "0".into(), device: Some(id), data };
+                let _ = out.send(serde_json::to_string(&thumb).expect("a thumb serializes"));
+            }
+        });
+    }
+
     /// The AI sessions the host admitted now, for every device in use and every one opened later.
     pub fn ai_sessions(&self, sessions: Vec<String>) {
         for device in self.android.live() {
