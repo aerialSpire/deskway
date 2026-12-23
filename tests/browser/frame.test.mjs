@@ -102,6 +102,99 @@ test('desktop shortcuts visit this computer and Back returns to its desktop', { 
   });
 });
 
+// docs/design.md, Back: whatever opened another tool (a terminal's menu, a list row's, a card's, a folder's) shows again.
+test('Back from another tool returns to the view that opened it', { timeout: 90000 }, async t => {
+  const { page, loadControllerWindows } = await launch(t);
+  const tool = name => `document.querySelector('#app > .terminal-tool')?.dataset.tool === ${lit(name)}`;
+  const title = "document.querySelector('.terminal-portrait-identity .tip-text')?.textContent";
+  const inTerminal = `${tool('terminal')} && ${visible('.pane.focused .xterm')}`;
+  const picture = `${tool('desktop')} && ${visible('.desktop-surface')}`;
+  const folder = name => `${tool('files')} && ${visible('.files-surface .files-row')}
+    && document.querySelector('.files-surface [aria-current=location]')?.textContent === ${lit(name)}`;
+  const item = async (press, trigger, label) => {
+    await press(trigger);
+    await page.until(present('.menu:popover-open .menu-item'), label + ' menu');
+    assert.ok(await page.clickText('.menu:popover-open .menu-item', label, { exact: true }), label);
+  };
+  const back = { history: () => page.eval('history.back()') };
+
+  await page.metrics(390, 844, true, 1);
+  await loadControllerWindows();
+  const press = controlsOf(page, true);
+  back.bar = () => page.eval("[...document.querySelectorAll('.terminal-tool .title-back, .terminal-tool .layer-back')].find(el => el.getClientRects().length).click()");
+  await workspace(page, { type: 'tool', tool: 'terminal' });
+  const row = "document.querySelector('[data-portrait-view=home] .terminal-portrait-row [aria-label=Build]')";
+  await page.until(`!!${row}?.getClientRects().length`, 'terminal list');
+  for (const way of ['bar', 'history']) {
+    // A row of the list.
+    await item(press, '.terminal-portrait-row .dropdown > button', 'View desktop');
+    await page.until(picture, 'desktop from the list');
+    await back[way]();
+    await page.until(`${tool('terminal')} && !!${row}?.getClientRects().length`, 'the list again by ' + way);
+    // One terminal, and on from what it opened.
+    await page.eval(row + '.click()');
+    await page.until(`${inTerminal} && ${title} === 'Build'`, 'Build');
+    await item(press, '.terminal-portrait-title [aria-label="Terminal actions"]', 'View desktop');
+    await page.until(picture, 'desktop from Build');
+    await item(press, '.workspace-portrait-bar .dropdown > button', 'View files');
+    await page.until(`${tool('files')} && ${visible('.files-surface .files-row')}`, 'files from the desktop');
+    await back[way]();
+    await page.until(picture, 'the desktop again by ' + way);
+    await item(press, '.workspace-portrait-bar .dropdown > button', 'View terminals');
+    await page.until(`${tool('terminal')} && !!${row}?.getClientRects().length`, 'terminals from the desktop');
+    await back[way]();
+    await page.until(picture, 'the desktop once more by ' + way);
+    await back[way]();
+    await page.until(`${inTerminal} && ${title} === 'Build'`, 'Build again by ' + way);
+    await back[way]();
+    await page.until(`${tool('terminal')} && !!${row}?.getClientRects().length`, 'then its list');
+  }
+  // The layer's Go to, a folder moved on in Files, and a new terminal in it.
+  await page.eval(row + '.click()');
+  await page.until(inTerminal, 'Build');
+  await item(press, '.terminal-portrait-title [aria-label="Terminal actions"]', 'View files');
+  await page.until(visible('.workspace-layer .files-row'), 'files over Build');
+  await page.eval("document.querySelector('.workspace-layer .layer-bar [aria-label^=\"Go to\"]').click()");
+  await page.until(folder('deskway'), 'the folder in Files');
+  await page.eval("[...document.querySelectorAll('.files-surface .files-row')].find(row => row.querySelector('.entry-open')?.textContent.includes('hooks')).querySelector('.entry-open').click()");
+  await page.until(folder('hooks'), 'deeper in Files');
+  await item(press, '.files-surface .files-row .entry-menu', 'Open a terminal here');
+  await page.until(`${inTerminal} && ${title} !== 'Build'`, 'a terminal in the folder');
+  await back.history();
+  await page.until(folder('hooks'), 'the folder it was opened in');
+  await back.history();
+  await page.until(`${inTerminal} && ${title} === 'Build'`, 'Build under the folder');
+  // A page opened from the workspace that opens it elsewhere: each step of the history shows what it showed.
+  await page.eval("import('/js/frames/app/state.js').then(({ navigate }) => navigate('detail', 'first'))");
+  await page.until(present('[data-page=detail] .computer-actions'), 'the computer page');
+  await workspace(page, { type: 'open', tool: 'desktop', computer: 'first' });
+  await page.until(picture, 'desktop from the page');
+  await back.bar();
+  await page.until(present('[data-page=detail] .computer-actions'), 'the computer page again');
+  await back.history();
+  await page.until(`${inTerminal} && ${title} === 'Build'`, 'Build under the page');
+
+  await page.metrics(1280, 800, false, 1);
+  await loadControllerWindows({ portrait: false });
+  await workspace(page, { type: 'tool', tool: 'terminal' });
+  assert.ok(await page.until("!!document.querySelector('.group-sidebar-terminal')?.offsetWidth", 'terminals').then(() => page.clickText('.group-sidebar-terminal', 'Run tests')));
+  await page.until(visible('.pane.focused .xterm'), 'Run tests');
+  const pane = await page.eval("document.querySelector('.pane.focused').dataset.paneId");
+  // The tree may stand on either tool: the pane in view is what Back returns to.
+  for (const tree of ['terminal', 'desktop']) {
+    if (tree === 'desktop') {
+      await page.eval("document.querySelector('.tool-switch [data-tool=desktop]').click()");
+      assert.ok(await page.clickText('#tab-rail .tab', 'Run tests'));
+      await page.until(`document.querySelector('.pane.focused')?.dataset.paneId === ${lit(pane)}`, 'the terminal tab beside the screens');
+    }
+    await item(controlsOf(page), '.pane.focused [data-pane-action=pane_more]', 'View desktop');
+    await page.until(visible('.pane.focused .desktop-surface'), 'desktop from the pane');
+    await back.history();
+    await page.until(`document.querySelector('.pane.focused')?.dataset.paneId === ${lit(pane)} && ${tool(tree)}`, 'the pane again, tree on ' + tree);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test('both ways Back keep a portrait list subset until the tool changes', async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);

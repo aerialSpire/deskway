@@ -31,7 +31,7 @@ import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
 import { cardWorkspace, readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
-import { workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
+import { movePlace, workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
 import { linkProblem } from './notice.js';
@@ -193,7 +193,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     const result = workspaceTransition({ place, entry, portrait: isPortrait(), shows: filter.shows, ...options }, event);
     if (!result.leave) {
       ({ place, entry } = result);
-      if (result.filter !== undefined && (isPortrait() || event?.fromDesktop)) filter.reset(result.filter);
+      if (isPortrait()) {
+        if (result.origin) filter.restore(result.origin.filter);
+        else if (result.filter !== undefined) filter.reset(result.filter);
+      }
     }
     return result;
   }
@@ -257,7 +260,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const targets = (request) => terminalTargets({ ...request, scope: workspace.byStatus ? null : selection(),
     computers: filter.shown().filter(({ id }) => supportsWorkspace(source.link(id).device)) });
   const canOpen = () => targets().length > 0;
-  let focus, releaseSelection, held;
+  let focus, shownPane, releaseSelection, held;
   let lastTerminal = layoutState?.lastTerminal;
   function chooseComputer({ computer, group, pane = focus, creatingGroup = false, run }) {
     if (choice.open) return;
@@ -349,7 +352,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       if (row) return item(t(label), () => files.open(row), { disabled: !isReady(row) });
       const reason = !host || !d ? t('status.offline') : host.status.state !== 'ready' ? computerState(host.status, host)
         : !supportsWorkspace(d) ? t(tool === 'terminal' ? 'terminal.unavailable' : 'files.relayUnsupported') : null;
-      return item(t(label), () => go({ type: 'open', tool, computer, fromDesktop: true }),
+      return item(t(label), () => go({ type: 'open', tool, computer }),
         { disabled: !!reason, why: () => toast(reason, 3000) });
     }
     const viewFiles = view('files', 'terminal.viewFiles');
@@ -443,6 +446,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     focusChanged({ row, pane }) {
       portrait.focus({ row, pane: pane?.terminal ? pane : undefined });
       focus = row;
+      shownPane = pane?.id;
       if (row && !portraitMode) lastTerminal = row.id;
       if (row && place.tool === 'terminal') go({ type: 'at', tool: 'terminal', computer: row.computer, at: row.wire });
       const link = source.link(selection());
@@ -536,10 +540,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const openDesktop = (computer) => go({ type: 'open', tool: 'desktop', computer });
   const problem = (id) => linkProblem(getComputer(id), state.devices.find((d) => d.id === id), () => source.link(id).retry());
   // Files' "Open a terminal here": the terminals, with a new one starting in that folder.
-  function openTerminalIn(computer, dir) {
-    go({ type: 'open', tool: 'terminal', computer });
-    workspace.startTerminal(computer, { dir });
-  }
+  const openTerminalIn = (computer, dir) => go({ type: 'open', tool: 'terminal', computer, at: null, dir });
 
   // Files dropped on a desktop go to the computer's Downloads, uploaded as Files uploads them, of any size.
   async function toDownloads(computer, dropped) {
@@ -581,9 +582,29 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const filesAccess = new WorkspaceAccessCard({ id: 'files-tool', unlock: (password) => source.link(selection()).unlock(password) });
   areas.files.append(filesAccess.el);
 
-  // Where the workspace was entered from a page, and what showed there: Back from there goes back out to that page,
-  // wherever it was (a computer's page, My computers); from deeper it comes back here first. A move made inside, other
-  // than a terminal coming into sight, makes the place the person's own and Back walks the workspace's steps again.
+  // What shows now, for Back to return to: the place, the pane in view and, in portrait, the terminals' page and the
+  // list's filter. A folder moves within Files; the place takes the one in view.
+  function here() {
+    const folder = place.tool === 'files' && tools.files.path;
+    if (folder) place = movePlace(place, { type: 'at', tool: 'files', computer: selection(), at: folder });
+    const tool = isPortrait() || !shownPane ? place.tool : views.descriptor(shownPane)?.tool ?? 'terminal';
+    return { tool, place, pane: shownPane, view: portrait.view().kind, filter: isPortrait() ? filter.selection : null };
+  }
+
+  // Back at what here() told: its place is set, its pane or page comes into view.
+  function resume({ place: { tool, computer }, pane, view }) {
+    if (isPortrait()) {
+      if (tool !== 'terminal' || (view && view === portrait.view().kind && pane === shownPane)) return;
+      if (!view) { portrait.toList(); return; }
+    }
+    if (views.descriptor(pane) || source.rows.some(({ id }) => id === pane)) workspace.selectTerminal({ id: pane });
+    else if (isPortrait()) portrait.toList();
+    else openResource({ type: computer === null ? 'tool' : 'open', tool, computer });
+  }
+
+  // Whether the tool shows what it was entered at, from a page or from another tool: Back from there goes back out to
+  // where it was opened; from deeper it comes back here first. A move made inside, other than a terminal coming into
+  // sight, makes the place the person's own and Back walks the tool's steps again.
   function atEntry() {
     if (!entry || layer.view || place.tool !== entry.tool || scopeOf(place) !== entry.computer) return false;
     if (entry.view === 'tool' || !isPortrait()) return true;
@@ -601,14 +622,15 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
         if (!signal.aborted && before === place && root.parentElement === $app) go({ ...event, windowChecked: true }, options);
       } })) return true;
     }
-    const result = transition(event, options);
+    const result = transition(event, { ...options, showing: here() });
     if (result.leave) return false;
     if (result.list && isPortrait()) portrait.toList();
     if (place !== before) {
       save();
       apply(before, result.move);
     } else if (result.filter !== undefined) refresh();
-    openResource(result.move);
+    if (result.origin) resume(result.origin);
+    else openResource(result.move);
     want(result.move);
     return true;
   }
@@ -626,16 +648,16 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     if (move?.type !== 'open' || move.tool !== 'terminal') return;
     wanted = undefined;
     if (move.at === undefined) return;
-    wanted = { computer: move.computer, at: move.at };
+    wanted = { computer: move.computer, at: move.at, dir: move.dir };
     showWanted();
   }
 
   let wanted;
   function showWanted() {
     if (!wanted || !source.link(wanted.computer)?.channel?.snapshot) return;
-    const { computer, at } = wanted;
+    const { computer, at, dir } = wanted;
     wanted = undefined;
-    if (at === null) { workspace.startTerminal(computer); return; }
+    if (at === null) { workspace.startTerminal(computer, { dir }); return; }
     const row = source.rows.find((candidate) => candidate.computer === computer && !candidate.away && candidate.wire === at);
     if (row) workspace.selectTerminal(row);
     else portrait.toList();
@@ -769,6 +791,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // Made hidden to lend its settings to the Settings page, it adds its history entry only once it is shown (attach).
   const pushGuard = ownWindowHistory(terminalToolGuard, () => !leaving && state.view === 'terminals'
     && (stepBack() || (leaveForHome(), false)), signal, { shown: !hidden });
+  // What the workspace showed at each of its places in the history: a page opened from it can open it again elsewhere.
+  const stays = new Map();
+  let stayKey = hidden ? undefined : history.state?.key;
   // One step back inside the workspace: the layer, then what the terminals or the tool have open, then their own levels
   // down to where the workspace was entered. False when none is left: every way back then leaves (leaveForHome).
   function stepBack() {
@@ -816,6 +841,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     shown() { workspace.settingsShown(); },
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },
   }, leave() {
+    stays.set(stayKey, { entry, showing: here() });
     tools[place.tool]?.hide();
     views.hide();
     files.pause();
@@ -833,10 +859,17 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     arrived(root);
     bar.place(barParts);
     leaving = false;
+    const key = history.state?.key, stay = key !== stayKey && stays.get(key);
+    stayKey = key;
+    if (stay) {
+      ({ entry, showing: { place } } = stay);
+      if (isPortrait()) filter.restore(stay.showing.filter);
+    }
     pushGuard();
     files.resume();
     viewport();
     apply();
+    if (stay) resume(stay.showing);
   }, destroy() {
     lifetime.abort();
     barSize.disconnect();
