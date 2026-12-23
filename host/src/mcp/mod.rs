@@ -50,6 +50,9 @@ pub struct Facts {
     pub user_session: bool,
     /// The computer may be watched, not controlled (`deskway-host net --view-only`): no input.
     pub view_only: bool,
+    /// How the host reaches the device these facts are of: native for its own.
+    #[serde(skip)]
+    pub access: &'static str,
     /// What AI clients may do on each device of this host now (its own and proxied ones): the
     /// gate checks every call against it, so a switch turned down holds for sessions already
     /// open (docs/devices.md, Access).
@@ -177,7 +180,7 @@ impl Mcp {
                         Some((Some(proxied), _)) => mcp.call(&name, &args, &mcp.session.for_device(&proxied), &proxied.screen, &caller, Some(proxied.tools)),
                         Some((None, d)) => {
                             let gone = ToolError::new("offline", format!("device {d} is not reachable from this computer now"), "Call devices to see which are online.");
-                            mcp.gate.refused(&name, &args, &gone);
+                            mcp.gate.refused(&gate::Where { device: d, access: "" }, &name, &args, &gone);
                             Err(gone)
                         }
                     };

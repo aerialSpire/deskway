@@ -65,6 +65,8 @@ pub struct Proxied {
     pub id: String,
     pub name: String,
     pub os: &'static str,
+    /// How the host reaches it (`adb`, `wda`).
+    pub access: &'static str,
     pub displays: Vec<DisplayInfo>,
     pub platform: Arc<dyn Platform>,
     pub workspace: Arc<dyn Workspace>,

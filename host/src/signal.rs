@@ -585,6 +585,7 @@ impl Host {
         });
         let facts = Facts {
             id: self.cfg.id.clone(),
+            access: "native",
             name: crate::platform::facts_name(name),
             os: std::env::consts::OS.to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
@@ -1156,7 +1157,7 @@ impl Host {
                 if let Ok(Wire::AuditRequest { probe, query }) = serde_json::from_value::<Wire>(m.clone()) {
                     let mut q: crate::audit::Query = serde_json::from_value(query).unwrap_or_default();
                     q.limit = q.limit.clamp(1, 200);
-                    let page = serde_json::to_value(self.audit.calls(&q)).expect("a page serializes");
+                    let page = serde_json::to_value(self.audit.calls(&q, &self.cfg.id)).expect("a page serializes");
                     self.send(&Wire::Audit { probe, page });
                 }
             }

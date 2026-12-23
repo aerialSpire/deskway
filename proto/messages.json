@@ -155,6 +155,7 @@
         "until": { "type": "integer", "optional": true, "meaning": "calls started at or before, unix seconds" },
         "tool": { "type": "string", "optional": true, "meaning": "one tool's" },
         "client": { "type": "string", "optional": true, "meaning": "one AI client's, by name" },
+        "target": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "those for one device of the host; the server sets it for a device the host proxies" },
         "failed": { "type": "boolean", "optional": true, "meaning": "only those that ended in an error" },
         "offset": { "type": "integer", "optional": true, "meaning": "skip this many first" },
         "limit": { "type": "integer", "optional": false, "meaning": "calls at most (at most 200)" }
@@ -165,8 +166,10 @@
       "fields": {
         "at": { "type": "integer", "optional": false, "meaning": "when it started, unix seconds" },
         "client": { "type": "string", "optional": false, "meaning": "the AI client's device name" },
-        "device": { "type": "string", "optional": false, "meaning": "its credential id" },
+        "device": { "type": "string", "optional": false, "meaning": "the AI client's credential id" },
         "session": { "type": "string", "optional": false, "meaning": "its session" },
+        "target": { "type": "string", "optional": false, "status": "new", "since": 18, "meaning": "the device the call was for: the host's own id or one it proxies" },
+        "access": { "type": "string", "enum": ["native", "adb", "wda"], "optional": false, "status": "new", "since": 18, "meaning": "how the host reached that device" },
         "tool": { "type": "string", "optional": false, "meaning": "the tool" },
         "args": { "type": "string", "optional": false, "meaning": "its arguments, in short" },
         "result": { "type": "string", "optional": false, "meaning": "ok, running, or the error's code" },

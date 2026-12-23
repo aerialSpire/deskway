@@ -33,6 +33,15 @@ impl ToolError {
 pub struct Granted {
     tool: &'static Tool,
     started: Instant,
+    /// The device the call is for, and how the host reaches it: recorded with its end.
+    target: Where,
+}
+
+/// The device a call is for and how the host reaches it, for the record.
+#[derive(Clone, Default)]
+pub struct Where {
+    pub device: String,
+    pub access: &'static str,
 }
 
 impl Granted {
@@ -43,7 +52,7 @@ impl Granted {
     /// The leave to call `name`, for tests of what tools do with it.
     #[cfg(test)]
     pub fn for_test(name: &str) -> Granted {
-        Granted { tool: wire::tools::get(name).expect("a defined tool"), started: Instant::now() }
+        Granted { tool: wire::tools::get(name).expect("a defined tool"), started: Instant::now(), target: Where::default() }
     }
 }
 
@@ -61,7 +70,8 @@ impl Gate {
     /// held back where it is injected too). `device` is the device the call is for: the host's
     /// own id or one of its proxied devices.
     pub fn check(&self, name: &str, args: &Value, facts: &Facts, device: &str, implemented: impl Fn(&str) -> bool) -> Result<Granted, ToolError> {
-        self.record(name, "start", what_was_asked(name, args), None);
+        let target = Where { device: device.to_string(), access: facts.access };
+        self.record(&target, name, "start", what_was_asked(name, args), None);
         let allowed = (|| {
             let tool = wire::tools::get(name).ok_or_else(|| ToolError::new("not_found", format!("no tool {name}"), "List the tools again."))?;
             if !implemented(name) {
@@ -71,10 +81,10 @@ impl Gate {
             rules(tool, args, facts).map(|()| tool)
         })();
         match allowed {
-            Ok(tool) => Ok(Granted { tool, started: Instant::now() }),
+            Ok(tool) => Ok(Granted { tool, started: Instant::now(), target }),
             Err(e) => {
                 // Refused: a call that failed at once, why in the record.
-                self.record(name, e.code, short(&e.message, 200), Some(0));
+                self.record(&target, name, e.code, short(&e.message, 200), Some(0));
                 Err(e)
             }
         }
@@ -82,9 +92,9 @@ impl Gate {
 
     /// A call refused before the gate could look at it (its device is gone), recorded as one
     /// that failed at once.
-    pub fn refused(&self, name: &str, args: &Value, e: &ToolError) {
-        self.record(name, "start", what_was_asked(name, args), None);
-        self.record(name, e.code, short(&e.message, 200), Some(0));
+    pub fn refused(&self, target: &Where, name: &str, args: &Value, e: &ToolError) {
+        self.record(target, name, "start", what_was_asked(name, args), None);
+        self.record(target, name, e.code, short(&e.message, 200), Some(0));
     }
 
     /// The call is over: recorded with what came of it.
@@ -93,11 +103,14 @@ impl Gate {
             Ok(summary) => ("ok", short(summary, 200)),
             Err(e) => (e.code, short(&e.message, 200)),
         };
-        self.record(&g.tool.spec.name, what, detail, Some(g.started.elapsed().as_millis() as u64));
+        self.record(&g.target, &g.tool.spec.name, what, detail, Some(g.started.elapsed().as_millis() as u64));
     }
 
-    fn record(&self, tool: &str, what: &str, detail: String, ms: Option<u64>) {
-        self.audit.write(&Record { at: crate::auth::unix_now(), client: &self.client.name, device: &self.client.device, session: &self.session, tool, what, detail, ms });
+    fn record(&self, target: &Where, tool: &str, what: &str, detail: String, ms: Option<u64>) {
+        self.audit.write(&Record {
+            at: crate::auth::unix_now(), client: &self.client.name, credential: &self.client.device, session: &self.session,
+            target: &target.device, access: target.access, tool, what, detail, ms,
+        });
     }
 }
 
@@ -273,7 +286,7 @@ mod tests {
         assert_eq!(whats.iter().rev().take(2).collect::<Vec<_>>(), ["ok", "start"], "each call that passes is recorded at both ends");
         // A call refused here is recorded too, as one that failed at once with its reason.
         let _ = gate.check("run", &json!({ "command": "x", "elevated": true }), &facts(true, None), "pc", all);
-        let calls = gate.audit.calls(&crate::audit::Query { failed: true, limit: 50, ..crate::audit::Query::default() }).calls;
+        let calls = gate.audit.calls(&crate::audit::Query { failed: true, limit: 50, ..crate::audit::Query::default() }, "pc").calls;
         assert!(calls.iter().any(|c| c.tool == "run" && c.result == "elevation_off" && c.ms == Some(0) && c.args.contains("elevated")), "{calls:?}");
     }
 

@@ -65,8 +65,8 @@ export const TYPES = Object.freeze({
   AiView: { state: 's:off|on|stopped', level: 's:view|basic|full?', browser: 'b', admin: 'b', ts: 'i', sessions: '[AiSession]' },
   AiSession: { name: 's', since: 'i' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
-  AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
-  AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
+  AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', target: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
+  AuditCall: { at: 'i', client: 's', device: 's', session: 's', target: 's', access: 's:native|adb|wda', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', created: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.

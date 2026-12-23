@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"strings"
 
 	"deskway/internal/proto"
@@ -17,12 +18,25 @@ const (
 	auditPageBytes  = 1 << 20
 )
 
-// onAuditReq asks computer `device` for a page of its calls, for browser c.
+// onAuditReq asks the host of `device` for a page of its calls, for browser c. The record
+// is the host's; for a device it proxies, only the calls for that device.
 func (s *Server) onAuditReq(c *conn, device, request string, query []byte) {
-	if len(request) > 64 || len(query) == 0 || len(query) > auditQueryBytes || !s.store.CanAccess(c.user, device) {
+	if len(request) > 64 || len(query) == 0 || len(query) > auditQueryBytes {
 		return
 	}
-	if h := s.hostOf(device); h != nil {
+	host, ok := s.store.HostOf(c.user, device)
+	if !ok {
+		return
+	}
+	if host != device {
+		var q map[string]json.RawMessage
+		if json.Unmarshal(query, &q) != nil {
+			return
+		}
+		q["target"], _ = json.Marshal(device)
+		query, _ = json.Marshal(q)
+	}
+	if h := s.hostOf(host); h != nil {
 		// Only the server supplies the routing prefix. The host echoes the whole probe.
 		probe := c.probe
 		if request != "" {

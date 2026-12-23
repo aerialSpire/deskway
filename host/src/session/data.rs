@@ -182,8 +182,9 @@ impl Data {
         live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
             let started = Instant::now();
             let write_audit = |what, ms| audit.write(&crate::audit::Record {
-                at: crate::auth::unix_now(), client: &lease.name(), device: &device,
-                session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
+                at: crate::auth::unix_now(), client: &lease.name(), credential: &device,
+                // The host's own: read back under its id.
+                session: lease.id(), target: "", access: "native", tool: "workspace_unlock", what, detail: String::new(), ms,
             });
             let (result, completed) = unlock.attempt(check.user, password.expose(),
                 || lease.checking_unlock(check), || lease.grant_unlock(check));

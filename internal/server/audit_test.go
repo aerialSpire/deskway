@@ -36,3 +36,24 @@ func TestARecordedPageGoesOnlyToThePageThatAsked(t *testing.T) {
 		t.Fatal("an AI client's login may say where it runs, not read the record")
 	}
 }
+
+// The record of a device a host proxies is read from its host, limited to that device's calls
+// whatever the page asked; a device nobody turned on is not reached.
+func TestARecordOfAProxiedDeviceComesFromItsHostForThatDeviceOnly(t *testing.T) {
+	f := signalingFixture(t)
+	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
+	pc1 := f.hostSocket(f.srv.URL, "pc1")
+	phoneID := hexID(7)
+	query := json.RawMessage(`{"limit":50,"target":"` + hexID(8) + `"}`)
+	b.send(proto.Msg{Type: proto.TypeAuditReq, Device: phoneID, Query: query})
+	pc1.none(proto.TypeAuditReq, "")
+	if err := f.s.store.EnableProxied(f.id("me"), "pc1", phone(phoneID, "Pixel")); err != nil {
+		t.Fatal(err)
+	}
+	b.send(proto.Msg{Type: proto.TypeAuditReq, Device: phoneID, Query: query})
+	ask := pc1.next(proto.TypeAuditReq)
+	var q map[string]any
+	if err := json.Unmarshal(ask.Query, &q); err != nil || q["target"] != phoneID || q["limit"] != float64(50) {
+		t.Fatalf("asked: %s", ask.Query)
+	}
+}

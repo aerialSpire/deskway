@@ -88,8 +88,10 @@ fn an_android_device_answers_the_host_tools() {
     data("type", json!({ "text": "Wi" }));
 
     // Clipboard, apps, logs, a command and a file round trip.
-    data("clipboard_set", json!({ "text": "deskway 剪贴板" }));
-    assert_eq!(data("clipboard_get", json!({}))["text"], "deskway 剪贴板");
+    // Text beyond ASCII, which the device's own text input cannot type.
+    let text = "deskway \u{526a}\u{8d34}\u{677f}";
+    data("clipboard_set", json!({ "text": text }));
+    assert_eq!(data("clipboard_get", json!({}))["text"], text);
     let apps = data("app_list", json!({}));
     assert!(apps.is_array());
     let logs = data("logs", json!({ "lines": 20 }));

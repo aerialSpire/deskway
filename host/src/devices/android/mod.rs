@@ -155,7 +155,7 @@ impl Android {
         let screen = Arc::new(screen::Screen::new(device.clone(), self.cache.clone(), display.clone(), events));
         let workspace = Arc::new(workspace::AndroidWorkspace::new(device, screen.clone()));
         let live = Arc::new(Proxied {
-            id: id.to_string(), name: probe.name, os: "android", displays: vec![display],
+            id: id.to_string(), name: probe.name, os: "android", access: "adb", displays: vec![display],
             platform: screen, workspace, router: Router::spawn_device(received), tools: TOOLS,
             screen: Arc::default(),
         });

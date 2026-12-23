@@ -69,7 +69,7 @@ impl Session {
     pub fn for_device(&self, device: &crate::devices::Proxied) -> Session {
         let host = self.facts();
         let facts = Facts {
-            id: device.id.clone(), name: device.name.clone(), os: device.os.into(), version: host.version,
+            id: device.id.clone(), access: device.access, name: device.name.clone(), os: device.os.into(), version: host.version,
             displays: device.displays.clone(), levels: host.levels, ..Facts::default()
         };
         Session {
