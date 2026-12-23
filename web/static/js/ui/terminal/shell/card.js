@@ -7,21 +7,24 @@ import { agoText, t } from '../../../core/i18n.js';
 import { placeTip } from '../../tip.js';
 import { setAttr, setText, syncChildren } from '../../dom-update.js';
 import { groupMark, terminalProgress, terminalRowDetails, terminalStatus, terminalStatusLabel } from '../terminal-groups.js';
+import { DEVICE_TOOLS } from '../../../models/device-tools.js';
 import { paneTitle } from './title.js';
 import { progressMark } from '../../progress.js';
 
 // Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
-// follows the window's appearance as the text does.
+// follows the window's appearance as the text does; a device tool's is its icon.
 const programIcons = new Map([
   ['view:terminal', { src: new URL('./terminal-icons/nav-terminal.svg', import.meta.url).href }],
   ['view:files', { src: new URL('./terminal-icons/nav-files.svg', import.meta.url).href }],
   ['view:desktop', { src: new URL('./terminal-icons/nav-desktop.svg', import.meta.url).href }],
+  ...Object.entries(DEVICE_TOOLS).map(([tool, { icon }]) => ['view:' + tool, { icon: ICONS[icon] }]),
   ['claude-code', { src: new URL('./terminal-icons/claude-code.svg', import.meta.url).href }],
   ['codex', { src: new URL('./terminal-icons/codex.svg', import.meta.url).href, ink: true }],
 ]);
 const terminalIcon = { src: new URL('./terminal-icons/terminal.svg', import.meta.url).href };
 
-function programArt({ src, ink }) {
+function programArt({ src, ink, icon }) {
+  if (icon) return svg(icon);
   if (!ink) return h('img', { src, alt: '' });
   const art = h('span', { class: 'sidebar-app-mark' });
   art.style.setProperty('--mark', `url("${src}")`);

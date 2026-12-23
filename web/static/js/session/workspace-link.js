@@ -3,6 +3,7 @@ import { Connection } from './connection.js';
 import { standardMethod } from './connection-methods.js';
 import { ConnectionStats } from './connection-stats.js';
 import { WorkspaceChannel } from './workspace-channel.js';
+import { Inspector } from './inspect.js';
 import { StallWatch } from './stall-watch.js';
 import { busy, pathHealth, pathProgress, retryable, retryDelay, sameStatus, TIMING, workspaceStatus } from './workspace-state.js';
 
@@ -20,6 +21,7 @@ export class WorkspaceLink {
     this.tracks = new Map();
     this.uses = 0;
     this.terminalInputs = new Set();
+    this.inspector = new Inspector({ open: () => this.inspectable ? this.channel.openInspect() : undefined, timers: deps.timers });
     this.stats = new ConnectionStats(() => this.deskState === 'open' ? this.statsMode?.() : null,
       (sample, reading) => this.sample(sample, reading), deps.timers);
   }
@@ -144,6 +146,16 @@ export class WorkspaceLink {
 
   get active() { return this.device.online && this.connection?.state === 'active'; }
   get ready() { return this.active && this.channel?.allowed; }
+  // Whether the device answers what is asked beside its screen now: a computer only while its workspace is open.
+  get inspectable() {
+    return !!this.active && !!this.channel?.caps?.has(CAPS.INSPECT) && (!supportsWorkspace(this.device) || !!this.channel.allowed);
+  }
+
+  // The element chosen in the device's Elements view ({ display, area }), outlined on its picture, or null.
+  pointOut(place) {
+    this.pointed = place;
+    this.emit('pointed', place);
+  }
 
   syncTransport() {
     const active = this.active;
@@ -194,6 +206,7 @@ export class WorkspaceLink {
         this.syncDesk();
       }
       if (event === Control.TERMINAL_SEND_OFFER) this.onOffer?.(value);
+      if (event === 'access' && !channel.allowed) this.inspector.reset();
       if (event === 'access' || event === 'hello') {
         if (channel.access || !supportsWorkspace(this.device)) this.attempt = 0;
         this.publish();
@@ -225,6 +238,7 @@ export class WorkspaceLink {
     }).on('ended', (result) => {
       this.tracks.clear();
       this.connection = this.channel = undefined;
+      this.inspector.reset();
       this.clearDeskRequest();
       this.deskState = 'closed';
       this.endReason = result.reason;

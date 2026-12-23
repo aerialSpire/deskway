@@ -1,6 +1,7 @@
 import { Terminal } from '/vendor/xterm.mjs';
 import { installAppFeel } from '/js/ui/app-feel.js';
 import { deskReply, FakePeer, reportHealth, terminalListChange } from './connection-fakes.mjs';
+import { InspectedDevice, inspectedDevices } from './inspected-devices.mjs';
 import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, Signal, TERMINAL_FRAME } from '/js/core/proto.js';
 import { emptyLayout, reduceLayout } from '/js/ui/terminal/shell/layout.js';
 import { terminalId } from '/js/models/terminal-ids.js';
@@ -189,6 +190,11 @@ class Peer extends FakePeer {
           channel.message({ t: Control.TERMINAL_GROUP_RESULT, seq: message.seq, ok: true });
           publish(host);
         }
+        if (label === CHANNEL.INSPECT) {
+          const text = JSON.stringify((host.inspected ??= new InspectedDevice(host.device)).answer(message.op)), half = text.length >> 1;
+          channel.message({ t: 'answer', r: message.r, part: text.slice(0, half), more: true });
+          channel.message({ t: 'answer', r: message.r, part: text.slice(half), more: false });
+        }
         if (label === CHANNEL.FILE_MANAGER) {
           const { r, t } = message;
           if (t === 'image_cache') channel.message({ t: 'image_cache_dir', r, dir: directory, absolute: '/tmp/images' });
@@ -280,7 +286,7 @@ const deps = {
         }
         control.open();
         // A proxied device's host answers for its desk alone.
-        const caps = host.device.form === 'computer' ? [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES, CAPS.FILE_BROWSER] : [CAPS.INPUT, CAPS.DESK, CAPS.CLIPBOARD];
+        const caps = host.device.form === 'computer' ? [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES, CAPS.FILE_BROWSER] : [...host.device.caps, CAPS.INPUT, CAPS.CLIPBOARD];
         control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);
@@ -308,6 +314,8 @@ if (query.has('portrait')) {
   hosts[2].device.last_seen = Math.floor(Date.now() / 1000) - 3600;
 }
 if (query.get('example') === 'phone') hosts.push({ device: phone, rows: [], groups: [] });
+if (query.get('example') === 'devices') hosts.splice(0, hosts.length, ...inspectedDevices.map((device) =>
+  ({ device, rows: device.id === 'mac' ? [row(1, 'Build', 'zsh', 40)] : [], groups: device.form === 'computer' ? [folder] : [] })));
 if (query.get('example') === 'switcher') {
   const { rows } = hosts[0];
   Object.assign(rows[0], { id: 21, number: 2 });
@@ -420,6 +428,7 @@ window.controllerShell = {
     if (!delay) { host.write?.(); host.write = undefined; }
   },
   get attached() { return [...hosts[0].attachments.keys()]; },
+  say(id, message) { hosts.find(({ device }) => device.id === id).control.message(message); },
   closeChannel(id, label) { hosts.find(({ device }) => device.id === id).peer.channels[label].close(); },
   sendOffer(id, paths) {
     hosts.find(({ device }) => device.id === id).control.message({ t: Control.TERMINAL_SEND_OFFER, id: 1, paths });

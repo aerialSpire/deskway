@@ -148,5 +148,6 @@ export class WorkspaceChannel {
 
   openFileManager() { return this.connection.pc.createDataChannel(CHANNEL.FILE_MANAGER); }
   openFileContent() { return this.connection.pc.createDataChannel(CHANNEL.FILE_CONTENT); }
+  openInspect() { return this.connection.pc.createDataChannel(CHANNEL.INSPECT); }
   openTransfers() { return this.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER); }
 }

@@ -8,8 +8,9 @@ const { Video } = await import('../../web/static/js/tools/desktop/video.js');
 
 test('a hidden desktop keeps its fitted scale and zoom when shown again', () => {
   let box = { left: 0, top: 0, width: 800, height: 450 };
+  let marks;
   const video = Object.assign(Object.create(Video.prototype), {
-    s: { desktopStage: { getBoundingClientRect: () => box }, pointer: { draw() {} } },
+    s: { desktopStage: { getBoundingClientRect: () => box }, pointer: { draw() {} }, marks: { place: (at) => { marks = at; } } },
     el: { videoWidth: 1600, videoHeight: 900, style: {} },
     zoom: { s: 1, x: 0, y: 0 },
   });
@@ -29,6 +30,8 @@ test('a hidden desktop keeps its fitted scale and zoom when shown again', () => 
   assert.equal(video.fitted.fit, 0.4);
   assert.deepEqual(video.zoom, { s: 2, x: -320, y: -180 });
   assert.deepEqual(video.rect(), { left: -320, top: -180, w: 1280, h: 720 });
+  // What is pointed out lies on the picture as it is shown.
+  assert.deepEqual(marks, { left: -320, top: -180, width: 1280, height: 720 });
 });
 
 test('a stage that keeps changing size is sent to the host once it settles, refitted at every step', async (t) => {

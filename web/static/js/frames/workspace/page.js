@@ -35,6 +35,9 @@ import { appliedTo } from '../../models/named-layouts.js';
 import { workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
+import { deviceTool } from '../../tools/device/view.js';
+import { DEVICE_TOOLS, deviceTools, isDeviceTool } from '../../models/device-tools.js';
+import { isComputer } from '../../models/device-kind.js';
 import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
@@ -206,7 +209,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     return result;
   }
-  transition(move, { mounting: true, fromPage });
+  // A device's own tool is no place: the workspace opens where it was, with that view in it (openResource).
+  const start = isDeviceTool(move?.tool) ? undefined : move;
+  transition(start, { mounting: true, fromPage });
   root.dataset.layout = toolLayout();
   signal.addEventListener('abort', onLayout(() => { root.dataset.layout = toolLayout(); layoutChanged(); }), { once: true });
   $app.replaceChildren(root);
@@ -347,6 +352,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
 
+  // The tools that look into a device, in its menus.
+  const deviceToolItems = (d, item) => deviceTools(d).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: d.id }),
+    { leading: toolIcon(tool), disabled: !d.online || (isComputer(d) && noWorkspace(d)) }));
+
   function desktopItems(item) { return viewItems({ computer: selection() }, item); }
 
   // A terminal opens Files at its working directory in a layer. The desktop visits the tool itself.
@@ -362,7 +371,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
         { disabled: !!reason, why: () => toast(reason, 3000) });
     }
     const viewFiles = view('files', 'terminal.viewFiles');
-    return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles];
+    return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles, ...d ? deviceToolItems(d, item) : []];
   }
 
   function terminalViews(row, item) {
@@ -421,6 +430,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       // A phone or tablet has its desktop only: no terminals or files (its caps say which).
       return [...TOOLS.filter((tool) => tool !== place.tool).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: id }),
         { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' ? noDesktop(d) : noWorkspace(d)) })),
+      ...deviceToolItems(d, item),
       item(t('computer.details'), () => navigate('detail', id), { leading: svg(ICONS.info) }), menuSeparator(), ...computerItems(d, item)];
     } });
   const paneLayers = new WeakMap();
@@ -584,6 +594,17 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
     lent.show(computer);
   }
+
+  // A device's own tool in portrait: a page over the tool in use.
+  function showDeviceTool({ tool, computer }) {
+    const content = h('div', { class: 'layer-device-tool' });
+    const release = source.use(computer);
+    const view = deviceTool({ tool, computer, link: () => source.link(computer), area: content, problem, showDesktop: () => openDesktop(computer) });
+    layer.open({ kind: tool, icon: ICONS[DEVICE_TOOLS[tool].icon], computer, name: getComputer(computer)?.name ?? '', place: toolName(tool), content,
+      refresh: view.refresh, closed() { view.destroy(); release?.(); } });
+    view.show();
+  }
+
   const tools = {
     desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => workspace.refresh() }),
@@ -603,6 +624,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(event, options) {
+    if (isDeviceTool(event.tool)) { openResource(event); return true; }
     const before = place;
     if (!event.windowChecked && event.computer && ['computer', 'open'].includes(event.type)
         && (event.tool ?? place.tool) === 'desktop') {
@@ -625,6 +647,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // The switch selects an overview or the last terminal without replacing the current tab.
   function openResource(move) {
+    if (isDeviceTool(move?.tool)) return isPortrait() ? showDeviceTool(move) : views.open(move);
     if (isPortrait() || !move || !['open', 'computer', 'tool'].includes(move.type)) return;
     const tool = move.tool ?? place.tool;
     if (tool !== 'terminal') views.open({ ...move, tool });
@@ -684,6 +707,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     files.refresh();
     portrait.refresh();
     tools[place.tool]?.refresh();
+    layer.view?.refresh?.();
     showWanted();
     if (root.parentElement === $app) bar.update({ tool: place.tool, attention: toHandle(source.rows), signedIn: true });
     drawPortrait();
@@ -797,7 +821,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
-  apply(undefined, move);
+  apply(undefined, start);
   openResource(move);
   want(move);
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });

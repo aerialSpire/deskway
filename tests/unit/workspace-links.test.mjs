@@ -26,13 +26,13 @@ function fakeEnvironment() {
     socket: { send: (message) => sent.push(message), isOpen: () => true }, sign: async (offer) => ({ page: offer.page }),
   };
   const signal = (connection, message) => connections.onSignal({ session: connection.id, ...message });
-  const open = async (connection, access = {}) => {
+  const open = async (connection, access = {}, caps = [CAPS.WORKSPACE, CAPS.SHELLS]) => {
     signal(connection, { type: Signal.ICE, ice: [], epoch: 0 });
     signal(connection, { type: Signal.NONCE, nonce: 'nonce' });
     await settle();
     const input = connection.channels.input;
     input.open();
-    input.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+    input.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
     input.message({ t: Control.WORKSPACE_ACCESS, ...access });
     return input;
   };
@@ -122,6 +122,39 @@ test('registry routes signaling and socket changes while each connection lives',
   assert.equal(a.serverDown, false);
   assert.equal(b.serverDown, false);
   two.stop();
+});
+
+test('a device is asked on its one connection: a computer once its workspace is open, a phone at once, and anew after a reconnect', async () => {
+  for (const [device, caps, locked] of [
+    [pc('asked'), [CAPS.WORKSPACE, CAPS.INSPECT], true],
+    [{ id: 'phone', online: true, form: 'phone', access: 'adb', caps: [CAPS.DESK, CAPS.INSPECT] }, [CAPS.DESK, CAPS.INSPECT], false],
+    [{ id: 'old', online: true, form: 'phone', access: 'adb', caps: [CAPS.DESK] }, [CAPS.DESK], undefined],
+  ]) {
+    const env = fakeEnvironment();
+    const link = new WorkspaceLink({ device, deps: env.deps });
+    link.start();
+    const input = await env.open(link.connection, locked ? { reason: 'locked' } : {}, caps);
+    link.connection.pc.set('connected');
+    if (locked === undefined || locked) await assert.rejects(link.inspector.ask({ op: 'windows' }), { code: 'unavailable' }, device.id);
+    assert.equal(link.connection.pc.channels[CHANNEL.INSPECT], undefined);
+    if (locked === undefined) { link.stop(); continue; }
+    if (locked) input.message({ t: Control.WORKSPACE_ACCESS });
+    assert.equal(link.inspectable, true, device.id);
+    const asked = link.inspector.ask({ op: 'windows' });
+    assert.ok(link.connection.pc.channels[CHANNEL.INSPECT]);
+    link.connection.end('failed');
+    await assert.rejects(asked, { code: 'unavailable' });
+    assert.equal(link.inspectable, false);
+    env.timers.advance(1000);
+    await env.open(link.connection, {}, caps);
+    link.connection.pc.set('connected');
+    const again = link.inspector.ask({ op: 'windows' });
+    const channel = link.connection.pc.channels[CHANNEL.INSPECT];
+    channel.open();
+    channel.message({ t: 'answer', r: channel.sent[0].r, part: '{"result":[]}', more: false });
+    assert.deepEqual(await again, []);
+    link.stop();
+  }
 });
 
 test('workspace retries on schedule and cancels or accelerates a pending retry', async () => {

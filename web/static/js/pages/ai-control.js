@@ -10,6 +10,7 @@ import { AiSignInRequired, setSwitch } from '../core/ai-grants.js';
 import { dialog, gotIt } from '../ui/page-dialogs.js';
 import { aiSessions, aiSupported, aiUsing } from './common.js';
 import { allAiNames } from '../ui/ai-names.js';
+import { aiSessionsMenu } from '../ui/ai-sessions.js';
 import { ICONS, settingRow } from '../ui/controls.js';
 import { dropdown } from '../ui/menu.js';
 import { addAiClientRow } from './ai-client.js';
@@ -43,7 +44,8 @@ export function aiCard(d, record) {
   card.ariaLabel = title;
   syncChildren(card, [
     h('div', { class: 'detail-ai-head' }, h('h2', {}, title), stoppedTag(d),
-      using ? h('span', { class: 'detail-ai-now', title: allAiNames(aiSessions(d)) }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
+      using ? aiSessionsMenu(`ai-sessions:${d.id}`, h('button', { class: 'detail-ai-now', type: 'button', title: allAiNames(aiSessions(d)) },
+        h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using), { device: d.id, sessions: () => aiSessions(d) }).el : null),
     h('div', { class: 'list' }, permissions(d), addAiClientRow('aiControl.addSub')),
     record,
   ]);

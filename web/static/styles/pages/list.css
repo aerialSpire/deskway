@@ -43,7 +43,7 @@
 }
 .detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
 .detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
-.detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.detail-ai-now { padding: 0; border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
 .vitals-card { container: vitals / inline-size; padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); }
 .vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; align-items: baseline; row-gap: var(--s1); }

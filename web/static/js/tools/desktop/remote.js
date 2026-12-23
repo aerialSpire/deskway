@@ -13,6 +13,7 @@ import { Keyboard } from '../../ui/input/keyboard.js';
 import { OnscreenKeyboard } from '../../ui/input/onscreen-keyboard.js';
 import { DesktopBar } from './bar.js';
 import { isHandheld } from '../../models/device-kind.js';
+import { devicePanel } from '../device/panel.js';
 
 const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL, Control.TOUCH]);
 
@@ -27,7 +28,7 @@ export class RemoteDesktop {
     this.stack = h('div', { class: 'stack' });
     this.desktopStage = h('div', { class: 'desktop-surface' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'data-typing-target': true, 'aria-label': t('session.screen'), 'data-i18n-attr': 'aria-label=session.screen' }, this.desktopStage, this.stack);
-    this.toolbar = new DesktopBar({ screen: () => this.el, stage: this.stage, end });
+    this.toolbar = new DesktopBar({ deviceId: this.device.id, screen: () => this.el, stage: this.stage, end });
     this.osk = new OnscreenKeyboard({ stage: this.stage, stack: this.stack, root: () => this.el, deviceId: this.device.id,
       mac: () => this.device.os === 'macos', keyboard: () => this.keyboard, content: () => this.desktop, blocked: () => this.blocked,
       ready: () => this.ready, layout: () => this.layout(), note: (text) => this.note(text), transfers: () => undefined });
@@ -36,9 +37,13 @@ export class RemoteDesktop {
     this.keyboard = new Keyboard({ stage: this.stage, stack: this.stack, sink: this.desktop.keyboardSink(), textInput: this.osk.textInput,
       hardware: () => this.osk.noteHardwareKeyboard(), blocked: () => this.blocked, releaseAll: () => this.releaseAll(),
       full: () => this.toolbar.isFull, enabled: () => this.shown });
-    this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture,
+    this.tools = isHandheld(this.device) ? devicePanel({ device: this.device, link,
+      // Under the picture it stands where the on-screen keyboard would.
+      openedBelow: () => this.osk.showManually(false) }) : undefined;
+    this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture, tools: this.tools?.button,
       phoneKeys: isHandheld(this.device) ? (code) => { this.keyboard.press(code, true); this.keyboard.press(code, false); } : undefined });
-    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, this.toolbar.el, this.toolbar.panels);
+    this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, ...this.tools ? [this.tools.el] : [], this.toolbar.el, this.toolbar.panels);
+    this.tools?.within(this.el);
     area.append(this.el);
     this.keyboard.bind();
     this.desktop.bind();
@@ -59,20 +64,23 @@ export class RemoteDesktop {
     }, { signal });
     this.toolbar.showStatus(link.status, this.device);
     this.unbind = [
-      link.on('status', status => this.toolbar.showStatus(status, this.device)),
+      link.on('status', status => { this.toolbar.showStatus(status, this.device); this.tools?.refresh(); }),
       observeDevices((devices) => {
         this.device = devices.find(({ id }) => id === this.device.id) ?? this.device;
         this.clip.updateSharing();
         this.toolbar.showAi(aiSessions(this.device), (text, ms) => this.note(text, ms));
+        this.tools?.update(this.device);
       }),
       link.on('channels', (channels) => this.useChannels(channels)),
       link.on('track', (event) => this.desktop.track(event)),
       link.on('transport', (active) => this.onTransport(active)),
-      link.on('workspace', ({ event, value }) => { if (event === 'hello') this.onHello(value); }),
+      link.on('workspace', ({ event, value }) => { if (event === 'hello') this.onHello(value); this.tools?.refresh(); }),
+      link.on('pointed', (place) => this.marks.point(place)),
       link.on('message', (message) => { if (this.live) this.desktop.message(message); }),
       link.on('desk', (message) => this.onDesk(message)),
-      link.on('ended', () => { this.releaseAll(); this.desktop.reconnect(); }),
+      link.on('ended', () => { this.releaseAll(); this.desktop.reconnect(); this.tools?.refresh(); }),
     ];
+    this.marks.point(link.pointed ?? null);
   }
 
   get connection() { return this.link.connection; }
@@ -93,6 +101,7 @@ export class RemoteDesktop {
     setLiveDesktop(this);
     this.el.hidden = false;
     this.release = this.use(this.device.id);
+    this.tools?.show();
     this.link.statsMode = () => (this.shown ? this.desktop.statsMode : null);
     if (this.connection?.channels) this.useChannels(this.connection.channels);
     for (const track of this.link.tracks.values()) this.desktop.track(track);
@@ -116,6 +125,7 @@ export class RemoteDesktop {
     if (document.pointerLockElement) document.exitPointerLock?.();
     if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
     this.shown = false;
+    this.tools?.hide();
     setLiveDesktop(null);
     this.link.closeDesk();
     this.link.statsMode = undefined;
@@ -229,6 +239,7 @@ export class RemoteDesktop {
     this.closed = true;
     for (const unbind of this.unbind) unbind();
     this.lifetime.abort();
+    this.tools?.destroy();
     this.desktop.destroy();
     this.keyboard.destroy();
     this.toolbar.destroy();

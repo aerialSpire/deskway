@@ -15,6 +15,7 @@ import { Pointer } from '/js/tools/desktop/pointer.js';
 import { MousePad } from '/js/tools/desktop/mouse-pad.js';
 import { Transfers } from '/js/ui/input/transfer.js';
 import { Video } from '/js/tools/desktop/video.js';
+import { ScreenMarks } from '/js/tools/desktop/marks.js';
 import { WorkspaceChannel } from '/js/session/workspace-channel.js';
 import { liveDesktop, registerPage, state } from '/js/frames/app/state.js';
 import { Keyboard } from '/js/ui/input/keyboard.js';
@@ -490,6 +491,7 @@ window.fixture = {
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
     s.video = new Video(s);
+    s.marks = new ScreenMarks(s);
     s.desktopStage.append(s.video.el);
     stage.prepend(s.desktopStage);
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });

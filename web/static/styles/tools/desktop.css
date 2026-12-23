@@ -115,6 +115,14 @@
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */
 .rcursor { position: absolute; left: 0; top: 0; pointer-events: none; image-rendering: auto; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .9)) drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); will-change: transform; }
+/* What is pointed out over the picture (tools/desktop/marks.js): as large as the picture is shown. */
+.screen-marks { position: absolute; z-index: 1; pointer-events: none; color: var(--accent-on-dark); }
+.screen-mark { position: absolute; inset: 0; }
+.screen-mark-finger { position: absolute; width: var(--h-compact); height: var(--h-compact); translate: -50% -50%; border: 2px solid; border-radius: 50%; background: var(--dark-key-down); box-shadow: var(--shadow-float); }
+.screen-mark-way { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.screen-mark-way > polyline { fill: none; stroke: currentColor; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .7; }
+.screen-mark-area { position: absolute; border: 2px solid; border-radius: var(--r-small); box-shadow: var(--shadow-float); }
+.screen-mark-area.chosen { background: color-mix(in srgb, var(--accent-on-dark) 18%, transparent); }
 /* Mouse panel: a slim column at the right edge of the remote screen */
 .mousepad {
   position: absolute; z-index: 2; right: var(--s2); top: 50%; transform: translateY(-50%); width: 56px; max-height: 100%; padding: var(--s2);
@@ -180,6 +188,10 @@
 .toolbar > * { flex: none; }
 .toolbar > div { display: flex; align-items: center; gap: var(--s1); }
 .toolbar > div:not(:has(> :not([hidden]))) { display: none; }
+/* The label of the AI clients at work gives way before a control does. */
+.toolbar > .dropdown { flex: 0 1 auto; min-width: calc(2 * var(--h-compact)); }
+.desktop-ai { gap: var(--s1); max-width: 100%; }
+.desktop-ai > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .display-tab {
   flex: none; height: var(--h-compact); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-capsule);
   background: none; color: var(--dark-quiet); font: inherit; font-size: var(--fs-caption);

@@ -1,0 +1,62 @@
+/* ---- A device's tools (tools/device/view.js): its apps, elements, log and notifications. A view fills its place: the
+   bar over a list, and for the elements what the chosen one is under it. ---- */
+.device-tool { place-self: stretch; position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; background: var(--level-card); color: var(--ink); }
+.device-tool > .workspace-access { z-index: 5; background: var(--ground); }
+.device-tool-body, .device-tool-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.device-tool-body .empty { margin: auto; }
+.device-tool-bar { flex: none; display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); }
+.device-tool-bar > :first-child { flex: 1; min-width: 0; }
+.device-tool-bar .picker { width: 100%; justify-content: space-between; }
+.device-tool-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--s3) var(--s3); }
+.device-tool-scroll:first-child { padding-block-start: var(--s3); }
+.device-tool-heading { margin: var(--s2) 0 var(--s1); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
+.device-tool .list { flex: none; }
+.device-tool .list-row.dense { min-height: 52px; }
+.device-tool .list-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); }
+.device-tool .list-sub > .line { overflow: hidden; text-overflow: ellipsis; }
+
+.log-lines { flex: 1; min-height: 0; margin: 0; padding: 0 var(--s3) var(--s3); overflow: auto; overscroll-behavior: contain;
+  font-family: var(--font-mono); font-size: var(--fs-caption); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.element-window { font-size: var(--fs-small); }
+.element-tree { flex: none; min-width: 100%; width: max-content; outline: none; }
+.element-row { display: flex; align-items: center; gap: var(--s1); height: calc(var(--h-mini) + var(--s1)); padding-inline: calc(var(--depth) * var(--s3)) var(--s2);
+  border-radius: var(--r-small); font-size: var(--fs-small); white-space: nowrap; cursor: default; }
+:root[data-touch] .element-row { height: var(--h-row); }
+:where(:root:not([data-touch])) .element-row:hover { background: var(--hover); }
+.element-row[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.element-fold { flex: none; display: grid; place-items: center; width: var(--s5); height: 100%; color: var(--quiet); }
+.element-fold > svg { width: var(--s3); height: var(--s3); }
+.element-row[aria-expanded="false"] > .element-fold > svg { rotate: -90deg; }
+.element-name { max-width: 32em; overflow: hidden; text-overflow: ellipsis; }
+.element-role { color: var(--quiet); font-size: var(--fs-caption); }
+.device-tool .note { margin: var(--s2) 0 0; color: var(--quiet); font-size: var(--fs-caption); }
+/* One height whatever the element, so the tree keeps its place. */
+.element-detail { flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s2); height: 200px; max-height: 50%; padding: var(--s3); border-block-start: 1px solid var(--line); }
+.element-detail dl { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s3); margin: 0; font-size: var(--fs-small); }
+.element-detail dt { color: var(--quiet); }
+.element-detail dd { margin: 0; min-height: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.element-actions { flex: none; display: flex; flex-wrap: wrap; gap: var(--s1); }
+
+/* A page of its own in portrait: the layer's body. */
+.layer-device-tool { display: flex; }
+
+/* The panel beside a phone's screen (tools/device/panel.js): at the end side of the picture and everything over it
+   where there is room, under the picture otherwise. */
+.device-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--level-card); color: var(--ink); }
+.device-panel-bar { flex: none; display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2); border-block-end: 1px solid var(--line); }
+.device-panel-tabs { flex: none; display: flex; gap: var(--s1); }
+.device-panel-tabs > .tool[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.device-panel-title { flex: 1; min-width: 0; margin: 0; padding-inline-start: var(--s1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); font-weight: 400; }
+.device-panel-body { flex: 1; min-height: 0; display: flex; }
+.device-panel-view { flex: 1; min-width: 0; display: flex; }
+.session[data-panel-side="below"] > .device-panel { flex: 0 0 45%; }
+/* The keyboard's folded bar lies over the bottom of the page there. */
+.terminal-tool[data-layout="portrait"] .session[data-panel-side="below"]:has(> .keypad.collapsed) > .device-panel { margin-block-end: calc(var(--h-control) + env(safe-area-inset-bottom)); }
+/* One button more than the bar of a phone's screen has room for at its usual spacing. */
+.terminal-tool[data-layout="portrait"] .toolbar:has(.device-panel-toggle:not([hidden])) { gap: var(--s2); }
+.terminal-tool[data-layout="portrait"] .toolbar:has(.device-panel-toggle:not([hidden])) > div { gap: 0; }
+.session[data-panel-side="end"] { --device-panel: 340px; }
+.session[data-panel-side="end"] > .device-panel { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--device-panel); border-inline-start: 1px solid var(--line); }
+.session[data-device-panel][data-panel-side="end"] { padding-inline-end: var(--device-panel); }
+.session[data-device-panel][data-panel-side="end"] > :is(.toolbar, .toolbar-tab, .panels) { inset-inline-end: var(--device-panel); max-width: calc(100% - var(--device-panel)); }

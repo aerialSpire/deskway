@@ -9,6 +9,7 @@ import { contextActions } from '../../ui/hold-menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { iconButton, ICONS } from '../../ui/controls.js';
+import { searchField } from '../../ui/search-field.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { rowMenu } from '../../ui/terminal/shell/sidebar.js';
 import { iconOf, terminalAppIcon, terminalNumber, terminalTitle } from '../../ui/terminal/shell/card.js';
@@ -148,8 +149,7 @@ export function workspaceSidebar({ source, views, current, filter, attention, sc
 // sidebar itself.
 function sidebarSearch({ source, filter, matches, pressComputer, selectTerminal, openFolder, recentFolders, lastShown, refresh, actions }) {
   let open = false, returnTo;
-  const field = h('input', { type: 'search', class: 'input', autocomplete: 'off', spellcheck: 'false' });
-  const el = h('div', { class: 'side-search' }, svg(ICONS.search), field);
+  const { el, field } = searchField({ class: 'side-search' });
   const rows = keyedViews(sideRow), appIcons = keyedViews(() => terminalAppIcon());
   // Each kind of result keeps its section: a row under the keyboard stays in place while the lists update.
   const sectionViews = keyedViews((id) => {

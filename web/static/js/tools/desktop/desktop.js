@@ -10,6 +10,7 @@ import { MousePad } from './mouse-pad.js';
 import { Transfers } from '../../ui/input/transfer.js';
 import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
+import { ScreenMarks } from './marks.js';
 import { Pip } from './pip.js';
 import { noteCard } from '../../ui/progress.js';
 
@@ -25,6 +26,7 @@ export class Desktop {
     this.sound = new Sound(s);
     s.pointer = new Pointer(s);
     s.displays = new Displays(s);
+    s.marks = new ScreenMarks(s);
     s.touch = new Touch(s);
     s.mousePad = new MousePad(s);
     s.transfer = new Transfers(s);
@@ -33,7 +35,7 @@ export class Desktop {
     this.lockNote = noteCard('warn', t('session.locked'));
     this.lockNote.hidden = true;
     s.stack.append(this.lockNote);
-    (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, this.sound.el, s.pointer.img, s.video.note, s.video.wait);
+    (s.desktopStage ?? s.stage).prepend(s.video.el, s.video.held, s.marks.el, this.sound.el, s.pointer.img, s.video.note, s.video.wait);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
     this.buttons = { screen: s.displays.button, touch: s.touch.modeBtn, mouse: s.mousePad.button,
       keyboard: s.osk.button, clipboard: s.clip.ui.button, sound: this.sound.button };
@@ -126,7 +128,8 @@ export class Desktop {
     const s = this.s;
     if (m.t === Move.CURSOR_POS) { if (s.connected) s.pointer.onPos(m); }
     else if (m.t === Control.CURSOR_SHAPE) { if (s.connected) s.pointer.onShape(m); }
-    else if (m.t === Control.DISPLAYS) s.displays.onDisplays(m);
+    else if (m.t === Control.DISPLAYS) { s.displays.onDisplays(m); s.marks.refresh(); }
+    else if (m.t === Control.AI_ACT) s.marks.act(m);
     else if (m.t === Control.CAPTURE) s.video.onCapture(m.v);
     else if (CLIPBOARD.has(m.t)) s.clip.onHostMessage(m);
     else if (m.t === Control.DESK) this.lockNote.hidden = m.v === 'default';

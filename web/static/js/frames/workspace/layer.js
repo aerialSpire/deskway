@@ -8,8 +8,8 @@ import { toolButton } from '../../ui/tool-button.js';
 // the page bar, with the way back in place of the icon and close.
 //
 // Public surface: workspaceLayer({ root, signal, changed }) → { open(view), close(), describe({ name, place }), layout(),
-// get view, slot }. A view: { kind, icon, name, place, computer, content, goTo, closed?, holds?, escapes?, resized?, focus? }; opened, the
-// keyboard is in it: its own focus(), or the layer.
+// get view, slot }. A view: { kind, icon, name, place, computer, content, goTo?, closed?, holds?, escapes?, resized?, refresh?, focus? };
+// opened, the keyboard is in it: its own focus(), or the layer. `refresh` follows the page's.
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { bindTexts, t } from '../../core/i18n.js';
@@ -158,6 +158,7 @@ export function workspaceLayer({ root, signal, changed }) {
       icon.replaceChildren(svg(view.icon));
       bindTexts(bar, () => {
         if (!view) return;
+        goTo.hidden = !view.goTo;
         goTo.ariaLabel = goTo.dataset.tip = t('layer.goTo', { tool: toolName(view.kind) });
         close.ariaLabel = close.dataset.tip = t('common.close');
       });
