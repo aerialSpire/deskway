@@ -302,7 +302,7 @@ jobs:
           tail -n 100 "$RUNNER_TEMP/emulator.log" || true
           adb="$ANDROID_HOME/platform-tools/adb"
           "$adb" devices -l || true
-          timeout 20 "$adb" -s emulator-5554 logcat -d -b crash,events -t 200 || true
+          timeout 20 "$adb" -s emulator-5554 logcat -d -b crash,main,system -t 200 '*:E' || true
 
   # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
   # the runner's Xcode. It needs no Apple account and starts no simulator.

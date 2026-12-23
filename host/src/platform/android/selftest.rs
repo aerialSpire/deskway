@@ -54,10 +54,14 @@ pub fn selftest() -> Result<()> {
         PlatformEvent::EncodedSize { w, h, .. } => format!("{w}x{h}"),
         _ => unreachable!(),
     };
-    let first = next_frame(&events).context("the first frame")?;
+    let first = frame(&events, |_| true).context("the first frame")?;
+    if !annexb::starts_stream(&first) {
+        bail!("the first frame does not start the stream");
+    }
     println!("video: {size}, first frame {} bytes, starts the stream", first.len());
     device.keyframe(DESK);
-    let key = next_frame(&events).context("the key frame asked for")?;
+    // Frames from before it was asked for may still be on their way.
+    let key = frame(&events, annexb::starts_stream).context("the key frame asked for")?;
     println!("video: key frame {} bytes, starts the stream", key.len());
     device.mouse_move(DESK, 0.5, 0.5, 1);
     device.mouse_button(DESK, 0, true);
@@ -183,11 +187,8 @@ fn next(events: &Receiver<PlatformEvent>, wanted: impl Fn(&PlatformEvent) -> boo
     }
 }
 
-/// The next frame, which the device lets through only from a complete key frame on.
-fn next_frame(events: &Receiver<PlatformEvent>) -> Result<Vec<u8>> {
-    let PlatformEvent::Frame(Bytes(data)) = next(events, |e| matches!(e, PlatformEvent::Frame(_)))? else { unreachable!() };
-    if !annexb::starts_stream(&data) {
-        bail!("the frame does not start the stream");
-    }
+/// The next frame that is `wanted`.
+fn frame(events: &Receiver<PlatformEvent>, wanted: impl Fn(&[u8]) -> bool) -> Result<Vec<u8>> {
+    let PlatformEvent::Frame(Bytes(data)) = next(events, |e| matches!(e, PlatformEvent::Frame(Bytes(data)) if wanted(data)))? else { unreachable!() };
     Ok(data)
 }

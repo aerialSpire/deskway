@@ -40,8 +40,9 @@ class HostProgramTest {
         val output = StringBuilder()
         BridgeListener().use { listener ->
             val process = HostProgram.start(context, listOf("bridge-selftest"), listener.name)
-            val reader = Thread { process.inputStream.bufferedReader().forEachLine { synchronized(output) { output.appendLine(it) } } }.apply { start() }
-            Thread { process.errorStream.bufferedReader().forEachLine { Log.w("selftest", it) } }.apply { start() }
+            val readers = listOf(process.inputStream, process.errorStream).map { stream ->
+                Thread { stream.bufferedReader().forEachLine { synchronized(output) { output.appendLine(it) } } }.apply { start() }
+            }
             Thread { process.waitFor(); listener.unblock() }.apply { isDaemon = true; start() }
             listener.accept().use { connection ->
                 connection.handshake()
@@ -53,7 +54,7 @@ class HostProgramTest {
                 }
             }
             assertTrue("the program ends", process.waitFor(30, TimeUnit.SECONDS))
-            reader.join()
+            readers.forEach { it.join() }
             Log.i("selftest", output.toString())
             assertEquals(output.toString(), 0, process.exitValue())
         }
