@@ -29,7 +29,7 @@ fn wda_runs_on_two_simulators_at_once() {
 
     let work = common::work_dir();
     let project = wda::artifact::wda_source(&work).expect("WDA source");
-    let derived = work.join("derived-sim");
+    let derived = work.join("derived-simulator");
     let first = Target::Simulator { udid: udids[0].clone() };
     eprintln!("building WebDriverAgent (the first build takes minutes)");
     xcodebuild::build(&project, &first, &derived).expect("build-for-testing");

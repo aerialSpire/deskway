@@ -17,6 +17,7 @@ mod windows;
 pub mod ui;
 
 pub use capture::ScreenCapture as NativeCapture;
+pub(crate) use capture::new_nv12;
 pub use clipboard::Clipboard as NativeClipboard;
 pub use clipboard::{set_text as set_clipboard_text, text as clipboard_text};
 pub use programs::{kill_tree, session_members, start_program, start_terminal};

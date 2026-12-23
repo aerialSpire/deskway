@@ -23,6 +23,7 @@ mod desktop;
 mod mobile;
 mod screen;
 mod terminal;
+mod virtual_devices;
 mod work;
 
 /// The latest screenshot of a caller: what its pixels are of.
@@ -131,6 +132,8 @@ pub(crate) enum Group {
     Apps,
     /// Only phones, tablets, emulators and simulators (`crate::devices`); never a computer's.
     Mobile,
+    /// The host's own simulators: a Mac with Xcode (`Features::simulators`).
+    Simulators,
 }
 
 // Keep the hello's order on hosts that offer the full set.
@@ -175,4 +178,5 @@ pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Mobile, "app_uninstall", mobile::work),
     (Group::Mobile, "logs", mobile::work),
     (Group::Mobile, "notifications", mobile::work),
+    (Group::Simulators, "virtual_devices", virtual_devices::virtual_devices),
 ];

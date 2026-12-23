@@ -88,6 +88,14 @@ pub struct RunningApp {
     pub pid: i64,
 }
 
+/// The app in front, as WDA reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveApp {
+    pub bundle_id: String,
+    pub name: String,
+    pub pid: i64,
+}
+
 /// How WDA finds elements (`POST /element`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Locator {
@@ -299,7 +307,31 @@ impl Session {
             .collect())
     }
 
+    /// The app in front.
+    pub fn active_app(&self) -> Result<ActiveApp> {
+        let v = self.get("/wda/activeAppInfo")?;
+        let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        Ok(ActiveApp { bundle_id: s("bundleId"), name: s("name"), pid: v.get("pid").and_then(Value::as_i64).unwrap_or(0) })
+    }
+
+    /// The pasteboard's text. On a real device iOS may ask the person to allow the paste.
+    pub fn pasteboard(&self) -> Result<String> {
+        let v = self.post("/wda/getPasteboard", json!({"contentType": "plaintext"}))?;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap_or_default()).map_err(|e| Error::Protocol(format!("pasteboard: {e}")))?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     // Basic: input, gestures, apps, alerts, orientation, lock.
+
+    pub fn set_pasteboard(&self, text: &str) -> Result<()> {
+        let content = base64::engine::general_purpose::STANDARD.encode(text);
+        self.post("/wda/setPasteboard", json!({"content": content, "contentType": "plaintext"})).map(drop)
+    }
+
+    /// Opens a URL with the app that handles it.
+    pub fn open_url(&self, url: &str) -> Result<()> {
+        self.post("/url", json!({"url": url})).map(drop)
+    }
 
     /// Plays fingers together; see `actions`.
     pub fn touch(&self, fingers: &[Finger]) -> Result<()> {
@@ -449,6 +481,16 @@ mod tests {
                 ok(Value::Null)
             }
             ("GET", "/session/S1/wda/locked") => ok(json!(false)),
+            ("GET", "/session/S1/wda/activeAppInfo") => ok(json!({"pid": 412, "bundleId": "com.apple.Preferences", "name": "Settings", "processArguments": {}})),
+            ("POST", "/session/S1/wda/getPasteboard") => ok(json!("aMOp")),
+            ("POST", "/session/S1/wda/setPasteboard") => {
+                assert_eq!(req.json()["content"], "aMOp");
+                ok(Value::Null)
+            }
+            ("POST", "/session/S1/url") => {
+                assert_eq!(req.json()["url"], "https://localhost/");
+                ok(Value::Null)
+            }
             ("POST", "/session/S1/appium/settings") => {
                 assert_eq!(req.json()["settings"]["mjpegServerFramerate"], 30);
                 ok(json!({}))
@@ -477,6 +519,8 @@ mod tests {
         assert_eq!(s.alert_text().unwrap(), None);
         assert_eq!(s.app_state("com.apple.Preferences").unwrap(), AppState::Foreground);
         assert_eq!(s.running_apps().unwrap(), [RunningApp { bundle_id: "com.apple.Preferences".into(), pid: 412 }]);
+        assert_eq!(s.active_app().unwrap(), ActiveApp { bundle_id: "com.apple.Preferences".into(), name: "Settings".into(), pid: 412 });
+        assert_eq!(s.pasteboard().unwrap(), "hé");
         s.delete().unwrap();
     }
 
@@ -493,6 +537,8 @@ mod tests {
         assert!(s.terminate_app("com.apple.Preferences").unwrap());
         s.set_orientation(Orientation::LandscapeLeft).unwrap();
         s.configure_mjpeg(&MjpegSettings { framerate: Some(30), ..Default::default() }).unwrap();
+        s.set_pasteboard("hé").unwrap();
+        s.open_url("https://localhost/").unwrap();
     }
 
     #[test]

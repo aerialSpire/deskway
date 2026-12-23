@@ -499,6 +499,7 @@ impl Host {
         Features {
             desktop: self.desktop.as_ref().map(|d| d.features), browser: self.browser.is_some(),
             work: self.workspace.is_some(), view_only: self.view_only,
+            simulators: self.devices.is_some() && crate::devices::simulators_available(),
         }
     }
 
@@ -2859,7 +2860,7 @@ mod tests {
             (3, WorkspaceState::READY, true, Some(Reason::ViewOnly)),
         ] {
             let mut t = Test::with_features(&format!("workspace-{index}"), true, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, work: true, view_only,
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, work: true, view_only, simulators: false,
             });
             let state = Arc::new(Mutex::new(native));
             let watch = state.clone();

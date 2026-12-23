@@ -1026,6 +1026,59 @@
       }
     },
     {
+      "name": "virtual_devices",
+      "devices": "computers",
+      "annotations": {
+        "title": "Manage simulators",
+        "destructiveHint": true
+      },
+      "screen": "none",
+      "needs_user": false,
+      "level": "full",
+      "description": "iOS simulators on this Mac (Xcode): list the runtimes, device types and simulators, create one, boot it (it then appears in devices), shut it down, erase its content and settings, or delete it. erase and delete remove the simulator's data for good and need confirm: true.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "boot",
+              "shutdown",
+              "erase",
+              "delete"
+            ],
+            "description": "What to do."
+          },
+          "id": {
+            "type": "string",
+            "description": "The simulator, by the id list gives it (boot, shutdown, erase, delete)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The new simulator's name (create)."
+          },
+          "device_type": {
+            "type": "string",
+            "description": "A device type identifier from list (create)."
+          },
+          "runtime": {
+            "type": "string",
+            "description": "A runtime identifier from list (create)."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "true to erase or delete: the simulator's apps and data are gone for good."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "ui_tree",
       "annotations": {"title": "Read accessibility tree", "readOnlyHint": true},
       "screen": "read",

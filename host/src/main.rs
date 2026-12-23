@@ -406,6 +406,14 @@ fn main() -> Result<()> {
     }
     match args.first().map(String::as_str) {
         Some("enroll") => enroll_command(&args),
+        // The setup for iPhones, iPads and simulators, and what this host finds of them.
+        #[cfg(not(target_os = "android"))]
+        Some("ios") => {
+            for line in devices::ios::cli::run(&config::dir()?, &args[1..])? {
+                println!("{line}");
+            }
+            Ok(())
+        }
         #[cfg(any(windows, target_os = "linux", target_os = "android"))]
         Some("remote-access") => remote_access_command(&args),
         #[cfg(any(target_os = "linux", target_os = "android"))]

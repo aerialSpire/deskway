@@ -16,6 +16,7 @@ use crate::artifact::{self, Artifact};
 use crate::error::{Error, Result};
 use crate::process::{self, Service};
 use crate::xcodebuild::{self, Ports, Target, WdaRun};
+use crate::InstalledApp;
 
 const TOOL: &str = "go-ios";
 
@@ -66,6 +67,21 @@ pub struct GoIosDevice {
     pub connection: String,
 }
 
+/// `ios apps --list`: one app a line, `<bundle id> <name> <version>`.
+pub fn parse_apps(text: &[u8]) -> Result<Vec<InstalledApp>> {
+    Ok(String::from_utf8_lossy(text)
+        .lines()
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            let id = words.next()?.to_string();
+            let rest: Vec<&str> = words.collect();
+            // The last word is the version; what is between is the name.
+            let name = if rest.len() > 1 { rest[..rest.len() - 1].join(" ") } else { id.clone() };
+            Some(InstalledApp { bundle_id: id, name })
+        })
+        .collect())
+}
+
 pub fn parse_list(json: &[u8]) -> Result<Vec<GoIosDevice>> {
     #[derive(Deserialize)]
     struct List {
@@ -107,6 +123,13 @@ impl GoIos {
         Ok(Self { binary })
     }
 
+    /// go-ios as `install` left it under `dir`; `None` when it is not there (nothing is fetched).
+    pub fn installed(dir: &Path) -> Option<Self> {
+        let (artifact, name) = for_this_platform().ok()?;
+        let binary = dir.join(artifact.name.trim_end_matches(".zip")).join(name);
+        binary.is_file().then_some(Self { binary })
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(&self.binary);
         cmd.args(args);
@@ -116,6 +139,20 @@ impl GoIos {
     /// Devices connected over USB or the network, as go-ios sees them through usbmuxd.
     pub fn list(&self) -> Result<Vec<GoIosDevice>> {
         parse_list(&process::run(TOOL, &mut self.command(&["list", "--details"]), Duration::from_secs(30))?)
+    }
+
+    /// The user apps installed on the device `udid`.
+    pub fn apps(&self, udid: &str) -> Result<Vec<InstalledApp>> {
+        parse_apps(&process::run(TOOL, &mut self.command(&["apps", "--list", &format!("--udid={udid}")]), Duration::from_secs(60))?)
+    }
+
+    pub fn install_app(&self, udid: &str, app: &Path) -> Result<()> {
+        let app = app.to_str().ok_or_else(|| Error::Unsupported("app path is not UTF-8".into()))?;
+        process::run(TOOL, &mut self.command(&["install", &format!("--path={app}"), &format!("--udid={udid}")]), Duration::from_secs(600)).map(drop)
+    }
+
+    pub fn uninstall_app(&self, udid: &str, bundle_id: &str) -> Result<()> {
+        process::run(TOOL, &mut self.command(&["uninstall", bundle_id, &format!("--udid={udid}")]), Duration::from_secs(120)).map(drop)
     }
 
     /// Starts go-ios's userspace tunnel for an iOS 17+ device and waits until it is up. The pair
@@ -184,5 +221,7 @@ mod tests {
         let tunnels = parse_tunnels(br#"[{"address":"fd2e:96b4:ab1b::1","rsdPort":58783,"udid":"00008110-001A2B3C4D5E801E","userspaceTun":true,"userspaceTunPort":60105}]"#).unwrap();
         assert_eq!(tunnels[0].rsd_port, 58783);
         assert!(tunnels[0].userspace);
+        let apps = parse_apps(b"com.example.App My App 1.2\ncom.example.Bare\n").unwrap();
+        assert_eq!(apps, [InstalledApp { bundle_id: "com.example.App".into(), name: "My App".into() }, InstalledApp { bundle_id: "com.example.Bare".into(), name: "com.example.Bare".into() }]);
     }
 }

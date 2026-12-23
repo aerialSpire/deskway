@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 deskway-wire = { path = "../crates/wire" }
 deskway-adb = { path = "../crates/adb" }
+deskway-wda = { path = "../crates/wda" }
 deskway-peer = { path = "../crates/peer" }
 deskway-server-connection = { path = "../crates/server" }
 str0m = { workspace = true }
@@ -36,6 +37,7 @@ sysinfo = { version = "0.40.4", default-features = false, features = ["disk", "s
 mdns-sd = { version = "0.22.0", default-features = false }
 jpeg-encoder = "0.6"
 png = "0.17"
+zune-jpeg = "0.5"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 opusic-c = "1"
@@ -59,6 +61,7 @@ libc = "0.2"
 native-tls = { version = "0.2", features = ["vendored"] }
 
 [dev-dependencies]
+tempfile = "3"
 flume = { version = "0.12", default-features = false }
 deskway-wire = { path = "../crates/wire", features = ["contract"] }
 deskway-peer = { path = "../crates/peer", features = ["test-loopback"] }

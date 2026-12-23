@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::process;
+use crate::InstalledApp;
 
 const TOOL: &str = "xcrun simctl";
 /// Most simctl commands answer in seconds; installing a large app takes longer.
@@ -223,6 +224,41 @@ fn parse_launch(out: &str) -> Option<u32> {
     out.lines().last()?.rsplit_once(": ")?.1.trim().parse().ok()
 }
 
+pub fn uninstall(udid: &str, bundle_id: &str) -> Result<()> {
+    simctl(&["uninstall", udid, bundle_id], TIMEOUT).map(drop)
+}
+
+/// The apps installed on the simulator, system apps included.
+pub fn apps(udid: &str) -> Result<Vec<InstalledApp>> {
+    // simctl prints an old-style property list; plutil turns it into JSON.
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("apps.plist");
+    std::fs::write(&path, simctl(&["listapps", udid], TIMEOUT)?)?;
+    let json = process::run("plutil", Command::new("plutil").args(["-convert", "json", "-o", "-"]).arg(&path), TIMEOUT)?;
+    parse_apps(&json)
+}
+
+/// `listapps` as JSON: an object of bundle ids to their Info.plist keys.
+pub fn parse_apps(json: &[u8]) -> Result<Vec<InstalledApp>> {
+    let v: serde_json::Value = parse(json)?;
+    let apps = v.as_object().ok_or_else(|| Error::Protocol("listapps is not an object".into()))?;
+    Ok(apps
+        .iter()
+        .map(|(id, info)| {
+            let name = ["CFBundleDisplayName", "CFBundleName"].iter().find_map(|k| info.get(*k).and_then(|n| n.as_str())).unwrap_or(id);
+            InstalledApp { bundle_id: id.clone(), name: name.to_string() }
+        })
+        .collect())
+}
+
+/// The newest `lines` lines of the simulator's system log from the last few minutes.
+pub fn log_tail(udid: &str, lines: usize) -> Result<Vec<String>> {
+    let out = simctl(&["spawn", udid, "log", "show", "--last", "5m", "--style", "compact"], TIMEOUT)?;
+    let text = String::from_utf8_lossy(&out);
+    let all: Vec<&str> = text.lines().collect();
+    Ok(all[all.len().saturating_sub(lines)..].iter().map(|l| l.to_string()).collect())
+}
+
 pub fn terminate(udid: &str, bundle_id: &str) -> Result<()> {
     simctl(&["terminate", udid, bundle_id], TIMEOUT).map(drop)
 }
@@ -270,6 +306,13 @@ mod tests {
             ]
         );
         assert_eq!(d[1].device_type.as_deref(), Some("com.apple.CoreSimulator.SimDeviceType.iPhone-15"));
+    }
+
+    #[test]
+    fn installed_apps_are_named_by_their_display_name() {
+        let apps = parse_apps(br#"{"com.apple.Preferences": {"CFBundleDisplayName": "Settings", "CFBundleName": "Preferences", "ApplicationType": "System"}, "com.example.App": {"CFBundleName": "App"}, "com.example.Bare": {}}"#).unwrap();
+        let names: Vec<(&str, &str)> = apps.iter().map(|a| (a.bundle_id.as_str(), a.name.as_str())).collect();
+        assert_eq!(names, [("com.apple.Preferences", "Settings"), ("com.example.App", "App"), ("com.example.Bare", "com.example.Bare")]);
     }
 
     #[test]

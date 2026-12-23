@@ -48,6 +48,13 @@ pub use problem::Problem;
 pub use process::Service;
 pub use source::{ElementId, UiElement, UiTree};
 
+/// An app installed on a device or simulator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledApp {
+    pub bundle_id: String,
+    pub name: String,
+}
+
 /// The same device whatever form its UDID takes: usbmuxd, devicectl and capture devices differ
 /// in dashes and case.
 pub(crate) fn same_udid(a: &str, b: &str) -> bool {

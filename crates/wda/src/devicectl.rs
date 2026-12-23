@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::error::{Error, Result};
 use crate::problem::Problem;
 use crate::process;
+use crate::InstalledApp;
 
 const TOOL: &str = "xcrun devicectl";
 
@@ -116,15 +117,46 @@ fn device(d: &Value) -> Option<AppleDevice> {
     })
 }
 
+/// Runs devicectl with `args` and returns the JSON it writes (devicectl writes JSON only to a file).
+fn devicectl_json(args: &[&str], timeout: Duration) -> Result<Vec<u8>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("out.json");
+    let mut cmd = Command::new("xcrun");
+    cmd.arg("devicectl").args(args).arg("--json-output").arg(&path);
+    process::run(TOOL, &mut cmd, timeout)?;
+    Ok(std::fs::read(&path)?)
+}
+
 /// The devices this Mac knows, connected or not.
 pub fn devices() -> Result<Vec<AppleDevice>> {
-    // devicectl writes JSON only to a file.
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("devices.json");
-    let mut cmd = Command::new("xcrun");
-    cmd.args(["devicectl", "list", "devices", "--json-output"]).arg(&path);
-    process::run(TOOL, &mut cmd, Duration::from_secs(60))?;
-    parse_devices(&std::fs::read(&path)?)
+    parse_devices(&devicectl_json(&["list", "devices"], Duration::from_secs(60))?)
+}
+
+/// Installs the app (`.app` or `.ipa`) on the device CoreDevice calls `identifier`.
+pub fn install(identifier: &str, app: &std::path::Path) -> Result<()> {
+    let app = app.to_str().ok_or_else(|| Error::Unsupported("app path is not UTF-8".into()))?;
+    devicectl_json(&["device", "install", "app", "--device", identifier, app], Duration::from_secs(600)).map(drop)
+}
+
+pub fn uninstall(identifier: &str, bundle_id: &str) -> Result<()> {
+    devicectl_json(&["device", "uninstall", "app", "--device", identifier, bundle_id], Duration::from_secs(120)).map(drop)
+}
+
+/// The apps installed on the device.
+pub fn apps(identifier: &str) -> Result<Vec<InstalledApp>> {
+    parse_apps(&devicectl_json(&["device", "info", "apps", "--device", identifier], Duration::from_secs(60))?)
+}
+
+pub fn parse_apps(json: &[u8]) -> Result<Vec<InstalledApp>> {
+    let v: Value = serde_json::from_slice(json).map_err(|e| Error::Protocol(format!("devicectl JSON: {e}")))?;
+    let apps = v.pointer("/result/apps").and_then(Value::as_array).ok_or_else(|| Error::Protocol("devicectl JSON without result.apps".into()))?;
+    Ok(apps
+        .iter()
+        .filter_map(|a| {
+            let id = a.get("bundleIdentifier")?.as_str()?;
+            Some(InstalledApp { bundle_id: id.to_string(), name: a.get("name").and_then(Value::as_str).unwrap_or(id).to_string() })
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -149,6 +181,12 @@ mod tests {
 
         let new = &d[2];
         assert_eq!((new.connection, new.problem(), new.tunnel_address.as_deref()), (Connection::Usb, Some(Problem::NotPaired), None));
+    }
+
+    #[test]
+    fn installed_apps_parse() {
+        let apps = parse_apps(br#"{"info": {"outcome": "success"}, "result": {"apps": [{"bundleIdentifier": "com.example.App", "name": "App", "version": "1.0", "removable": true}, {"bundleIdentifier": "com.example.Nameless"}]}}"#).unwrap();
+        assert_eq!(apps, [InstalledApp { bundle_id: "com.example.App".into(), name: "App".into() }, InstalledApp { bundle_id: "com.example.Nameless".into(), name: "com.example.Nameless".into() }]);
     }
 
     #[test]

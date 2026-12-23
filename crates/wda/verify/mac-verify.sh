@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verifies deskway-wda on a Mac with Xcode: the unit tests, then WebDriverAgent on two new iPhone
-# simulators at once, then a simulator's create/boot/erase/delete. It removes only the
+# simulators at once, then the host's iOS adapter on one of them through the host's own tools,
+# then a simulator's create/boot/erase/delete. It removes only the
 # simulators it created. Real devices are checked by hand; see README.md next to this script.
 #
 #   bash crates/wda/verify/mac-verify.sh
@@ -23,6 +24,7 @@ xcodebuild -version | head -1
 
 echo "== unit tests"
 cargo $rust test -p deskway-wda
+cargo $rust test -p deskway-host devices::ios
 
 # The newest available iOS runtime and the newest iPhone type it supports, from simctl's JSON.
 read -r runtime device_type < <(xcrun simctl list runtimes -j | /usr/bin/python3 -c '
@@ -63,6 +65,10 @@ done
 echo "== WebDriverAgent on two simulators"
 DESKWAY_WDA_SIMULATORS="${created[0]},${created[1]}" \
     cargo $rust test -p deskway-wda --test simulator -- --ignored --nocapture --test-threads=1 wda_runs_on_two_simulators_at_once
+
+echo "== the host's iOS adapter on a simulator"
+DESKWAY_TEST_SIMULATOR="${created[0]}" \
+    cargo $rust test -p deskway-host devices::ios::device_tests -- --ignored --nocapture --test-threads=1
 
 echo "== simulator lifecycle"
 cargo $rust test -p deskway-wda --test simulator -- --ignored --nocapture a_simulator_is_created_booted_erased_and_deleted

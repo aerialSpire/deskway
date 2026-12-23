@@ -74,6 +74,8 @@ pub struct Features {
     pub browser: bool,
     pub work: bool,
     pub view_only: bool,
+    /// The host makes and runs simulators (a Mac with Xcode): `virtual_devices`.
+    pub simulators: bool,
 }
 
 impl Features {
@@ -106,6 +108,7 @@ impl Features {
                 Some(None) => !matches!(group, Group::Mobile),
                 Some(Some(only)) => only.contains(name),
             },
+            Group::Simulators => self.simulators,
         })
     }
 
@@ -144,6 +147,7 @@ mod tests {
         let desktop_host = DESKTOP.map(|desktop| (Features { desktop: Some(desktop), work: true, browser: true, ..Features::default() }, full.clone()));
         let cases = [
             (Features::default(), base.to_vec()),
+            (Features { simulators: true, ..Features::default() }, [&base[..], &["virtual_devices"]].concat()),
             (Features { work: true, ..Features::default() }, [&base[..], &work, &network].concat()),
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
             // A desktop whose system has no apps, windows or accessibility tree for AI tools (the
@@ -153,7 +157,7 @@ mod tests {
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
             assert_eq!(features.tools().collect::<Vec<_>>(), expected);
-            for name in &full {
+            for name in full.iter().chain(&["virtual_devices"]) {
                 assert!(wire::tools::get(name).is_some(), "{name} is not in proto/tools.json");
                 assert_eq!(features.tool(name).is_some(), expected.contains(name), "{name}");
             }
@@ -171,7 +175,7 @@ mod tests {
         assert_eq!(sorted, listed, "every listed tool, nothing else");
         assert!(offered.contains(&"notifications") && !offered.contains(&"window_act"));
         for t in wire::tools::all() {
-            assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
+            assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()) || t.spec.name == "virtual_devices", "{} has no function", t.spec.name);
         }
     }
 }

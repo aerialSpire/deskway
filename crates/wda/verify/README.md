@@ -14,7 +14,7 @@ bash crates/wda/verify/mac-verify.sh
 
 The script:
 
-1. checks Xcode and `simctl`, and runs the unit tests;
+1. checks Xcode and `simctl`, and runs the unit tests (the crate's and the host's iOS adapter's);
 2. creates two iPhone simulators (`deskway-wda-verify-1`, `-2`) on the newest iOS runtime and
    boots both;
 3. runs `tests/simulator.rs`: lists the simulators, takes `simctl` screenshots, grants a privacy
@@ -24,8 +24,12 @@ The script:
    scale, screenshot, UI tree, element tap (and refusal of an id from an older snapshot), find
    and click, swipe, pinch, long press, orientation, MJPEG settings and frames, typing, Home,
    app list and terminate;
-4. creates, boots, shuts down, erases and deletes one more simulator through the crate;
-5. on exit, shuts down and deletes the simulators it created, and only those.
+4. runs the host's iOS adapter on the first simulator through the host's own tools and gate
+   (`host/src/devices/ios/device_tests.rs`): it is found and reported, a preview is taken, and
+   app_open, windows, screenshot, ui_tree, scroll, click, type, the clipboard, app_list, logs,
+   key and app_quit are called, and `virtual_devices` lists the simulator;
+5. creates, boots, shuts down, erases and deletes one more simulator through the crate;
+6. on exit, shuts down and deletes the simulators it created, and only those.
 
 Simulators need no signing. Downloads and builds stay in `~/Library/Caches/deskway-wda-verify`
 (`DESKWAY_WDA_WORK`) so later runs are fast.

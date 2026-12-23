@@ -1,11 +1,10 @@
-//! BGRA images (Windows desktop duplication, X11 ZPixmap at depth 24) into what the pipeline
+//! BGRA images (Windows desktop duplication, X11 ZPixmap at depth 24, decoded iOS screens) into what the pipeline
 //! needs: NV12 for the encoder, scaled on the way, and box-filtered RGB stills.
 
 use super::{fit, Still};
 
 /// A BGRA image whose rows are `stride` bytes apart.
 #[derive(Clone, Copy)]
-#[cfg(any(windows, target_os = "linux"))]
 pub struct Bgra<'a> {
     pub px: &'a [u8],
     pub stride: usize,
@@ -13,12 +12,10 @@ pub struct Bgra<'a> {
     pub h: usize,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
 /// Frames smaller than this convert on the calling thread: starting threads would cost more
 /// than they save.
 const PARALLEL_FROM: usize = 640 * 360;
 
-#[cfg(any(windows, target_os = "linux"))]
 /// Converts `src` to NV12 (BT.709, limited range) at `w`×`h`, which are even. When the sizes
 /// differ the image is scaled bilinearly through `scaled` first. A few threads each take a band
 /// of rows and scale and convert it in one go, while those rows are still in cache.
@@ -54,7 +51,6 @@ pub fn to_nv12(src: Bgra, w: usize, h: usize, scaled: &mut Vec<u8>, out: &mut [u
     });
 }
 
-#[cfg(any(windows, target_os = "linux"))]
 /// NV12 for `n` (even) rows of BGRA `w` wide, a pair of rows at a time so both luma rows and
 /// their chroma row are written while the pair is in cache. The luma loops are simple enough
 /// for the compiler to vectorize.
@@ -79,7 +75,6 @@ fn nv12_rows(src: &[u8], stride: usize, w: usize, n: usize, luma: &mut [u8], chr
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
 /// For each output column, the source column to its left and the weight of the one to its right
 /// (out of 256).
 fn columns(sw: usize, dw: usize) -> Vec<(usize, u32)> {
@@ -92,7 +87,6 @@ fn columns(sw: usize, dw: usize) -> Vec<(usize, u32)> {
         .collect()
 }
 
-#[cfg(any(windows, target_os = "linux"))]
 /// Bilinearly scales the output rows from `top` on, `dh` rows in all, into `out`.
 fn scale_rows(src: Bgra, columns: &[(usize, u32)], top: usize, dh: usize, dw: usize, out: &mut [u8]) {
     for (i, row) in out.chunks_exact_mut(dw * 4).enumerate() {
@@ -140,8 +134,7 @@ pub fn still_of(frame: &[u8], w: usize, h: usize, max: usize) -> Option<Still> {
 mod tests {
     use super::*;
 
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
+        #[test]
     fn scale_keeps_corners_and_interpolates() {
         // A horizontal ramp 0, 100, 200 on two rows.
         let row: Vec<u8> = [0u8, 100, 200].iter().flat_map(|v| [*v, *v, *v, 255]).collect();
@@ -155,8 +148,7 @@ mod tests {
         assert_eq!((out[0], out[4], out[8]), (0, 100, 200));
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
+        #[test]
     fn nv12_black_and_white() {
         let (w, h) = (4, 2);
         let mut px = vec![255u8; w * h * 4];
@@ -169,8 +161,7 @@ mod tests {
     }
 
     /// The conversion one pixel and one 2×2 block at a time, to check the banded one against.
-    #[cfg(any(windows, target_os = "linux"))]
-    fn nv12_reference(px: &[u8], stride: usize, w: usize, h: usize) -> Vec<u8> {
+        fn nv12_reference(px: &[u8], stride: usize, w: usize, h: usize) -> Vec<u8> {
         let at = |x: usize, y: usize| {
             let o = y * stride + x * 4;
             (px[o] as i32, px[o + 1] as i32, px[o + 2] as i32)
@@ -194,8 +185,7 @@ mod tests {
         out
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
+        #[test]
     fn banded_nv12_matches_the_reference_across_padded_rows() {
         // Large enough to run on several threads, odd source size, rows padded like a mapped
         // texture's RowPitch.
@@ -207,8 +197,7 @@ mod tests {
         assert_eq!(out, nv12_reference(&px, stride, ew, eh));
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
+        #[test]
     fn scaled_nv12_converts_the_scaled_image() {
         let (w, h, stride) = (1920, 1080, 1920 * 4);
         let px: Vec<u8> = (0..stride * h).map(|i| (i * 7 % 253) as u8).collect();
