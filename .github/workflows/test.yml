@@ -164,11 +164,39 @@ jobs:
             exit 1
           fi
 
+  # The Android app: the Rust host built for both ABIs, the bridge tests on both sides, and an
+  # unsigned release APK. The runner's own JDK 17 and Android SDK are used.
+  android:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Android SDK platform, build tools and NDK
+        shell: bash
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" >/dev/null
+      - name: Host bridge tests and the host for both ABIs
+        shell: bash
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          cargo +1.95.0 test --locked -p deskway-host platform::android
+          android/build-host.sh release arm64-v8a x86_64
+      - name: App unit tests and unsigned release APK
+        shell: bash
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
   # The required check. A job skipped for a documentation-only change counts as passed; a failed or
   # cancelled one, including `changes`, fails it. New jobs belong in `needs`.
   tests:
     if: always()
-    needs: [changes, docs, go, web, browser, rust, rust-linux]
+    needs: [changes, docs, go, web, browser, rust, rust-linux, android]
     runs-on: ubuntu-24.04
     steps:
       - name: Every job passed or was skipped
