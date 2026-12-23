@@ -49,11 +49,12 @@ import org.json.JSONObject
 
 /**
  * The running host: whether it reaches the server, what the phone allows (each line one
- * capability, with the way to allow it), adding files, the remote access switch and signing out.
+ * capability, with the way to allow it), adding files, the remote access switch, the licences and
+ * signing out.
  * [checked] changes whenever settings may have changed (the app came back to the front).
  */
 @Composable
-fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Unit, onSignOut: () -> Unit) {
+fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Unit, onLicences: () -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val host by HostService.status.collectAsState()
@@ -117,6 +118,7 @@ fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Un
                     })
                 }
             }
+            TextButton(onLicences) { Text(stringResource(R.string.licences)) }
             TextButton(onSignOut) { Text(stringResource(R.string.action_sign_out)) }
         }
     }

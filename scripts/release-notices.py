@@ -29,6 +29,8 @@ TARGETS = (
     ("darwin", "arm64", "aarch64-apple-darwin"),
     ("linux", "amd64", "x86_64-unknown-linux-gnu"),
     ("linux", "arm64", "aarch64-unknown-linux-gnu"),
+    ("android", "arm64", "aarch64-linux-android"),
+    ("android", "amd64", "x86_64-linux-android"),
 )
 LEGAL_NAME = re.compile(
     r"^(?:licen[cs]es?|copying|copyright|notice|patents|unlicense|legal|authors|contributors)(?:[ ._-].*)?$",
@@ -42,7 +44,7 @@ LEGAL_SUFFIXES = {"", ".0", ".1", ".md", ".rst", ".txt", ".html"}
 REVIEWED_RUST = {
     "0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause",
     "BSD-3-Clause", "CC0-1.0", "IJG", "ISC", "MIT", "MIT-0", "MPL-2.0",
-    "Unicode-3.0", "Unlicense", "Zlib",
+    "Unicode-3.0", "Unlicense", "Zlib", "bzip2-1.0.6",
 }
 
 
@@ -63,11 +65,11 @@ class RustLicenseOverride:
 # the standard license text alongside the crate's published attribution.
 RUST_LICENSE_OVERRIDES = {
     **dict.fromkeys(
-        ("block2", "dispatch2", "objc2", "objc2-app-kit", "objc2-av-foundation", "objc2-cloud-kit",
+        ("block2", "dispatch2", "objc2", "objc2-app-kit", "objc2-av-foundation", "objc2-avf-audio", "objc2-cloud-kit",
          "objc2-core-audio", "objc2-core-audio-types", "objc2-core-data", "objc2-core-foundation",
-         "objc2-core-graphics", "objc2-core-image", "objc2-core-media", "objc2-core-text",
+         "objc2-core-graphics", "objc2-core-image", "objc2-core-media", "objc2-core-media-io", "objc2-core-text",
          "objc2-core-video", "objc2-encode", "objc2-exception-helper", "objc2-foundation",
-         "objc2-io-kit", "objc2-io-surface", "objc2-metal", "objc2-quartz-core",
+         "objc2-image-io", "objc2-io-kit", "objc2-io-surface", "objc2-media-toolbox", "objc2-metal", "objc2-quartz-core",
          "objc2-screen-capture-kit", "objc2-security", "objc2-service-management",
          "objc2-ui-kit", "objc2-uniform-type-identifiers", "objc2-video-toolbox", "objc2-web-kit"),
         RustLicenseOverride("LICENSE.md", "madsmtm/objc2", standard_text="MIT"),
@@ -105,6 +107,8 @@ RUST_LICENSE_OVERRIDES = {
     "cesu8": RustLicenseOverride(choice="Apache-2.0", declared="Apache-2.0/MIT", versions=("1.1.0",)),
     "convert_case": RustLicenseOverride(choice="MIT", declared="MIT", versions=("0.4.0",)),
     "fxhash": RustLicenseOverride(choice="Apache-2.0", declared="Apache-2.0/MIT", versions=("0.2.1",)),
+    # The upstream repository has no license file either.
+    "openh264": RustLicenseOverride(choice="BSD-2-Clause", declared="BSD-2-Clause", versions=("0.9.10",)),
     "mac": RustLicenseOverride(choice="Apache-2.0", declared="MIT/Apache-2.0", versions=("0.1.1",)),
     "r-efi": RustLicenseOverride(
         "AUTHORS", choice="MIT", declared="MIT OR Apache-2.0 OR LGPL-2.1-or-later",
@@ -213,6 +217,8 @@ def go_notices(notices):
     modules = set()
     template = '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}{{end}}'
     for system, arch, _ in TARGETS:
+        if system == "android":
+            continue  # the app has the host program only, no server
         env = dict(os.environ, GOOS=system, GOARCH=arch, CGO_ENABLED="0")
         for line in command("go", "list", "-mod=readonly", "-deps", "-f", template,
                             "./cmd/deskway-server", env=env).splitlines():
@@ -509,13 +515,17 @@ def main():
     archive = options.source_archive
     rust_notices(notices, archive)
     browser_notices(notices, archive / "third_party/browser")
+    # Not in any release: the Linux host downloads it for its virtual desktop, on terms that ask
+    # for this text wherever license information is shown.
+    openh264 = ROOT / "third_party/openh264"
+    notices.files("OpenH264 Video Codec provided by Cisco Systems, Inc.", openh264, [openh264 / "BINARY_LICENSE.txt"])
     debian_sources(archive)
     notices.write(options.output, [
         "Deskway release licenses and corresponding source",
         "Deskway is licensed under the GNU Affero General Public License, version 3.\n"
         "It is provided without warranty. You may redistribute it under that license.",
         f"Release commit: {options.commit}\nRelease source archive, dependency sources and build scripts:\n{options.source_url}",
-        "This common notice covers the official Windows, macOS and Linux release family.\n"
+        "This common notice covers the official Windows, macOS, Linux and Android release family.\n"
         "An individual product or architecture uses a subset of the listed components.",
         "See VENDORED-RUST-NOTICES.txt in the source archive for additional vendored Rust crates.\n"
         "The container retains its base-image copyright files under /usr/share/doc.\n"

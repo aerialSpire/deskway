@@ -20,6 +20,7 @@
     <string name="action_stop">停止</string>
     <string name="action_allow">允許</string>
     <string name="action_sign_out">登出</string>
+    <string name="licences">開放原始碼授權</string>
 
     <string name="cap_interactive">操控</string>
     <string name="cap_interactive_hint">輕觸、手勢、輸入與導覽。需開啟 Deskway 無障礙服務。</string>

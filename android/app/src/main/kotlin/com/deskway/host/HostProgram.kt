@@ -72,6 +72,13 @@ object HostProgram {
         return Result(code, errors.toString())
     }
 
+    /** The licences of everything the program is built from, as it carries them. */
+    fun licences(context: Context): String {
+        val process = start(context, listOf("licenses"))
+        process.outputStream.close()
+        return process.inputStream.bufferedReader().use { it.readText() }
+    }
+
     /** The reason a failed command gave: its last error line, without the "Error: " it starts with. */
     fun reason(result: Result) = result.errors.lineSequence().lastOrNull { it.isNotBlank() }
         ?.removePrefix("Error: ")?.trim().orEmpty()

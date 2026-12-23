@@ -996,7 +996,7 @@
     },
     {
       "name": "notifications",
-      "annotations": {"title": "Read and answer notifications"},
+      "annotations": {"title": "Read and answer notifications", "destructiveHint": true},
       "devices": "phones",
       "screen": "none",
       "needs_user": false,

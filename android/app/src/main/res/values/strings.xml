@@ -21,6 +21,7 @@
     <string name="action_stop">Stop</string>
     <string name="action_allow">Allow</string>
     <string name="action_sign_out">Sign out</string>
+    <string name="licences">Open-source licences</string>
 
     <string name="cap_interactive">Control</string>
     <string name="cap_interactive_hint">Taps, gestures, typing and navigation. Needs the Deskway accessibility service.</string>

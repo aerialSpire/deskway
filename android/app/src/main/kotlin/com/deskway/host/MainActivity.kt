@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.deskway.host.capture.Projection
+import com.deskway.host.ui.LicencesScreen
 import com.deskway.host.ui.SignInScreen
 import com.deskway.host.ui.StatusScreen
 
 class MainActivity : ComponentActivity() {
     private var enrolled by mutableStateOf(false)
+    private var licences by mutableStateOf(false)
 
     /** Bumped when the app comes back to the front: permissions are read again then. */
     private var checked by mutableIntStateOf(0)
@@ -63,11 +65,14 @@ class MainActivity : ComponentActivity() {
                         enrolled = true
                         HostService.start(this)
                     }
+                } else if (licences) {
+                    LicencesScreen { licences = false }
                 } else {
                     StatusScreen(
                         checked = checked,
                         onAsk = ::ask,
                         onAddFiles = { pickFiles.launch(arrayOf("*/*")) },
+                        onLicences = { licences = true },
                         onSignOut = {
                             HostService.stop(this)
                             HostProgram.forget(this)
