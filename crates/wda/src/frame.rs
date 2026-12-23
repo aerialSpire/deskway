@@ -89,12 +89,19 @@ pub struct ScreenStream {
     /// Where to fall back to when the USB screen capture stops.
     #[cfg(target_os = "macos")]
     mjpeg_url: String,
+    /// Until when the USB screen capture has to give its first picture; None once it has.
+    #[cfg(target_os = "macos")]
+    first_by: Option<Instant>,
     fallback: Option<String>,
 }
 
 /// How long the USB screen capture device may take to appear after capture devices are allowed.
 #[cfg(target_os = "macos")]
 const USB_DEVICE_WAIT: Duration = Duration::from_secs(5);
+/// How long its first picture may take: one that gives none, such as while macOS asks whether
+/// this computer may use the camera, is as good as not there.
+#[cfg(target_os = "macos")]
+const USB_FIRST_PICTURE: Duration = Duration::from_secs(5);
 
 impl ScreenStream {
     /// Opens the stream for the device whose WDA MJPEG server is at `mjpeg_url` (a loopback
@@ -112,6 +119,8 @@ impl ScreenStream {
             source,
             #[cfg(target_os = "macos")]
             mjpeg_url: mjpeg_url.to_string(),
+            #[cfg(target_os = "macos")]
+            first_by: Some(Instant::now() + USB_FIRST_PICTURE),
             fallback,
         })
     }
@@ -144,14 +153,20 @@ impl ScreenStream {
         match &self.source {
             Source::Mjpeg(s) => Ok(s.next_frame(timeout)?.map(Frame::Jpeg)),
             #[cfg(target_os = "macos")]
-            Source::Usb(s) => match s.next_frame(timeout) {
-                Ok(frame) => Ok(frame.map(Frame::Pixels)),
-                Err(e) => {
-                    self.source = Source::Mjpeg(MjpegStream::open(&self.mjpeg_url)?);
-                    self.fallback = Some(e.to_string());
-                    self.next_frame(timeout)
-                }
-            },
+            Source::Usb(s) => {
+                let reason = match s.next_frame(timeout) {
+                    Ok(Some(frame)) => {
+                        self.first_by = None;
+                        return Ok(Some(Frame::Pixels(frame)));
+                    }
+                    Ok(None) if self.first_by.is_none_or(|by| Instant::now() < by) => return Ok(None),
+                    Ok(None) => "the USB screen capture gives no picture".to_string(),
+                    Err(e) => e.to_string(),
+                };
+                self.source = Source::Mjpeg(MjpegStream::open(&self.mjpeg_url)?);
+                self.fallback = Some(reason);
+                self.next_frame(timeout)
+            }
         }
     }
 }

@@ -151,13 +151,13 @@ pub fn click(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> 
         ctx.platform().mouse_button(&ctx.session, b, true);
         ctx.platform().mouse_button(&ctx.session, b, false);
     }
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("clicked")
 }
 
 pub fn pointer_move(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     point(ctx, &args["x"], &args["y"])?;
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("moved")
 }
 
@@ -174,7 +174,7 @@ pub fn drag(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
         std::thread::sleep(Duration::from_millis(15));
     }
     ctx.platform().mouse_button(&ctx.session, b, false);
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("dragged")
 }
 
@@ -191,7 +191,8 @@ pub fn gesture(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError
         let places = path.as_array().filter(|p| (1..=PLACES).contains(&p.len())).ok_or_else(|| ToolError::new("invalid_args", format!("a finger's path is 1 to {PLACES} places"), "Pass each place as [x, y]."))?;
         places.iter().map(|at| place(ctx, &at[0], &at[1]).map(|(_, x, y)| (x, y))).collect::<Result<Vec<_>, _>>()
     }).collect::<Result<Vec<_>, _>>()?;
-    let steps = Duration::from_millis(args["duration_ms"].as_u64().unwrap_or(400).min(10_000)).as_millis() as u32 / STEP.as_millis() as u32;
+    let duration = Duration::from_millis(args["duration_ms"].as_u64().unwrap_or(400).min(10_000));
+    let steps = (duration.as_millis() / STEP.as_millis()) as u32;
     for step in 0..=steps {
         let t = if steps == 0 { 1.0 } else { step as f64 / steps as f64 };
         let points = paths.iter().enumerate().map(|(i, path)| {
@@ -202,7 +203,8 @@ pub fn gesture(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError
         std::thread::sleep(STEP);
     }
     ctx.platform().touch(&ctx.session, Vec::new());
-    carried_out(ctx)?;
+    // Some devices play a gesture only once its last finger is up.
+    carried_out(ctx, duration)?;
     done("gestured")
 }
 
@@ -219,7 +221,7 @@ pub fn scroll(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError>
     // The computer's input takes a browser's wheel deltas: about 100 a notch.
     let (down, right) = (args["down"].as_i64().unwrap_or(0), args["right"].as_i64().unwrap_or(0));
     ctx.platform().wheel(&ctx.session, (right * 100) as f64, (down * 100) as f64);
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("scrolled")
 }
 
@@ -279,12 +281,13 @@ fn presses(keys: &str) -> Result<Vec<(String, bool)>, String> {
 }
 
 /// Waits until the input sent so far has been carried out on the computer: a call that says
-/// done is then done, and a screenshot right after shows it. At most a few seconds.
-fn carried_out(ctx: &Ctx) -> Result<(), ToolError> {
+/// done is then done, and a screenshot right after shows it. At most a few seconds, and for as
+/// long as the input itself may take a device (`playing`).
+fn carried_out(ctx: &Ctx, playing: Duration) -> Result<(), ToolError> {
     let id = format!("{}-{}", ctx.session, wire::crypto::hex(&wire::crypto::random::<6>()));
     let answer = ctx.replies.expect(&id);
     ctx.platform().input_done(&ctx.session, id.clone());
-    if answer.recv_timeout(Duration::from_secs(5)).is_err() {
+    if answer.recv_timeout(Duration::from_secs(5) + playing).is_err() {
         ctx.replies.forget(&id);
         ctx.platform().release_all(&ctx.session);
         return Err(ToolError::new("unavailable", "the computer did not confirm the input", "Take a new screenshot to check what happened."));
@@ -298,14 +301,17 @@ pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     for (code, down) in presses {
         ctx.platform().key(&ctx.session, code, down);
     }
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("pressed")
 }
+
+/// Characters a second that every device types at least: an iPhone gets them key by key.
+const SLOWEST_TYPING: u64 = 40;
 
 pub fn type_text(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let text = args["text"].as_str().unwrap_or_default();
     ctx.platform().text(&ctx.session, text.to_string());
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::from_secs(text.chars().count() as u64 / SLOWEST_TYPING))?;
     done("typed")
 }
 

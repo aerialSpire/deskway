@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,9 +12,29 @@ use std::time::{Duration, Instant};
 use crate::error::{Error, Result};
 use crate::problem::Problem;
 
+/// Ends commands that take long before they are done: those given it run until `stop`.
+#[derive(Default)]
+pub struct Stops(AtomicU64);
+
+impl Stops {
+    /// Ends every command running with this now; later ones run.
+    pub fn stop(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// How often a command that can be stopped looks whether it was.
+const LOOK: Duration = Duration::from_millis(100);
+
 /// Runs `cmd` to the end within `timeout` and returns its standard output. A failure carries
 /// both streams and the known problem they name.
 pub(crate) fn run(tool: &'static str, cmd: &mut Command, timeout: Duration) -> Result<Vec<u8>> {
+    run_until(tool, cmd, timeout, &Stops::default())
+}
+
+/// `run` that `stops` ends early.
+pub(crate) fn run_until(tool: &'static str, cmd: &mut Command, timeout: Duration, stops: &Stops) -> Result<Vec<u8>> {
+    let (began, deadline) = (stops.0.load(Ordering::SeqCst), Instant::now() + timeout);
     let mut child = spawn(tool, cmd)?;
     let out = drain(child.stdout.take().expect("piped"));
     let err = drain(child.stderr.take().expect("piped"));
@@ -24,10 +45,13 @@ pub(crate) fn run(tool: &'static str, cmd: &mut Command, timeout: Duration) -> R
         let _ = done_tx.send(());
         both
     });
-    if done_rx.recv_timeout(timeout).is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(Error::Timeout(tool));
+    while done_rx.recv_timeout(LOOK.min(deadline.saturating_duration_since(Instant::now()))).is_err() {
+        let stopped = stops.0.load(Ordering::SeqCst) != began;
+        if stopped || Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(if stopped { Error::Stopped } else { Error::Timeout(tool) });
+        }
     }
     let status = child.wait()?;
     let (stdout, stderr) = joined.join().unwrap_or_default();
@@ -126,11 +150,6 @@ impl Service {
     pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
-
-    /// The output lines kept so far, for showing why something went wrong.
-    pub fn recent_output(&self) -> Vec<String> {
-        self.shared.log.lock().unwrap().lines.iter().cloned().collect()
-    }
 }
 
 impl Drop for Service {
@@ -191,13 +210,22 @@ mod tests {
     }
 
     #[test]
-    fn run_stops_a_command_past_its_deadline() {
+    fn run_ends_a_command_past_its_deadline_or_when_it_is_stopped() {
         let _exclusive = exclusive();
         // Started directly, not through a shell, so the process stopped is the one that waits.
         let mut slow = if cfg!(windows) { Command::new("ping") } else { Command::new("sleep") };
         slow.args(if cfg!(windows) { &["-n", "30", "127.0.0.1"][..] } else { &["30"][..] });
         let started = Instant::now();
         assert!(matches!(run("slow", &mut slow, Duration::from_millis(300)), Err(Error::Timeout("slow"))));
+        let stops = Stops::default();
+        stops.stop();
+        thread::scope(|scope| {
+            let stopped = scope.spawn(|| run_until("slow", &mut slow, Duration::from_secs(30), &stops));
+            thread::sleep(Duration::from_millis(300));
+            assert!(!stopped.is_finished(), "an earlier stop does not count");
+            stops.stop();
+            assert!(matches!(stopped.join().unwrap(), Err(Error::Stopped)));
+        });
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 

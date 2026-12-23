@@ -3,8 +3,8 @@
 //! (`DESKWAY_TEST_SIMULATOR=<udid>`):
 //! `cargo +1.95.0 test -p deskway-host devices::ios::device_tests -- --ignored --test-threads=1`
 //! (crates/wda/verify/mac-verify.sh runs it). The first run builds WebDriverAgent, which takes
-//! minutes. It installs nothing; it opens Settings, types into its search field and sets the
-//! simulator's pasteboard.
+//! minutes. It installs nothing; it opens Settings, types into its search field, sets the
+//! simulator's pasteboard and writes one file in Photos' folder, which it deletes again.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -71,14 +71,40 @@ fn a_simulator_answers_the_host_tools() {
     let tree = data("ui_tree", json!({ "window": 1 }));
     assert!(tree.to_string().contains("\"Application\""), "{tree:.300}");
     data("scroll", json!({ "x": 200, "y": 300, "down": -3 }));
-    data("click", json!({ "x": 200, "y": 120 }));
-    data("type", json!({ "text": "Gen" }));
+
+    // The search field takes a text whole, then keys; both show at once in the next tree.
+    fn find<'a>(node: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+        if wanted(node) {
+            return Some(node);
+        }
+        node["children"].as_array().into_iter().flatten().find_map(|n| find(n, wanted))
+    }
+    let field = |tree: &Value| find(&tree["root"], &|n| n["role"] == "SearchField").cloned();
+    let tree = data("ui_tree", json!({ "window": 1 }));
+    let search = field(&tree).expect("Settings has a search field");
+    data("ui_act", json!({ "window": 1, "element": search["id"], "action": "set_value", "value": "General" }));
+    data("key", json!({ "keys": "Left" }));
+    data("type", json!({ "text": "x" }));
+    let shown = field(&data("ui_tree", json!({ "window": 1 }))).unwrap();
+    assert_eq!(shown["value"], "Generaxl", "the arrow moved the caret");
+    assert_eq!(call("ui_act", json!({ "window": 1, "element": "g0e0", "action": "invoke" })).err().map(|e| e.code), Some("not_found"));
+
+    data("gesture", json!({ "fingers": [[[160, 400], [100, 400]], [[240, 400], [300, 400]]], "duration_ms": 300 }));
 
     let text = "deskway \u{526a}\u{8d34}\u{677f}";
     data("clipboard_set", json!({ "text": text }));
     assert_eq!(data("clipboard_get", json!({}))["text"], text);
     let apps = data("app_list", json!({}));
     assert!(apps.as_array().unwrap().iter().any(|a| a["path"] == "com.apple.Preferences"), "{apps:.300}");
+
+    let app = "/com.apple.mobileslideshow";
+    let note = format!("{app}/Documents/deskway-test.txt");
+    data("fs_write", json!({ "path": note, "text": "hi" }));
+    assert_eq!(data("fs_read", json!({ "path": note }))["text"], "hi");
+    let listed = data("fs_list", json!({ "path": format!("{app}/Documents") }));
+    assert!(listed.to_string().contains("deskway-test.txt"), "{listed:.300}");
+    data("fs_delete", json!({ "path": note }));
+
     let logs = data("logs", json!({ "lines": 20 }));
     assert!(logs["lines"].as_array().is_some_and(|l| !l.is_empty()));
     data("key", json!({ "keys": "BrowserHome" }));

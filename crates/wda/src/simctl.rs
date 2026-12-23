@@ -1,19 +1,21 @@
 //! iOS simulators through `xcrun simctl` (macOS with Xcode). Lists are read from simctl's JSON
 //! output (`-j`). Erasing and deleting a simulator take a `Confirm` made for that simulator.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::process;
+use crate::process::{self, Stops};
 use crate::InstalledApp;
 
 const TOOL: &str = "xcrun simctl";
 /// Most simctl commands answer in seconds; installing a large app takes longer.
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// A simulator that does not show its screen by then is booting or stuck.
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Runtime {
@@ -85,44 +87,6 @@ impl Confirm {
     }
 }
 
-/// Privacy services `simctl privacy` can grant.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Privacy {
-    All,
-    Calendar,
-    Contacts,
-    ContactsLimited,
-    Location,
-    LocationAlways,
-    MediaLibrary,
-    Microphone,
-    Motion,
-    Photos,
-    PhotosAdd,
-    Reminders,
-    Siri,
-}
-
-impl Privacy {
-    fn name(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Calendar => "calendar",
-            Self::Contacts => "contacts",
-            Self::ContactsLimited => "contacts-limited",
-            Self::Location => "location",
-            Self::LocationAlways => "location-always",
-            Self::MediaLibrary => "media-library",
-            Self::Microphone => "microphone",
-            Self::Motion => "motion",
-            Self::Photos => "photos",
-            Self::PhotosAdd => "photos-add",
-            Self::Reminders => "reminders",
-            Self::Siri => "siri",
-        }
-    }
-}
-
 pub fn parse_runtimes(json: &[u8]) -> Result<Vec<Runtime>> {
     #[derive(Deserialize)]
     struct List {
@@ -156,7 +120,11 @@ fn parse<T: serde::de::DeserializeOwned>(json: &[u8]) -> Result<T> {
 }
 
 fn simctl(args: &[&str], timeout: Duration) -> Result<Vec<u8>> {
-    process::run(TOOL, Command::new("xcrun").arg("simctl").args(args), timeout)
+    simctl_until(args, timeout, &Stops::default())
+}
+
+fn simctl_until(args: &[&str], timeout: Duration, stops: &Stops) -> Result<Vec<u8>> {
+    process::run_until(TOOL, Command::new("xcrun").arg("simctl").args(args), timeout, stops)
 }
 
 fn simctl_text(args: &[&str]) -> Result<String> {
@@ -206,22 +174,9 @@ pub fn delete(confirm: Confirm) -> Result<()> {
     simctl(&["delete", &confirm.udid], TIMEOUT).map(drop)
 }
 
-pub fn install(udid: &str, app: &Path) -> Result<()> {
+pub fn install(udid: &str, app: &Path, stops: &Stops) -> Result<()> {
     let app = app.to_str().ok_or_else(|| Error::Unsupported("app path is not UTF-8".into()))?;
-    simctl(&["install", udid, app], Duration::from_secs(600)).map(drop)
-}
-
-/// Launches an app and returns its process id.
-pub fn launch(udid: &str, bundle_id: &str, arguments: &[&str]) -> Result<u32> {
-    let mut args = vec!["launch", udid, bundle_id];
-    args.extend_from_slice(arguments);
-    let out = simctl_text(&args)?;
-    parse_launch(&out).ok_or_else(|| Error::Protocol(format!("simctl launch printed {out:?}")))
-}
-
-/// simctl launch prints `<bundle id>: <pid>`.
-fn parse_launch(out: &str) -> Option<u32> {
-    out.lines().last()?.rsplit_once(": ")?.1.trim().parse().ok()
+    simctl_until(&["install", udid, app], Duration::from_secs(600), stops).map(drop)
 }
 
 pub fn uninstall(udid: &str, bundle_id: &str) -> Result<()> {
@@ -251,16 +206,22 @@ pub fn parse_apps(json: &[u8]) -> Result<Vec<InstalledApp>> {
         .collect())
 }
 
+/// The folder on this Mac that holds an installed app's data on the simulator (its Documents,
+/// Library and tmp).
+pub fn data_container(udid: &str, bundle_id: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(simctl_text(&["get_app_container", udid, bundle_id, "data"])?);
+    if !path.is_absolute() {
+        return Err(Error::Protocol("simctl named no app container".into()));
+    }
+    Ok(path)
+}
+
 /// The newest `lines` lines of the simulator's system log from the last few minutes.
-pub fn log_tail(udid: &str, lines: usize) -> Result<Vec<String>> {
-    let out = simctl(&["spawn", udid, "log", "show", "--last", "5m", "--style", "compact"], TIMEOUT)?;
+pub fn log_tail(udid: &str, lines: usize, stops: &Stops) -> Result<Vec<String>> {
+    let out = simctl_until(&["spawn", udid, "log", "show", "--last", "5m", "--style", "compact"], TIMEOUT, stops)?;
     let text = String::from_utf8_lossy(&out);
     let all: Vec<&str> = text.lines().collect();
     Ok(all[all.len().saturating_sub(lines)..].iter().map(|l| l.to_string()).collect())
-}
-
-pub fn terminate(udid: &str, bundle_id: &str) -> Result<()> {
-    simctl(&["terminate", udid, bundle_id], TIMEOUT).map(drop)
 }
 
 /// A PNG of the simulator's screen.
@@ -268,16 +229,8 @@ pub fn screenshot(udid: &str) -> Result<Vec<u8>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("screen.png");
     let target = path.to_str().ok_or_else(|| Error::Unsupported("temp path is not UTF-8".into()))?;
-    simctl(&["io", udid, "screenshot", "--type=png", target], TIMEOUT)?;
+    simctl(&["io", udid, "screenshot", "--type=png", target], SCREENSHOT_TIMEOUT)?;
     Ok(std::fs::read(&path)?)
-}
-
-pub fn open_url(udid: &str, url: &str) -> Result<()> {
-    simctl(&["openurl", udid, url], TIMEOUT).map(drop)
-}
-
-pub fn grant(udid: &str, service: Privacy, bundle_id: &str) -> Result<()> {
-    simctl(&["privacy", udid, "grant", service.name(), bundle_id], TIMEOUT).map(drop)
 }
 
 #[cfg(test)]
@@ -313,12 +266,6 @@ mod tests {
         let apps = parse_apps(br#"{"com.apple.Preferences": {"CFBundleDisplayName": "Settings", "CFBundleName": "Preferences", "ApplicationType": "System"}, "com.example.App": {"CFBundleName": "App"}, "com.example.Bare": {}}"#).unwrap();
         let names: Vec<(&str, &str)> = apps.iter().map(|a| (a.bundle_id.as_str(), a.name.as_str())).collect();
         assert_eq!(names, [("com.apple.Preferences", "Settings"), ("com.example.App", "App"), ("com.example.Bare", "com.example.Bare")]);
-    }
-
-    #[test]
-    fn launch_output_gives_the_pid() {
-        assert_eq!(parse_launch("com.apple.Preferences: 48213"), Some(48213));
-        assert_eq!(parse_launch("nothing"), None);
     }
 
     #[test]

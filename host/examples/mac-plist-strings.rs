@@ -8,9 +8,10 @@ use anyhow::{Context, Result};
 mod product;
 
 /// Info.plist key, catalog key.
-const TEXTS: [(&str, &str); 2] = [
+const TEXTS: [(&str, &str); 3] = [
     ("NSScreenCaptureUsageDescription", "mac.plist_screen"),
     ("NSDownloadsFolderUsageDescription", "mac.plist_downloads"),
+    ("NSCameraUsageDescription", "mac.plist_camera"),
 ];
 
 /// Each catalog by its `.lproj` name, the same codes as `i18n::Lang` and Info.plist's localizations.

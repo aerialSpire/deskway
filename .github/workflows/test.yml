@@ -193,11 +193,27 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
+  # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
+  # the runner's Xcode. It needs no Apple account and starts no simulator.
+  webdriveragent:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: WebDriverAgent for a simulator
+        shell: bash
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          bash crates/wda/verify/build-wda.sh
+
   # The required check. A job skipped for a documentation-only change counts as passed; a failed or
   # cancelled one, including `changes`, fails it. New jobs belong in `needs`.
   tests:
     if: always()
-    needs: [changes, docs, go, web, browser, rust, rust-linux, android]
+    needs: [changes, docs, go, web, browser, rust, rust-linux, android, webdriveragent]
     runs-on: ubuntu-24.04
     steps:
       - name: Every job passed or was skipped

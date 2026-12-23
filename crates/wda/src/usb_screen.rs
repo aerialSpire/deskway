@@ -4,6 +4,10 @@
 //! AVFoundation capture device, and an `AVCaptureVideoDataOutput` delivers its frames as NV12
 //! pixel buffers at the device's own rate, much faster than WebDriverAgent's screenshots.
 //! Public, stable interfaces only (macOS 14 for `AVCaptureDeviceTypeExternal`).
+//!
+//! macOS counts this as using a camera. It ends a program that asks for one without saying why
+//! (`NSCameraUsageDescription` in its Info.plist), so this is offered only to a program that says
+//! so or that the person already allowed; everyone else uses WebDriverAgent's stream.
 
 use std::ffi::c_void;
 use std::sync::{Arc, OnceLock};
@@ -15,13 +19,13 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, AnyThread as _, DefinedClass as _};
 use objc2_av_foundation::{
     AVCaptureConnection, AVCaptureDevice, AVCaptureDeviceDiscoverySession, AVCaptureDeviceInput, AVCaptureDevicePosition, AVCaptureDeviceTypeExternal, AVCaptureOutput, AVCaptureSession,
-    AVCaptureVideoDataOutput, AVCaptureVideoDataOutputSampleBufferDelegate,
+    AVAuthorizationStatus, AVCaptureVideoDataOutput, AVCaptureVideoDataOutputSampleBufferDelegate, AVMediaTypeVideo,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_media::CMSampleBuffer;
 use objc2_core_media_io::{kCMIOHardwarePropertyAllowScreenCaptureDevices, kCMIOObjectPropertyElementMain, kCMIOObjectPropertyScopeGlobal, kCMIOObjectSystemObject, CMIOObjectPropertyAddress, CMIOObjectSetPropertyData};
 use objc2_core_video::{kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, CVPixelBuffer, CVPixelBufferGetHeight, CVPixelBufferGetWidth};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSString};
 
 use crate::error::{Error, Result};
 use crate::frame::Latest;
@@ -36,8 +40,8 @@ pub struct PixelBuffer(CFRetained<CVPixelBuffer>);
 unsafe impl Send for PixelBuffer {}
 
 impl PixelBuffer {
-    pub fn buffer(&self) -> &CVPixelBuffer {
-        &self.0
+    pub fn into_inner(self) -> CFRetained<CVPixelBuffer> {
+        self.0
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -68,6 +72,17 @@ impl Output {
     fn new(latest: Arc<Latest<PixelBuffer>>) -> Retained<Self> {
         unsafe { msg_send![super(Self::alloc().set_ivars(latest)), init] }
     }
+}
+
+/// Whether macOS lets this process use a camera, or can be asked: opening the device asks.
+fn check_camera_access() -> Result<()> {
+    let video = unsafe { AVMediaTypeVideo }.ok_or_else(|| Error::Unsupported("no video media type".into()))?;
+    let status = unsafe { AVCaptureDevice::authorizationStatusForMediaType(video) };
+    let can_ask = || NSBundle::mainBundle().objectForInfoDictionaryKey(&NSString::from_str("NSCameraUsageDescription")).is_some();
+    if status == AVAuthorizationStatus::Authorized || (status == AVAuthorizationStatus::NotDetermined && can_ask()) {
+        return Ok(());
+    }
+    Err(Error::Unsupported("macOS does not let this program use a camera".into()))
 }
 
 /// Asks CoreMediaIO to offer iOS screens as capture devices; once per process.
@@ -117,6 +132,7 @@ unsafe impl Send for UsbScreen {}
 impl UsbScreen {
     /// Starts capturing the screen of the USB device `udid`.
     pub fn open(udid: &str, wait: Duration) -> Result<Self> {
+        check_camera_access()?;
         allow_screen_capture_devices()?;
         let device = find_device(udid, wait)?;
         let input = unsafe { AVCaptureDeviceInput::deviceInputWithDevice_error(&device) }.map_err(|e| Error::Unsupported(format!("cannot open the screen capture: {}", e.localizedDescription())))?;

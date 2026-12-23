@@ -73,6 +73,47 @@ release on GitHub and checks against its SHA-256 before use.
 | Offline | ADB lost the phone | reconnect the cable, or `adb reconnect` |
 | Failed | the phone did not answer the computer | check `adb devices -l` on the computer |
 
+## iOS over WebDriverAgent
+
+iPhones, iPads and simulators are reached through WebDriverAgent, which the computer downloads
+once from its GitHub release and checks against its SHA-256. It starts when someone opens the
+device or an AI uses it, and stops about a minute after the last use.
+
+- **Simulators** need a Mac with Xcode. A booted simulator appears by itself. The first use
+  builds WebDriverAgent, which takes minutes.
+- **A real device on a Mac** also needs your Apple development team. Connect it by USB, tap Trust,
+  turn on Developer Mode, then run once:
+
+  ```sh
+  deskway-host ios setup --team TEAM_ID --bundle-prefix com.example.deskway
+  ```
+
+  Setup builds and signs WebDriverAgent with your team and starts it once on each connected
+  device. With a free Apple account the signature expires after 7 days; opening the device again
+  renews it.
+- **A real device on Windows or Linux** needs go-ios (`deskway-host ios setup --go-ios`) and a
+  WebDriverAgent already signed and installed on the device from a Mac.
+
+`deskway-host ios status` lists what was found, and `deskway-host ios diagnose` says what to fix.
+
+| Shown as | Meaning | What to do |
+|---|---|---|
+| Unauthorized | the device does not trust this computer | unlock it, connect it by USB and tap Trust |
+| Needs setup | signing, Developer Mode or the one-time check is missing | `deskway-host ios diagnose` |
+| Offline | the device is not connected | reconnect the cable |
+| Failed | the simulator shows no screen | check it in the Simulator app |
+
+What differs from a computer or an Android phone:
+
+- A touch is played on the device once the finger is lifted, so a drag shows after it ends.
+- Files are offered for simulators only: `/<bundle id>/…` is that app's data folder, such as
+  `/com.example.app/Documents`. Logs and the clipboard are also for simulators only.
+- On a Mac, a real device's screen comes over USB when macOS lets Deskway Host use the camera,
+  which is how macOS treats it; otherwise WebDriverAgent sends it, at a lower frame rate.
+- WebDriverAgent has no sign-in of its own. It listens on this computer's loopback only, so
+  nothing on the network reaches it, but while it runs any program on this computer can control
+  the device through it.
+
 ## Records
 
 Each computer keeps the record of what AI clients did on it and on the devices it provides.

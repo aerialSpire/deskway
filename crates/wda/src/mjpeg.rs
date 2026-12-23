@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 use crate::frame::Latest;
@@ -24,30 +24,26 @@ const MAX_FRAME: usize = 32 << 20;
 /// Part headers longer than this are not headers.
 const MAX_HEADERS: usize = 8 << 10;
 
-/// The stream settings WDA keeps per session (`POST /session/:id/appium/settings`).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+/// The stream settings WDA keeps (`POST /session/:id/appium/settings`). Pictures always come the
+/// right way up: without `mjpegFixOrientation` WDA sends a turned screen lying on its side.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MjpegSettings {
-    /// Frames per second, 1 to 60 (`mjpegServerFramerate`).
-    pub framerate: Option<u32>,
-    /// JPEG quality, 1 to 100 (`mjpegServerScreenshotQuality`).
-    pub quality: Option<u8>,
-    /// Size of the frames in percent of the screen, 1 to 100 (`mjpegScalingFactor`).
-    pub scaling_percent: Option<u8>,
+    /// Frames per second, 1 to 60.
+    pub framerate: u32,
+    /// JPEG quality, 1 to 100.
+    pub quality: u8,
+    /// Size of the frames in percent of the screen, 1 to 100.
+    pub scaling_percent: u8,
 }
 
 impl MjpegSettings {
     pub(crate) fn body(&self) -> Value {
-        let mut s = Map::new();
-        if let Some(v) = self.framerate {
-            s.insert("mjpegServerFramerate".into(), json!(v.clamp(1, 60)));
-        }
-        if let Some(v) = self.quality {
-            s.insert("mjpegServerScreenshotQuality".into(), json!(v.clamp(1, 100)));
-        }
-        if let Some(v) = self.scaling_percent {
-            s.insert("mjpegScalingFactor".into(), json!(v.clamp(1, 100)));
-        }
-        json!({ "settings": s })
+        json!({ "settings": {
+            "mjpegServerFramerate": self.framerate,
+            "mjpegServerScreenshotQuality": self.quality,
+            "mjpegScalingFactor": self.scaling_percent,
+            "mjpegFixOrientation": true,
+        } })
     }
 }
 
@@ -349,12 +345,5 @@ mod tests {
         let huge = format!("--b\r\nContent-Length: {}\r\n\r\n", MAX_FRAME + 1);
         assert!(MjpegParser::new(Some("multipart/x-mixed-replace; boundary=b")).push(huge.as_bytes()).is_err());
         assert!(MjpegParser::new(Some("x; boundary=b")).push(b"--b\r\nContent-Length: nope\r\n\r\n").is_err());
-    }
-
-    #[test]
-    fn settings_are_clamped_into_wda_names() {
-        let s = MjpegSettings { framerate: Some(120), quality: Some(0), scaling_percent: Some(50) };
-        assert_eq!(s.body(), json!({"settings": {"mjpegServerFramerate": 60, "mjpegServerScreenshotQuality": 1, "mjpegScalingFactor": 50}}));
-        assert_eq!(MjpegSettings::default().body(), json!({"settings": {}}));
     }
 }

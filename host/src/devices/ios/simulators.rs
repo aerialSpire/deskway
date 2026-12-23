@@ -15,7 +15,7 @@ const BOOT_WAIT: Duration = Duration::from_secs(300);
 
 fn failed(e: wda::Error) -> ToolError {
     let next = e.problem().map_or("Check that Xcode and its simulator runtimes are installed (xcrun simctl list).", |p| p.recovery());
-    ToolError::new("failed", e.to_string(), next)
+    ToolError::new("failed", e.says(), next)
 }
 
 fn state(s: &SimState) -> String {

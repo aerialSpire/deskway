@@ -14,7 +14,7 @@ use artifact::Artifact;
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::process::{self, Service};
+use crate::process::{self, Service, Stops};
 use crate::xcodebuild::{self, Ports, Target, WdaRun};
 use crate::InstalledApp;
 
@@ -136,9 +136,9 @@ impl GoIos {
         parse_apps(&process::run(TOOL, &mut self.command(&["apps", "--list", &format!("--udid={udid}")]), Duration::from_secs(60))?)
     }
 
-    pub fn install_app(&self, udid: &str, app: &Path) -> Result<()> {
+    pub fn install_app(&self, udid: &str, app: &Path, stops: &Stops) -> Result<()> {
         let app = app.to_str().ok_or_else(|| Error::Unsupported("app path is not UTF-8".into()))?;
-        process::run(TOOL, &mut self.command(&["install", &format!("--path={app}"), &format!("--udid={udid}")]), Duration::from_secs(600)).map(drop)
+        process::run_until(TOOL, &mut self.command(&["install", &format!("--path={app}"), &format!("--udid={udid}")]), Duration::from_secs(600), stops).map(drop)
     }
 
     pub fn uninstall_app(&self, udid: &str, bundle_id: &str) -> Result<()> {
@@ -188,7 +188,7 @@ impl GoIos {
         cmd.args(&args);
         let mut service = Service::start(TOOL, &mut cmd)?;
         let server_url = service.wait_for(Duration::from_secs(180), |line| xcodebuild::server_url(line).map(str::to_string))?;
-        Ok(WdaRun { service, server_url, ports })
+        Ok(WdaRun { service, server_url })
     }
 }
 

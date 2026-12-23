@@ -130,7 +130,7 @@ mod tests {
     const DEVICECTL: &[u8] = include_bytes!("../../../../crates/wda/tests/fixtures/devicectl-devices.json");
 
     fn signed() -> Config {
-        Config { team_id: Some("ABCDE12345".into()), bundle_prefix: Some("com.example.deskway".into()) }
+        Config { team_id: Some("ABCDE12345".into()), bundle_prefix: Some("com.example.deskway".into()), ..Config::default() }
     }
 
     #[test]

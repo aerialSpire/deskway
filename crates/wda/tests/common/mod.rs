@@ -2,11 +2,11 @@
 //! running WebDriverAgent.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use wda::client::{Button, Locator, Orientation, Wda};
+use wda::client::{Button, Held, KeyPress, Wda};
 use wda::mjpeg::MjpegSettings;
-use wda::{CaptureKind, Frame, Point, ScreenStream};
+use wda::{Finger, Frame, Point, ScreenStream};
 
 /// The values of `names`, or `None` after saying why the test does nothing here.
 pub fn mac_env(names: &[&str]) -> Option<Vec<String>> {
@@ -32,45 +32,50 @@ const SETTINGS: &str = "com.apple.Preferences";
 /// and reads frames from `mjpeg_url` (or the USB capture of `usb_udid`).
 pub fn exercise(label: &str, wda_url: &str, mjpeg_url: &str, usb_udid: Option<&str>) {
     let wda = Wda::new(wda_url);
-    let status = wda.wait_ready(Duration::from_secs(60)).expect("WDA ready");
-    eprintln!("[{label}] WDA ready: {} {}", status.os_name, status.os_version);
-
-    let s = wda.create_session(Some(SETTINGS)).expect("session");
+    wda.wait_ready(Duration::from_secs(60)).expect("WDA ready");
+    let s = wda.create_session().expect("session");
+    s.launch_app(SETTINGS).expect("launch Settings");
+    assert_eq!(s.active_app().expect("the app in front").bundle_id, SETTINGS);
     let screen = s.screen().expect("screen");
-    let window = s.window_size().expect("window size");
-    eprintln!("[{label}] screen {:?} @{}x, window {window:?}", screen.size, screen.scale);
-    let png = s.screenshot().expect("screenshot");
-    assert!(png.starts_with(&[0x89, b'P', b'N', b'G']), "screenshot is a PNG");
+    let surface = s.surface(screen.size).expect("surface");
+    eprintln!("[{label}] screen {:?} @{}x, turned {surface:?}", screen.size, screen.scale);
+    assert!(s.screenshot().expect("screenshot").starts_with(&[0x89, b'P', b'N', b'G']), "screenshot is a PNG");
 
     let tree = s.source().expect("source");
-    assert!(tree.elements.len() > 3, "the Settings UI has elements");
     assert_eq!(tree.elements[0].kind, "Application");
-    let general = tree.elements.iter().find(|e| e.label.as_deref() == Some("General") && e.visible).map(|e| e.id);
-    if let Some(id) = general {
-        s.tap_element(&tree, id).expect("tap General");
+    let general = tree.elements.iter().find(|e| e.label.as_deref() == Some("General") && e.visible).expect("Settings shows General").clone();
+    let now = s.source().expect("source again");
+    assert_eq!(now.find_again(&general).expect("General is found again").rect, general.rect);
+    assert!(matches!(now.get(general.id), Err(wda::Error::StaleSnapshot)), "ids of older snapshots are refused");
+
+    let mid = Point { x: surface.size.width / 2.0, y: surface.size.height / 2.0 };
+    let at = |dx: f64, dy: f64| Point { x: mid.x + dx, y: mid.y + dy };
+    let ms = Duration::from_millis;
+    s.touch(&[Finger::drag(at(0.0, 150.0), at(0.0, -150.0), ms(400))], &surface).expect("swipe up");
+    s.touch(&[Finger::drag(at(0.0, -150.0), at(0.0, 250.0), ms(400))], &surface).expect("swipe down");
+    let later = Finger { after: ms(100), ..Finger::drag(at(60.0, 0.0), at(140.0, 0.0), ms(300)) };
+    s.touch(&[Finger::drag(at(-60.0, 0.0), at(-140.0, 0.0), ms(400)), later], &surface).expect("two fingers, one later");
+
+    // The search field takes text, keys and a replacement, and shows each at once.
+    let tree = s.source().expect("source");
+    if let Some(search) = tree.elements.iter().find(|e| e.takes_text() && e.visible) {
+        s.touch(&[Finger::tap(search.rect.center())], &surface).expect("focus the search field");
         std::thread::sleep(Duration::from_secs(1));
-        assert!(matches!(s.tap_element(&s.source().unwrap(), id), Err(wda::Error::StaleSnapshot)), "ids of older snapshots are refused");
+        let field = s.focused().expect("the focused element").expect("the search field has the focus");
+        s.type_text("General").expect("type");
+        let press = s.press_key(&KeyPress { key: "XCUIKeyboardKeyLeftArrow".into(), held: Held::default() });
+        eprintln!("[{label}] left arrow: {press:?}");
+        s.replace_text(&field, "About").expect("replace");
+        let shown = s.source().expect("source").elements.into_iter().find(|e| e.takes_text() && e.visible).expect("the search field").value;
+        assert_eq!(shown.as_deref(), Some("About"), "the text is replaced, not added to");
     }
-    let found = s.find(&Locator::ClassName("XCUIElementTypeNavigationBar".into())).expect("find a navigation bar");
-    s.click(&found).expect("click");
 
-    let mid = Point { x: window.width / 2.0, y: window.height / 2.0 };
-    s.swipe(Point { x: mid.x, y: mid.y + 150.0 }, Point { x: mid.x, y: mid.y - 150.0 }, Duration::from_millis(400)).expect("swipe");
-    s.pinch(mid, 60.0, 160.0, Duration::from_millis(300)).expect("pinch");
-    s.long_press(Point { x: mid.x, y: 20.0 }, Duration::from_millis(600)).expect("long press");
-    assert_eq!(s.alert_text().expect("alert text"), None);
-
-    s.set_orientation(Orientation::LandscapeLeft).expect("landscape");
-    assert_eq!(s.orientation().expect("orientation"), Orientation::LandscapeLeft);
-    s.set_orientation(Orientation::Portrait).expect("portrait");
-
-    s.configure_mjpeg(&MjpegSettings { framerate: Some(30), quality: Some(60), scaling_percent: Some(50) }).expect("MJPEG settings");
+    s.configure_mjpeg(&MjpegSettings { framerate: 30, quality: 60, scaling_percent: 50 }).expect("MJPEG settings");
     let mut stream = ScreenStream::open(mjpeg_url, usb_udid).expect("screen stream");
-    eprintln!("[{label}] capture {:?}, fallback {:?}", stream.kind(), stream.fallback_reason());
     let mut frames = 0;
-    let started = std::time::Instant::now();
-    while started.elapsed() < Duration::from_secs(5) {
-        match stream.next_frame(Duration::from_secs(2)).expect("frame") {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(10) {
+        match stream.next_frame(Duration::from_secs(1)).expect("frame") {
             Some(Frame::Jpeg(jpeg)) => {
                 assert!(jpeg.starts_with(&[0xFF, 0xD8]));
                 frames += 1;
@@ -83,20 +88,9 @@ pub fn exercise(label: &str, wda_url: &str, mjpeg_url: &str, usb_udid: Option<&s
             None => {}
         }
     }
-    eprintln!("[{label}] {frames} frames in 5 s from {:?}", stream.kind());
+    eprintln!("[{label}] {frames} frames in 10 s from {:?}, fallback {:?}", stream.kind(), stream.fallback_reason());
     assert!(frames > 0);
-    if usb_udid.is_some() && stream.kind() == CaptureKind::Mjpeg {
-        eprintln!("[{label}] note: the USB screen capture fell back to MJPEG");
-    }
 
-    if let Ok(search) = s.find(&Locator::ClassName("XCUIElementTypeSearchField".into())) {
-        s.click(&search).expect("focus the search field");
-        s.type_text("General").expect("type");
-    }
-
-    assert!(!s.is_locked().expect("locked"));
     s.press(Button::Home).expect("home");
-    assert!(s.running_apps().is_ok());
     s.terminate_app(SETTINGS).expect("terminate");
-    s.delete().expect("delete session");
 }

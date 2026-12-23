@@ -37,9 +37,7 @@ impl Signing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Simulator { udid: String },
-    /// `loopback_only` binds WDA to the device's loopback interface, so it can be reached only
-    /// through a USB forward and not over the device's Wi-Fi. A CoreDevice tunnel needs it off.
-    Device { udid: String, signing: Signing, loopback_only: bool },
+    Device { udid: String, signing: Signing },
 }
 
 /// The ports WDA listens on, on the device (a simulator shares the Mac's).
@@ -84,18 +82,14 @@ fn common_args(action: &str, project: &Path, target: &Target, derived_data: &Pat
     args
 }
 
-/// The environment WDA reads at launch: its ports, its bundle id and the interface it binds.
+/// The environment WDA reads at launch: its ports, its bundle id and the interface it binds. WDA
+/// asks nobody who they are, so both its servers (commands and MJPEG) listen on loopback only: a
+/// simulator's on the Mac's, where it would otherwise be on the Mac's network, a device's on its
+/// own, which only a USB forward reaches and the device's Wi-Fi does not.
 pub(crate) fn wda_env(target: &Target, ports: Ports) -> Vec<(String, String)> {
-    let mut env = vec![("USE_PORT".to_string(), ports.wda.to_string()), ("MJPEG_SERVER_PORT".to_string(), ports.mjpeg.to_string())];
-    match target {
-        // A simulator shares the Mac's network: without this WDA would listen on the Mac's LAN.
-        Target::Simulator { .. } => env.push(("USE_IP".into(), "127.0.0.1".into())),
-        Target::Device { signing, loopback_only, .. } => {
-            env.push(("WDA_PRODUCT_BUNDLE_IDENTIFIER".into(), signing.runner_bundle_id()));
-            if *loopback_only {
-                env.push(("USE_IP".into(), "127.0.0.1".into()));
-            }
-        }
+    let mut env: Vec<(String, String)> = [("USE_PORT", ports.wda.to_string()), ("MJPEG_SERVER_PORT", ports.mjpeg.to_string()), ("USE_IP", "127.0.0.1".into())].map(|(k, v)| (k.into(), v)).into();
+    if let Target::Device { signing, .. } = target {
+        env.push(("WDA_PRODUCT_BUNDLE_IDENTIFIER".into(), signing.runner_bundle_id()));
     }
     env
 }
@@ -135,19 +129,13 @@ pub fn build(project: &Path, target: &Target, derived_data: &Path) -> Result<()>
 /// WebDriverAgent running on a simulator or device. It stops when dropped.
 pub struct WdaRun {
     pub(crate) service: Service,
-    /// The URL WDA printed; for a device it names the device's own address.
+    /// The URL WDA printed, which names the interface it listens on.
     pub server_url: String,
-    pub ports: Ports,
 }
 
 impl WdaRun {
     pub fn is_running(&mut self) -> bool {
         self.service.is_running()
-    }
-
-    /// The output lines kept so far, for diagnosis.
-    pub fn recent_output(&self) -> Vec<String> {
-        self.service.recent_output()
     }
 }
 
@@ -157,7 +145,7 @@ pub fn run(project: &Path, target: &Target, derived_data: &Path, ports: Ports) -
     cmd.args(common_args("test-without-building", project, target, derived_data)).envs(run_env(target, ports));
     let mut service = Service::start(TOOL, &mut cmd)?;
     let server_url = service.wait_for(START_TIMEOUT, |line| server_url(line).map(str::to_string))?;
-    Ok(WdaRun { service, server_url, ports })
+    Ok(WdaRun { service, server_url })
 }
 
 /// The URL in WDA's `ServerURLHere->…<-ServerURLHere` line.
@@ -173,7 +161,7 @@ mod tests {
     use crate::problem::Problem;
 
     fn device() -> Target {
-        Target::Device { udid: "00008110-001A2B3C4D5E801E".into(), signing: Signing { team_id: "ABCDE12345".into(), bundle_prefix: "com.example.deskway".into() }, loopback_only: true }
+        Target::Device { udid: "00008110-001A2B3C4D5E801E".into(), signing: Signing { team_id: "ABCDE12345".into(), bundle_prefix: "com.example.deskway".into() } }
     }
 
     #[test]
@@ -189,14 +177,14 @@ mod tests {
     }
 
     #[test]
-    fn simulators_listen_on_loopback_only() {
-        let env = run_env(&Target::Simulator { udid: "SIM".into() }, Ports { wda: 8101, mjpeg: 9101 });
-        for (k, v) in [("USE_PORT", "8101"), ("MJPEG_SERVER_PORT", "9101"), ("USE_IP", "127.0.0.1"), ("TEST_RUNNER_USE_IP", "127.0.0.1")] {
-            assert!(env.contains(&(k.to_string(), v.to_string())), "{k}={v} missing from {env:?}");
+    fn wda_listens_on_loopback_only_wherever_it_runs() {
+        for target in [Target::Simulator { udid: "SIM".into() }, device()] {
+            let env = run_env(&target, Ports { wda: 8101, mjpeg: 9101 });
+            for (k, v) in [("USE_PORT", "8101"), ("MJPEG_SERVER_PORT", "9101"), ("USE_IP", "127.0.0.1"), ("TEST_RUNNER_USE_IP", "127.0.0.1")] {
+                assert!(env.contains(&(k.to_string(), v.to_string())), "{k}={v} missing from {env:?}");
+            }
         }
-        let open = run_env(&Target::Device { udid: "D".into(), signing: Signing { team_id: "T".into(), bundle_prefix: "p".into() }, loopback_only: false }, Ports::default());
-        assert!(!open.iter().any(|(k, _)| k.ends_with("USE_IP")));
-        assert!(open.contains(&("WDA_PRODUCT_BUNDLE_IDENTIFIER".into(), "p.WebDriverAgentRunner".into())));
+        assert!(run_env(&device(), Ports::default()).contains(&("WDA_PRODUCT_BUNDLE_IDENTIFIER".into(), "com.example.deskway.WebDriverAgentRunner".into())));
     }
 
     #[test]

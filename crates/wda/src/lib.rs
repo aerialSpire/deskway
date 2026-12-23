@@ -1,7 +1,7 @@
 //! iPhones, iPads and iOS simulators driven through WebDriverAgent (WDA), for the host to offer
 //! as proxied devices. Pure parsers and state with thin I/O around them; no host internals.
 //!
-//! - `client`: the WDA HTTP client (sessions, screen, UI tree, input, apps, alerts, lock).
+//! - `client`: the WDA HTTP client (sessions, screen, UI tree, input, apps, pasteboard).
 //! - `actions`: touch gestures as W3C pointer actions; `source`: the UI tree as a flat list.
 //! - `mjpeg`: WDA's MJPEG screen stream; `frame`: frames from either capture path and the
 //!   stream that falls back to MJPEG; `usb_screen` (macOS): the USB screen capture.
@@ -10,15 +10,8 @@
 //! - `usbmux`: loopback forwards to device ports over USB; `goios`: go-ios for Windows and
 //!   Linux. WDA's source and go-ios are fetched when first needed (the `artifact` crate).
 //!
-//! A device's UDID is its private `key`: it is used here and must never leave the host.
-//!
-//! What each operation does, for the host's AI permission presets:
-//!
-//! | Preset | Operations |
-//! |--------|------------|
-//! | view   | `Session::{screenshot, screen, window_size, source, find, find_all, orientation, is_locked, alert_text, app_state, running_apps}`, `ScreenStream`, `MjpegStream`, `simctl::screenshot`, device and simulator lists |
-//! | basic  | `Session::{touch, tap, long_press, swipe, pinch, tap_element, click, type_text, press, launch_app, activate_app, terminate_app, accept_alert, dismiss_alert, set_orientation, lock, unlock, configure_mjpeg}`, `simctl::{launch, terminate, open_url}` |
-//! | full   | `simctl::{install, grant, create, boot, shutdown, erase, delete}`, `xcodebuild::{build, run}`, `goios` |
+//! A device's UDID is its private `key`: it is used here and must never leave the host, and
+//! neither may what a tool printed (`Error::says` is what others are told).
 
 pub mod actions;
 pub mod client;
@@ -40,11 +33,11 @@ pub mod usbmux;
 pub mod xcodebuild;
 
 pub use actions::{Finger, Point};
-pub use client::{Session, Wda};
+pub use client::{Session, Wda, WdaElement};
 pub use error::{Error, Result, WdaCode};
 pub use frame::{CaptureKind, Frame, ScreenStream};
 pub use problem::Problem;
-pub use process::Service;
+pub use process::{Service, Stops};
 pub use source::{ElementId, UiElement, UiTree};
 
 /// An app installed on a device or simulator.

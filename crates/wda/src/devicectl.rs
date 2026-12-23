@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::problem::Problem;
-use crate::process;
+use crate::process::{self, Stops};
 use crate::InstalledApp;
 
 const TOOL: &str = "xcrun devicectl";
@@ -45,13 +45,9 @@ pub struct AppleDevice {
     pub name: String,
     /// iPhone, iPad
     pub kind: String,
-    pub model: Option<String>,
-    pub os_version: Option<String>,
     pub pairing: Pairing,
     pub developer_mode: DeveloperMode,
     pub connection: Connection,
-    /// The device's address inside the CoreDevice tunnel, while the tunnel is up (iOS 17+).
-    pub tunnel_address: Option<String>,
 }
 
 impl AppleDevice {
@@ -64,16 +60,6 @@ impl AppleDevice {
         } else {
             None
         }
-    }
-
-    /// A URL for `port` on the device through the CoreDevice tunnel macOS keeps to a USB
-    /// device (iOS 17+). `None` when the tunnel is down or the device is not on USB.
-    pub fn tunnel_url(&self, port: u16) -> Option<String> {
-        if self.connection != Connection::Usb {
-            return None;
-        }
-        let address = self.tunnel_address.as_deref()?;
-        Some(if address.contains(':') { format!("http://[{address}]:{port}") } else { format!("http://{address}:{port}") })
     }
 }
 
@@ -90,14 +76,11 @@ pub fn parse_devices(json: &[u8]) -> Result<Vec<AppleDevice>> {
 
 fn device(d: &Value) -> Option<AppleDevice> {
     let s = |p: &str| d.pointer(p).and_then(Value::as_str).map(str::to_string);
-    let tunnel_up = s("/connectionProperties/tunnelState").as_deref() == Some("connected");
     Some(AppleDevice {
         udid: s("/hardwareProperties/udid")?,
         identifier: s("/identifier")?,
         name: s("/deviceProperties/name").unwrap_or_default(),
         kind: s("/hardwareProperties/deviceType").unwrap_or_default(),
-        model: s("/hardwareProperties/marketingName"),
-        os_version: s("/deviceProperties/osVersionNumber"),
         pairing: match s("/connectionProperties/pairingState").as_deref() {
             Some("paired") => Pairing::Paired,
             Some("unpaired") | None => Pairing::Unpaired,
@@ -113,17 +96,20 @@ fn device(d: &Value) -> Option<AppleDevice> {
             Some("localNetwork") => Connection::Network,
             _ => Connection::None,
         },
-        tunnel_address: s("/connectionProperties/tunnelIPAddress").filter(|_| tunnel_up),
     })
 }
 
 /// Runs devicectl with `args` and returns the JSON it writes (devicectl writes JSON only to a file).
 fn devicectl_json(args: &[&str], timeout: Duration) -> Result<Vec<u8>> {
+    devicectl_until(args, timeout, &Stops::default())
+}
+
+fn devicectl_until(args: &[&str], timeout: Duration, stops: &Stops) -> Result<Vec<u8>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("out.json");
     let mut cmd = Command::new("xcrun");
     cmd.arg("devicectl").args(args).arg("--json-output").arg(&path);
-    process::run(TOOL, &mut cmd, timeout)?;
+    process::run_until(TOOL, &mut cmd, timeout, stops)?;
     Ok(std::fs::read(&path)?)
 }
 
@@ -133,9 +119,9 @@ pub fn devices() -> Result<Vec<AppleDevice>> {
 }
 
 /// Installs the app (`.app` or `.ipa`) on the device CoreDevice calls `identifier`.
-pub fn install(identifier: &str, app: &std::path::Path) -> Result<()> {
+pub fn install(identifier: &str, app: &std::path::Path, stops: &Stops) -> Result<()> {
     let app = app.to_str().ok_or_else(|| Error::Unsupported("app path is not UTF-8".into()))?;
-    devicectl_json(&["device", "install", "app", "--device", identifier, app], Duration::from_secs(600)).map(drop)
+    devicectl_until(&["device", "install", "app", "--device", identifier, app], Duration::from_secs(600), stops).map(drop)
 }
 
 pub fn uninstall(identifier: &str, bundle_id: &str) -> Result<()> {
@@ -164,23 +150,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn devices_parse_with_pairing_mode_connection_and_tunnel() {
+    fn devices_parse_with_pairing_mode_and_connection() {
         let d = parse_devices(include_bytes!("../tests/fixtures/devicectl-devices.json")).unwrap();
         assert_eq!(d.len(), 3);
         let phone = &d[0];
         assert_eq!(
-            (phone.udid.as_str(), phone.kind.as_str(), phone.os_version.as_deref(), &phone.pairing, phone.developer_mode, phone.connection),
-            ("00008110-001A2B3C4D5E801E", "iPhone", Some("17.4.1"), &Pairing::Paired, DeveloperMode::Enabled, Connection::Usb)
+            (phone.udid.as_str(), phone.kind.as_str(), &phone.pairing, phone.developer_mode, phone.connection),
+            ("00008110-001A2B3C4D5E801E", "iPhone", &Pairing::Paired, DeveloperMode::Enabled, Connection::Usb)
         );
         assert_eq!(phone.problem(), None);
-        assert_eq!(phone.tunnel_url(8100).as_deref(), Some("http://[fd7b:9a3c:51e2::1]:8100"));
 
         let ipad = &d[1];
         assert_eq!((ipad.connection, ipad.developer_mode, ipad.problem()), (Connection::Network, DeveloperMode::Disabled, Some(Problem::DeveloperModeOff)));
-        assert_eq!(ipad.tunnel_url(8100), None, "network devices are not reached");
 
         let new = &d[2];
-        assert_eq!((new.connection, new.problem(), new.tunnel_address.as_deref()), (Connection::Usb, Some(Problem::NotPaired), None));
+        assert_eq!((new.connection, new.problem()), (Connection::Usb, Some(Problem::NotPaired)));
     }
 
     #[test]

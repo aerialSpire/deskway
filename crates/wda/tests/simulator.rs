@@ -3,10 +3,37 @@
 
 mod common;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
-use wda::simctl::{self, Confirm, Privacy, SimState};
+use wda::simctl::{self, Confirm, SimState};
 use wda::xcodebuild::{self, Ports, Target};
+
+/// The pinned WebDriverAgent built for the simulator `udid`, unsigned: its source folder and
+/// where the build is.
+fn build_for(udid: &str) -> (PathBuf, PathBuf) {
+    let work = common::work_dir();
+    let project = xcodebuild::source(&work).expect("WDA source");
+    let derived = work.join("derived-simulator");
+    eprintln!("building WebDriverAgent (the first build takes minutes)");
+    xcodebuild::build(&project, &Target::Simulator { udid: udid.into() }, &derived).expect("build-for-testing");
+    (project, derived)
+}
+
+/// For CI: the pinned source still builds with this Xcode. The simulator is only named, not
+/// booted.
+#[test]
+#[ignore = "needs macOS with Xcode; run crates/wda/verify/build-wda.sh"]
+fn the_pinned_wda_builds_for_a_simulator() {
+    if common::mac_env(&[]).is_none() {
+        return;
+    }
+    let devices = simctl::devices().expect("simctl list");
+    let phone = devices.iter().find(|d| d.available && d.name.starts_with("iPhone")).expect("an iPhone simulator: add one in Xcode > Window > Devices and Simulators");
+    let (_, derived) = build_for(&phone.udid);
+    let products = std::fs::read_dir(derived.join("Build/Products")).expect("build products");
+    assert!(products.flatten().any(|d| d.path().join("WebDriverAgentRunner-Runner.app").is_dir()), "the runner app is built");
+}
 
 #[test]
 #[ignore = "needs macOS with Xcode; run crates/wda/verify/mac-verify.sh"]
@@ -20,20 +47,10 @@ fn wda_runs_on_two_simulators_at_once() {
         let sim = devices.iter().find(|d| &d.udid == udid).expect("simulator listed");
         assert_eq!(sim.state, SimState::Booted, "{udid} is booted");
         assert!(simctl::screenshot(udid).expect("simctl screenshot").starts_with(&[0x89, b'P', b'N', b'G']));
-        simctl::grant(udid, Privacy::Photos, "com.apple.mobileslideshow").expect("privacy grant");
-        simctl::open_url(udid, "https://localhost/").expect("open URL");
-        let pid = simctl::launch(udid, "com.apple.Preferences", &[]).expect("launch");
-        assert!(pid > 0);
-        simctl::terminate(udid, "com.apple.Preferences").expect("terminate");
+        assert!(simctl::data_container(udid, "com.apple.mobileslideshow").expect("data container").is_dir());
     }
 
-    let work = common::work_dir();
-    let project = wda::xcodebuild::source(&work).expect("WDA source");
-    let derived = work.join("derived-simulator");
-    let first = Target::Simulator { udid: udids[0].clone() };
-    eprintln!("building WebDriverAgent (the first build takes minutes)");
-    xcodebuild::build(&project, &first, &derived).expect("build-for-testing");
-
+    let (project, derived) = build_for(&udids[0]);
     let runs: Vec<_> = udids
         .iter()
         .enumerate()
@@ -41,15 +58,15 @@ fn wda_runs_on_two_simulators_at_once() {
             let ports = Ports { wda: 8100 + i as u16, mjpeg: 9100 + i as u16 };
             let run = xcodebuild::run(&project, &Target::Simulator { udid: udid.clone() }, &derived, ports).expect("WDA starts");
             eprintln!("WDA on simulator {i}: {}", run.server_url);
-            assert!(run.server_url.contains("127.0.0.1"), "a simulator's WDA listens on loopback only");
-            run
+            assert!(run.server_url.contains("127.0.0.1"), "WDA listens on loopback only");
+            (ports, run)
         })
         .collect();
     std::thread::scope(|scope| {
-        for (i, run) in runs.iter().enumerate() {
+        for (i, (ports, _)) in runs.iter().enumerate() {
             scope.spawn(move || {
                 let base = |port: u16| format!("http://127.0.0.1:{port}");
-                common::exercise(&format!("simulator {i}"), &base(run.ports.wda), &base(run.ports.mjpeg), None);
+                common::exercise(&format!("simulator {i}"), &base(ports.wda), &base(ports.mjpeg), None);
             });
         }
     });

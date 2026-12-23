@@ -26,6 +26,10 @@ impl Rect {
     pub fn center(&self) -> Point {
         Point { x: self.x + self.width / 2.0, y: self.y + self.height / 2.0 }
     }
+
+    pub fn contains(&self, p: Point) -> bool {
+        (self.x..=self.x + self.width).contains(&p.x) && (self.y..=self.y + self.height).contains(&p.y)
+    }
 }
 
 /// An element of one snapshot. Its text form, `g<generation>e<index>`, is opaque to callers.
@@ -64,7 +68,18 @@ pub struct UiElement {
     pub rect: Rect,
     pub enabled: bool,
     pub visible: bool,
-    pub accessible: bool,
+}
+
+impl UiElement {
+    /// Whether text can be put into it.
+    pub fn takes_text(&self) -> bool {
+        matches!(self.kind.as_str(), "TextField" | "SecureTextField" | "SearchField" | "TextView")
+    }
+
+    /// What stays the same while the app scrolls, fills in values and turns.
+    fn identity(&self) -> (&str, Option<&str>, Option<&str>) {
+        (&self.kind, self.name.as_deref(), self.label.as_deref())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,7 +111,6 @@ impl UiTree {
                 rect: rect(obj.get("rect")),
                 enabled: flag(obj.get("isEnabled")),
                 visible: flag(obj.get("isVisible")),
-                accessible: flag(obj.get("isAccessible")),
             });
             if let Some(children) = obj.get("children").and_then(Value::as_array) {
                 stack.extend(children.iter().rev().map(|c| (c, depth + 1)));
@@ -111,6 +125,20 @@ impl UiTree {
             return Err(Error::StaleSnapshot);
         }
         self.elements.get(id.index as usize).ok_or(Error::StaleSnapshot)
+    }
+
+    /// `old`, an element of an earlier snapshot, in this one: the only visible one with its kind,
+    /// name and label, or, among several alike, the one that has not moved. None when that is not
+    /// certain: acting on a look-alike is worse than asking again.
+    pub fn find_again(&self, old: &UiElement) -> Option<&UiElement> {
+        let alike: Vec<&UiElement> = self.elements.iter().filter(|e| e.visible && e.identity() == old.identity()).collect();
+        match alike[..] {
+            [only] if old.name.is_some() || old.label.is_some() => Some(only),
+            _ => {
+                let mut unmoved = alike.into_iter().filter(|e| e.rect == old.rect && e.depth == old.depth);
+                unmoved.next().filter(|_| unmoved.next().is_none())
+            }
+        }
     }
 }
 
@@ -164,7 +192,7 @@ mod tests {
         );
         let switch = &tree.elements[4];
         assert_eq!(switch.value.as_deref(), Some("1"));
-        assert!(switch.enabled && switch.visible && switch.accessible);
+        assert!(switch.enabled && switch.visible);
         assert!(!tree.elements[6].visible);
         assert_eq!(tree.elements[3].rect.center(), Point { x: 195.0, y: 222.0 });
     }
@@ -178,5 +206,29 @@ mod tests {
         assert!(matches!(new.get(id), Err(Error::StaleSnapshot)));
         assert!("e3".parse::<ElementId>().is_err());
         assert!("g1e".parse::<ElementId>().is_err());
+    }
+
+    /// The element at (200) named OK in a list, in what the screen shows later.
+    #[test]
+    fn an_element_is_found_again_only_when_it_is_certain() {
+        let screen = |rows: &[(&str, Option<&str>, i32, &str)]| {
+            let children: Vec<Value> = rows.iter().map(|(kind, label, y, visible)| serde_json::json!({"type": kind, "label": label, "rect": {"x": 0, "y": y, "width": 100, "height": 40}, "isVisible": visible})).collect();
+            UiTree::from_json(&serde_json::json!({"type": "Application", "isVisible": "1", "children": children})).unwrap()
+        };
+        let ok = ("Button", Some("OK"), 200, "1");
+        let bare = ("Image", None, 200, "1");
+        for (label, was, now, want) in [
+            ("as it was", ok, vec![ok], Some(200)),
+            ("scrolled", ok, vec![("Button", Some("Cancel"), 200, "1"), ("Button", Some("OK"), 120, "1")], Some(120)),
+            ("gone", ok, vec![("Button", Some("Delete"), 200, "1")], None),
+            ("hidden", ok, vec![("Button", Some("OK"), 200, "0")], None),
+            ("one of several, not moved", ok, vec![("Button", Some("OK"), 120, "1"), ok], Some(200)),
+            ("several, all moved", ok, vec![("Button", Some("OK"), 120, "1"), ("Button", Some("OK"), 160, "1")], None),
+            ("without a name, not moved", bare, vec![bare], Some(200)),
+            ("without a name, moved", bare, vec![("Image", None, 240, "1")], None),
+        ] {
+            let old = screen(&[was]);
+            assert_eq!(screen(&now).find_again(&old.elements[1]).map(|e| e.rect.y as i32), want, "{label}");
+        }
     }
 }

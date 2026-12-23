@@ -165,7 +165,7 @@ mod tests {
             }
         }
         let mobile: Vec<&str> = TOOLS.iter().filter(|(g, _, _)| matches!(g, Group::Mobile)).map(|(_, n, _)| *n).collect();
-        assert_eq!(mobile, ["app_install", "app_uninstall", "logs", "notifications"], "only phones and simulators have these");
+        assert_eq!(mobile, ["gesture", "app_install", "app_uninstall", "logs", "notifications"], "only phones and simulators have these");
         // The Android app's phone offers exactly its own list, a phone-only tool included, in the
         // table's order.
         let phone = DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(crate::platform::android::TOOLS) };
