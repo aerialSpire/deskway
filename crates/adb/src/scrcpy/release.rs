@@ -33,10 +33,15 @@ fn verify(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Whether `cache_dir` holds the pinned server, checked.
+pub fn is_cached(cache_dir: &Path) -> bool {
+    fs::read(cache_dir.join(file_name())).is_ok_and(|bytes| verify(&bytes).is_ok())
+}
+
 /// The server in `cache_dir`, downloaded first when it is missing or does not match.
 pub fn ensure_server(cache_dir: &Path) -> Result<PathBuf> {
     let path = cache_dir.join(file_name());
-    if fs::read(&path).is_ok_and(|bytes| verify(&bytes).is_ok()) {
+    if is_cached(cache_dir) {
         return Ok(path);
     }
     let bytes = download()?;

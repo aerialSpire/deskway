@@ -15,6 +15,7 @@ use super::ids::Ids;
 use super::Proxied;
 use crate::platform::Router;
 
+pub(crate) mod cli;
 pub(crate) mod input;
 mod screen;
 #[cfg(test)]

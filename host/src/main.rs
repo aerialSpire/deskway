@@ -406,6 +406,14 @@ fn main() -> Result<()> {
     }
     match args.first().map(String::as_str) {
         Some("enroll") => enroll_command(&args),
+        // What this host needs for Android devices over ADB, and what it finds of them.
+        #[cfg(not(target_os = "android"))]
+        Some("android") => {
+            for line in devices::android::cli::run(&config::dir()?.join("android"), &args[1..])? {
+                println!("{line}");
+            }
+            Ok(())
+        }
         // The setup for iPhones, iPads and simulators, and what this host finds of them.
         #[cfg(not(target_os = "android"))]
         Some("ios") => {

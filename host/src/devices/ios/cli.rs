@@ -51,10 +51,10 @@ fn device_line(f: &Found) -> String {
         _ => "ios.form.iphone",
     });
     let state = t(match &f.problem {
-        None => "ios.state.ready",
-        Some((State::Unauthorized, _)) => "ios.state.unauthorized",
-        Some((State::Offline, _)) => "ios.state.offline",
-        Some(_) => "ios.state.needs_setup",
+        None => "device.state.ready",
+        Some((State::Unauthorized, _)) => "device.state.unauthorized",
+        Some((State::Offline, _)) => "device.state.offline",
+        Some(_) => "device.state.needs_setup",
     });
     tf("ios.device", &[("name", f.name.clone()), ("form", form), ("state", state)])
 }
