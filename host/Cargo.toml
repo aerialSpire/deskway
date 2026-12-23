@@ -53,6 +53,11 @@ openh264-sys2 = { version = "=0.9.10", default-features = false, features = ["li
 bzip2 = "0.6"
 native-tls = "0.2"
 
+# Android has no system OpenSSL for native-tls: it is built from source with the host.
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
+native-tls = { version = "0.2", features = ["vendored"] }
+
 [dev-dependencies]
 flume = { version = "0.12", default-features = false }
 deskway-wire = { path = "../crates/wire", features = ["contract"] }

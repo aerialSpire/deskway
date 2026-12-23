@@ -1,0 +1,42 @@
+{
+  "host": [
+    {"t": "hello", "v": 1},
+    {"t": "status", "online": false, "problem": "Cannot reach the server"},
+    {"t": "video_start", "max_w": 1280, "max_h": 720, "fps": 30, "bitrate": 2000000},
+    {"t": "video_stop"},
+    {"t": "keyframe"},
+    {"t": "bitrate", "bps": 800000},
+    {"t": "snapshot", "id": "s1", "max": 480},
+    {"t": "touch", "action": "down", "x": 0.25, "y": 0.75},
+    {"t": "scroll", "x": 0.5, "y": 0.5, "dx": 0.0, "dy": -120.0},
+    {"t": "text", "text": "你好, hello"},
+    {"t": "key", "code": "Backspace"},
+    {"t": "nav", "action": "recents"},
+    {"t": "done", "id": "d1"},
+    {"t": "tree", "id": "t1"},
+    {"t": "apps", "id": "a1"},
+    {"t": "launch", "id": "l1", "package": "com.android.settings"},
+    {"t": "notifications", "id": "n1"},
+    {"t": "reply", "id": "r1", "key": "0|com.example|1|null|10123", "text": "OK"}
+  ],
+  "app": [
+    {"t": "hello", "v": 1, "model": "Pixel 9", "sdk": 35},
+    {"t": "state", "accessibility": true, "projection": false, "notifications": true},
+    {"t": "capture", "w": 720, "h": 1600},
+    {"t": "capture_ended"},
+    {"t": "frame", "key": true, "data": "AAAAAWdCAAA="},
+    {"t": "snapshot", "id": "s1", "w": 216, "h": 480, "jpeg": "/9j/4AAQ"},
+    {"t": "failed", "id": "s2", "why": "protected"},
+    {"t": "done", "id": "d1"},
+    {"t": "tree", "id": "t1", "nodes": [
+      {"depth": 0, "class": "android.widget.FrameLayout", "bounds": [0, 0, 1080, 2400], "clickable": false, "editable": false, "focused": false},
+      {"depth": 1, "class": "android.widget.EditText", "text": "Search", "desc": "Search box", "bounds": [40, 200, 1040, 320], "clickable": true, "editable": true, "focused": true}
+    ]},
+    {"t": "apps", "id": "a1", "apps": [{"package": "com.android.settings", "label": "Settings"}]},
+    {"t": "notifications", "id": "n1", "list": [
+      {"key": "0|com.example|1|null|10123", "package": "com.example", "title": "Ana", "text": "Lunch?", "time": 1766448000000, "replyable": true},
+      {"key": "0|com.android.systemui|2|null|1000", "package": "com.android.systemui", "time": 1766448000001, "replyable": false}
+    ]},
+    {"t": "stop"}
+  ]
+}

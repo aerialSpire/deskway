@@ -2,7 +2,8 @@
 //!
 //! [`Platform`] is what a session asks of the computer; [`PlatformEvent`] is what the computer
 //! reports back. [`Local`] carries it out in this process (the macOS app, the Windows agent);
-//! [`Remote`] forwards it over the agent pipe (the Windows network service). Every method is
+//! [`Remote`] forwards it over the agent pipe (the Windows network service); on Android,
+//! `android::Device` forwards it to the app over its bridge. Every method is
 //! declared once, in the list below, which also makes its [`Call`] variant and the proxy's
 //! forwarding: a new capability is one line here, one event, and its `Local` side.
 //!
@@ -16,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 
 use crate::display::DisplayInfo;
-use crate::input::Hand;
 
 mod features;
 #[cfg(desktop_host)]
@@ -34,7 +34,7 @@ pub use pty::Pty;
 #[cfg(all(test, desktop_host))]
 pub const TEST_DESKTOP: DesktopFeatures = DESKTOP;
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "android")))]
 pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     // Desktop-independent signaling tests use a stand-in for the session thread.
     caps: |_| vec![wire::caps::DESK.into()],
@@ -60,10 +60,13 @@ pub use unix::without_echo;
 #[cfg(any(target_os = "macos", test))]
 mod lock_wait;
 
-#[cfg(target_os = "linux")]
+// Android runs the Linux host's core; its own part is the bridge to the app (tested everywhere).
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub use linux::*;
+#[cfg(any(target_os = "android", test))]
+pub mod android;
 
 /// The OS power state relevant to the keep-awake setting.
 #[cfg(desktop_host)]
@@ -285,6 +288,14 @@ impl Call {
     }
 }
 
+/// Who sends the input. The AI callers share one hand because the MCP layer serializes
+/// their actions. Each hand keeps its held keys and buttons and its display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Hand {
+    Person,
+    Ai,
+}
+
 /// Who holds the computer: `session` takes it; true if another one held it before.
 pub(crate) fn take(owner: &mut Option<String>, session: String) -> bool {
     let replaced = owner.as_deref().is_some_and(|o| o != session);
@@ -316,7 +327,6 @@ impl Replies {
         rx
     }
 
-    #[cfg(desktop_host)]
     pub fn forget(&self, id: &str) {
         self.0.lock().unwrap().remove(id);
     }

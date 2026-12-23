@@ -10,7 +10,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use crate::platform::linux::file_metadata::volume_type;
 #[cfg(target_os = "macos")]
 use crate::platform::macos::file_metadata::volume_type;
@@ -102,6 +102,8 @@ pub fn read_names(path: &Path, mut visit: impl FnMut(&OsStr, bool) -> io::Result
         let errno = unsafe { libc::__errno_location() };
         #[cfg(target_os = "macos")]
         let errno = unsafe { libc::__error() };
+        #[cfg(target_os = "android")]
+        let errno = unsafe { libc::__errno() };
         let entry = unsafe {
             *errno = 0;
             libc::readdir(dir.0)

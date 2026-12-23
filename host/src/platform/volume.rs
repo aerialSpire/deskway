@@ -14,7 +14,7 @@ pub fn kind_of(system: &str) -> VolumeKind {
 
 /// The file system of the mount that holds `path`, read from `/proc/self/mountinfo`: the longest mount point that
 /// leads to it. Mount points escape space, tab, newline and backslash as octal.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "android", test))]
 pub fn mount_system(mountinfo: &str, path: &[u8]) -> Option<String> {
     let mut best: Option<(usize, &str)> = None;
     for line in mountinfo.lines() {
@@ -30,7 +30,7 @@ pub fn mount_system(mountinfo: &str, path: &[u8]) -> Option<String> {
     best.map(|(_, system)| system.to_owned())
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "android", test))]
 fn unescape(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

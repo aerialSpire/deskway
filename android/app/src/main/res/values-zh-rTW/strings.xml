@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_status">狀態</string>
+
+    <string name="sign_in_title">登入你的 Deskway 伺服器</string>
+    <string name="field_server">伺服器位址</string>
+    <string name="field_user">帳號</string>
+    <string name="field_password">密碼</string>
+    <string name="field_name">這支手機的名稱</string>
+    <string name="action_sign_in">登入</string>
+    <string name="sign_in_failed">無法登入</string>
+    <string name="remote_access">遠端存取</string>
+    <string name="remote_access_hint">允許此帳號的裝置連線</string>
+
+    <string name="status_online">已上線</string>
+    <string name="status_connecting">連線中…</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_restarting">重新啟動中…</string>
+    <string name="action_start">啟動</string>
+    <string name="action_stop">停止</string>
+    <string name="action_allow">允許</string>
+    <string name="action_sign_out">登出</string>
+
+    <string name="cap_interactive">操控</string>
+    <string name="cap_interactive_hint">輕觸、手勢、輸入與導覽。需開啟 Deskway 無障礙服務。</string>
+    <string name="cap_screenshots">螢幕截圖</string>
+    <string name="cap_screenshots_hint">開啟操控即可使用。受保護的畫面會呈現黑色。</string>
+    <string name="cap_live">即時畫面</string>
+    <string name="cap_live_hint">螢幕錄影。每次開始時系統都會詢問。</string>
+    <string name="cap_notifications">通知</string>
+    <string name="cap_notifications_hint">讀取及回覆通知。</string>
+    <string name="files_title">檔案</string>
+    <string name="files_hint">加入的檔案會放在主機主目錄的 Downloads 中。</string>
+    <string name="action_add">加入</string>
+    <string name="bg_notification">狀態通知</string>
+    <string name="bg_notification_hint">顯示執行狀態與停止按鈕。</string>
+    <string name="bg_battery">不限制電池用量</string>
+    <string name="bg_battery_hint">手機閒置時仍保持連線。</string>
+
+    <string name="accessibility_label">Deskway 操控</string>
+    <string name="accessibility_description">僅在 Deskway 主機執行期間，允許你 Deskway 帳號中的裝置輕觸、輸入、導覽、擷取螢幕畫面並讀取螢幕內容。可隨時在這裡關閉。</string>
+</resources>

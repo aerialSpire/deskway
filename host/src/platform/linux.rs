@@ -1,4 +1,6 @@
-//! The Linux host runs in the foreground or under systemd, with an in-process workspace.
+//! The Linux host runs in the foreground or under systemd, with an in-process workspace. The
+//! Android host is the same program, run by the Deskway app (`android`).
+#[cfg(target_os = "linux")]
 use std::cell::RefCell;
 use std::env;
 use std::fs::File;
@@ -107,7 +109,22 @@ pub fn remote_access(on: bool) -> Result<()> {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn run() -> Result<()> {
+    let problem = RefCell::new(None);
+    serve(Box::new(move |status| {
+        if *problem.borrow() != status.problem {
+            if let Some(message) = status.problem.as_deref() {
+                eprintln!("{message}");
+            }
+            problem.replace(status.problem);
+        }
+    }), |_| {})
+}
+
+/// Runs the host until it is told to quit: `notify` hears its status, and `attach` gets the
+/// channel that controls it (the Android app's bridge stops the host through it).
+pub(crate) fn serve(notify: signal::Notifier, attach: impl FnOnce(Wake<Control>)) -> Result<()> {
     let (control, requests) = signal::control_channel();
     // Whoever finds this process through the lock file may signal it at once.
     let signals = block_signals()?;
@@ -118,19 +135,11 @@ pub fn run() -> Result<()> {
     let (settings, awake) = Settings::start(config::dir()?, &cfg, None, control.clone());
     awake?;
     let settings = Arc::new(settings);
+    attach(control.clone());
     receive_signals(signals, control, settings.clone())?;
-    let problem = RefCell::new(None);
     signal::run(signal::Params {
         cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
-        notify: Box::new(move |status| {
-            if *problem.borrow() != status.problem {
-                if let Some(message) = status.problem.as_deref() {
-                    eprintln!("{message}");
-                }
-                problem.replace(status.problem);
-            }
-        }),
-        settings, workspace: Some(Arc::new(Local::default())), admin: None, devices: config::dir().ok(),
+        notify, settings, workspace: Some(Arc::new(Local::default())), admin: None, devices: config::dir().ok(),
     }, requests)
 }
 

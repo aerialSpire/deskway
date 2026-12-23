@@ -9,6 +9,12 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+// renameat2 takes c_uint flags; libc declares them as c_uint on Linux and c_int on Android.
+#[allow(clippy::unnecessary_cast)]
+const NOREPLACE: libc::c_uint = libc::RENAME_NOREPLACE as libc::c_uint;
+#[allow(clippy::unnecessary_cast)]
+const EXCHANGE: libc::c_uint = libc::RENAME_EXCHANGE as libc::c_uint;
+
 /// The file system of the mount holding `path`, from the kernel's mount table, and the kind of volume it makes.
 pub fn volume_type(path: &CStr) -> (Option<String>, wire::file_manager::VolumeKind) {
     let system = std::fs::read_to_string("/proc/self/mountinfo").ok()
@@ -22,7 +28,7 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let to = CString::new(to.as_os_str().as_encoded_bytes())?;
     // Linux checks destination existence and renames in one operation.
     let rc = unsafe {
-        libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::RENAME_NOREPLACE)
+        libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), NOREPLACE)
     };
     if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
@@ -63,7 +69,7 @@ pub fn trash(_: &Path, _: Identity, _: &dyn Fn() -> bool) -> io::Result<()> {
 
 pub fn replace_preserving(parent: &File, from: &OsStr, to: &OsStr, displaced: &OsStr) -> io::Result<()> {
     rename_at(parent, from, parent, displaced, &|| true)?;
-    if let Err(error) = rename_with(parent, displaced, parent, to, libc::RENAME_EXCHANGE) {
+    if let Err(error) = rename_with(parent, displaced, parent, to, EXCHANGE) {
         let _ = rename_at(parent, displaced, parent, from, &|| true);
         return Err(error);
     }
@@ -77,7 +83,7 @@ pub fn pin_child(parent: &File, name: &OsStr) -> io::Result<File> {
 
 pub fn rename_at(from: &File, name: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
     if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
-    rename_with(from, name, to, target, libc::RENAME_NOREPLACE)
+    rename_with(from, name, to, target, NOREPLACE)
 }
 
 fn rename_with(from: &File, name: &OsStr, to: &File, target: &OsStr, flags: libc::c_uint) -> io::Result<()> {

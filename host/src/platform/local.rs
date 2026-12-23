@@ -7,9 +7,8 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use super::{obeyed, take, Call, Forward, Platform, PlatformEvent};
+use super::{obeyed, take, Call, Forward, Hand, Platform, PlatformEvent};
 use crate::clipboard::{self, Data, Native};
-use crate::input::Hand;
 use crate::{input, transfer, video};
 
 pub struct Local {

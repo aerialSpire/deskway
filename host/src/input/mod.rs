@@ -306,13 +306,7 @@ pub fn labels(mut translate: impl FnMut(&Key, &Mods) -> Option<Typed>) -> (Label
 
 // ---- the injector ----
 
-/// Who sends the input. The AI callers share one hand because the MCP layer serializes
-/// their actions. Each hand keeps its held keys and buttons and its display.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Hand {
-    Person,
-    Ai,
-}
+pub use crate::platform::Hand;
 
 /// What one hand holds.
 #[derive(Default)]

@@ -311,10 +311,10 @@ fn enroll_command(args: &[String]) -> Result<()> {
     let server = flag(args, "--server").with_context(|| need("--server"))?;
     let user = flag(args, "--user").with_context(|| need("--user"))?;
     let name = flag(args, "--name").unwrap_or_default();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let _lock = platform::lock()?;
     let cfg = enroll_with(&server, &user, &read_password()?, &name)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let cfg = {
         let mut cfg = cfg;
         cfg.remote_access = args.iter().any(|arg| arg == "--allow-remote") || ask_remote_access(&cfg)?;
@@ -324,7 +324,7 @@ fn enroll_command(args: &[String]) -> Result<()> {
     // A host with no window prints the service startup instructions.
     let done = if cfg!(desktop_host) { "cli.enrolled" } else { "cli.enrolled_linux" };
     println!("{}", tf(done, &[("name", shown_name(&cfg.name))]));
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     if !cfg.remote_access {
         println!("{}", t("cli.remote_access_later"));
     }
@@ -332,7 +332,7 @@ fn enroll_command(args: &[String]) -> Result<()> {
 }
 
 /// Asks at the terminal. A missing answer leaves remote access off.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn ask_remote_access(cfg: &config::Config) -> Result<bool> {
     let stdin = std::io::stdin();
     if !stdin.is_terminal() {
@@ -347,7 +347,7 @@ fn ask_remote_access(cfg: &config::Config) -> Result<bool> {
 }
 
 /// Changes remote access in the config this computer runs with.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 fn remote_access_command(args: &[String]) -> Result<()> {
     let on = match args.get(1).map(String::as_str) {
         Some("on") => true,
@@ -355,7 +355,7 @@ fn remote_access_command(args: &[String]) -> Result<()> {
         _ => bail!(t("cli.remote_access_usage")),
     };
     let result = || t(if on { "cli.remote_access_on" } else { "cli.remote_access_off" });
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         platform::remote_access(on).with_context(|| t("cli.remote_access_unconfirmed"))?;
         println!("{}", result());
@@ -408,10 +408,13 @@ fn main() -> Result<()> {
     }
     match args.first().map(String::as_str) {
         Some("enroll") => enroll_command(&args),
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "android"))]
         Some("remote-access") => remote_access_command(&args),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         Some("stop-ai") => platform::stop_ai(),
+        // Started by the Deskway app's instrumented test.
+        #[cfg(target_os = "android")]
+        Some("bridge-selftest") => platform::android::selftest(),
         #[cfg(windows)]
         Some("install") => {
             let keep = flag(&args, "--keep").and_then(|k| k.parse().ok());
@@ -548,6 +551,9 @@ fn main() -> Result<()> {
         }
         #[cfg(target_os = "linux")]
         None => platform::run(),
+        // Started by the Deskway app, which it reaches over the bridge.
+        #[cfg(target_os = "android")]
+        None => platform::android::run(),
         Some(other) => bail!(tf("err.unknown_command", &[("cmd", other.to_string())])),
     }
 }

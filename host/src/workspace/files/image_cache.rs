@@ -20,7 +20,7 @@ fn location() -> Option<(PathBuf, &'static [&'static str])> {
     Some((super::engine::directory(None).ok()?, &["Library", "Caches", "Deskway", "images"]))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn location() -> Option<(PathBuf, &'static [&'static str])> {
     if let Some(base) = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|path| path.is_absolute()) {
         return Some((base, &["deskway", "images"]));
