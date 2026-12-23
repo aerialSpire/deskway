@@ -182,13 +182,13 @@ export const area = {
     }
 
     // The picture: sharper by default (the host is asked for 2 frames a second), switched from the
-    // bar to smoother (24) and back, remembered in this browser, without reconnecting.
+    // bar to smoother (24, or 30 where the browser decodes that smoothly) and back, remembered in this browser, without reconnecting.
     const viewFps = `s.info().view && s.info().view.fps`;
     await a.until(`${viewFps} === 2`, 'the sharp picture asks for 2 frames a second');
     h.check('picture: sharper by default, the bar says Sharp', await a.v(`!localStorage.getItem('deskway.picture') && s.el.pictureBtn.dataset.tip === ${q('picture.sharp')}`));
     await a.v(`s.el.pictureBtn.click()`);
-    await a.until(`${viewFps} === 24`, 'smoother asks for 24');
-    h.check('picture: Smooth from the bar asks for 24 frames a second at once, remembered, the session kept', await a.v(`localStorage.getItem('deskway.picture') === 'smooth' && s.el.pictureBtn.dataset.tip === ${q('picture.smooth')} && s.info().connection === 'connected'`));
+    await a.until(`${viewFps} >= 24`, 'smoother asks for 24 or more');
+    h.check('picture: Smooth from the bar asks for at least 24 frames a second at once, remembered, the session kept', await a.v(`localStorage.getItem('deskway.picture') === 'smooth' && s.el.pictureBtn.dataset.tip === ${q('picture.smooth')} && s.info().connection === 'connected'`));
     await a.v(`s.el.pictureBtn.click()`);
     await a.until(`${viewFps} === 2`, 'back to sharper');
 
