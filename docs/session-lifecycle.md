@@ -122,6 +122,13 @@ Otherwise it returns the holder's name and the browser asks **Use it here**. Con
 sends a forced desk request on the same connection. The displaced page receives
 `desk-closed` with reason `taken` and keeps its workspace link, terminals and files.
 
+Video can arrive before the browser receives `desk-opened`. Input stays disabled until
+that reply arrives. If the control channel is full, the host keeps the latest seat reply
+and retries when space returns. After five seconds without a reply, the browser retries
+once on the same connection without repeating a forced takeover. If the open request
+still goes unanswered for another five seconds, the browser releases the seat and
+offers a retry while terminals and files stay connected.
+
 Leaving the desktop stops the picture and sound and releases held keys. The host reserves
 the seat for 30 seconds and releases it if the desktop stays closed. Earlier input cannot
 block another device from taking the held seat. Reopening capture starts

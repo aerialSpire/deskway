@@ -3,6 +3,35 @@ import assert from 'node:assert/strict';
 import { lit, words } from '../e2e/harness.mjs';
 import { enterDetailTool, launch } from './harness.mjs';
 
+test('a desktop with video but no first grant recovers its toolbar and input on the same channel', async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 800, false);
+  await load({ touch: false });
+  await page.eval(`fixture.launchFromDetail([], undefined, 'desktop');
+    const input = fixture.launchChannels.get('control');
+    input.dispatchEvent = function (event) {
+      if (JSON.parse(event.data).t !== 'desk-opened') return EventTarget.prototype.dispatchEvent.call(this, event);
+      delete this.dispatchEvent;
+      return true;
+    };`);
+  await enterDetailTool(page);
+  await page.until("fixture.launchSession?.link.deskState === 'opening'", 'grant pending');
+  await page.eval(`const frame = document.createElement('canvas');
+    const stream = frame.captureStream();
+    fixture.launchSession.video.show(stream);
+    frame.getContext('2d').fillRect(0, 0, 100, 100);
+    stream.getVideoTracks()[0].requestFrame();`);
+  await page.until('fixture.launchSession.video.el.videoWidth > 0', 'picture before grant');
+  const controls = `(() => {
+    const s = fixture.launchSession;
+    return [s.osk.button.disabled, s.clip.ui.button.disabled, s.send({ t: 'k', c: 'KeyA', d: true })];
+  })()`;
+  assert.deepEqual(await page.eval(controls), [true, true, false]);
+  await page.until('fixture.launchSession.ready', 'automatic retry');
+  assert.deepEqual(await page.eval(controls), [false, false, true]);
+  assert.equal(await page.eval('fixture.launchSession.inputChannel === input'), true);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`workspace content remains usable during path loss in the ${theme} theme`, { timeout: 30_000 }, async (t) => {
     const { page, load } = await launch(t);

@@ -472,6 +472,64 @@ test('a terminal revision that orders a missing row leaves the last list intact'
   link.stop();
 });
 
+test('a missing desktop grant cannot strand a live peer or replay a forced takeover', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('missing-grant'), deps: env.deps });
+  link.start();
+  const connection = link.connection;
+  const input = await env.open(connection);
+  const view = { w: 640, h: 400, maxW: 640, maxH: 400, fps: 30 };
+  link.openDesk({ view, force: true });
+  connection.pc.set('disconnected');
+  connection.pc.set('connected');
+  env.timers.advance(TIMING.deskReply);
+  assert.deepEqual(input.sent.at(-1), { t: Control.DESK_OPEN, view });
+  input.message({ t: Control.DESK_OPENED });
+  assert.equal(link.deskState, 'open');
+  const count = input.sent.length;
+  env.timers.advance(TIMING.deadline);
+  assert.equal(input.sent.length, count);
+  assert.equal(link.connection, connection);
+  link.stop();
+});
+
+test('reopening after a missing close reply requires a fresh grant', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('missing-close'), deps: env.deps });
+  link.start();
+  const input = await env.open(link.connection);
+  link.openDesk({});
+  input.message({ t: Control.DESK_OPENED });
+  link.closeDesk();
+  link.openDesk({});
+  assert.notEqual(link.deskState, 'open');
+  env.timers.advance(TIMING.deskReply);
+  assert.equal(input.sent.at(-1).t, Control.DESK_OPEN);
+  input.message({ t: Control.DESK_CLOSED, reason: 'taken', by: 'Phone' });
+  const count = input.sent.length;
+  env.timers.advance(TIMING.deadline);
+  assert.equal(input.sent.length, count);
+  link.stop();
+});
+
+test('an unanswered retry releases the desktop and ignores a late grant without closing the workspace', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('late-grant'), deps: env.deps });
+  link.start();
+  const input = await env.open(link.connection);
+  const notices = [];
+  link.on('desk', message => notices.push(message));
+  link.openDesk({});
+  env.timers.advance(TIMING.deskReply);
+  env.timers.advance(TIMING.deskReply);
+  assert.equal(input.sent.at(-1).t, Control.DESK_CLOSE);
+  input.message({ t: Control.DESK_OPENED });
+  assert.deepEqual(notices, [{ t: Control.DESK_REFUSED, why: 'failed' }]);
+  assert.equal(link.deskState, 'closing');
+  assert.ok(link.ready);
+  link.stop();
+});
+
 test('one browser peer carries desktop, terminals and files and remains after a desk handoff', async () => {
   const env = fakeEnvironment();
   const device = pc('combined');

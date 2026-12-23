@@ -213,6 +213,12 @@ impl Cx<'_> {
         self.peer.control
     }
 
+    pub fn try_send_control(&mut self, message: &Control) -> bool {
+        let bytes = serde_json::to_vec(message).unwrap();
+        self.control().and_then(|id| self.rtc.channel(id))
+            .is_some_and(|mut channel| channel.write(false, &bytes).unwrap_or(false))
+    }
+
     pub fn lost_at(&self) -> Option<Instant> {
         self.peer.lost_at
     }

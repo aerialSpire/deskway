@@ -149,6 +149,7 @@ mod tests {
         host: Rtc,
         browser: Rtc,
         audio_frames: usize,
+        desk_replies: Vec<Control>,
     }
 
     impl Link {
@@ -184,6 +185,11 @@ mod tests {
                         .unwrap(),
                     Output::Event(Event::MediaData(d)) if d.params.spec().codec == Codec::Opus => {
                         self.audio_frames += 1
+                    }
+                    Output::Event(Event::ChannelData(data)) if !data.binary => {
+                        if let Ok(reply @ (Control::DeskOpened {} | Control::DeskClosed { .. })) = serde_json::from_slice(&data.data) {
+                            self.desk_replies.push(reply);
+                        }
                     }
                     Output::Event(_) => {}
                 }
@@ -256,6 +262,10 @@ mod tests {
     }
 
     fn connect() -> (Link, Arc<CaptureCalls>, ChannelId) {
+        connect_with_buffer(Rtc::builder().sctp_max_buffered_amount())
+    }
+
+    fn connect_with_buffer(bytes: usize) -> (Link, Arc<CaptureCalls>, ChannelId) {
         let provider = CryptoProvider::get_default().cloned().unwrap_or_else(from_feature_flags);
         let provider = Arc::new(provider);
         let now = Instant::now();
@@ -267,6 +277,7 @@ mod tests {
                 private_key: signing_key.serialize_der(),
             };
             Rtc::builder()
+                .set_sctp_max_buffered_amount(bytes)
                 .set_crypto_provider(provider.clone())
                 .set_dtls_cert(cert)
                 .build(now)
@@ -350,6 +361,7 @@ mod tests {
             browser,
             session,
             audio_frames: 0,
+            desk_replies: Vec::new(),
         };
         link.until(|link| link.session.peer.machine.active());
         send_message(&mut link.browser, Some(control), &Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() });
@@ -405,6 +417,25 @@ mod tests {
         }
         assert_eq!(link.audio_frames, 1);
         assert!(audio_mid("m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n").is_none());
+    }
+
+    #[test]
+    fn a_full_control_channel_delivers_only_the_latest_seat_reply_when_writable() {
+        let (mut link, _, _) = connect_with_buffer(4096);
+        let control = link.session.peer.control.unwrap();
+        let mut channel = link.host.channel(control).unwrap();
+        assert!(channel.write(true, &[0; 4096]).unwrap());
+        assert!(!channel.write(false, br#"{"t":"desk-opened"}"#).unwrap());
+        let mut cx = Cx { rtc: &mut link.host, peer: &mut link.session.peer };
+        link.session.role.desk_message(&mut cx, Control::DeskOpened {});
+        link.session.role.desk_message(&mut cx, Control::DeskClosed { reason: wire::control::DeskCloseReason::Taken, by: None });
+        assert!(link.session.role.before_wait(&mut cx, 0).is_some());
+        for _ in 0..500 {
+            link.tick();
+            link.session.role.before_wait(&mut Cx { rtc: &mut link.host, peer: &mut link.session.peer }, 0);
+            if !link.desk_replies.is_empty() { break; }
+        }
+        assert!(matches!(link.desk_replies.as_slice(), [Control::DeskClosed { reason: wire::control::DeskCloseReason::Taken, .. }]));
     }
 
     #[test]
