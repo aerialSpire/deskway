@@ -578,11 +578,12 @@ export async function desktopControls(page) {
   await page.until("import('/js/frames/app/state.js').then(m => m.liveDesktop().link.status.rtt === 12)", 'live toolbar signal');
 }
 
+// The toolbar stands at the top of its session and the picture starts under it. In full screen it lies over the picture.
 export async function checkToolbar(page, scope = '.session', part = '.toolbar') {
   await settle(page);
   if (part === '.toolbar') await page.until(`[...document.querySelectorAll(${lit(scope)})].some(root => {
     const bar = root.querySelector('.toolbar');
-    return bar?.offsetWidth && Math.abs(bar.getBoundingClientRect().top - root.querySelector('.desktop-surface').getBoundingClientRect().top) <= .5;
+    return bar?.offsetWidth && Math.abs(bar.getBoundingClientRect().top - bar.closest('.session').getBoundingClientRect().top) <= .5;
   })`, 'toolbar revealed');
   const result = await page.eval(async (scope, part) => {
     const root = [...document.querySelectorAll(scope)].find(el => el.querySelector('.toolbar')?.offsetWidth);
@@ -594,7 +595,7 @@ export async function checkToolbar(page, scope = '.session', part = '.toolbar') 
     const at = signal.getBoundingClientRect(), quality = picture.getBoundingClientRect();
     const surface = root.querySelector('.desktop-surface').getBoundingClientRect();
     const el = root.querySelector(part);
-    const box = el.getBoundingClientRect();
+    const box = el.getBoundingClientRect(), session = el.closest('.session');
     return {
       visible: el.checkVisibility({ visibilityProperty: true }) && box.width > 0,
       items: actual.length === expected.length && expected.every((button, i) => button === actual[i]),
@@ -603,10 +604,11 @@ export async function checkToolbar(page, scope = '.session', part = '.toolbar') 
       inTitle: !!document.querySelector('.app-bar .toolbar, .workspace-portrait-bar .toolbar') ||
         [...el.querySelectorAll('button.tool')].some(button => [...document.querySelectorAll('.app-bar button')]
           .some(title => title.ariaLabel === button.ariaLabel && title.offsetWidth)),
-      dx: (box.left + box.right - surface.left - surface.right) / 2, dy: box.top - surface.top,
+      dx: (box.left + box.right - surface.left - surface.right) / 2, dy: box.top - session.getBoundingClientRect().top,
+      covered: (session.hasAttribute('data-full') ? box.top : box.bottom) - surface.top,
     };
   }, scope, part);
-  assert.ok(result.items && result.balanced && result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5,
+  assert.ok(result.items && result.balanced && result.visible && !result.inTitle && result.count === 1 && Math.abs(result.dx) <= .5 && Math.abs(result.dy) <= .5 && Math.abs(result.covered) <= .5,
     scope + ' ' + part + ' ' + JSON.stringify(result));
 }
 

@@ -30,13 +30,16 @@ test('page history replaces the initial entry, pushes navigation and restores pa
   registerPage('aiclient', () => draws.push(['aiclient', state.deviceId]), () => aiClientLeaves++);
   const shown = () => draws.at(-1);
   const page = (view, id = null) => ({ deskway: 'page', view, id, user: 'alice' });
+  // Each page's place in the history has a name of its own.
+  const unnamed = ({ key, ...entry }) => entry;
 
   for (const view of ['setup', 'waiting', 'unreachable', 'login']) setView(view);
   assert.deepEqual(entries, [null]);
   setView('list');
-  assert.deepEqual(entries, [page('list')]);
+  assert.deepEqual(entries.map(unnamed), [page('list')]);
   navigate('detail', 'one');
-  assert.deepEqual(history.state, { ...page('detail', 'one'), back: true });
+  assert.deepEqual(unnamed(history.state), { ...page('detail', 'one'), back: true });
+  assert.equal(new Set(entries.map(({ key }) => key)).size, 2);
   navigate('detail', 'one');
   render();
   assert.equal(entries.length, 2);
@@ -62,7 +65,7 @@ test('page history replaces the initial entry, pushes navigation and restores pa
 
   go(-2);
   navigate('account');
-  assert.deepEqual(entries, [page('list'), { ...page('account'), back: true }]);
+  assert.deepEqual(entries.map(unnamed), [page('list'), { ...page('account'), back: true }]);
   setView('login');
   go(-1);
   assert.equal(state.view, 'login');

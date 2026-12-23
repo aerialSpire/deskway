@@ -6,6 +6,10 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+- Outside full screen, the desktop's picture starts below its toolbar, so the top of the remote screen is
+  no longer covered.
+- Back returns to the terminal, folder or list that opened another tool, in portrait and landscape.
+
 ## [0.3.0] - 2026-12-22
 
 - AI clients can list, read and type into the Deskway terminals people open. An AI client takes a
