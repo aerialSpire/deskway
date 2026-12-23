@@ -39,10 +39,11 @@ pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     caps: |_| vec![wire::caps::DESK.into()],
     ai_awake: |_| {},
     tools: None,
+    form: None,
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, tools: None };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, tools: None, form: None };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;
@@ -339,7 +340,8 @@ impl Replies {
     /// Hands `e` to whoever expects it; gives it back when it is no answer anyone waits for.
     pub fn answer(&self, e: PlatformEvent) -> Option<PlatformEvent> {
         let id = match &e {
-            PlatformEvent::Snapshot { id, .. } | PlatformEvent::SnapshotFailed { id } | PlatformEvent::InputDone { id } => id.clone(),
+            PlatformEvent::Snapshot { id, .. } | PlatformEvent::SnapshotFailed { id }
+            | PlatformEvent::InputDone { id } | PlatformEvent::InputFailed { id } => id.clone(),
             _ => return Some(e),
         };
         if let Some(tx) = self.0.lock().unwrap().remove(&id) {
@@ -425,6 +427,8 @@ pub enum PlatformEvent {
     SnapshotFailed { id: String },
     /// The input sent before `input_done(id)` has been carried out.
     InputDone { id: String },
+    /// Not all of it could be.
+    InputFailed { id: String },
     ServerRootSynced { error: Option<String> },
     /// Every display attached.
     DisplaysChanged(Vec<DisplayInfo>),

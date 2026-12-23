@@ -27,6 +27,11 @@ data class TextEdit(val text: String, val start: Int, val end: Int) {
         else -> TextEdit(text.substring(0, start) + text.substring(text.offsetByCodePoints(end, 1)), start, start)
     }
 
+    /** Where the cursor goes one character to the left: to the near end of a selection. */
+    fun left(): Int = if (start != end || start == 0) start else text.offsetByCodePoints(start, -1)
+
+    fun right(): Int = if (start != end || end == text.length) end else text.offsetByCodePoints(end, 1)
+
     companion object {
         fun of(field: AccessibilityNodeInfo): TextEdit {
             val text = if (field.isShowingHintText) "" else field.text?.toString().orEmpty()

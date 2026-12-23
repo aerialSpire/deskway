@@ -1,29 +1,31 @@
 {
   "host": [
-    {"t": "hello", "v": 2},
+    {"t": "hello", "v": 3},
     {"t": "status", "online": false, "problem": "Cannot reach the server"},
-    {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "bitrate": 2000000},
+    {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "bitrate": 2000000, "behind": false},
     {"t": "video_stop"},
     {"t": "keyframe"},
     {"t": "bitrate", "bps": 800000},
+    {"t": "network_behind", "behind": true},
     {"t": "snapshot", "id": "s1", "max": 480},
-    {"t": "touch", "action": "down", "x": 0.25, "y": 0.75},
-    {"t": "scroll", "x": 0.5, "y": 0.5, "dx": 0.0, "dy": -120.0},
-    {"t": "text", "text": "你好, hello"},
-    {"t": "key", "code": 31, "meta": 4096},
-    {"t": "done", "id": "d1"},
+    {"t": "touch", "ai": false, "fingers": [{"id": 0, "x": 0.25, "y": 0.75}, {"id": 256, "x": 0.5, "y": 0.5}]},
+    {"t": "scroll", "ai": false, "x": 0.5, "y": 0.5, "dx": 0.0, "dy": -120.0},
+    {"t": "text", "ai": true, "text": "你好, hello"},
+    {"t": "key", "ai": true, "code": 31, "meta": 4096},
+    {"t": "done", "ai": true, "id": "d1"},
     {"t": "tree", "id": "t1"},
-    {"t": "act", "id": "u1", "node": 1, "action": "set_value", "value": "Wi-Fi"},
+    {"t": "act", "id": "u1", "tree": 7, "node": 1, "action": "set_value", "value": "Wi-Fi"},
     {"t": "front", "id": "f1"},
     {"t": "clipboard", "id": "c1", "text": "复制 copy"},
     {"t": "apps", "id": "a1"},
     {"t": "launch", "id": "l1", "package": "com.android.settings"},
     {"t": "notifications", "id": "n1"},
-    {"t": "reply", "id": "r1", "key": "0|com.example|1|null|10123", "text": "OK"}
+    {"t": "reply", "id": "r1", "key": "0|com.example|1|null|10123", "text": "OK"},
+    {"t": "device", "id": "i1"}
   ],
   "app": [
-    {"t": "hello", "v": 2, "model": "Pixel 9", "sdk": 35, "level": 42},
-    {"t": "state", "accessibility": true, "projection": false, "notifications": true, "w": 1080, "h": 2400},
+    {"t": "hello", "v": 3, "model": "Pixel 9", "sdk": 35, "form": "phone", "level": 42},
+    {"t": "state", "accessibility": true, "projection": false, "notifications": true, "locked": false, "w": 1080, "h": 2400},
     {"t": "capture", "w": 720, "h": 1600},
     {"t": "capture_ended"},
     {"t": "frame", "key": true, "data": "AAAAAWdCAAA="},
@@ -31,7 +33,7 @@
     {"t": "failed", "id": "s2", "why": "protected"},
     {"t": "failed", "id": "u2", "why": "gone"},
     {"t": "done", "id": "d1"},
-    {"t": "tree", "id": "t1", "nodes": [
+    {"t": "tree", "id": "t1", "tree": 7, "nodes": [
       {"depth": 0, "class": "android.widget.FrameLayout", "bounds": [0, 0, 1080, 2400], "clickable": false, "editable": false, "enabled": true, "focused": false},
       {"depth": 1, "class": "android.widget.EditText", "text": "Search", "desc": "Search box", "bounds": [40, 200, 1040, 320], "clickable": true, "editable": true, "enabled": true, "focused": true}
     ]},
@@ -41,6 +43,8 @@
       {"key": "0|com.example|1|null|10123", "package": "com.example", "title": "Ana", "text": "Lunch?", "time": 1766448000000, "replyable": true},
       {"key": "0|com.android.systemui|2|null|1000", "package": "com.android.systemui", "time": 1766448000001, "replyable": false}
     ]},
+    {"t": "device", "id": "i1", "status": {"android": "16", "battery": 83, "plugged_in": true, "storage_free": 52428800000, "storage_total": 118111600640}},
+    {"t": "device", "id": "i2", "status": {"android": "16", "plugged_in": true, "storage_free": 1, "storage_total": 2}},
     {"t": "stop"}
   ]
 }

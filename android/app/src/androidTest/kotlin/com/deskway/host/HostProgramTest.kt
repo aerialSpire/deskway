@@ -20,9 +20,9 @@ import org.junit.runner.RunWith
 
 /**
  * The host program as the app runs it, with no server: `bridge-selftest` goes through a desk
- * session (video, key frame, input) and AI tools through the host's gate (screenshot, apps,
- * windows, element tree, click, type, clipboard, notifications) against [HostSession], with
- * the accessibility service and notification access on.
+ * session (video, key frame, input with one and two fingers) and AI tools through the host's
+ * gate (screenshot, apps, windows, element tree, click, type, clipboard, notifications) against
+ * [HostSession], with the accessibility service and notification access on.
  */
 @RunWith(AndroidJUnit4::class)
 class HostProgramTest {
@@ -63,7 +63,7 @@ class HostProgramTest {
         assertTrue("the element tree in\n$output", lines.any { Regex("""tool ui_tree: [1-9]\d* named elements""").matches(it) })
         val steps = listOf(
             "bridge:", "screen:", "video: ", "video: key frame", "input: done", "tool device_info: \"android\"",
-            "tool windows: \"com.android.settings\"", "tool click, type: done", "tool app_list:", "tool clipboard_set: done",
+            "status: Android ", "tool windows: com.android.settings", "tool key: nothing takes F5", "tool click, type: done", "tool app_list:", "tool clipboard_set: done",
             "tool ui_act: done", "tool notifications: ", "tool clipboard_get: not offered", "ok",
         )
         for (step in steps) {

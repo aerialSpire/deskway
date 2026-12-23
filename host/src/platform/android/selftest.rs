@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
+use wire::types::TouchPoint;
 
 use super::bridge::AppMessage;
 use super::phone::Phone;
@@ -28,7 +29,7 @@ const WAIT: Duration = Duration::from_secs(10);
 
 pub fn selftest() -> Result<()> {
     let link = link::connect()?;
-    println!("bridge: {} on Android API {}", link.model, link.sdk);
+    println!("bridge: {} ({}) on Android API {}", link.model, link.form.as_str(), link.sdk);
     let (phone, events) = Phone::new(&link);
     let phone = Arc::new(phone);
     let (states_tx, states) = channel();
@@ -61,11 +62,14 @@ pub fn selftest() -> Result<()> {
     device.mouse_move(DESK, 0.5, 0.5, 1);
     device.mouse_button(DESK, 0, true);
     device.mouse_button(DESK, 0, false);
-    device.input_done(DESK, "done-1".into());
-    match next(&events, |e| matches!(e, PlatformEvent::InputDone { .. }))? {
-        PlatformEvent::InputDone { id } if id == "done-1" => println!("input: done"),
-        other => bail!("input: {other:?}"),
+    done(&*device, &events, "done-1").context("a tap")?;
+    let finger = |id, x| TouchPoint { id, x, y: 0.5 };
+    for spread in [0.05, 0.15, 0.25] {
+        device.touch(DESK, vec![finger(0, 0.5 - spread), finger(1, 0.5 + spread)]);
     }
+    device.touch(DESK, Vec::new());
+    done(&*device, &events, "done-2").context("two fingers")?;
+    println!("input: done");
     device.video_stop(DESK);
 
     // AI tools, through the gate, on the same phone.
@@ -97,31 +101,30 @@ pub fn selftest() -> Result<()> {
         }
     };
 
-    println!("tool device_info: {}", data("device_info", json!({}))?["os"]);
+    let info = data("device_info", json!({}))?;
+    println!("tool device_info: Android {}, battery {}, storage {}", info["system_version"], info["battery"], info["storage"]);
     let Output::Image { jpeg, about } = call("screenshot", json!({ "max_width": 360 }))? else { bail!("screenshot: no picture") };
     println!("tool screenshot: {}x{}, {} bytes", about["width"], about["height"], jpeg.len());
     data("key", json!({ "keys": "Escape" }))?;
     data("app_open", json!({ "name": "com.android.settings" }))?;
-    let opened = Instant::now() + Duration::from_secs(20);
-    loop {
-        let front = data("windows", json!({}))?[0]["app"].clone();
-        if front == "com.android.settings" {
-            println!("tool windows: {front}");
-            break;
-        }
-        if Instant::now() > opened {
-            bail!("Settings did not come to the front: {front}");
-        }
-        std::thread::sleep(Duration::from_millis(500));
+    until("Settings in front", || Ok((data("windows", json!({}))?[0]["app"] == "com.android.settings").then_some(())))?;
+    println!("tool windows: com.android.settings");
+    match call("key", json!({ "keys": "F5" })) {
+        Err(e) => println!("tool key: nothing takes F5: {e}"),
+        Ok(_) => bail!("key: F5 was said to be pressed with no field to take it"),
     }
     let tree = data("ui_tree", json!({ "window": 1 }))?;
     let named = tree.to_string().matches("\"name\"").count();
     println!("tool ui_tree: {named} named elements");
-    let network = find(&tree["root"], "Network").context("Settings shows Network & internet")?;
-    data("ui_act", json!({ "window": 1, "element": network, "action": "invoke" }))?;
+    let search = find(&tree["root"], &|n| n["name"].as_str().is_some_and(|name| name.contains("Search"))).context("Settings shows its search")?;
+    data("ui_act", json!({ "window": 1, "element": search["id"], "action": "invoke" }))?;
     println!("tool ui_act: done");
-    data("click", json!({ "x": 180, "y": 200 }))?;
+    let field = until("the search field", || Ok(find(&data("ui_tree", json!({ "window": 1 }))?["root"], &|n| n["focused"] == true)))?;
+    let Output::Image { about, .. } = call("screenshot", json!({ "max_width": 360 }))? else { bail!("screenshot: no picture") };
+    let shown = |at: &str, size: &str| (field[at].as_f64().unwrap_or(0.0) + field[size].as_f64().unwrap_or(0.0) / 2.0) * about["width"].as_f64().unwrap_or(0.0) / f64::from(w);
+    data("click", json!({ "x": shown("x", "w").round(), "y": shown("y", "h").round() }))?;
     data("type", json!({ "text": "Wi" }))?;
+    until("what was typed", || Ok(find(&data("ui_tree", json!({ "window": 1 }))?["root"], &|n| n["name"] == "Wi")))?;
     println!("tool click, type: done");
     println!("tool app_list: {} apps", data("app_list", json!({}))?.as_array().map_or(0, Vec::len));
     data("clipboard_set", json!({ "text": "deskway \u{526a}\u{8d34}\u{677f}" }))?;
@@ -140,12 +143,32 @@ pub fn selftest() -> Result<()> {
     Ok(())
 }
 
-/// The id of the first element whose name contains `name`.
-fn find(node: &Value, name: &str) -> Option<String> {
-    if node["name"].as_str().is_some_and(|n| n.contains(name)) {
-        return node["id"].as_str().map(String::from);
+/// The first element that is `wanted`.
+fn find(node: &Value, wanted: &dyn Fn(&Value) -> bool) -> Option<Value> {
+    if wanted(node) {
+        return Some(node.clone());
     }
-    node["children"].as_array()?.iter().find_map(|child| find(child, name))
+    node["children"].as_array()?.iter().find_map(|child| find(child, wanted))
+}
+
+/// Asks `get` again until it gives something.
+fn until<T>(what: &str, get: impl Fn() -> Result<Option<T>>) -> Result<T> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(found) = get()? {
+            return Ok(found);
+        }
+        if Instant::now() > deadline {
+            bail!("{what} did not come");
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Waits until the desk session's input so far was carried out.
+fn done(device: &dyn Platform, events: &Receiver<PlatformEvent>, id: &str) -> Result<()> {
+    device.input_done(DESK, id.into());
+    next(events, |e| matches!(e, PlatformEvent::InputDone { id: done } if done == id)).map(drop)
 }
 
 fn next(events: &Receiver<PlatformEvent>, wanted: impl Fn(&PlatformEvent) -> bool) -> Result<PlatformEvent> {

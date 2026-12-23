@@ -3,19 +3,22 @@
 //! as on every platform ([`obeyed`]); the app carries out whatever it is sent.
 //!
 //! A touch screen has no pointer of its own: the primary button pressed, moved and released is
-//! one touch; the secondary and middle buttons are Back and Home, as for devices reached over ADB
-//! (`devices::android::input`, whose key names this shares). The app has no lock, sound,
-//! clipboard or file channel through this path.
+//! one finger; the secondary and middle buttons are Back and Home, as for devices reached over
+//! ADB (`devices::android::input`). The person's hand and the AI clients' each have a pointer,
+//! fingers and modifiers of their own; the phone has one screen, so the app is told every finger
+//! down now, whoever's it is. The app has no sound, clipboard or file channel through this path.
 
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 
-use super::bridge::{AppMessage, Failure, HostMessage, TouchAction};
-use crate::devices::android::input::modifier;
-use crate::input::keys;
-use crate::video::annexb;
+use wire::types::TouchPoint;
+
+use super::bridge::{AppMessage, Failure, Finger, HostMessage};
+use crate::devices::android::input::{meta_state, modifier, shortcut_key};
 use crate::display::DisplayInfo;
-use crate::platform::{obeyed, take, Bytes, Call, Constraints, Forward, Hand, PlatformEvent};
+use crate::input::keys;
+use crate::platform::{obeyed, take, Bytes, Call, Constraints, Desk, Forward, Hand, PlatformEvent};
+use crate::video::annexb;
 use crate::video::size::{self, Level};
 
 /// The one display, as sessions name it.
@@ -26,6 +29,15 @@ const THUMB_MAX: u32 = 480;
 /// Android keycodes of the phone's own keys the middle and secondary buttons press.
 const KEYCODE_HOME: u32 = 3;
 const KEYCODE_BACK: u32 = 4;
+/// A key Android does not have: the app says that nothing took it.
+const KEYCODE_UNKNOWN: u32 = 0;
+/// Android's meta state of Caps Lock.
+const CAPS_LOCK_ON: u32 = 0x10_0000;
+
+/// The finger a hand's pointer is, on the bridge: after the ids its own fingers may have (0..=255).
+const POINTER_FINGER: u32 = 256;
+/// The AI clients' fingers come after all of the person's.
+const AI_FINGERS: u32 = 512;
 
 pub struct Device {
     out: Sender<HostMessage>,
@@ -39,46 +51,59 @@ pub struct Device {
 struct State {
     /// The screen in pixels as the app last reported it (0 until it has).
     screen: (u32, u32),
-    /// The modifier keys held, as Android meta state.
-    meta: u32,
+    locked: Option<bool>,
     owner: Option<String>,
     ai: Vec<String>,
     /// The session and generation frames go to, while video runs.
     capture: Option<(String, u32)>,
     view: Constraints,
     bitrate: u32,
+    behind: bool,
     /// After a start or a keyframe request, frames are dropped until one a viewer can start at.
     awaiting_key: bool,
-    person: Pointer,
-    ai_pointer: Pointer,
+    person: Held,
+    ai_held: Held,
     /// Stills asked for under these ids: an AI client's, or the next device-list preview.
     snapshots: Vec<String>,
     thumbnail: Option<String>,
     thumbnails_asked: u64,
 }
 
-/// One hand's pointer on the screen, 0..1 each way, and whether it touches.
-#[derive(Default, Clone, Copy)]
-struct Pointer {
+/// What one hand does: where its pointer is, 0..1 each way, and whether it touches; its fingers;
+/// the modifiers it holds, as Android meta state.
+#[derive(Default)]
+struct Held {
     x: f64,
     y: f64,
     down: bool,
+    fingers: Vec<TouchPoint>,
+    meta: u32,
 }
 
-impl Pointer {
-    fn touch(&self, action: TouchAction) -> HostMessage {
-        HostMessage::Touch { action, x: self.x, y: self.y }
+impl Held {
+    /// The fingers this hand has on the screen, under the bridge's ids from `first` on.
+    fn touching(&self, first: u32) -> impl Iterator<Item = Finger> + '_ {
+        let pointer = self.down.then_some(Finger { id: first + POINTER_FINGER, x: self.x, y: self.y });
+        self.fingers.iter().map(move |p| Finger { id: first + u32::from(p.id), x: p.x, y: p.y }).chain(pointer)
+    }
+
+    /// Lifts everything held (Caps Lock is a state, not held); whether a finger was down.
+    fn lift(&mut self) -> bool {
+        self.meta &= CAPS_LOCK_ON;
+        let touching = self.down || !self.fingers.is_empty();
+        self.down = false;
+        self.fingers.clear();
+        touching
     }
 }
 
 impl State {
-    fn pointer(&mut self, hand: Hand) -> &mut Pointer {
+    fn held(&mut self, hand: Hand) -> &mut Held {
         match hand {
             Hand::Person => &mut self.person,
-            Hand::Ai => &mut self.ai_pointer,
+            Hand::Ai => &mut self.ai_held,
         }
     }
-
 }
 
 /// The one display of a screen of `w`×`h` pixels.
@@ -97,7 +122,7 @@ impl Device {
     /// The size to encode at for the viewer's constraints, like every platform's (`video::size`).
     fn encoding(&self, s: &State) -> HostMessage {
         let e = size::choose((s.screen.0 as usize, s.screen.1 as usize), &s.view, self.encoder);
-        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, bitrate: s.bitrate.min(e.max_bitrate) }
+        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, bitrate: s.bitrate.min(e.max_bitrate), behind: s.behind }
     }
 
     /// The screen's size changed (or became known): sessions see the display; video that runs is
@@ -119,10 +144,24 @@ impl Device {
         let _ = self.out.send(message);
     }
 
-    /// Lifts a touch still down, so a session that ends or loses the phone leaves nothing held.
-    fn release(&self, pointer: &mut Pointer) {
-        if std::mem::take(&mut pointer.down) {
-            self.send(pointer.touch(TouchAction::Up));
+    /// The phone locked or unlocked: AI clients read it in `device_info`.
+    pub fn locked(&self, locked: bool) {
+        if self.state.lock().unwrap().locked.replace(locked) != Some(locked) {
+            let _ = self.events.send(PlatformEvent::Desktop(if locked { Desk::Winlogon } else { Desk::Default }));
+        }
+    }
+
+    /// Tells the app every finger down now, after `hand` changed its own.
+    fn send_fingers(&self, s: &State, hand: Hand) {
+        let fingers = s.person.touching(0).chain(s.ai_held.touching(AI_FINGERS)).collect();
+        self.send(HostMessage::Touch { ai: hand == Hand::Ai, fingers });
+    }
+
+    /// Lifts what a hand still holds, so a session that ends or loses the phone leaves nothing
+    /// held.
+    fn release(&self, s: &mut State, hand: Hand) {
+        if s.held(hand).lift() {
+            self.send_fingers(s, hand);
         }
     }
 
@@ -131,7 +170,9 @@ impl Device {
         self.send(HostMessage::VideoStop);
     }
 
-    /// Takes what the app reports that concerns sessions; gives back anything else.
+    /// Takes what the app reports that concerns sessions; gives back anything else. Requests of
+    /// the workspace were answered before (`Requests::answer`), so a failure that is not a
+    /// still's is of input.
     pub fn receive(&self, message: AppMessage) -> Option<AppMessage> {
         let mut s = self.state.lock().unwrap();
         let update = |s: &State, event: PlatformEvent| {
@@ -172,7 +213,7 @@ impl Device {
                     }
                     let _ = self.events.send(PlatformEvent::SnapshotFailed { id });
                 } else {
-                    return Some(AppMessage::Failed { id, why });
+                    let _ = self.events.send(PlatformEvent::InputFailed { id });
                 }
             }
             AppMessage::Done { id } => {
@@ -196,23 +237,25 @@ impl Forward for Device {
         let mut s = self.state.lock().unwrap();
         let Some(hand) = obeyed(s.owner.as_deref(), &s.ai, &call) else {
             if let Call::InputDone { id, .. } = call {
-                // An ended session still gets its answer once what it sent is carried out.
-                self.send(HostMessage::Done { id });
+                // An ended AI session can still wait for what it sent before.
+                self.send(HostMessage::Done { ai: true, id });
             }
             return;
         };
+        let ai = hand == Hand::Ai;
         match call {
             Call::DeskClaim { session } => {
                 if take(&mut s.owner, session) {
-                    self.release(&mut s.person);
+                    self.release(&mut s, Hand::Person);
                     self.stop_video(&mut s);
                 }
             }
-            Call::VideoStart { session, generation, view, bitrate, .. } => {
+            Call::VideoStart { session, generation, view, bitrate, behind, .. } => {
                 if s.owner.as_deref() == Some(session.as_str()) {
                     s.capture = Some((session, generation));
                     s.view = view;
                     s.bitrate = bitrate;
+                    s.behind = behind;
                     s.awaiting_key = true;
                     self.send(self.encoding(&s));
                 }
@@ -220,7 +263,7 @@ impl Forward for Device {
             Call::VideoPause { .. } => self.stop_video(&mut s),
             Call::VideoStop { .. } => {
                 s.owner = None;
-                self.release(&mut s.person);
+                self.release(&mut s, Hand::Person);
                 self.stop_video(&mut s);
             }
             Call::Keyframe { .. } => {
@@ -230,6 +273,10 @@ impl Forward for Device {
             Call::Bitrate { bps, .. } => {
                 s.bitrate = bps;
                 self.send(HostMessage::Bitrate { bps });
+            }
+            Call::NetworkBehind { behind, .. } => {
+                s.behind = behind;
+                self.send(HostMessage::NetworkBehind { behind });
             }
             Call::ViewConstraints { w, h, max_w, max_h, fps, level, .. } => {
                 s.view = Constraints { w, h, max_w, max_h, fps, level };
@@ -252,51 +299,61 @@ impl Forward for Device {
             }
             Call::AiSessions { sessions } => {
                 if s.ai.iter().any(|id| !sessions.contains(id)) {
-                    self.release(&mut s.ai_pointer);
+                    self.release(&mut s, Hand::Ai);
                 }
                 s.ai = sessions;
             }
 
             Call::MouseMove { x, y, .. } => {
-                let pointer = s.pointer(hand);
-                (pointer.x, pointer.y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
-                if pointer.down {
-                    self.send(pointer.touch(TouchAction::Move));
+                let held = s.held(hand);
+                (held.x, held.y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+                if held.down {
+                    self.send_fingers(&s, hand);
                 }
             }
             Call::MouseButton { button, down, .. } => match button {
                 0 => {
-                    let pointer = s.pointer(hand);
-                    if pointer.down != down {
-                        pointer.down = down;
-                        self.send(pointer.touch(if down { TouchAction::Down } else { TouchAction::Up }));
+                    if std::mem::replace(&mut s.held(hand).down, down) != down {
+                        self.send_fingers(&s, hand);
                     }
                 }
-                1 if down => self.send(HostMessage::Key { code: KEYCODE_HOME, meta: 0 }),
-                2 if down => self.send(HostMessage::Key { code: KEYCODE_BACK, meta: 0 }),
+                1 if down => self.send(HostMessage::Key { ai, code: KEYCODE_HOME, meta: 0 }),
+                2 if down => self.send(HostMessage::Key { ai, code: KEYCODE_BACK, meta: 0 }),
                 _ => {}
             },
+            Call::Touch { points, .. } => {
+                s.held(hand).fingers = points;
+                self.send_fingers(&s, hand);
+            }
             Call::Wheel { dx, dy, .. } => {
-                let pointer = *s.pointer(hand);
-                self.send(HostMessage::Scroll { x: pointer.x, y: pointer.y, dx, dy });
+                let held = s.held(hand);
+                self.send(HostMessage::Scroll { ai, x: held.x, y: held.y, dx, dy });
             }
             Call::Key { code, down, .. } => {
+                let held = s.held(hand);
                 if let Some(bit) = modifier(&code) {
-                    s.meta = if down { s.meta | bit } else { s.meta & !bit };
-                } else if let Some(key) = keys::android(&code).filter(|_| down) {
+                    held.meta = if down { held.meta | bit } else { held.meta & !bit };
+                } else if down {
                     // The app presses and releases it: one press per key down.
-                    self.send(HostMessage::Key { code: key, meta: s.meta });
+                    let code = keys::android(&code).unwrap_or(KEYCODE_UNKNOWN);
+                    self.send(HostMessage::Key { ai, code, meta: held.meta });
                 }
+            }
+            Call::SyncKeys { locks, mods, .. } => {
+                s.held(hand).meta = meta_state(&mods) | if locks.caps { CAPS_LOCK_ON } else { 0 };
             }
             Call::Char { ch, mods, .. } => {
-                // A shortcut (Ctrl+C …) has no meaning on the phone; a character is typed.
-                if !(mods.ctrl || mods.meta || mods.alt) {
-                    self.send(HostMessage::Text { text: ch });
+                // With Ctrl, Alt or Meta it is a shortcut, which is a key; else it is typed.
+                if !(mods.ctrl || mods.alt || mods.meta) {
+                    self.send(HostMessage::Text { ai, text: ch });
+                } else {
+                    let (code, meta) = shortcut_key(&ch, &mods).unwrap_or((KEYCODE_UNKNOWN, 0));
+                    self.send(HostMessage::Key { ai, code, meta });
                 }
             }
-            Call::Text { text, .. } => self.send(HostMessage::Text { text }),
-            Call::ReleaseAll { .. } => self.release(s.pointer(hand)),
-            Call::InputDone { id, .. } => self.send(HostMessage::Done { id }),
+            Call::Text { text, .. } => self.send(HostMessage::Text { ai, text }),
+            Call::ReleaseAll { .. } => self.release(&mut s, hand),
+            Call::InputDone { id, .. } => self.send(HostMessage::Done { ai, id }),
             Call::Language { code } => crate::i18n::set(code.as_deref()),
             Call::ClipboardRead { gen, id, .. } => {
                 let _ = self.events.send(PlatformEvent::ClipboardFailed { gen, id, why: wire::types::ClipboardError::Unsupported });
@@ -305,10 +362,10 @@ impl Forward for Device {
                 let _ = self.events.send(PlatformEvent::ClipboardAnnounced { gen, why: Some(wire::types::ClipboardError::Unsupported) });
             }
 
-            // Relative motion, the drawn pointer, display choice and modifier
-            // state have nothing to act on with touch; the rest is not offered on the phone.
-            Call::Touch { .. } | Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. } | Call::SyncKeys { .. }
-            | Call::NetworkBehind { .. } | Call::Audio { .. } | Call::ClipboardShare { .. } | Call::ClipboardProvide { .. } | Call::FileMessage { .. } | Call::FileData { .. }
+            // Relative motion, the drawn pointer and display choice have nothing to act on with
+            // touch; the rest is not offered on the phone.
+            Call::MouseMoveBy { .. } | Call::LocalCursor { .. } | Call::ChooseDisplay { .. } | Call::PointerDisplay { .. }
+            | Call::Audio { .. } | Call::ClipboardShare { .. } | Call::ClipboardProvide { .. } | Call::FileMessage { .. } | Call::FileData { .. }
             | Call::AutoLock { .. } | Call::AutoStart { .. } | Call::SyncServerRoot {} => {}
         }
     }
@@ -318,8 +375,9 @@ impl Forward for Device {
 mod tests {
     use super::*;
     use crate::platform::Platform;
+    use adb::scrcpy::meta;
     use std::sync::mpsc::{channel, Receiver};
-    use wire::types::Mods;
+    use wire::types::{Locks, Mods};
 
     fn device() -> (Device, Receiver<HostMessage>, Receiver<PlatformEvent>) {
         let (out, sent) = channel();
@@ -359,7 +417,7 @@ mod tests {
         d.desk_claim("s1".into());
         d.video_start("s1".into(), 1, view(), None, 2_000_000, false);
         // The portrait screen fitted into the 1280×720 viewport, as `video::size` chooses.
-        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 324, h: 720, fps: 30, bitrate } if bitrate <= 2_000_000));
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 324, h: 720, fps: 30, bitrate, behind: false } if bitrate <= 2_000_000));
         for data in [P, IDR, P] {
             assert!(d.receive(frame(data)).is_none());
         }
@@ -370,16 +428,27 @@ mod tests {
             d.receive(frame(data));
         }
         assert_eq!(frames(&reported), [IDR.to_vec()], "frames wait for the key frame asked for");
+        d.network_behind("s1", true);
+        assert_eq!(sent.try_recv().unwrap(), HostMessage::NetworkBehind { behind: true });
         d.screen(2400, 1080);
         assert_eq!(reported.try_recv().unwrap(), PlatformEvent::DisplaysChanged(vec![display(2400, 1080)]));
-        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 1280, h: 576, .. }), "turned: encoded afresh");
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 1280, h: 576, behind: true, .. }), "turned: encoded afresh, still waiting for the network");
+    }
+
+    fn touch(ai: bool, fingers: &[(u32, f64, f64)]) -> HostMessage {
+        HostMessage::Touch { ai, fingers: fingers.iter().map(|&(id, x, y)| Finger { id, x, y }).collect() }
+    }
+
+    fn mods(ctrl: bool) -> Mods {
+        Mods { shift: false, ctrl, alt: false, meta: false }
     }
 
     #[test]
-    fn the_primary_button_is_one_touch_and_the_others_navigate() {
+    fn the_primary_button_is_one_finger_and_the_others_navigate() {
         let (d, sent, _) = device();
         d.desk_claim("s1".into());
         d.mouse_move("s1", 0.25, 1.5, 1);
+        d.mouse_button("s1", 0, true);
         d.mouse_button("s1", 0, true);
         d.mouse_move("s1", 0.5, 0.5, 2);
         d.mouse_button("s1", 0, false);
@@ -387,27 +456,70 @@ mod tests {
         d.mouse_button("s1", 2, false);
         d.mouse_button("s1", 1, true);
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
-            HostMessage::Touch { action: TouchAction::Down, x: 0.25, y: 1.0 },
-            HostMessage::Touch { action: TouchAction::Move, x: 0.5, y: 0.5 },
-            HostMessage::Touch { action: TouchAction::Up, x: 0.5, y: 0.5 },
-            HostMessage::Key { code: KEYCODE_BACK, meta: 0 },
-            HostMessage::Key { code: KEYCODE_HOME, meta: 0 },
+            touch(false, &[(256, 0.25, 1.0)]),
+            touch(false, &[(256, 0.5, 0.5)]),
+            touch(false, &[]),
+            HostMessage::Key { ai: false, code: KEYCODE_BACK, meta: 0 },
+            HostMessage::Key { ai: false, code: KEYCODE_HOME, meta: 0 },
         ]);
     }
 
+    /// Each hand keeps its own fingers and modifiers, and what a session that ends or is
+    /// replaced still holds is let go.
     #[test]
-    fn a_touch_held_when_the_session_ends_is_lifted() {
+    fn hands_do_not_mix_and_nothing_outlives_its_session() {
+        let (d, sent, _) = device();
+        let at = |id, x| TouchPoint { id, x, y: 0.5 };
+        let key = |d: &Device, session: &str| {
+            d.key(session, "KeyC".into(), true);
+            sent.try_iter().filter_map(|m| match m { HostMessage::Key { ai, meta, .. } => Some((ai, meta)), _ => None }).last()
+        };
+        d.desk_claim("s1".into());
+        d.ai_sessions(vec!["ai".into()]);
+        d.touch("s1", vec![at(0, 0.2), at(1, 0.8)]);
+        d.mouse_button("ai", 0, true);
+        d.touch("s1", vec![at(1, 0.7)]);
+        d.release_all("ai");
+        assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
+            touch(false, &[(0, 0.2, 0.5), (1, 0.8, 0.5)]),
+            touch(true, &[(0, 0.2, 0.5), (1, 0.8, 0.5), (768, 0.0, 0.0)]),
+            touch(false, &[(1, 0.7, 0.5), (768, 0.0, 0.0)]),
+            touch(true, &[(1, 0.7, 0.5)]),
+        ]);
+
+        d.key("s1", "ControlLeft".into(), true);
+        assert_eq!((key(&d, "ai"), key(&d, "s1")), (Some((true, 0)), Some((false, meta::CTRL_ON))));
+        d.sync_keys("s1", Locks { caps: true, num: false, scroll: false }, mods(false));
+        assert_eq!(key(&d, "s1"), Some((false, CAPS_LOCK_ON)), "a key let go elsewhere");
+        d.key("ai", "ShiftLeft".into(), true);
+        d.ai_sessions(vec!["ai2".into()]);
+        assert_eq!(key(&d, "ai2"), Some((true, 0)));
+
+        d.key("s1", "ShiftLeft".into(), true);
+        d.desk_claim("s2".into());
+        assert_eq!(sent.try_iter().collect::<Vec<_>>(), [touch(false, &[]), HostMessage::VideoStop], "the finger s1 left down");
+        assert_eq!(key(&d, "s2"), Some((false, CAPS_LOCK_ON)));
+        d.mouse_button("s2", 0, true);
+        d.video_stop("s2");
+        assert_eq!(sent.try_iter().collect::<Vec<_>>(), [touch(false, &[(256, 0.0, 0.0)]), touch(false, &[]), HostMessage::VideoStop]);
+        d.mouse_button("s2", 0, true);
+        assert!(sent.try_recv().is_err(), "the ended session no longer acts");
+    }
+
+    #[test]
+    fn characters_are_typed_and_shortcuts_pressed() {
         let (d, sent, _) = device();
         d.desk_claim("s1".into());
-        d.mouse_button("s1", 0, true);
-        d.video_stop("s1");
-        assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
-            HostMessage::Touch { action: TouchAction::Down, x: 0.0, y: 0.0 },
-            HostMessage::Touch { action: TouchAction::Up, x: 0.0, y: 0.0 },
-            HostMessage::VideoStop,
-        ]);
-        d.mouse_button("s1", 0, true);
-        assert!(sent.try_recv().is_err(), "the ended session no longer acts");
+        for (ch, ctrl, want) in [
+            ("c", false, HostMessage::Text { ai: false, text: "c".into() }),
+            ("你", false, HostMessage::Text { ai: false, text: "你".into() }),
+            ("C", true, HostMessage::Key { ai: false, code: 31, meta: meta::CTRL_ON }),
+            ("/", true, HostMessage::Key { ai: false, code: 76, meta: meta::CTRL_ON }),
+            ("你", true, HostMessage::Key { ai: false, code: KEYCODE_UNKNOWN, meta: 0 }),
+        ] {
+            d.char_key("s1", ch.into(), mods(ctrl));
+            assert_eq!(sent.try_recv().unwrap(), want, "{ch} {ctrl}");
+        }
     }
 
     #[test]
@@ -416,7 +528,6 @@ mod tests {
         d.desk_claim("person".into());
         d.ai_sessions(vec!["ai".into()]);
         d.text("ai", "你好".into());
-        d.char_key("ai", "c".into(), Mods { shift: false, ctrl: true, alt: false, meta: false });
         d.key("ai", "Enter".into(), true);
         d.key("ai", "Enter".into(), false);
         d.key("ai", "ControlLeft".into(), true);
@@ -427,14 +538,26 @@ mod tests {
         d.keyframe("ai");
         d.input_done("ai", "d1".into());
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
-            HostMessage::Text { text: "你好".into() },
-            HostMessage::Key { code: 66, meta: 0 },
-            HostMessage::Key { code: 31, meta: 4096 },
-            HostMessage::Key { code: 187, meta: 0 },
-            HostMessage::Done { id: "d1".into() },
-        ], "keys by the names devices over ADB use; Ctrl held as meta state");
+            HostMessage::Text { ai: true, text: "你好".into() },
+            HostMessage::Key { ai: true, code: 66, meta: 0 },
+            HostMessage::Key { ai: true, code: 31, meta: meta::CTRL_ON },
+            HostMessage::Key { ai: true, code: KEYCODE_UNKNOWN, meta: 0 },
+            HostMessage::Key { ai: true, code: 187, meta: 0 },
+            HostMessage::Done { ai: true, id: "d1".into() },
+        ], "F13, which Android does not have, is left to the app to fail");
         assert!(d.receive(AppMessage::Done { id: "d1".into() }).is_none());
         assert_eq!(reported.try_recv().unwrap(), PlatformEvent::InputDone { id: "d1".into() });
+        assert!(d.receive(AppMessage::Failed { id: "d2".into(), why: Failure::Failed }).is_none());
+        assert_eq!(reported.try_recv().unwrap(), PlatformEvent::InputFailed { id: "d2".into() });
+    }
+
+    #[test]
+    fn the_lock_screen_is_reported_as_it_comes_and_goes() {
+        let (d, _, reported) = device();
+        for locked in [false, true, true, false] {
+            d.locked(locked);
+        }
+        assert_eq!(reported.try_iter().collect::<Vec<_>>(), [Desk::Default, Desk::Winlogon, Desk::Default].map(PlatformEvent::Desktop));
     }
 
     #[test]
@@ -454,7 +577,5 @@ mod tests {
             PlatformEvent::Thumbnail { display: SCREEN.into(), jpeg: Bytes(vec![0xff, 0xd8]) },
             PlatformEvent::SnapshotFailed { id: "a1".into() },
         ]);
-        let other = AppMessage::Failed { id: "t1".into(), why: Failure::Unavailable };
-        assert_eq!(d.receive(other.clone()), Some(other), "another request's failure is not a still's");
     }
 }

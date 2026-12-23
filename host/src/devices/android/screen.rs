@@ -605,11 +605,15 @@ mod tests {
 
         /// The encoder begins: its size, its parameter sets and a key frame.
         fn encode(&mut self) {
+            self.resize();
+            self.packet(0b01, KEY);
+        }
+
+        fn resize(&mut self) {
             let (w, h) = self.size;
             let session = [&((1u64 << 63) | u64::from(w)).to_be_bytes()[..], &h.to_be_bytes()].concat();
             let _ = self.video.as_mut().expect("a session").write_all(&session);
             self.packet(0b10, &[0, 0, 0, 1, 0x67, 0x64, 0, 0, 0, 1, 0x68, 0xee]);
-            self.packet(0b01, KEY);
         }
 
         fn copied(&mut self, text: &str) {
@@ -786,8 +790,9 @@ mod tests {
         rig.screen.forward(Call::NetworkBehind { session: s(), behind: true });
         rig.screen.forward(Call::ClipboardRead { session: s(), gen: 1, format: FormatKind::Text, id: "in order".into(), i: None });
         rig.until("the worker", |e| matches!(e, PlatformEvent::ClipboardFailed { .. }).then_some(()));
-        // Its size is told even then, which shows that all before it was taken.
-        { let mut phone = rig.phone.lock().unwrap(); phone.packet(0, NEXT); phone.size = (1072, 2400); phone.encode(); }
+        // Its size is told even then, which shows that all before it was taken. No key frame comes
+        // with it: one that came late would do, and none would be asked for.
+        { let mut phone = rig.phone.lock().unwrap(); phone.packet(0, NEXT); phone.size = (1072, 2400); phone.resize(); }
         assert_eq!(rig.until("size", size), (1072, 2400));
         rig.screen.forward(Call::NetworkBehind { session: s(), behind: false });
         assert!(key(rig.picture("after the link was behind")));

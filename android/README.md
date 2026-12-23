@@ -16,7 +16,7 @@ service), notifications (notification listener) and the permission screens.
 | What works | Needs |
 | --- | --- |
 | Online, terminal and AI file/program tools in the app's sandbox | Signed in, host started |
-| Control (browser input, AI `click`/`type`/`key`/…): taps, gestures, typing in any language, Back/Home/Recents | The Deskway accessibility service |
+| Control (browser input, AI `click`/`type`/`key`/…): taps, gestures with several fingers, typing in any language, the phone's own, volume and media keys, editing keys and shortcuts in the field being edited | The Deskway accessibility service |
 | Screenshots, `ui_tree`/`ui_act`, `windows`, `app_open` | The accessibility service |
 | Live view (the browser's desk) | Screen recording consent; Android asks each time it starts |
 | `notifications` (list, reply) | Notification access |
@@ -28,13 +28,20 @@ is allowed and input only while the accessibility service is on. Android lets no
 clipboard from the background, quit another app, move windows, install apps or read the system
 log without ADB, so those tools are not offered (`TOOLS` in host/src/platform/android/mod.rs).
 
+Android has no way for an app to press keys in another one. A key goes to the field being edited
+(as key events on Android 13 and later; before that Enter, Backspace, Delete, Left, Right, Home,
+End, Ctrl+A/C/X/V and characters only), to the system (Back, Home, Recents, lock, screenshot,
+volume, media), or, on Android 13 and later with no field to edit, moves the focus as a remote
+control's arrows and OK do. Anything else, and input while the accessibility service is off, is
+answered as not carried out, so an AI tool reports an error instead of success.
+
 Protected screens (FLAG_SECURE) and the lock screen come out black in live view and refuse
 screenshots; the system's own consent dialogs are never clicked by the app.
 
 ## Build
 
-Requirements: JDK 17, the Android SDK (platform 36) and NDK `28.1.13356709`, Rust `1.95.0`
-with `rustup +1.95.0 target add aarch64-linux-android x86_64-linux-android`.
+Requirements: JDK 17, the Android SDK (platform 36) and NDK `28.1.13356709`, the Rust
+version `Cargo.toml` names, with `rustup +1.95.0 target add aarch64-linux-android x86_64-linux-android`.
 
 1. Build the host program into `app/src/main/jniLibs/`:
    - Linux/macOS: `android/build-host.sh [debug|release] [arm64-v8a] [x86_64]`
@@ -58,11 +65,16 @@ Keep the keystore: updates must be signed with the same key.
 
 ## Test
 
-- Unit tests (bridge codec against `bridge-contract.json`, H.264 access units, sizes, text
-  editing, scrolling): `./gradlew testDebugUnitTest`. The host's side of the contract:
-  `cargo +1.95.0 test -p deskway-host platform::android`.
-- On an emulator (API 30+, x86_64 host program built): `./gradlew connectedDebugAndroidTest`.
-  It runs the host program from the native library folder in `bridge-selftest` mode (a desk
-  session and AI tools through the host's gate, over the bridge without a server), encodes a private virtual display and checks the
-  key frames, and turns the accessibility service on through the shell to tap and type into the
-  app's own sign-in form. Screen recording consent cannot be automated and is not covered.
+- Unit tests (bridge codec against `bridge-contract.json`, H.264 access units, how fingers and
+  wheel turns become strokes, text editing, restart pauses): `./gradlew testDebugUnitTest`. The
+  host's side of the contract: `cargo +1.95.0 test -p deskway-host platform::android`.
+- On an emulator (API 30+, x86_64 host program built): `./gradlew connectedDebugAndroidTest`;
+  set `ANDROID_SERIAL` when more than one device is attached. The tests turn permissions on and
+  off through the shell, so run them on an emulator, not on a phone in use:
+  - `HostProgramTest` runs the host program in `bridge-selftest` mode: a desk session and AI
+    tools through the host's gate, over the bridge, without a server.
+  - `HostSessionTest` is at the host program's end of the bridge while accessibility is turned
+    off and on, the phone is locked, the encoder fails, and screen recording is stopped and
+    allowed again (consent given with `appops`).
+  - `ControlServiceTest` taps, types, presses keys and spreads two fingers on the app's own
+    screens; `EncoderTest` encodes a private virtual display.

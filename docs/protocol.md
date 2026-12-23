@@ -49,9 +49,9 @@ A type name has the same meaning everywhere. When the same name appears on two c
   The host closes revoked seats and discards their staged transfers before fetching the HTTP key
   queue. Admission remains closed until synchronization succeeds. Live `host-revocation` messages
   apply immediately.
-- The host's signaling hello adds `app` (the installed host program version) and `machine`
-  (CPU model, physical cores, logical threads and total memory in bytes). The server saves
-  the reported protocol version and `app` for offline display. It uses the protocol version
+- The host's signaling hello adds `app` (the installed host program version), `machine`
+  (CPU model, physical cores, logical threads and total memory in bytes) and, on a phone or
+  tablet, `form`. The server saves the reported protocol version, `app` and `form` for offline display. It uses the protocol version
   for `upgrade-check`. The online list reports the current connection's `version`, `caps` and
   `machine` once its hello arrives. The server checks the protocol at signaling upgrade and in hello. The browser also checks the host's authoritative
   control-channel `hello`. The browser waits for that `hello` before handling other host messages,

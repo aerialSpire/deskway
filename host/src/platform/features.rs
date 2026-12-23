@@ -39,6 +39,8 @@ pub struct DesktopFeatures {
     /// and apps groups whole): the Linux virtual desktop has the screen only, the Android app's
     /// phone what its system lets it do.
     pub tools: Option<&'static [&'static str]>,
+    /// What kind of device the host runs on, when not a computer.
+    pub form: Option<wire::types::Form>,
 }
 
 /// Identity of the current sign-in and whether it accepts browser workspace access.
@@ -159,7 +161,7 @@ mod tests {
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
             // A desktop whose system has no apps, windows or accessibility tree for AI tools (the
             // Linux virtual desktop): the screen tools only.
-            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(SCREEN) }), work: true, ..Features::default() },
+            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(SCREEN), form: None }), work: true, ..Features::default() },
                 [&base[..], &screen, &work, &network].concat()),
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
@@ -173,7 +175,7 @@ mod tests {
         assert_eq!(mobile, ["gesture", "app_install", "app_uninstall", "logs", "notifications"], "only phones and simulators have these");
         // The Android app's phone offers exactly its own list, a phone-only tool included, in the
         // table's order.
-        let phone = DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(crate::platform::android::TOOLS) };
+        let phone = DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(crate::platform::android::TOOLS), form: None };
         let offered: Vec<&str> = Features { desktop: Some(phone), work: true, browser: true, ..Features::default() }.tools().collect();
         let mut listed = crate::platform::android::TOOLS.to_vec();
         listed.sort_unstable();

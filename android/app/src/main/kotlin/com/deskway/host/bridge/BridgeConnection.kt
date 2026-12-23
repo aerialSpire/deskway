@@ -6,6 +6,7 @@ import android.net.LocalSocketAddress
 import android.os.Build
 import android.os.Process
 import com.deskway.host.capture.encoderLevel
+import com.deskway.host.deviceForm
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
 import java.io.Closeable
@@ -51,7 +52,7 @@ class BridgeConnection(private val socket: LocalSocket) : Closeable {
 
     /** Greets the host program and returns once it greeted back with the same version. */
     fun handshake() {
-        send(AppMessage.Hello(VERSION, Build.MODEL, Build.VERSION.SDK_INT, encoderLevel()))
+        send(AppMessage.Hello(VERSION, Build.MODEL, Build.VERSION.SDK_INT, deviceForm(), encoderLevel()))
         val hello = receive() ?: throw IOException("the host program closed the bridge")
         if (hello !is HostMessage.Hello || hello.version != VERSION) {
             throw IOException("the host program speaks another bridge version: $hello")

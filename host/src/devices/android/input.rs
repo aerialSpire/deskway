@@ -172,12 +172,24 @@ pub(super) fn typed(text: String) -> Sent {
     }
 }
 
-/// A character with modifiers held is a shortcut: its key, pressed with them.
+/// The Android key that types `ch` on a US keyboard, and its meta state with `mods` held: what a
+/// character with modifiers, a shortcut, presses. A letter's case says only that Caps Lock is on
+/// or that a phone's keyboard capitalized it: Shift is in `mods`.
+pub(crate) fn shortcut_key(ch: &str, mods: &Mods) -> Option<(u32, u32)> {
+    let ch = ch.to_ascii_lowercase();
+    let on = |shift| keys::KEYS.iter().find(|k| keys::typed(k.code, shift).is_some_and(|c| c.to_string() == ch)).map(|k| (k.code, shift));
+    let (code, shift) = on(false).or_else(|| on(true))?;
+    Some((keys::android(code)?, meta_state(mods) | if shift { meta::SHIFT_ON } else { 0 }))
+}
+
+/// The modifiers held, as Android meta state.
+pub(crate) fn meta_state(mods: &Mods) -> u32 {
+    [(mods.shift, meta::SHIFT_ON), (mods.ctrl, meta::CTRL_ON), (mods.alt, meta::ALT_ON), (mods.meta, meta::META_ON)]
+        .into_iter().filter(|(held, _)| *held).fold(0, |all, (_, bit)| all | bit)
+}
+
 fn shortcut(ch: &str, mods: Mods) -> Vec<ControlMessage> {
-    let on = |shift| keys::KEYS.iter().find(|k| keys::typed(k.code, shift).is_some_and(|c| c.to_string() == ch)).map(|k| (k.code, shift || mods.shift));
-    let Some((key, shift)) = on(false).or_else(|| on(true)).and_then(|(code, shift)| Some((keys::android(code)?, shift))) else { return Vec::new() };
-    let held = [(shift, meta::SHIFT_ON), (mods.ctrl, meta::CTRL_ON), (mods.alt, meta::ALT_ON), (mods.meta, meta::META_ON)];
-    let state = held.into_iter().filter(|(on, _)| *on).fold(0, |all, (_, bit)| all | bit);
+    let Some((key, state)) = shortcut_key(ch, &mods) else { return Vec::new() };
     [true, false].into_iter().flat_map(|down| keycode(Keycode(key), down, state)).collect()
 }
 

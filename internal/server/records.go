@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -283,7 +284,7 @@ func (s *Store) DevicesFor(user string) ([]proto.Device, map[string]*ProxiedReco
 	list := []proto.Device{}
 	for id, d := range s.Hosts {
 		if d.Owner == user {
-			list = append(list, proto.Device{ID: id, Host: id, Name: d.Name, OS: d.OS, Form: hostForm(d.OS), Access: proto.AccessNative,
+			list = append(list, proto.Device{ID: id, Host: id, Name: d.Name, OS: d.OS, Form: cmp.Or(d.Form, proto.FormComputer), Access: proto.AccessNative,
 				Link: s.linkViewLocked(id), AutoEnable: d.AutoEnable, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus, AI: switchView(d.Switch)})
 		}
 	}
@@ -294,14 +295,6 @@ func (s *Store) DevicesFor(user string) ([]proto.Device, map[string]*ProxiedReco
 		}
 	}
 	return list, proxied
-}
-
-// hostForm is the form of a host's own device: the Android app's is a phone.
-func hostForm(os string) string {
-	if os == "android" {
-		return proto.FormPhone
-	}
-	return proto.FormComputer
 }
 
 func (s *Store) Touch(device string) error {
@@ -315,16 +308,16 @@ func (s *Store) Touch(device string) error {
 	return nil
 }
 
-// SetHostHello keeps the reported versions and AI tools, saving when they change.
-func (s *Store) SetHostHello(device string, version int, app string, tools []string) error {
+// SetHostHello keeps the reported versions, form and AI tools, saving when they change.
+func (s *Store) SetHostHello(device string, version int, app, form string, tools []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := s.Hosts[device]
-	if d == nil || (d.Version == version && d.App == app && slices.Equal(d.Tools, tools)) {
+	if d == nil || (d.Version == version && d.App == app && d.Form == form && slices.Equal(d.Tools, tools)) {
 		return nil
 	}
 	next := *d
-	next.Version, next.App, next.Tools = version, app, slices.Clone(tools)
+	next.Version, next.App, next.Form, next.Tools = version, app, form, slices.Clone(tools)
 	return s.commitLocked(func() { s.Hosts[device] = &next })
 }
 

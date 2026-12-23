@@ -1,4 +1,4 @@
-//! What the workspaces of devices reached over ADB and WebDriverAgent share: a phone's one
+//! What the workspaces of phones share (over ADB, over WebDriverAgent, and the Android app's own): a phone's one
 //! window, its element tree and log in the shapes a computer's have, and the requests a phone
 //! refuses.
 
@@ -32,10 +32,29 @@ pub fn ui_failed(element: &str, e: UiError) -> WorkError {
 /// typed over what it holds.
 pub fn check_action(element: &str, action: UiAction, value: Option<&str>) -> Result<(), WorkError> {
     match action {
-        UiAction::SetValue if value.is_none() => Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it.")),
         UiAction::Expand | UiAction::Collapse => Err(ui_failed(element, UiError::Unsupported)),
-        _ => Ok(()),
+        _ => check_value(action, value),
     }
+}
+
+/// `set_value` comes with the text to set.
+pub fn check_value(action: UiAction, value: Option<&str>) -> Result<(), WorkError> {
+    if action == UiAction::SetValue && value.is_none() {
+        return Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it."));
+    }
+    Ok(())
+}
+
+/// What `device_info` says of a phone beyond a computer's facts: the system's version, the battery
+/// (percent, plugged in) and the storage (total and free bytes). What it does not have or did not
+/// answer is left out.
+pub fn facts(version: Option<String>, battery: Option<(u8, bool)>, storage: Option<(u64, u64)>) -> serde_json::Map<String, serde_json::Value> {
+    let facts = [
+        ("system_version", version.map(|v| json!(v))),
+        ("battery", battery.map(|(percent, plugged)| json!({ "percent": percent, "plugged_in": plugged }))),
+        ("storage", storage.map(|(total, free)| json!({ "total_bytes": total, "free_bytes": free }))),
+    ];
+    facts.into_iter().filter_map(|(name, value)| Some((name.to_string(), value?))).collect()
 }
 
 /// The answer of `logs`: the lines that contain `filter`, in any case.

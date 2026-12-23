@@ -22,6 +22,15 @@ class TextEditTest {
     }
 
     @Test
+    fun theCursorMovesByWholeCharactersAndToTheEndsOfASelection() {
+        fun moves(text: String, start: Int, end: Int) = TextEdit(text, start, end).let { it.left() to it.right() }
+        assertEquals(1 to 4, moves("a\uD83D\uDE00b", 3, 3))
+        assertEquals(0 to 3, moves("a\uD83D\uDE00b", 1, 1))
+        assertEquals(1 to 2, moves("abc", 1, 2))
+        assertEquals(0 to 0, moves("", 0, 0))
+    }
+
+    @Test
     fun anUnreportedSelectionPutsTheCursorAtTheEnd() {
         assertEquals(TextEdit("abc", 3, 3), TextEdit.clamped("abc", -1, -1))
         assertEquals(TextEdit("abc", 1, 2), TextEdit.clamped("abc", 2, 1))

@@ -84,7 +84,7 @@ class HostService : Service() {
     }
 
     private fun runHost() {
-        var failures = 0
+        val backoff = Backoff(BACKOFF_MS, MAX_BACKOFF_MS, HEALTHY_MS)
         while (wanted) {
             val started = SystemClock.elapsedRealtime()
             try {
@@ -94,10 +94,9 @@ class HostService : Service() {
                 Log.w(TAG, "host program", e)
             }
             if (!wanted) break
-            failures = if (SystemClock.elapsedRealtime() - started > HEALTHY_MS) 1 else failures + 1
             update(HostState(running = true, online = false, problem = getString(R.string.status_restarting)))
             try {
-                Thread.sleep(minOf(MAX_BACKOFF_MS, BACKOFF_MS shl minOf(failures, 6)))
+                Thread.sleep(backoff.next(SystemClock.elapsedRealtime() - started))
             } catch (_: InterruptedException) {
                 break
             }
@@ -191,9 +190,8 @@ class HostService : Service() {
         private const val EXTRA_RESULT = "result"
         private const val EXTRA_DATA = "data"
         private const val STOP_WAIT_S = 3L
-        private const val BACKOFF_MS = 500L
+        private const val BACKOFF_MS = 1_000L
         private const val MAX_BACKOFF_MS = 30_000L
-        /** A run this long was not a failure to start: the next pause starts short again. */
         private const val HEALTHY_MS = 60_000L
 
         private val state = MutableStateFlow(HostState())

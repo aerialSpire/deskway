@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::types::{AiAction, AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Level, LinkUse, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
+use super::types::{AiAction, AiState, AnswerAuth, DiskUsage, Display, Form, Holder, IceCandidate, IceServer, Level, LinkUse, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
 use super::wire_enum;
 
 wire_enum! {
@@ -17,6 +17,8 @@ wire_enum! {
             "app" app: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "machine" machine: Option<Machine>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "form" form: Option<Form>,
         },
         "status" => Status {
             "displays" displays: Vec<Display>,

@@ -6,18 +6,19 @@
 #
 #   android/build-host.sh [debug|release] [abi...]     abi: arm64-v8a x86_64 (default: both)
 #
-# Needs ANDROID_NDK_HOME (or ANDROID_HOME/ANDROID_SDK_ROOT with ndk/<NDK_VERSION>), and Rust
-# $TOOLCHAIN with the Android targets (rustup +1.95.0 target add aarch64-linux-android
-# x86_64-linux-android). OpenSSL is built from source by the openssl-src crate (native-tls
+# Needs ANDROID_NDK_HOME (or ANDROID_HOME/ANDROID_SDK_ROOT with ndk/<NDK_VERSION>), and the Rust
+# version Cargo.toml names (rust-version) with the Android targets (rustup +<version> target add
+# aarch64-linux-android x86_64-linux-android). OpenSSL is built from source by the openssl-src crate (native-tls
 # "vendored"), which needs perl and make.
 set -euo pipefail
 
 NDK_VERSION=28.1.13356709
 API=30
-TOOLCHAIN=+1.95.0
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
+rust="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' "$root/Cargo.toml")"
+[ -n "$rust" ] || { echo "no rust-version in $root/Cargo.toml" >&2; exit 1; }
 profile="${1:-debug}"
 case "$profile" in debug|release) shift || true ;; *) profile=debug ;; esac
 abis=("$@")
@@ -48,7 +49,7 @@ for abi in "${abis[@]}"; do
   export "RANLIB_${lower}=$bin/llvm-ranlib"
   flags=()
   [ "$profile" = release ] && flags=(--release)
-  (cd "$root" && cargo $TOOLCHAIN build -p deskway-host --target "$target" ${flags[@]+"${flags[@]}"})
+  (cd "$root" && cargo "+$rust.0" build --locked -p deskway-host --target "$target" ${flags[@]+"${flags[@]}"})
   out="$here/app/src/main/jniLibs/$abi"
   mkdir -p "$out"
   cp "$root/target/$target/$profile/deskway-host" "$out/libdeskway_host.so"

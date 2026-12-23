@@ -93,10 +93,12 @@ fn carry_out(queue: &Queue, conn: &Arc<Connection>, events: &Sender<PlatformEven
                 }
             }
             Work::Done(id) => {
-                if queue.done(&session) {
+                let _ = events.send(if queue.done(&session) {
                     std::thread::sleep(SETTLE);
-                    let _ = events.send(PlatformEvent::InputDone { id });
-                }
+                    PlatformEvent::InputDone { id }
+                } else {
+                    PlatformEvent::InputFailed { id }
+                });
             }
         }
     }
@@ -253,7 +255,7 @@ mod tests {
     fn answer(events: &Receiver<PlatformEvent>, wait: Duration) -> Option<PlatformEvent> {
         let deadline = Instant::now() + wait;
         std::iter::from_fn(|| events.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok())
-            .find(|e| matches!(e, PlatformEvent::InputDone { .. } | PlatformEvent::Snapshot { .. } | PlatformEvent::SnapshotFailed { .. }))
+            .find(|e| matches!(e, PlatformEvent::InputDone { .. } | PlatformEvent::InputFailed { .. } | PlatformEvent::Snapshot { .. } | PlatformEvent::SnapshotFailed { .. }))
     }
 
     /// Whether the next answer says that what was sent before `id` is done.
@@ -354,7 +356,8 @@ mod tests {
         screen.text("ai", "hello".into());
         screen.input_done("ai", "1".into());
         Platform::snapshot(&screen, "2".into(), None, 100);
-        assert_eq!(answer(&received, Duration::from_secs(10)), Some(PlatformEvent::SnapshotFailed { id: "2".into() }));
-        assert_eq!(answer(&received, SETTLE * 2), None);
+        let mut failed: Vec<_> = (0..2).map(|_| answer(&received, Duration::from_secs(10)).unwrap()).collect();
+        failed.sort_by_key(|e| matches!(e, PlatformEvent::SnapshotFailed { .. }));
+        assert_eq!(failed, [PlatformEvent::InputFailed { id: "1".into() }, PlatformEvent::SnapshotFailed { id: "2".into() }]);
     }
 }

@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SignInScreen(defaultName: String, onSignedIn: () -> Unit) {
     val context = LocalContext.current
+    val failed = stringResource(R.string.sign_in_failed)
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
@@ -89,7 +90,7 @@ fun SignInScreen(defaultName: String, onSignedIn: () -> Unit) {
                             password = ""
                             onSignedIn()
                         } else {
-                            error = HostProgram.reason(result).ifEmpty { context.getString(R.string.sign_in_failed) }
+                            error = HostProgram.reason(result).ifEmpty { failed }
                         }
                     }
                 },

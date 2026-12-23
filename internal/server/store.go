@@ -59,6 +59,8 @@ type HostRecord struct {
 	Version int `json:"version,omitempty"`
 	// App is the last reported version of the host program.
 	App string `json:"app,omitempty"`
+	// Form is the kind of device the host last said it runs on; empty: a computer.
+	Form string `json:"form,omitempty"`
 }
 
 // DeviceSwitch is the state the latest signed device switch set (proto.UpdateSwitch): who may

@@ -41,7 +41,7 @@ impl Router {
             PlatformEvent::Capturing { .. } | PlatformEvent::Desktop(_) => (true, true),
             PlatformEvent::Thumbnail { .. } | PlatformEvent::DisplaysChanged(_) | PlatformEvent::TransferNote(_) => (false, true),
             // Answers: handed over in `route`, before this is asked.
-            PlatformEvent::Snapshot { .. } | PlatformEvent::SnapshotFailed { .. } | PlatformEvent::InputDone { .. } | PlatformEvent::ServerRootSynced { .. } => (false, false),
+            PlatformEvent::Snapshot { .. } | PlatformEvent::SnapshotFailed { .. } | PlatformEvent::InputDone { .. } | PlatformEvent::InputFailed { .. } | PlatformEvent::ServerRootSynced { .. } => (false, false),
         }
     }
 

@@ -40,7 +40,7 @@ pub(super) fn desk_params(desktop: &Arc<VirtualDesktop>) -> DesktopParams {
     let desktop = desktop.clone();
     DesktopParams {
         // An AI client's work keeps nothing awake here: see `keep_awake`.
-        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, tools: Some(SCREEN_TOOLS) },
+        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, tools: Some(SCREEN_TOOLS), form: None },
         platform,
         events: platform_events,
         can_host: Box::new(move || desktop.can_host()),

@@ -21,20 +21,37 @@ class EncoderTest {
     }
 
     @Test
-    fun theFirstFrameAndEveryKeyFrameAskedForStartTheStream() {
+    fun theFirstFrameAndEveryKeyFrameAskedForStartTheStream() = encoding { encoder, frames ->
+        val first = frames.poll(10, TimeUnit.SECONDS)
+        assertNotNull("a first frame", first)
+        assertTrue("the first frame is a key frame with SPS and PPS", first!!.key && startsStream(first.data))
+        Thread.sleep(500)
+        frames.clear()
+        encoder.requestKeyframe()
+        val key = generateSequence { frames.poll(5, TimeUnit.SECONDS) }.take(60).firstOrNull { it.key }
+        assertNotNull("a key frame after the request", key)
+        assertTrue("it carries SPS and PPS", startsStream(key!!.data))
+    }
+
+    /** The screen changes all the time here. */
+    @Test
+    fun nothingIsEncodedWhileHeldAndTheScreenIsAfterwards() = encoding { encoder, frames ->
+        assertNotNull("a first frame", frames.poll(10, TimeUnit.SECONDS))
+        encoder.hold(true)
+        // What it had begun comes first; then it only repeats the last picture, in a few bytes.
+        fun picture(waitMs: Long): AccessUnits.Frame? = generateSequence { frames.poll(waitMs, TimeUnit.MILLISECONDS) }.firstOrNull { it.data.size > 200 }
+        val begun = generateSequence { picture(1_000) }.take(60).count()
+        assertTrue("pictures go on while held", begun < 60)
+        encoder.hold(false)
+        repeat(10) { assertNotNull("picture $it afterwards", picture(5_000)) }
+    }
+
+    private fun encoding(test: (ScreenEncoder, LinkedBlockingQueue<AccessUnits.Frame>) -> Unit) {
         val frames = LinkedBlockingQueue<AccessUnits.Frame>()
-        val encoder = ScreenEncoder(TestScreen(InstrumentationRegistry.getInstrumentation().targetContext), frames::put)
+        val encoder = ScreenEncoder(TestScreen(InstrumentationRegistry.getInstrumentation().targetContext), frames::put) { throw AssertionError("the encoder failed") }
         encoder.start(Size(720, 1280), 30, 1_000_000)
         try {
-            val first = frames.poll(10, TimeUnit.SECONDS)
-            assertNotNull("a first frame", first)
-            assertTrue("the first frame is a key frame with SPS and PPS", first!!.key && startsStream(first.data))
-            Thread.sleep(500)
-            frames.clear()
-            encoder.requestKeyframe()
-            val key = generateSequence { frames.poll(5, TimeUnit.SECONDS) }.take(60).firstOrNull { it.key }
-            assertNotNull("a key frame after the request", key)
-            assertTrue("it carries SPS and PPS", startsStream(key!!.data))
+            test(encoder, frames)
         } finally {
             encoder.stop()
         }

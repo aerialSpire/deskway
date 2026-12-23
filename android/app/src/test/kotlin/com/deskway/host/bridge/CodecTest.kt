@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The app's side of android/bridge-contract.json, which the host's side is tested against too. */
@@ -16,22 +17,26 @@ class CodecTest {
     @Test
     fun everyHostLineDecodes() {
         val decoded = lines("host").map { Codec.decode(it.toString()) }
-        assertEquals(HostMessage.Status(false, "Cannot reach the server"), decoded[1])
-        assertEquals(HostMessage.VideoStart(720, 1600, 30, 2_000_000), decoded[2])
-        assertEquals(HostMessage.Touch(TouchAction.DOWN, 0.25, 0.75), decoded[7])
-        assertEquals(HostMessage.Text("你好, hello"), decoded[9])
-        assertEquals(HostMessage.Key(31, 4096), decoded[10])
-        assertEquals(HostMessage.Act("u1", 1, "set_value", "Wi-Fi"), decoded[13])
-        assertEquals(HostMessage.Clipboard("c1", "复制 copy"), decoded[15])
-        assertEquals(HostMessage.Launch("l1", "com.android.settings"), decoded[17])
-        assertEquals(20, decoded.map { it::class }.toSet().size)
+        for (want in listOf(
+            HostMessage.Status(false, "Cannot reach the server"),
+            HostMessage.VideoStart(720, 1600, 30, 2_000_000, behind = false),
+            HostMessage.NetworkBehind(true),
+            HostMessage.Touch(false, listOf(Finger(0, 0.25, 0.75), Finger(256, 0.5, 0.5))),
+            HostMessage.Text(true, "你好, hello"),
+            HostMessage.Key(true, 31, 4096),
+            HostMessage.Done(true, "d1"),
+            HostMessage.Act("u1", 7, 1, "set_value", "Wi-Fi"),
+            HostMessage.Clipboard("c1", "复制 copy"),
+            HostMessage.Launch("l1", "com.android.settings"),
+        )) assertTrue("$want in $decoded", want in decoded)
+        assertEquals(22, decoded.map { it::class }.toSet().size)
     }
 
     @Test
     fun everyAppMessageEncodesAsItsLine() {
         val messages = listOf(
-            AppMessage.Hello(VERSION, "Pixel 9", 35, 42),
-            AppMessage.State(accessibility = true, projection = false, notifications = true, width = 1080, height = 2400),
+            AppMessage.Hello(VERSION, "Pixel 9", 35, Form.PHONE, 42),
+            AppMessage.State(accessibility = true, projection = false, notifications = true, locked = false, width = 1080, height = 2400),
             AppMessage.Capture(720, 1600),
             AppMessage.CaptureEnded,
             AppMessage.Frame(true, byteArrayOf(0, 0, 0, 1, 0x67, 0x42, 0, 0)),
@@ -39,7 +44,7 @@ class CodecTest {
             AppMessage.Failed("s2", Failure.PROTECTED),
             AppMessage.Failed("u2", Failure.GONE),
             AppMessage.Done("d1"),
-            AppMessage.Tree("t1", listOf(
+            AppMessage.Tree("t1", 7, listOf(
                 UiNode(0, "android.widget.FrameLayout", null, null, intArrayOf(0, 0, 1080, 2400), clickable = false, editable = false, enabled = true, focused = false),
                 UiNode(1, "android.widget.EditText", "Search", "Search box", intArrayOf(40, 200, 1040, 320), clickable = true, editable = true, enabled = true, focused = true),
             )),
@@ -49,6 +54,8 @@ class CodecTest {
                 NotificationEntry("0|com.example|1|null|10123", "com.example", "Ana", "Lunch?", 1766448000000, replyable = true),
                 NotificationEntry("0|com.android.systemui|2|null|1000", "com.android.systemui", null, null, 1766448000001, replyable = false),
             )),
+            AppMessage.Device("i1", DeviceStatus("16", 83, pluggedIn = true, storageFree = 52428800000, storageTotal = 118111600640)),
+            AppMessage.Device("i2", DeviceStatus("16", null, pluggedIn = true, storageFree = 1, storageTotal = 2)),
             AppMessage.Stop,
         )
         val expected = lines("app")
@@ -58,7 +65,7 @@ class CodecTest {
 
     @Test
     fun refusesWhatIsNotAMessage() {
-        for (bad in listOf("not json", """{"t":"nope"}""", """{"t":"touch","action":"press","x":0,"y":0}""", """{"t":"snapshot","id":"s"}""")) {
+        for (bad in listOf("not json", """{"t":"nope"}""", """{"t":"touch","ai":false}""", """{"t":"snapshot","id":"s"}""")) {
             assertThrows(bad, BridgeFormatException::class.java) { Codec.decode(bad) }
         }
     }

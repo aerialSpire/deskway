@@ -39,11 +39,20 @@ fun encoderLevel(): Int = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInf
 /**
  * H.264 from a [ScreenSource] through MediaCodec. Key frames come only when asked for; on a
  * still screen the last frame is repeated now and then so that a request is answered.
+ * [onFailed] hears, on the codec's thread, that a running encoder failed: it gives no more frames.
  */
-class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessUnits.Frame) -> Unit) {
-    /** A running codec and the thread its callbacks run on, where it is also released. */
-    private class Running(val codec: MediaCodec, val thread: HandlerThread) {
+class ScreenEncoder(
+    private val source: ScreenSource,
+    private val sink: (AccessUnits.Frame) -> Unit,
+    private val onFailed: (ScreenEncoder) -> Unit,
+) {
+    /** A running codec with its input, and the thread its callbacks run on, where it is also released. */
+    private class Running(val codec: MediaCodec, val thread: HandlerThread, val size: Size) {
         val handler = Handler(thread.looper)
+        var surface: Surface? = null
+
+        /** The source is not shown on [surface]: nothing is encoded. */
+        var held = true
 
         /** Set on [thread] when the codec is released: callbacks still queued do nothing. */
         var released = false
@@ -51,9 +60,12 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
 
     private var running: Running? = null
 
-    /** Starts encoding at [size] (the host chose it, `video::size`). A running encoder is replaced. */
+    /**
+     * Starts encoding at [size] (the host chose it, `video::size`), or with [hold] once it is no
+     * longer held. A running encoder is replaced.
+     */
     @Synchronized
-    fun start(size: Size, fps: Int, bitrate: Int) {
+    fun start(size: Size, fps: Int, bitrate: Int, hold: Boolean = false) {
         stop()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -63,7 +75,7 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_AFTER_US)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline)
         }
-        val run = Running(MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC), HandlerThread("encoder").also { it.start() })
+        val run = Running(MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC), HandlerThread("encoder").also { it.start() }, size)
         val units = AccessUnits()
         run.codec.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {}
@@ -84,30 +96,50 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
 
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
                 Log.w(TAG, "encoder failed", e)
+                if (!run.released) onFailed(this@ScreenEncoder)
             }
 
             override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {}
         }, run.handler)
         try {
             run.codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val surface = run.codec.createInputSurface()
+            run.surface = run.codec.createInputSurface()
             run.codec.start()
-            source.attach(surface, size)
+            running = run
+            hold(hold)
         } catch (e: Exception) {
+            running = null
             release(run)
             throw e
         }
-        running = run
+    }
+
+    /**
+     * Takes the screen away from the encoder, or shows it again, which encodes it as it is then:
+     * frames skipped by the codec alone would leave a screen that went still out of date.
+     */
+    @Synchronized
+    fun hold(on: Boolean) {
+        val run = running ?: return
+        val surface = run.surface ?: return
+        if (run.held == on) return
+        if (on) source.detach() else source.attach(surface, run.size)
+        run.held = on
     }
 
     @Synchronized
-    fun requestKeyframe() {
-        running?.codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-    }
+    fun requestKeyframe() = tell(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
 
     @Synchronized
-    fun setBitrate(bps: Int) {
-        running?.codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps.coerceAtLeast(MIN_BITRATE)) })
+    fun setBitrate(bps: Int) = tell(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps.coerceAtLeast(MIN_BITRATE))
+
+    private fun tell(parameter: String, value: Int) {
+        try {
+            running?.codec?.setParameters(Bundle().apply { putInt(parameter, value) })
+        } catch (e: IllegalStateException) {
+            // It failed: [onFailed] says so.
+            Log.w(TAG, "encoder no longer takes $parameter", e)
+        }
     }
 
     /** Stops encoding and releases the encoder; nothing is captured until the next [start]. */
@@ -115,7 +147,7 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
     fun stop() {
         val run = running ?: return
         running = null
-        source.detach()
+        if (!run.held) source.detach()
         release(run)
     }
 
@@ -131,6 +163,7 @@ class ScreenEncoder(private val source: ScreenSource, private val sink: (AccessU
                 Log.w(TAG, "encoder stop", e)
             }
             run.codec.release()
+            run.surface?.release()
             done.countDown()
         }
         done.await(RELEASE_WAIT_S, TimeUnit.SECONDS)

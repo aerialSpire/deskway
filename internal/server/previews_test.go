@@ -69,7 +69,7 @@ func TestVitalsLiveOnTheHostConnectionAndAppIsSaved(t *testing.T) {
 		s.clients[client] = true
 	}
 	machine := &proto.Machine{CPU: "Model", Cores: 4, Threads: 8, Memory: 16_000_000_000}
-	hello := proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapVitals}, App: "0.1.3", Machine: machine}
+	hello := proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapVitals}, App: "0.1.3", Machine: machine, Form: proto.FormTablet}
 	s.fromHost(host, hello, func() {})
 	if req := one(t, host); req.Type != proto.TypeThumbs || !req.Vitals {
 		t.Fatalf("preview request: %+v", req)
@@ -102,7 +102,7 @@ func TestVitalsLiveOnTheHostConnectionAndAppIsSaved(t *testing.T) {
 	s.fromHost(host, report, nil)
 	nothing(t, viewer)
 	offline := s.deviceList(viewer)[0]
-	if offline.Online || offline.Version != proto.Version || offline.App != "0.1.3" || offline.Vitals != nil {
+	if offline.Online || offline.Version != proto.Version || offline.App != "0.1.3" || offline.Form != proto.FormTablet || offline.Vitals != nil {
 		t.Fatalf("offline device: %+v", offline)
 	}
 	raw, err := os.ReadFile(f.data)

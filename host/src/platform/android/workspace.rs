@@ -12,13 +12,12 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::bridge::{AppMessage, Failure, HostMessage, UiNode};
-use crate::workspace::apps::{App, Window};
-use crate::workspace::elements::{failed as ui_failed, Budget, Node, UiError};
+use crate::devices::workspace as phone;
+use crate::workspace::apps::App;
+use crate::workspace::elements::{Budget, Node, UiError};
 use crate::workspace::mobile::NotificationAction;
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op, UiAction, WorkError, Workspace};
 
-/// The phone has one window as far as AI tools go: the app in front.
-const WINDOW: u64 = 1;
 /// How long a request waits for the app: an element tree of a busy screen takes a while.
 const ANSWER_WAIT: Duration = Duration::from_secs(15);
 
@@ -53,7 +52,7 @@ impl Requests {
     pub fn answer(&self, message: AppMessage) -> Option<AppMessage> {
         let id = match &message {
             AppMessage::Failed { id, .. } | AppMessage::Done { id } | AppMessage::Tree { id, .. } | AppMessage::Front { id, .. }
-            | AppMessage::Apps { id, .. } | AppMessage::Notifications { id, .. } => id,
+            | AppMessage::Apps { id, .. } | AppMessage::Notifications { id, .. } | AppMessage::Device { id, .. } => id,
             _ => return Some(message),
         };
         let Some(asker) = self.pending.lock().unwrap().remove(id) else { return Some(message) };
@@ -100,29 +99,26 @@ impl AppWorkspace {
             other => return Err(unexpected(other)),
         };
         let (w, h) = *self.screen.lock().unwrap();
-        Ok(json!([Window { id: WINDOW, title: app.clone(), app, pid: 0, x: 0, y: 0, w: w as i32, h: h as i32, minimized: false, maximized: true, focused: true }]))
+        phone::windows(app.clone(), app, 0, (w as i32, h as i32))
     }
 
     fn ui_tree(&self, depth: u32, max_nodes: usize) -> Answer {
-        let nodes = match self.requests.ask(|id| HostMessage::Tree { id })? {
-            AppMessage::Tree { nodes, .. } => nodes,
+        let (number, nodes) = match self.requests.ask(|id| HostMessage::Tree { id })? {
+            AppMessage::Tree { tree, nodes, .. } => (tree, nodes),
             other => return Err(unexpected(other)),
         };
-        let mut budget = Budget::new(depth.clamp(1, 30), max_nodes.clamp(10, 2000));
-        let root = Node { id: "root".into(), role: "screen".into(), children: tree(&nodes, &mut budget), ..Node::default() };
-        Ok(json!({ "window": WINDOW, "root": root, "truncated": budget.truncated }))
+        phone::ui_tree(depth, max_nodes, |budget| tree(number, &nodes, budget))
     }
 
     fn ui_act(&self, element: &str, action: UiAction, value: Option<String>) -> Answer {
-        if action == UiAction::SetValue && value.is_none() {
-            return Err(WorkError::new(Code::InvalidArgs, "set_value needs value", "Pass the text to put in it."));
-        }
-        let node = element.parse::<u32>().map_err(|_| ui_failed(WINDOW, element, UiError::NoElement))?;
-        match self.requests.ask(|id| HostMessage::Act { id, node, action, value }) {
+        phone::check_value(action, value.as_deref())?;
+        let named = element.split_once('.').and_then(|(tree, node)| Some((tree.parse().ok()?, node.parse().ok()?)));
+        let (tree, node) = named.ok_or_else(|| phone::ui_failed(element, UiError::NoElement))?;
+        match self.requests.ask(|id| HostMessage::Act { id, tree, node, action, value }) {
             Ok(AppMessage::Done { .. }) => Ok(json!({ "done": action, "element": element })),
             Ok(other) => Err(unexpected(other)),
-            Err(e) if e.code == Code::NotFound => Err(ui_failed(WINDOW, element, UiError::NoElement)),
-            Err(e) if e.code == Code::Failed => Err(ui_failed(WINDOW, element, UiError::Unsupported)),
+            Err(e) if e.code == Code::NotFound => Err(phone::ui_failed(element, UiError::NoElement)),
+            Err(e) if e.code == Code::Failed => Err(phone::ui_failed(element, UiError::Unsupported)),
             Err(e) => Err(e),
         }
     }
@@ -146,6 +142,11 @@ impl AppWorkspace {
 impl Workspace for AppWorkspace {
     fn call(&self, op: Op) -> Answer {
         self.local.call(op)
+    }
+
+    fn facts(&self) -> serde_json::Map<String, serde_json::Value> {
+        let Ok(AppMessage::Device { status: s, .. }) = self.requests.ask(|id| HostMessage::Device { id }) else { return Default::default() };
+        phone::facts(Some(s.android), s.battery.map(|percent| (percent, s.plugged_in)), Some((s.storage_total, s.storage_free)))
     }
 
     fn desktop(&self, op: DesktopOp) -> Answer {
@@ -176,10 +177,10 @@ impl Workspace for AppWorkspace {
 }
 
 /// The elements as `ui_tree` answers them: the app's list is depth first with each element's
-/// depth (0 for a window's root); an element's id is its place in that list, which `Act` takes.
-/// Elements past the budget are left out with what is under them.
-fn tree(nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
-    fn level(nodes: &[UiNode], at: &mut usize, depth: u32, budget: &mut Budget) -> Vec<Node> {
+/// depth (0 for a window's root); an element's id is the tree's `number` and its place in that
+/// list, which `Act` takes. Elements past the budget are left out with what is under them.
+fn tree(number: u32, nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
+    fn level(number: u32, nodes: &[UiNode], at: &mut usize, depth: u32, budget: &mut Budget) -> Vec<Node> {
         let mut out = Vec::new();
         while let Some(n) = nodes.get(*at).filter(|n| n.depth == depth) {
             let id = *at;
@@ -193,10 +194,10 @@ fn tree(nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
                 }
                 continue;
             }
-            let children = level(nodes, at, depth + 1, budget);
+            let children = level(number, nodes, at, depth + 1, budget);
             let [left, top, right, bottom] = n.bounds;
             out.push(Node {
-                id: id.to_string(),
+                id: format!("{number}.{id}"),
                 role: n.class.rsplit('.').next().unwrap_or(&n.class).to_string(),
                 name: n.text.clone().filter(|t| !t.is_empty()).or_else(|| n.desc.clone()).unwrap_or_default(),
                 value: None,
@@ -211,7 +212,7 @@ fn tree(nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
     while at < nodes.len() {
         let before = at;
         let depth = nodes[at].depth;
-        roots.extend(level(nodes, &mut at, depth, budget));
+        roots.extend(level(number, nodes, &mut at, depth, budget));
         // A list that does not start at its shallowest depth still ends.
         if at == before {
             at += 1;
@@ -223,6 +224,7 @@ fn tree(nodes: &[UiNode], budget: &mut Budget) -> Vec<Node> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::bridge::DeviceStatus;
 
     fn n(depth: u32, class: &str, text: &str) -> UiNode {
         UiNode {
@@ -232,23 +234,23 @@ mod tests {
     }
 
     #[test]
-    fn the_flat_list_becomes_a_tree_with_ids_by_place() {
+    fn the_flat_list_becomes_a_tree_with_ids_by_tree_and_place() {
         let nodes = [n(0, "android.widget.FrameLayout", ""), n(1, "android.widget.Button", "OK"), n(2, "x.Inner", "deep"), n(1, "android.widget.EditText", ""), n(0, "a.Root2", "")];
         let mut all = Budget::new(30, 2000);
-        let t = tree(&nodes, &mut all);
-        assert_eq!(t.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["0", "4"]);
-        assert_eq!(t[0].children.iter().map(|c| (c.id.as_str(), c.role.as_str(), c.name.as_str())).collect::<Vec<_>>(), [("1", "Button", "OK"), ("3", "EditText", "described")]);
-        assert_eq!(t[0].children[0].children[0].id, "2");
+        let t = tree(3, &nodes, &mut all);
+        assert_eq!(t.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["3.0", "3.4"]);
+        assert_eq!(t[0].children.iter().map(|c| (c.id.as_str(), c.role.as_str(), c.name.as_str())).collect::<Vec<_>>(), [("3.1", "Button", "OK"), ("3.3", "EditText", "described")]);
+        assert_eq!(t[0].children[0].children[0].id, "3.2");
         assert_eq!((t[0].h, t[0].w), (50, 100));
         assert!(!all.truncated);
 
         let mut shallow = Budget::new(2, 2000);
-        let t = tree(&nodes, &mut shallow);
+        let t = tree(3, &nodes, &mut shallow);
         assert!(t[0].children[0].children.is_empty() && shallow.truncated, "deeper elements left out");
-        assert_eq!(t[1].id, "4", "the next root still has its own id");
+        assert_eq!(t[1].id, "3.4", "the next root still has its own id");
 
         let mut few = Budget::new(30, 2);
-        let t = tree(&nodes, &mut few);
+        let t = tree(3, &nodes, &mut few);
         assert_eq!((t.len(), t[0].children.len(), few.truncated), (1, 1, true));
     }
 
@@ -281,10 +283,11 @@ mod tests {
             for message in sent {
                 let answer = match message {
                     HostMessage::Front { id } => AppMessage::Front { id, package: Some("com.android.settings".into()) },
-                    HostMessage::Tree { id } => AppMessage::Tree { id, nodes: vec![n(0, "a.Frame", ""), n(1, "a.Button", "OK")] },
-                    HostMessage::Act { id, node: 1, .. } => AppMessage::Done { id },
-                    HostMessage::Act { id, node: 0, .. } => AppMessage::Failed { id, why: Failure::Failed },
+                    HostMessage::Tree { id } => AppMessage::Tree { id, tree: 5, nodes: vec![n(0, "a.Frame", ""), n(1, "a.Button", "OK")] },
+                    HostMessage::Act { id, tree: 5, node: 1, .. } => AppMessage::Done { id },
+                    HostMessage::Act { id, tree: 5, node: 0, .. } => AppMessage::Failed { id, why: Failure::Failed },
                     HostMessage::Act { id, .. } => AppMessage::Failed { id, why: Failure::Gone },
+                    HostMessage::Device { id } => AppMessage::Device { id, status: DeviceStatus { android: "16".into(), battery: None, plugged_in: true, storage_free: 1, storage_total: 2 } },
                     HostMessage::Notifications { id } => AppMessage::Failed { id, why: Failure::Unavailable },
                     HostMessage::Launch { id, package } if package == "a.b" => AppMessage::Done { id },
                     HostMessage::Launch { id, .. } => AppMessage::Failed { id, why: Failure::Failed },
@@ -299,10 +302,12 @@ mod tests {
         let tree = ws.desktop(DesktopOp::UiTree { window: 1, depth: 10, max_nodes: 100 }).unwrap();
         assert_eq!(tree["root"]["children"][0]["children"][0]["name"], "OK");
         let act = |element: &str| ws.desktop(DesktopOp::UiAct { window: 1, element: element.into(), action: UiAction::Invoke, value: None });
-        assert_eq!(act("1").unwrap()["element"], "1");
-        assert_eq!(act("0").unwrap_err().code, Code::InvalidArgs, "an element that does not take the action");
-        assert_eq!(act("7").unwrap_err().code, Code::NotFound, "an element the app no longer has");
-        assert_eq!(act("root").unwrap_err().code, Code::NotFound);
+        assert_eq!(act("5.1").unwrap()["element"], "5.1");
+        assert_eq!(act("5.0").unwrap_err().code, Code::InvalidArgs, "an element that does not take the action");
+        for gone in ["5.7", "4.1", "1", "root"] {
+            assert_eq!(act(gone).unwrap_err().code, Code::NotFound, "{gone}: an element the app no longer has, of an earlier tree, or none");
+        }
+        assert_eq!(serde_json::Value::Object(ws.facts()), json!({ "system_version": "16", "storage": { "total_bytes": 2, "free_bytes": 1 } }), "no battery");
         assert_eq!(ws.desktop(DesktopOp::AppOpen { name: "a.b".into(), args: Vec::new() }).unwrap()["opened"], "a.b");
         assert_eq!(ws.desktop(DesktopOp::AppOpen { name: "x.y".into(), args: Vec::new() }).unwrap_err().code, Code::NotFound);
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::List, key: None, text: None }).unwrap_err().code, Code::Denied, "notification access off");

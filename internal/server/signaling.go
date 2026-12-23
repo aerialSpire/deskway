@@ -540,11 +540,14 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		if m.Machine != nil && len(m.Machine.CPU) > 256 {
 			m.Machine = nil
 		}
+		if !validProxiedForm(m.Form) {
+			m.Form = ""
+		}
 		first := c.version == 0
 		c.version = max(0, m.Version)
 		c.machine = m.Machine
 		c.caps = m.Caps[:min(len(m.Caps), 64)]
-		err := s.store.SetHostHello(c.deviceID, c.version, m.App, tools)
+		err := s.store.SetHostHello(c.deviceID, c.version, m.App, m.Form, tools)
 		if first {
 			s.requestPreviewLocked(c, time.Now())
 		}

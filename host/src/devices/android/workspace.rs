@@ -262,11 +262,11 @@ impl Workspace for AndroidWorkspace {
 
     /// What does not answer is left out.
     fn facts(&self) -> serde_json::Map<String, Value> {
-        let version = self.device.properties().ok().and_then(|p| Some(json!(p.android_version()?)));
-        let battery = self.device.battery().ok().map(|b| json!({ "percent": b.percent, "plugged_in": b.plugged }));
-        let storage = self.device.storage().ok().map(|s| json!({ "total_bytes": s.total_bytes, "free_bytes": s.free_bytes }));
-        [("system_version", version), ("battery", battery), ("storage", storage)].into_iter()
-            .filter_map(|(name, value)| Some((name.to_string(), value?))).collect()
+        phone::facts(
+            self.device.properties().ok().and_then(|p| Some(p.android_version()?.to_string())),
+            self.device.battery().ok().map(|b| (b.percent, b.plugged)),
+            self.device.storage().ok().map(|s| (s.total_bytes, s.free_bytes)),
+        )
     }
 
     fn desktop(&self, op: DesktopOp) -> Answer {

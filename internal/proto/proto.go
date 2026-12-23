@@ -322,6 +322,7 @@ type Msg struct {
 	Tools   []string     `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
 	App     string       `json:"app,omitempty"`     // host hello
 	Machine *Machine     `json:"machine,omitempty"` // host hello
+	Form    string       `json:"form,omitempty"`    // host hello: the kind of device it runs on; empty: a computer
 	Vitals  bool         `json:"vitals,omitempty"`  // thumbs: request load
 	CPU     *float64     `json:"cpu,omitempty"`     // vitals
 	Memory  *Usage       `json:"memory,omitempty"`  // vitals

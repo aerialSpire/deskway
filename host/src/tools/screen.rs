@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use wire::types::TouchPoint;
 
+use crate::platform::PlatformEvent;
 use crate::tools::{Ctx, Mark, Output, Shot};
 use crate::mcp::gate::{Granted, ToolError};
 
@@ -38,7 +39,7 @@ fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result
     let answer = ctx.replies.expect(&id);
     ctx.platform().snapshot(id.clone(), Some(display.id.clone()), max as u32);
     match answer.recv_timeout(WAIT) {
-        Ok(crate::platform::PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
+        Ok(PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
         _ => {
             ctx.replies.forget(&id);
             Err(ToolError::new("unavailable", "the screen could not be captured now", "Check device_info: a secure prompt or no display may be showing; try again."))
@@ -304,12 +305,14 @@ fn carried_out(ctx: &Ctx, playing: Duration) -> Result<(), ToolError> {
     let id = format!("{}-{}", ctx.session, wire::crypto::hex(&wire::crypto::random::<6>()));
     let answer = ctx.replies.expect(&id);
     ctx.platform().input_done(&ctx.session, id.clone());
-    if answer.recv_timeout(Duration::from_secs(5) + playing).is_err() {
-        ctx.replies.forget(&id);
-        ctx.platform().release_all(&ctx.session);
-        return Err(ToolError::new("unavailable", "the computer did not confirm the input", "Take a new screenshot to check what happened."));
-    }
-    Ok(())
+    let why = match answer.recv_timeout(Duration::from_secs(5) + playing) {
+        Ok(PlatformEvent::InputFailed { .. }) => "not all of the input could be carried out",
+        Ok(_) => return Ok(()),
+        Err(_) => "the computer did not confirm the input",
+    };
+    ctx.replies.forget(&id);
+    ctx.platform().release_all(&ctx.session);
+    Err(ToolError::new("unavailable", why, "Take a new screenshot to check what happened."))
 }
 
 pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {

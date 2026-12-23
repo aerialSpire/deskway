@@ -782,6 +782,7 @@ mod tests {
             PlatformEvent::Snapshot { id: "q1".into(), display: "1".into(), jpeg: Bytes(vec![0xff, 0xd8]), w: 1280, h: 720 },
             PlatformEvent::SnapshotFailed { id: "q2".into() },
             PlatformEvent::InputDone { id: "q3".into() },
+            PlatformEvent::InputFailed { id: "q4".into() },
             PlatformEvent::ServerRootSynced { error: Some("certificate store access denied".into()) },
         ];
         let seen: std::collections::BTreeSet<usize> = events
@@ -795,10 +796,10 @@ mod tests {
                 PlatformEvent::ClipboardRender { .. } => 14, PlatformEvent::ClipboardData { .. } => 15, PlatformEvent::ClipboardFailed { .. } => 16,
                 PlatformEvent::ClipboardAnnounced { .. } => 17, PlatformEvent::Snapshot { .. } => 18, PlatformEvent::SnapshotFailed { .. } => 19,
                 PlatformEvent::InputDone { .. } => 20, PlatformEvent::ServerRootSynced { .. } => 21, PlatformEvent::Audio { .. } => 22,
-                PlatformEvent::CaptureUpdate { .. } => 23,
+                PlatformEvent::CaptureUpdate { .. } => 23, PlatformEvent::InputFailed { .. } => 24,
             })
             .collect();
-        assert_eq!(seen.len(), 24);
+        assert_eq!(seen.len(), 25);
         events.iter().for_each(round_trip);
     }
 

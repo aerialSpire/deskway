@@ -18,6 +18,7 @@ $ErrorActionPreference = 'Stop'
 $NdkVersion = '28.1.13356709'
 $Api = 30
 $Root = Split-Path $PSScriptRoot -Parent
+$Rust = (Select-String -Path (Join-Path $Root 'Cargo.toml') -Pattern '^rust-version = "(.*)"$').Matches[0].Groups[1].Value
 $Sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
 $Ndk = if ($env:ANDROID_NDK_HOME) { $env:ANDROID_NDK_HOME } else { Join-Path $Sdk "ndk/$NdkVersion" }
 if (-not (Test-Path $Ndk)) { throw "NDK not found at $Ndk (set ANDROID_NDK_HOME)" }
@@ -44,7 +45,7 @@ foreach ($a in $Abi) {
     Set-Item "env:CFLAGS_$Lower" "--target=$Target$Api"
     Set-Item "env:AR_$Lower" "$Bin/llvm-ar.exe"
     Set-Item "env:RANLIB_$Lower" "$Bin/llvm-ranlib.exe"
-    $Flags = @('build', '-p', 'deskway-host', '--target', $Target)
+    $Flags = @('build', '--locked', '-p', 'deskway-host', '--target', $Target)
     if ($Profile -eq 'release') { $Flags += '--release' }
     # OpenSSL's build paths under target/ outgrow the 260 characters make.exe can open: build
     # from a drive letter mapped to the repository for the time of the build (same files).
@@ -53,7 +54,7 @@ foreach ($a in $Abi) {
     if ($LASTEXITCODE -ne 0) { throw "cannot map $Drive to $Root" }
     Push-Location "$Drive\"
     try {
-        & cargo +1.95.0 @Flags
+        & cargo "+$Rust.0" @Flags
         if ($LASTEXITCODE -ne 0) { throw "cargo build for $Target failed" }
     } finally {
         Pop-Location

@@ -27,7 +27,7 @@ pub use workspace::{AppWorkspace, Requests};
 /// can do. Android lets no app read the clipboard from the background, quit another app or
 /// move windows, and installing apps or reading the system log needs ADB: those are left out.
 pub const TOOLS: &[&str] = &[
-    "device_info", "audit_read", "screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type",
+    "device_info", "audit_read", "screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type", "gesture",
     "run", "proc_start", "proc_write", "proc_read", "proc_kill", "proc_list",
     "fs_list", "fs_stat", "fs_read", "fs_write", "fs_hash", "fs_move", "fs_delete",
     "terminal_list", "terminal_read", "terminal_write", "clipboard_set", "tunnel",
@@ -63,7 +63,7 @@ mod phone {
             caps.extend([wire::caps::DESK, wire::caps::REPROBE]);
         }
         if allowed(ACCESSIBILITY) && !view_only {
-            caps.push(wire::caps::INPUT);
+            caps.extend([wire::caps::INPUT, wire::caps::TOUCH]);
         }
         caps.into_iter().map(String::from).collect()
     }
@@ -75,6 +75,7 @@ mod phone {
         pub requests: Arc<Requests>,
         pub workspace: Arc<AppWorkspace>,
         screen: Arc<Mutex<(u32, u32)>>,
+        form: wire::types::Form,
     }
 
     impl Phone {
@@ -88,6 +89,7 @@ mod phone {
                 workspace: Arc::new(AppWorkspace::new(requests.clone(), screen.clone())),
                 requests,
                 screen,
+                form: link.form,
             };
             (phone, events)
         }
@@ -95,7 +97,7 @@ mod phone {
         /// What desk sessions reach.
         pub fn desktop(&self, events: Receiver<PlatformEvent>) -> DesktopParams {
             DesktopParams {
-                features: DesktopFeatures { caps, ai_awake: |_| {}, tools: Some(TOOLS) },
+                features: DesktopFeatures { caps, ai_awake: |_| {}, tools: Some(TOOLS), form: Some(self.form) },
                 platform: self.device.clone(),
                 events,
                 // Without either, nothing on the screen can be seen or done.
@@ -108,10 +110,11 @@ mod phone {
         /// phone's (the app's Stop).
         pub fn receive(&self, message: AppMessage) -> Option<AppMessage> {
             let message = self.requests.answer(message).and_then(|m| self.device.receive(m))?;
-            if let AppMessage::State { accessibility, projection, w, h, .. } = &message {
+            if let AppMessage::State { accessibility, projection, locked, w, h, .. } = &message {
                 ALLOWED.store(if *accessibility { ACCESSIBILITY } else { 0 } | if *projection { PROJECTION } else { 0 }, Ordering::Relaxed);
                 *self.screen.lock().unwrap() = (*w, *h);
                 self.device.screen(*w, *h);
+                self.device.locked(*locked);
             }
             Some(message)
         }
@@ -126,7 +129,7 @@ pub fn run() -> anyhow::Result<()> {
     use crate::signal::Control;
 
     let link = link::connect()?;
-    eprintln!("bridge: {} on Android API {}", link.model, link.sdk);
+    eprintln!("bridge: {} ({}) on Android API {}", link.model, link.form.as_str(), link.sdk);
     let (phone, events) = phone::Phone::new(&link);
     let desktop = phone.desktop(events);
     let workspace = phone.workspace.clone();

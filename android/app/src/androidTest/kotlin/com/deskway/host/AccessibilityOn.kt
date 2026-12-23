@@ -26,14 +26,33 @@ class AccessibilityOn(private val notifications: Boolean = false) : ExternalReso
     val service: ControlService get() = waitFor("accessibility service") { ControlService.instance.value }
 
     override fun before() {
+        unlock()
         before = shell("settings get secure enabled_accessibility_services")
-        shell("settings put secure enabled_accessibility_services ${instrumentation.targetContext.packageName}/${ControlService::class.java.name}")
-        shell("settings put secure accessibility_enabled 1")
-        service
+        turnOn()
         if (notifications) {
             shell("cmd notification allow_listener $listener")
             waitFor("notification listener") { NotificationService.instance.value }
         }
+    }
+
+    /** Turns the screen on and swipes a lock screen without a secret away. */
+    fun unlock() {
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
+    }
+
+    fun turnOn() {
+        // Android connects a service when the setting changes: a run that was cut off may have left it on.
+        turnOff()
+        shell("settings put secure enabled_accessibility_services ${instrumentation.targetContext.packageName}/${ControlService::class.java.name}")
+        shell("settings put secure accessibility_enabled 1")
+        service
+    }
+
+    /** As when the person turns the service off in Settings. */
+    fun turnOff() {
+        shell("settings delete secure enabled_accessibility_services")
+        waitFor("the service to end") { if (ControlService.instance.value == null) true else null }
     }
 
     override fun after() {

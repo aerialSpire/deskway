@@ -697,7 +697,8 @@
             "caps": { "type": "array", "items": "string", "optional": false, "meaning": "capability names" },
             "tools": { "type": "array", "items": "string", "optional": true, "status": "current", "since": 4, "meaning": "host only: the AI tools it carries out (proto/tools.json names), at most 128" },
             "app": { "type": "string", "optional": true, "since": 5, "meaning": "host only: program version" },
-            "machine": { "type": "Machine", "optional": true, "since": 5, "meaning": "host only: hardware read at startup" }
+            "machine": { "type": "Machine", "optional": true, "since": 5, "meaning": "host only: hardware read at startup" },
+            "form": { "type": "string", "enum": ["phone", "tablet", "emulator", "simulator"], "optional": true, "status": "new", "since": 18, "meaning": "host only: what kind of device it runs on; absent: a computer" }
           }
         },
         {

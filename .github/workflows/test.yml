@@ -186,12 +186,66 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
           cargo +1.95.0 test --locked -p deskway-host platform::android
           android/build-host.sh release arm64-v8a x86_64
-      - name: App unit tests and unsigned release APK
+      - name: App unit tests, lint and unsigned release APK
         shell: bash
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest lint assembleRelease
+
+  # What only a running Android shows: the app on it, and the host reaching it over ADB.
+  android-emulator:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -D warnings
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Android SDK and an emulator
+        shell: bash
+        run: |
+          # The runner's user may not open /dev/kvm by itself.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          (yes || true) | "$tools/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" platform-tools emulator "$image" >/dev/null
+          echo no | "$tools/avdmanager" create avd --name test --package "$image" --device pixel_5
+      - name: Build the host and both sets of tests
+        shell: bash
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target x86_64-linux-android
+          android/build-host.sh debug x86_64
+          cargo +1.95.0 test --locked -p deskway-host --no-run
+          cd android
+          JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Start the emulator
+        shell: bash
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 600 "$adb" -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: The app on the emulator
+        shell: bash
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon connectedDebugAndroidTest
+      - name: The host reaching the emulator over ADB
+        shell: bash
+        env:
+          DESKWAY_TEST_ADB_SERIAL: emulator-5554
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          cargo +1.95.0 test --locked -p deskway-host devices::android::device_tests -- --ignored --test-threads=1 --nocapture
+      - name: Emulator log
+        if: failure()
+        shell: bash
+        run: tail -n 100 "$RUNNER_TEMP/emulator.log"
 
   # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
   # the runner's Xcode. It needs no Apple account and starts no simulator.
@@ -213,7 +267,7 @@ jobs:
   # cancelled one, including `changes`, fails it. New jobs belong in `needs`.
   tests:
     if: always()
-    needs: [changes, docs, go, web, browser, rust, rust-linux, android, webdriveragent]
+    needs: [changes, docs, go, web, browser, rust, rust-linux, android, android-emulator, webdriveragent]
     runs-on: ubuntu-24.04
     steps:
       - name: Every job passed or was skipped

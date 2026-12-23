@@ -10,6 +10,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 
 use anyhow::{bail, ensure, Context, Result};
 
+use wire::types::Form;
+
 use super::bridge::{self, AppMessage, HostMessage};
 
 pub const SOCKET_ENV: &str = "DESKWAY_BRIDGE";
@@ -20,6 +22,8 @@ pub struct Link {
     pub incoming: Receiver<AppMessage>,
     pub model: String,
     pub sdk: u32,
+    /// Whether this is a phone or a tablet.
+    pub form: Form,
     /// The highest H.264 level_idc the phone's encoder has.
     pub level: u8,
 }
@@ -32,8 +36,8 @@ pub fn connect() -> Result<Link> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = stream;
     writer.write_all(&bridge::encode(&HostMessage::Hello { v: bridge::VERSION }))?;
-    let (model, sdk, level) = match bridge::read(&mut reader)? {
-        Some(AppMessage::Hello { v, model, sdk, level }) if v == bridge::VERSION => (model, sdk, level),
+    let (model, sdk, form, level) = match bridge::read(&mut reader)? {
+        Some(AppMessage::Hello { v, model, sdk, form, level }) if v == bridge::VERSION => (model, sdk, form, level),
         Some(AppMessage::Hello { v, .. }) => bail!("the app speaks bridge version {v}, this host {}", bridge::VERSION),
         other => bail!("the app did not greet: {other:?}"),
     };
@@ -62,7 +66,7 @@ pub fn connect() -> Result<Link> {
             }
         }
     })?;
-    Ok(Link { out, incoming, model, sdk, level })
+    Ok(Link { out, incoming, model, sdk, form, level })
 }
 
 fn peer_uid(stream: &UnixStream) -> Result<libc::uid_t> {

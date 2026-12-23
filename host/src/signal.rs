@@ -529,6 +529,7 @@ impl Host {
         Wire::Hello {
             version: wire::PROTOCOL_VERSION, caps, tools: Some(tools),
             app: Some(env!("CARGO_PKG_VERSION").into()), machine: self.machine.clone(),
+            form: features.desktop.and_then(|d| d.form),
         }
     }
 

@@ -18,7 +18,7 @@ use crate::workspace::Workspace;
 // Its key names are shared with the Android app host (`platform::android`).
 pub(crate) mod android;
 pub mod ids;
-mod workspace;
+pub(crate) mod workspace;
 #[cfg(not(target_os = "android"))]
 pub mod ios;
 

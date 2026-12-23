@@ -1,7 +1,6 @@
 package com.deskway.host
 
 import android.Manifest
-import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -89,7 +88,7 @@ class MainActivity : ComponentActivity() {
         when (permission) {
             Permission.PROJECTION -> {
                 if (Projection.source.value != null) Projection.stop()
-                else projectionConsent.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+                else projectionConsent.launch(Projection.consent(this))
             }
             Permission.POST_NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 postNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
