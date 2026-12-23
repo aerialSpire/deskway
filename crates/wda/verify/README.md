@@ -4,6 +4,16 @@ The unit tests run anywhere (`cargo +1.95.0 test -p deskway-wda`). Everything th
 a simulator or a device is in `#[ignore]` integration tests, which say "skipped" and pass on
 other systems.
 
+## Checked on
+
+| What | Computer | Result |
+|---|---|---|
+| Simulators, iOS 27.0, two at once | macOS 27.0.1, Xcode 27.2 (Apple silicon) | `mac-verify.sh` passes, 2026-12-24 |
+| iPhone or iPad on a Mac, over USB or WebDriverAgent | | not checked yet |
+| iPhone or iPad on Windows or Linux, with go-ios | | not checked yet |
+
+Add a row for each device, system and Xcode the steps below passed on.
+
 ## Simulators (scripted)
 
 On a Mac with Xcode, an iOS simulator runtime, Rust 1.95 and CMake:
