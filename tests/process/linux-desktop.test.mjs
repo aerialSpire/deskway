@@ -13,9 +13,9 @@ import { promisify } from 'node:util';
 import { rig, until, user } from './harness.mjs';
 
 const password = 'linux desktop test 47';
-const { DESKWAY_TEST_AREAS: areas = 'session,input,ai', DESKWAY_TEST_BROWSER: chrome, DESKWAY_TEST_HOST, DESKWAY_TEST_SERVER } = process.env;
+const { DESKWAY_TEST_AREAS: areas = 'session,input,ai,keyboard,clipboard,transfer,takeover,lifecycle,devices,touch,layout', DESKWAY_TEST_BROWSER: chrome, DESKWAY_TEST_HOST, DESKWAY_TEST_SERVER } = process.env;
 
-test('the virtual desktop is seen, used and given to an AI client through the browser', { timeout: 1200000 }, async (t) => {
+test('the virtual desktop is seen, used and given to an AI client through the browser', { timeout: 2400000 }, async (t) => {
   assert.ok(chrome, 'Set DESKWAY_TEST_BROWSER');
   const r = await rig(t);
   const origin = 'http://localhost:' + r.port;
