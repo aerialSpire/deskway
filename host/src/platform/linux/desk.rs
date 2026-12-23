@@ -120,10 +120,16 @@ impl Files {
     }
 }
 
-/// `XDG_DOWNLOAD_DIR` when set, else `~/Downloads`.
+/// `XDG_DOWNLOAD_DIR` when set, in the environment or the user's `user-dirs.dirs` (where a
+/// desktop names it in the user's language), else `~/Downloads`.
 fn downloads(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let home = env("HOME").filter(|h| h.starts_with('/'));
-    match env("XDG_DOWNLOAD_DIR").filter(|d| !d.is_empty()) {
+    let config = env("XDG_CONFIG_HOME").filter(|c| c.starts_with('/')).or_else(|| home.as_ref().map(|h| format!("{h}/.config")));
+    let named = || {
+        let dirs = std::fs::read_to_string(Path::new(&config?).join("user-dirs.dirs")).ok()?;
+        dirs.lines().find_map(|l| Some(l.trim().strip_prefix("XDG_DOWNLOAD_DIR=")?.trim_matches('"').to_string()))
+    };
+    match env("XDG_DOWNLOAD_DIR").or_else(named).filter(|d| !d.is_empty()) {
         Some(dir) => Some(match (dir.strip_prefix("$HOME"), &home) {
             (Some(rest), Some(home)) => PathBuf::from(format!("{home}{rest}")),
             _ => PathBuf::from(dir),
@@ -139,7 +145,10 @@ impl crate::transfer::Host for Files {
     }
 
     fn downloads(&mut self) -> Option<PathBuf> {
-        downloads(|k| std::env::var(k).ok())
+        let dir = downloads(|k| std::env::var(k).ok())?;
+        // An account no one has used a desktop with has none yet. Without it, saving says why.
+        let _ = std::fs::create_dir_all(&dir);
+        Some(dir)
     }
 
     fn make_folder(&mut self, dir: &Path) -> io::Result<()> {
@@ -167,5 +176,11 @@ mod tests {
         assert_eq!(downloads(env(&[("HOME", "/home/a"), ("XDG_DOWNLOAD_DIR", "$HOME/Téléchargements")])), Some(PathBuf::from("/home/a/Téléchargements")));
         assert_eq!(downloads(env(&[("XDG_DOWNLOAD_DIR", "/data/in")])), Some(PathBuf::from("/data/in")));
         assert_eq!(downloads(env(&[("HOME", "relative")])), None);
+        let config = std::env::temp_dir().join(format!("deskway-user-dirs-{}", std::process::id()));
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("user-dirs.dirs"), "# made by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/Schreibtisch\"\nXDG_DOWNLOAD_DIR=\"$HOME/Herunter geladen\"\n").unwrap();
+        let named = downloads(|k| match k { "HOME" => Some("/home/a".into()), "XDG_CONFIG_HOME" => config.to_str().map(String::from), _ => None });
+        assert_eq!(named, Some(PathBuf::from("/home/a/Herunter geladen")));
+        std::fs::remove_dir_all(&config).unwrap();
     }
 }
