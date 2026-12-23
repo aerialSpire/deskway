@@ -186,11 +186,17 @@ impl Gate {
 /// carried. File contents, a program's output, the clipboard and what is typed (a password,
 /// perhaps) are recorded by their size, and so is any list or other long text.
 pub(super) fn outline(tool: &str, value: &Value) -> String {
+    let content = |key: &str| match key {
+        "output" => true,
+        "text" => matches!(tool, "fs_read" | "fs_write" | "clipboard_get" | "clipboard_set" | "type" | "notifications"),
+        "value" => tool == "ui_act",
+        _ => false,
+    };
     let text = |key: &str, s: &str| {
         let length = s.chars().count();
         if key == "base64" {
             Value::from(format!("<{} bytes>", s.len() / 4 * 3))
-        } else if key == "output" || (key == "text" && matches!(tool, "fs_read" | "fs_write" | "clipboard_get" | "clipboard_set" | "type")) || length > 120 {
+        } else if content(key) || length > 120 {
             Value::from(format!("<{length} characters>"))
         } else {
             Value::from(s)
@@ -472,6 +478,8 @@ mod tests {
             ("fs_write", json!({ "path": "a.txt", "text": "secret" }), r#"{"path":"a.txt","text":"<6 characters>"}"#.into()),
             ("clipboard_set", json!({ "text": "密码" }), r#"{"text":"<2 characters>"}"#.into()),
             ("type", json!({ "text": "hunter2" }), r#"{"text":"<7 characters>"}"#.into()),
+            ("ui_act", json!({ "action": "set_value", "value": "hunter2" }), r#"{"action":"set_value","value":"<7 characters>"}"#.into()),
+            ("notifications", json!({ "action": "reply", "text": "at 8" }), r#"{"action":"reply","text":"<4 characters>"}"#.into()),
             ("proc_write", json!({ "id": 3, "text": "npm test" }), r#"{"id":3,"text":"npm test"}"#.into()),
             ("run", json!({ "command": long }), r#"{"command":"<150 characters>"}"#.into()),
             ("run", json!({ "command": "dir" }), r#"{"command":"dir"}"#.into()),
