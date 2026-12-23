@@ -463,10 +463,11 @@ export class Harness {
       '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
       '--touch-events=disabled',
     ]);
-    for (let i = 0; i < 50; i++) {
+    // The first start on a busy machine reads the whole browser from the disk.
+    for (let i = 0; i < 150 && this.browser.exitCode === null; i++) {
       try { await fetch(`${this.devtools}/json/version`); return; } catch { await sleep(200); }
     }
-    throw new Error(`no browser on DevTools port ${this.opts.port}`);
+    throw new Error(`no browser on DevTools port ${this.opts.port}${this.browser.exitCode === null ? '' : `: it ended with ${this.browser.exitCode}`}`);
   }
 
   async shutdown() {

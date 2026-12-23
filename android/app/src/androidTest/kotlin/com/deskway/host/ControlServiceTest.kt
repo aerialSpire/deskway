@@ -49,7 +49,7 @@ class ControlServiceTest {
                 holds(text)
             }
             // The way without an input connection, which Android 11 and 12 have only.
-            fun press(code: Int, meta: Int = 0) = control.keyboard.press(control.keyboard.focusedField()!!, code, meta)
+            fun press(code: Int, meta: Int = 0) = control.keyboard.press(waitFor("the field in focus") { control.keyboard.focusedField() }, code, meta)
             assertTrue("a character", press(KeyEvent.KEYCODE_SLASH, KeyEvent.META_SHIFT_ON))
             holds("你好 hi?")
             assertTrue("to the start", press(KeyEvent.KEYCODE_MOVE_HOME))
@@ -108,8 +108,13 @@ class ControlServiceTest {
     /** Records each touch event: its action, how many fingers, and how far apart the first two are across the view. */
     private class Touched(context: android.content.Context, private val seen: MutableList<Triple<Int, Int, Float>>) : View(context) {
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val apart = if (event.pointerCount > 1) kotlin.math.abs(event.getX(1) - event.getX(0)) / width else 0f
-            seen += Triple(event.actionMasked, event.pointerCount, apart)
+            fun saw(x: (Int) -> Float) {
+                val apart = if (event.pointerCount > 1) kotlin.math.abs(x(1) - x(0)) / width else 0f
+                seen += Triple(event.actionMasked, event.pointerCount, apart)
+            }
+            // A slow frame brings several moves in one event.
+            for (move in 0 until event.historySize) saw { event.getHistoricalX(it, move) }
+            saw(event::getX)
             return true
         }
     }
