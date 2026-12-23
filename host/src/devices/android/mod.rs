@@ -43,7 +43,7 @@ pub const TOOLS: &[&str] = &[
 ];
 
 /// What an online device offers a browser session.
-const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH, wire::caps::INSPECT];
+const CAPS: &[&str] = &[wire::caps::INPUT, wire::caps::DESK, wire::caps::CLIPBOARD, wire::caps::TOUCH, wire::caps::INSPECT];
 
 /// How often the server is looked for while none is running, and the pause after its list ends
 /// (it restarted or stopped).
@@ -200,7 +200,7 @@ impl Provider for Android {
             let workspace = Arc::new(workspace::AndroidWorkspace::new(device, server, screen.clone()));
             Arc::new(Proxied {
                 id: id.to_string(), name: probe.name.clone(), os: "android", access: "adb", displays: vec![display],
-                platform: screen, workspace, router: Router::spawn_device(received), tools: TOOLS, caps: CAPS, shares_clipboard: true,
+                platform: screen, workspace, router: Router::spawn_device(received), tools: TOOLS, caps: CAPS,
                 screen: Arc::default(),
             })
         })?;

@@ -280,7 +280,7 @@ const deps = {
         }
         control.open();
         // A proxied device's host answers for its desk alone.
-        const caps = host.device.form === 'computer' ? [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.FILE_BROWSER] : [CAPS.INPUT, CAPS.DESK];
+        const caps = host.device.form === 'computer' ? [...host.device.caps, CAPS.SHELLS, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES, CAPS.FILE_BROWSER] : [CAPS.INPUT, CAPS.DESK, CAPS.CLIPBOARD];
         control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
         control.message({ t: Control.WORKSPACE_ACCESS });
         publish(host);

@@ -5,6 +5,7 @@ import { svg } from '../core/dom.js';
 import { iconButton, ICONS } from '../ui/controls.js';
 import { t } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
+import { AiSignInRequired, turnOff } from '../core/ai-grants.js';
 import { state, setView, render } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
@@ -40,18 +41,17 @@ function renameComputer(d) {
   });
 }
 
-// The same request takes a device running Deskway off the account or turns a proxied device off (its switch, link and
-// record go).
+// A device running Deskway leaves the account; a proxied one is turned off (its switch, link and record go).
 function confirmRemove(d) {
   const proxied = isProxied(d);
   dialog(t(proxied ? 'device.turnOffTitle' : 'computer.removeTitle', { name: d.name }), t(proxied ? 'device.turnOffText' : 'computer.removeText'), [
     { label: t('common.cancel') },
     { label: t(proxied ? 'device.turnOff' : 'common.remove'), primary: true, run: async () => {
       try {
-        const res = await api('DELETE', `/api/devices/${encodeURIComponent(d.id)}`);
-        if (!res.ok) throw new Error(String(res.status));
+        if (proxied) await turnOff(d);
+        else if (!(await api('DELETE', `/api/devices/${encodeURIComponent(d.id)}`)).ok) throw new Error('refused');
       } catch (e) {
-        if (!signedOut(e)) gotIt(t('devices.notRemoved'), t('err.checkNetwork'));
+        if (!signedOut(e)) gotIt(t('devices.notRemoved'), t(e instanceof AiSignInRequired ? 'session.signInAgain' : 'err.checkNetwork'));
         return;
       }
       if (state.view === 'devices') render();

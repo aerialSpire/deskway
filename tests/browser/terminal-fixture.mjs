@@ -277,7 +277,7 @@ window.fixture = {
   },
   launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, desktop = true, name = 'Fixture' } = {}) {
     const live = { ...device, name, online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
+      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
@@ -460,7 +460,7 @@ window.fixture = {
   imageTransfer: () => data.transfers,
   finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
   prepareClipboard(share = true) {
-    for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
+    for (const cap of [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES]) caps.add(cap);
     const clipboard = new Clipboard(s);
     clipboard.tapOnly = true;
     clipboard.share = share;
@@ -498,8 +498,7 @@ window.fixture = {
     s.pointer.syncCaps();
     s.touch = { reset() {} };
     s.video.el.requestVideoFrameCallback = (callback) => { this.presentDesktopFrame = callback; };
-    s.caps.add(CAPS.DESK);
-    s.caps.add(CAPS.INPUT);
+    for (const cap of [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES]) s.caps.add(cap);
     show('desktop');
     s.layout();
   },

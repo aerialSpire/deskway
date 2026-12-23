@@ -141,7 +141,7 @@ export class Desktop {
     }
     s.displays.syncButton();
     s.pointer.syncCaps();
-    s.clip.ui.button.hidden = !s.hasCap(CAPS.DESK) && !s.hasCap(CAPS.INPUT);
+    s.clip.ui.button.hidden = !s.hasCap(CAPS.CLIPBOARD) && !s.hasCap(CAPS.FILES);
     s.clip.ui.drawNote();
     s.transfer.syncInput();
     this.sound.sync();
@@ -162,7 +162,7 @@ export class Desktop {
   get composeActions() {
     return [{ label: 'kb.composeInsert', primary: true, send: (text) => this.sendText(text) }];
   }
-  get imagesSupported() { return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT); }
+  get imagesSupported() { return this.s.hasCap(CAPS.FILES); }
   get imagesReady() { return this.imagesSupported && !this.s.blocked && this.s.connected && this.s.transfer?.open(); }
 
   sendText(text) { return this.composeContext !== undefined && this.s.osk.textInput.typeText(text, { literal: true }); }

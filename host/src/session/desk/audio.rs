@@ -329,7 +329,7 @@ mod tests {
         let role = Browser::new("desk".into(), None, std::sync::mpsc::channel().0,
             vec![Control::Hello { version: wire::PROTOCOL_VERSION, caps: vec![wire::caps::AUDIO.into()] }],
             Some(DeskParams { session: "desk".into(), offer: text.clone(), platform: capture.clone(),
-                view_only: false, sound: true, share: Some(share) }), None);
+                view_only: false, takes_files: true, sound: true, share: Some(share) }), None);
         let peer = Peer {
             session: "desk".into(),
             out: out.clone(),

@@ -17,6 +17,7 @@ import { computerState, latency, stateMark, statusDot, statusFor } from '../ui/c
 import { pageComputers } from '../session/computers.js';
 import { pendingPicture } from '../ui/waiting.js';
 import { isProxied, screenRatio } from '../models/device-kind.js';
+import { linkedTo } from '../models/device-link.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
@@ -35,12 +36,9 @@ export const viaText = (d) => { const name = hostName(d); return name ? t('devic
 const PROBLEMS = { unauthorized: 'status.permissions', offline: 'status.offline', needs_setup: 'status.needsSetup', failed: 'session.cantConnect', indistinct: 'status.indistinct' };
 export const problemText = (d) => PROBLEMS[d.problem] ? t(PROBLEMS[d.problem]) : '';
 
-// The other entry of the same physical device (`link`), when it is listed.
-const linkedTo = (d) => d.link ? state.devices.find(({ id }) => id === d.link) ?? null : null;
-
 // The mark of a linked device beside its name; `open(other)`: a press on it goes to the other entry.
 export function linkTag(d, { open } = {}) {
-  const other = linkedTo(d);
+  const other = linkedTo(d, state.devices);
   if (!other) return null;
   const label = t('device.linkedTo', { name: other.name });
   return open ? headingAction(ICONS.link, label, { title: label, onclick: () => open(other) })

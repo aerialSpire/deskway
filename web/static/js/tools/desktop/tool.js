@@ -22,7 +22,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   const single = singleView(), slot = single.card;
   area.append(wall, single.el);
   // Disconnect: the desk given up, the screens again.
-  const place = desktopPlace({ source, slot, linkProblem, dropFiles, end: () => go({ type: 'all' }) });
+  const place = desktopPlace({ source, slot, linkProblem, dropFiles, end: () => go({ type: 'all' }), instead: (id) => go({ type: 'computer', computer: id, instead: true }) });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);

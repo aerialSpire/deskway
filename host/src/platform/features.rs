@@ -13,6 +13,8 @@ pub(crate) struct DeskParams {
     pub offer: String,
     pub platform: Arc<dyn Platform>,
     pub view_only: bool,
+    /// Files and pictures sent to it have somewhere to go (`caps::FILES`).
+    pub takes_files: bool,
     pub sound: bool,
     /// Where the browser's switch of the shared clipboard goes; None for a proxied device, which
     /// is not the place to change the computer's setting.

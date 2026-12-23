@@ -1137,11 +1137,11 @@ impl Host {
             let desktop = match &proxied {
                 Some(proxied) => Some(crate::platform::DeskParams {
                     session: session.clone(), offer: sdp, platform: proxied.platform.clone(), view_only: self.view_only,
-                    sound: false, share: None,
+                    takes_files: proxied.has(wire::caps::FILES), sound: false, share: None,
                 }),
                 None => self.desktop.as_ref().map(|desktop| crate::platform::DeskParams {
                     session: session.clone(), offer: sdp, platform: desktop.platform.clone(), view_only: self.view_only,
-                    sound: self.sound, share: Some(self.share_tx.clone()),
+                    takes_files: features.desk_caps(false).iter().any(|cap| cap == wire::caps::FILES), sound: self.sound, share: Some(self.share_tx.clone()),
                 }),
             };
             // Whose apps, elements and log the browser may ask for.
@@ -1455,7 +1455,7 @@ impl Host {
         }
         let Some(desk) = self.desk_seat(id) else { return };
         let activity = desk.seat.start(entry.clone());
-        let clip_share = self.clip_share && self.session_devices.get(id).is_none_or(|device| device.shares_clipboard);
+        let clip_share = self.clip_share && self.session_devices.get(id).is_none_or(|device| device.has(wire::caps::CLIPBOARD));
         let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share, activity });
         self.status_changed();
     }
@@ -1676,7 +1676,7 @@ impl Host {
     /// The shared clipboard switched: the session in progress follows at once, the panel shows it.
     fn set_clip_share(&mut self, on: bool) {
         self.clip_share = on;
-        let devices = self.device_desks.values().filter(|desk| desk.device.shares_clipboard).map(|desk| &desk.seat);
+        let devices = self.device_desks.values().filter(|desk| desk.device.has(wire::caps::CLIPBOARD)).map(|desk| &desk.seat);
         for holder in std::iter::once(&self.sessions.desk).chain(devices).filter_map(|seat| seat.current()) {
             let _ = holder.handle.send(SessionEvent::ClipShare(on));
         }

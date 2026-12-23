@@ -690,6 +690,8 @@ export function shellWorkspace({ source, env }) {
       else if (paneTab(layout, row.id)) selectGroupTerminal(row);
       else if (status(row.id)) change({ type: 'replace-pane', id: pane.id, replacement: row.id });
     },
+    // Another view in the pane's place; one already open elsewhere stays there and the pane goes.
+    replaceView: (pane, id) => change({ type: 'replace-pane', id: pane.id, replacement: paneTab(layout, id) ? null : id }),
     dragResource: drag.startSidebar,
     switchLayout(next) {
       drag.end();

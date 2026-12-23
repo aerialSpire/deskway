@@ -60,8 +60,10 @@ A type name has the same meaning everywhere. When the same name appears on two c
   `caps` and never infers support from the OS name, the browser, timing or a missing reply:
   | Cap | Who | Without it |
   |---|---|---|
-  | `input` | host | view only: no input or files are sent, input controls are hidden |
-  | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
+  | `input` | host | view only: no input is sent, input controls are hidden |
+  | `desk` | host | no desktop: no picture, display switching or lock-screen note |
+  | `clipboard` | host | no shared clipboard: a device whose clipboard its host cannot reach |
+  | `files` | host | no files or pictures are sent to the desk: a view-only host, or a phone or tablet |
   | `audio` | host | no audio transceiver offered, sound control hidden |
   | `workspace` | host | no browser Terminal or Files. Desktop-capable hosts also grant a desktop seat on the same control channel |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |

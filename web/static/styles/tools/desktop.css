@@ -98,6 +98,7 @@
 .clip-share { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
 .clip-quiet { margin-top: 0; color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-body); }
 .clip-section { display: flex; flex-direction: column; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.clip-section:first-child { padding-top: 0; border-top: 0; }
 .clip-label { color: var(--quiet); font-size: var(--fs-caption); }
 .clip-item { display: flex; align-items: center; gap: var(--s3); }
 .clip-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

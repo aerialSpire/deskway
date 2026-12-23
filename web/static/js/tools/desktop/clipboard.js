@@ -139,7 +139,7 @@ export class Clipboard {
   }
 
   toggleShare() {
-    if (this.mode !== 'here' && this.s.hasCap(CAPS.DESK)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
+    if (this.mode !== 'here' && this.s.hasCap(CAPS.CLIPBOARD)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
   }
 
   // Drop both sides' offers and invalidate reads still in flight.
@@ -244,7 +244,7 @@ export class Clipboard {
   }
 
   canShare() {
-    return this.mode === 'shared' && this.s.connected && this.s.hasCap(CAPS.DESK);
+    return this.mode === 'shared' && this.s.connected && this.s.hasCap(CAPS.CLIPBOARD);
   }
 
   sendPasteKey() {
@@ -376,7 +376,7 @@ export class Clipboard {
       local.gen = m.gen;
       this.local = local;
       if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) this.sendPasteKey();
-      else if (!paste && local.blobs.image && this.s.hasCap(CAPS.INPUT)) {
+      else if (!paste && local.blobs.image && this.s.hasCap(CAPS.FILES)) {
         this.offer = { image: local.formats.find(f => f.kind === 'image'), thumbnail: local.thumbnail };
         this.ui.drawNote();
       }

@@ -13,8 +13,10 @@
     "max_ai_sessions": { "value": 8, "meaning": "AI device sessions a host admits at once, connecting ones included; the server ignores a status naming more" }
   },
   "capabilities": [
-    { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
-    { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
+    { "name": "input", "who": "host", "meaning": "The host takes input. Absent: view-only host; the browser hides input controls and sends no input." },
+    { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, its displays and which input desktop is active." },
+    { "name": "clipboard", "who": "host", "meaning": "The desk's clipboard can be shared with the browser that controls it. Absent: a device whose clipboard its host cannot reach." },
+    { "name": "files", "who": "host", "meaning": "The desk takes files and pictures sent to it. Absent: view-only host, or a phone or tablet." },
     { "name": "touch", "who": "host", "meaning": "The desk takes several fingers at once (a phone or tablet): the browser may send touch instead of turning fingers into pointer moves." },
     { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },

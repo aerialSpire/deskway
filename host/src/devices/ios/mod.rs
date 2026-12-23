@@ -205,7 +205,6 @@ impl Provider for Ios {
             tools: entry.tools(),
             caps: CAPS,
             // iOS lets no app in the background read it: WebDriverAgent has to come to the front.
-            shares_clipboard: false,
             screen: Arc::default(),
         });
         entry.live = Some(live.clone());

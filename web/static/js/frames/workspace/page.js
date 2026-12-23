@@ -52,7 +52,7 @@ import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { reduceLayout } from '../../ui/terminal/shell/layout.js';
-import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, ownTerminals, separateDesktops } from '../app/windows.js';
+import { canOpenWindows, desktopUrl, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, ownTerminals, separateDesktops } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
 
@@ -105,6 +105,7 @@ function desktopWindow(source) {
       window.close();
       if (!window.closed) location.replace(location.pathname);
     },
+    instead: (id) => location.replace(desktopUrl(id)),
   });
   function refresh() {
     frameBar().relabel();

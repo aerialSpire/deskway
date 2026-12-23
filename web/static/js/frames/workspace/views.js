@@ -109,6 +109,8 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
         if (tool === 'desktop') go({ type: 'tool', tool });
         return;
       }
+      // The other entry of the same device takes this pane's place.
+      if (move.instead) workspace().replaceView(pane, resolve({ ...move, tool }));
       go({ tool, ...move });
     } };
     const initial = opening?.id === id ? opening.move : undefined;

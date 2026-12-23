@@ -161,13 +161,16 @@ pub struct Proxied {
     pub tools: &'static [&'static str],
     /// What it offers a browser session.
     pub caps: &'static [&'static str],
-    /// Its clipboard can be shared with the browser that controls it.
-    pub shares_clipboard: bool,
     /// Its own order of AI actions, so screen_changed compares actions on this device only.
     pub screen: Arc<crate::mcp::Screen>,
 }
 
 impl Proxied {
+    /// Whether it offers a browser session this (`wire::caps`).
+    pub fn has(&self, cap: &str) -> bool {
+        self.caps.contains(&cap)
+    }
+
     /// What a browser session with it may use: no input on a view-only host.
     pub fn caps(&self, view_only: bool) -> Vec<String> {
         self.caps.iter().filter(|cap| !(view_only && [wire::caps::INPUT, wire::caps::TOUCH].contains(cap))).map(|cap| cap.to_string()).collect()
@@ -223,7 +226,7 @@ pub(crate) mod testing {
                 id: ID.into(), name: "Phone".into(), os: "android", access: "adb", displays: Vec::new(),
                 platform: calls.clone(), workspace: calls.clone(),
                 router: Router::spawn_device(received), tools: &["screenshot", "click", "app_open", "audit_read"],
-                caps: &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH], shares_clipboard: true, screen: Arc::default(),
+                caps: &[wire::caps::INPUT, wire::caps::DESK, wire::caps::CLIPBOARD, wire::caps::TOUCH], screen: Arc::default(),
             }));
             calls
         }

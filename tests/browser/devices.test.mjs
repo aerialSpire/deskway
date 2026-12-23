@@ -111,14 +111,78 @@ test('a phone\'s page links it to another entry and goes to that entry by the li
   assert.equal(await page.eval("!!document.querySelector('[data-page=detail] .computer-actions')"), false, 'no terminals or files on a phone');
   await activate(page, '[data-device-link=pixel]');
   assert.ok(await page.clickText('.menu:popover-open .menu-item', 'Pixel 8 (Deskway)', { exact: true }));
-  await page.until(`requests.some(([m, p, b]) => m === 'PUT' && p === '/api/devices/pixel/link' && b.other === 'own')`, 'linked');
-  await showDevices(page, [workstation, { ...pixel, link: 'own' }, { ...own, link: 'pixel' }]);
-  await openPage(page, 'detail', 'renderDetail', 'pixel');
+  const last = () => page.eval("requests.findLast(([method]) => method !== 'GET')");
+  await page.until("requests.some(([method]) => method === 'PUT')", 'linked');
+  assert.deepEqual(await last(), ['PUT', '/api/devices/pixel/link', { other: 'own', auto: false }]);
+  // Each choice names the preferred entry in the path, whichever page it is made on.
+  const choose = async (preferred, auto, label) => {
+    await showDevices(page, [workstation, { ...pixel, link: { device: 'own', preferred, auto } }, { ...own, link: { device: 'pixel', preferred: !preferred, auto } }]);
+    await openPage(page, 'detail', 'renderDetail', 'pixel');
+    if (!label) return undefined;
+    await page.eval('requests.length = 0');
+    await activate(page, '[data-device-link=pixel]');
+    await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'which entry comes first');
+    if (label === 'device.standsIn' && !preferred) await capture(page, 'device-link-menu');
+    assert.ok(await page.clickText('.menu:popover-open [role=menuitemcheckbox]', words(label), { exact: true }));
+    await page.until("requests.some(([method]) => method === 'PUT')", label);
+    return last();
+  };
+  assert.deepEqual(await choose(true, false, 'device.standsIn'), ['PUT', '/api/devices/pixel/link', { other: 'own', auto: true }]);
+  assert.deepEqual(await choose(false, true, 'device.standsIn'), ['PUT', '/api/devices/own/link', { other: 'pixel', auto: false }]);
+  assert.deepEqual(await choose(false, true, 'device.preferred'), ['PUT', '/api/devices/pixel/link', { other: 'own', auto: true }]);
+  assert.deepEqual(await choose(true, true, 'device.preferred'), ['PUT', '/api/devices/own/link', { other: 'pixel', auto: true }]);
+  await choose(true, false);
   const mark = `[data-page=detail] .heading-beside [aria-label=${lit(words('device.linkedTo', { name: 'Pixel 8 (Deskway)' }))}]`;
   await page.until(present(mark), 'the link mark');
   await capture(page, 'phone-detail');
   await activate(page, mark);
   assert.equal(await page.eval("import('/js/frames/app/state.js').then(({ state }) => state.deviceId)"), 'own');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a computer that finds devices offers which kinds turn on by themselves', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 900, false);
+  await load({ lang: 'en', touch: false });
+  await showDevices(page, [workstation]);
+  await openPage(page, 'detail', 'renderDetail', 'work');
+  assert.equal(await page.eval(present('[data-auto-enable]')), false, 'nothing found, nothing to choose');
+  await showDevices(page, [{ ...workstation, auto_enable: ['tablet'] }, tablet]);
+  await openPage(page, 'detail', 'renderDetail', 'work');
+  assert.equal(await page.eval("document.querySelector('[data-auto-enable=work]').textContent"), words('device.form.tablet'));
+  await activate(page, '[data-auto-enable=work]');
+  await page.until(present('.menu:popover-open [role=menuitemcheckbox]'), 'the kinds');
+  await capture(page, 'auto-enable-menu');
+  assert.ok(await page.clickText('.menu:popover-open [role=menuitemcheckbox]', words('device.form.phone'), { exact: true }));
+  await page.until("requests.some(([method]) => method === 'PUT')", 'chosen');
+  assert.deepEqual(await page.eval("requests.find(([method]) => method === 'PUT')"), ['PUT', '/api/devices/work/auto-enable', { forms: ['tablet', 'phone'] }]);
+  assert.deepEqual(page.errors, []);
+});
+
+test('an offline phone offers its other entry, or goes to it by itself when the link says so', { timeout: 90000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  await page.metrics(1280, 850, false, 1);
+  await loadTerminalTool('en', { portrait: false, example: 'phone' });
+  await page.until(visible('.pane.focused .xterm'), 'terminal');
+  // The phone goes offline; its other entry, another device of the fixture, stays.
+  const goOffline = (auto) => page.eval(`import('/js/frames/app/state.js').then(({ state, setDevices, renderFromServer }) => {
+    setDevices(state.devices.map(d => d.id === 'pixel' ? { ...d, online: false, link: { device: 'first', preferred: true, auto: ${auto} } } : d));
+    renderFromServer();
+  })`);
+  const open = () => page.eval("import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'pixel' }))");
+  const desktops = `Object.values(JSON.parse(localStorage.getItem('deskway.terminals.phone-fixture')).workspace.views).map(view => view.computer).join()`;
+  const name = await page.eval("import('/js/frames/app/state.js').then(({ state }) => state.devices.find(d => d.id === 'first').name)");
+  await open();
+  await page.until("[...document.querySelectorAll('.pane.focused .toolbar [data-phone-key]')].some(key => key.getClientRects().length)", 'the phone');
+  await goOffline(false);
+  await page.until(`document.querySelector('.pane.focused .empty[data-over] h2')?.textContent === ${lit(words('session.deviceOffline'))}`, 'the phone is offline');
+  await capture(page, 'phone-offline-linked');
+  assert.ok(await page.clickText('.pane.focused .empty[data-over] button', words('device.useOther', { name }), { exact: true }));
+  await page.until(`${desktops} === 'first'`, 'the other entry in the pane\'s place');
+  await goOffline(true);
+  await open();
+  await page.until(`document.querySelector('.toast')?.textContent === ${lit(words('device.switched', { from: 'Pixel 8', to: name }))}`, 'said once');
+  await page.until(`${desktops} === 'first'`, 'nothing stays with the offline phone');
   assert.deepEqual(page.errors, []);
 });
 
@@ -139,6 +203,12 @@ test('the screen wall shows the phone upright and its desktop has its own keys',
   // A phone is tapped where the finger is, until the person chooses otherwise for phones.
   assert.match(await page.eval("document.querySelector('.pane.focused .toolbar .seg').dataset.tip"), new RegExp(words('tb.direct')));
   await capture(page, 'desktop-phone');
+  // Its clipboard follows its computer's switch, and it takes no files.
+  await page.eval("import('/js/frames/app/state.js').then(({ liveDesktop }) => liveDesktop().clip.ui.button.click())");
+  await page.until(visible('.panel.clip'), 'the clipboard');
+  assert.equal(await page.eval("document.querySelector('.panel.clip').textContent"), words('clip.offOnComputer'));
+  await settle(page);
+  await capture(page, 'phone-clipboard');
   await page.eval("import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'first' }))");
   await page.until(`!${keys}.some(key => key.getClientRects().length) && document.querySelector('.pane.focused .toolbar')`, 'a computer has none');
   assert.deepEqual(page.errors, []);

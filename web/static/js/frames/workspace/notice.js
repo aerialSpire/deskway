@@ -3,6 +3,7 @@ import { t, agoText } from '../../core/i18n.js';
 import { emptyState } from '../../ui/controls.js';
 import { needsComputerUpdate } from '../../pages/common.js';
 import { computerState } from '../../ui/computer-status.js';
+import { isComputer } from '../../models/device-kind.js';
 
 // A link or window report can arrive between down and up. Keep the buttons for
 // the same notice and let them act on the latest report.
@@ -28,7 +29,7 @@ export function linkProblem(computer, device, retry) {
   if (!computer || !device) return null;
   const { status } = computer;
   // Said once: offline, and since when where it is known.
-  if (!device.online) return { title: t('session.offlineTitle'), text: agoText(computer.last_seen) };
+  if (!device.online) return { title: t(isComputer(device) ? 'session.offlineTitle' : 'session.deviceOffline'), text: agoText(computer.last_seen) };
   if (needsComputerUpdate(device)) return { title: t('update.required'), text: t('update.computer', { name: device.name }) };
   if (status.state === 'blocked') return { title: computerState(status, computer) };
   if (status.state === 'failed') return { title: t('session.notConnected'), text: t('session.notConnectedText'),

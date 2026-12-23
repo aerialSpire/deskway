@@ -10,6 +10,7 @@ import { CAPS } from '../../core/proto.js';
 import { ClipboardNote, SHOW_AFTER, percent } from '../../ui/progress.js';
 import { ICONS } from '../../ui/controls.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
+import { isProxied } from '../../models/device-kind.js';
 
 export class ClipboardUi {
   constructor(clip, s) {
@@ -53,10 +54,12 @@ export class ClipboardUi {
   sharingControls() {
     const clip = this.clip;
     const rc = clip.remote;
-    const sw = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!clip.share), 'aria-label': t('clip.share'), onclick: () => clip.toggleShare() }, h('span'));
+    // The computer's setting, which a phone or tablet reached through it follows.
+    const follows = isProxied(this.s.device);
+    const sw = !follows && h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!clip.share), 'aria-label': t('clip.share'), onclick: () => clip.toggleShare() }, h('span'));
     let from;
     if (!clip.share) {
-      from = h('p', { class: 'clip-quiet' }, t('clip.offHint'));
+      from = h('p', { class: 'clip-quiet' }, t(follows ? 'clip.offOnComputer' : 'clip.offHint'));
     } else if (!rc) {
       from = h('p', { class: 'clip-quiet' }, t('clip.onHint'));
     } else {
@@ -64,28 +67,27 @@ export class ClipboardUi {
         h('span', { class: 'clip-desc' }, this.describe(rc)),
         rc.files && !rc.files.length ? null : h('button', { class: 'btn compact', onclick: () => clip.take() }, t('clip.take')));
     }
-    return [h('div', { class: 'clip-share' },
+    return [sw && h('div', { class: 'clip-share' },
         h('div', {}, h('div', { class: 'clip-title' }, t('clip.share')),
           h('div', { class: 'clip-quiet' }, t('clip.shareText'))),
         sw),
-      h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.fromRemote')), from)];
+      h('div', { class: 'clip-section' }, !follows && h('div', { class: 'clip-label' }, t('clip.fromRemote')), from)];
   }
 
   buildPanel() {
     const picker = this.filePicker();
-    const shared = this.s.hasCap(CAPS.DESK);
-    const files = this.s.hasCap(CAPS.INPUT);
-    const paste = this.clip.canShare() && files;
+    const shared = this.s.hasCap(CAPS.CLIPBOARD);
+    const files = this.s.hasCap(CAPS.FILES);
+    const paste = this.clip.canShare() && this.s.hasCap(CAPS.INPUT);
     const preview = paste && this.clip.local?.preview;
     return h('div', { class: 'panel clip' },
       shared ? this.clip.mode === 'here' ? h('p', { class: 'clip-quiet' }, t('clip.here')) : this.sharingControls() : null,
-      files ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
-        h('p', { class: 'clip-quiet' }, t('clip.filesHint')),
+      files || paste ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
+        files ? h('p', { class: 'clip-quiet' }, t('clip.filesHint')) : null,
         preview ? h('p', { class: 'clip-quiet' }, t('clip.preview', { text: preview })) : null,
         h('div', { class: 'clip-actions' },
           paste ? h('button', { class: 'btn compact clip-paste', onclick: () => this.clip.paste() }, t('clip.pasteRemote')) : null,
-          h('button', { class: 'btn compact', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')),
-          picker)) : null);
+          files ? [h('button', { class: 'btn compact', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')), picker] : null)) : null);
   }
 
   // ---- the offer and progress note ----

@@ -12,6 +12,8 @@ export const MIN_VERSION = PROTOCOL_VERSION;
 export const CAPS = Object.freeze({
   INPUT: 'input',
   DESK: 'desk',
+  CLIPBOARD: 'clipboard',
+  FILES: 'files',
   TOUCH: 'touch',
   AUDIO: 'audio',
   WORKSPACE: 'workspace',
