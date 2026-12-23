@@ -37,6 +37,7 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
+#[cfg(desktop_host)]
 pub use crate::workspace::UiAction;
 
 /// Why an element could not be found or acted on.

@@ -21,8 +21,12 @@ use crate::wake::Wake;
 use crate::workspace::Local;
 
 mod programs;
+// The optional virtual desktop is a Linux computer's; the Android app has its own screen.
+#[cfg(target_os = "linux")]
 pub(crate) mod desktop;
+#[cfg(target_os = "linux")]
 pub(crate) mod encoder;
+#[cfg(target_os = "linux")]
 pub(crate) mod openh264;
 pub(crate) mod file_metadata;
 mod lock;

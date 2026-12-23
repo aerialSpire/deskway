@@ -39,7 +39,6 @@ pub mod data;
 mod file_manager;
 pub(crate) mod file_transfer;
 pub mod terminal;
-#[cfg(desktop_host)]
 pub mod desk;
 
 pub enum SessionEvent {

@@ -21,9 +21,10 @@ pub mod procs;
 pub mod remote;
 
 pub use local::Local;
-#[cfg(desktop_host)]
 pub(crate) use files::new_partial_name;
-pub use desktop::{DesktopOp, UiAction, WindowAction};
+pub use desktop::{DesktopOp, UiAction};
+#[cfg(desktop_host)]
+pub use desktop::WindowAction;
 pub use mobile::MobileOp;
 
 /// How long `run` waits by default.

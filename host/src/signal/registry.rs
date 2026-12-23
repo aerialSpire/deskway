@@ -89,10 +89,8 @@ const RECENT_INPUT: Duration = Duration::from_secs(10);
 pub(crate) struct DeskActivity(Arc<Mutex<Option<Instant>>>);
 
 impl DeskActivity {
-    #[cfg(any(desktop_host, test))]
     pub fn record(&self, now: Instant) { *self.0.lock().unwrap() = Some(now); }
 
-    #[cfg(desktop_host)]
     pub fn clear(&self) { *self.0.lock().unwrap() = None; }
 
     pub fn recent(&self, now: Instant) -> bool {

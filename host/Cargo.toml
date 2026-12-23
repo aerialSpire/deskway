@@ -35,13 +35,13 @@ getrandom = "0.2"
 sysinfo = { version = "0.40.4", default-features = false, features = ["disk", "system"] }
 mdns-sd = { version = "0.22.0", default-features = false }
 jpeg-encoder = "0.6"
+png = "0.17"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 opusic-c = "1"
 tao = "0.34"
 tray-icon = "0.21"
 wry = "0.53"
-png = "0.17"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

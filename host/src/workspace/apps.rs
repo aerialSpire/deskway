@@ -14,6 +14,7 @@ use crate::workspace::{Answer, Code, WorkError};
 #[cfg(desktop_host)]
 use crate::platform::apps as native;
 
+#[cfg(desktop_host)]
 pub use crate::workspace::WindowAction;
 
 /// A window on the person's screen, in the screen's own coordinates (not a screenshot's).

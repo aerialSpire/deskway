@@ -19,7 +19,6 @@ use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 use crate::display::DisplayInfo;
 
 mod features;
-#[cfg(desktop_host)]
 pub(crate) use features::DeskParams;
 pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
 mod router;
@@ -465,6 +464,15 @@ impl Desk {
             Desk::Other => "other",
         }
     }
+}
+
+/// Sound as sessions send it: Opus at 48 kHz, which `PlatformEvent::Audio` counts its samples in.
+pub const AUDIO_RATE: u32 = 48_000;
+pub const AUDIO_BITRATE: u32 = 64_000;
+
+/// How many samples at `AUDIO_RATE` a duration is.
+pub fn audio_samples(duration: std::time::Duration) -> u64 {
+    (duration.as_nanos() * u128::from(AUDIO_RATE) / 1_000_000_000) as u64
 }
 
 /// Binary data (video frames, file chunks): raw bytes on the agent pipe, never a list of numbers.

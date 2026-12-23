@@ -19,6 +19,7 @@ mod sync;
 
 #[cfg(windows)]
 pub use render::RenderWait;
+#[cfg(any(target_os = "macos", test))]
 pub use render::PendingRender;
 pub use sync::{Act, Out, Sync};
 

@@ -6,7 +6,6 @@
 
 mod audit;
 mod auth;
-#[cfg(desktop_host)]
 mod clipboard;
 mod config;
 mod devices;
@@ -35,7 +34,6 @@ mod local_server;
 mod logging;
 mod signal;
 mod tools;
-#[cfg(desktop_host)]
 mod transfer;
 #[cfg(desktop_host)]
 mod ui;

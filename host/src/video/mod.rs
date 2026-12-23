@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 use crate::display::DisplayInfo;
 use crate::platform::{Bytes, Desk, PlatformEvent};
 
-// The capturers that deliver BGRA share its conversion.
-#[cfg(any(windows, target_os = "linux"))]
+// The capturers that deliver BGRA, and proxied devices' stills, share its conversion.
 pub mod bgra;
 pub mod size;
 pub use crate::platform::{Constraints, CursorShape};

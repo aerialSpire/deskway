@@ -78,7 +78,6 @@ pub struct Data {
     lease: Lease,
     live: LiveWorkspace,
     greeting: Option<Vec<Control>>,
-    #[cfg(desktop_host)]
     sound_hello: Option<Control>,
     terminals: HashMap<ChannelId, Terminal>,
     replay_gzip: bool,
@@ -119,7 +118,6 @@ impl Data {
                 unlock_reply: None,
             },
             greeting: Some(greeting),
-            #[cfg(desktop_host)]
             sound_hello: None,
             terminals: HashMap::new(),
             replay_gzip: false,
@@ -265,7 +263,6 @@ impl Data {
         self.browser = None;
     }
 
-    #[cfg(desktop_host)]
     pub(super) fn withdraw_sound(&mut self, cx: &mut Cx) {
         if let Some(greeting) = &mut self.greeting {
             super::withdraw_sound(greeting, cx.rtc, None);
@@ -414,7 +411,6 @@ impl Data {
                     self.status = Some(StatusStream::default());
                     for message in greeting {
                         super::send_message(cx.rtc, Some(d.id), &message);
-                        #[cfg(desktop_host)]
                         if matches!(&message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::AUDIO)) {
                             self.sound_hello = Some(message);
                         }

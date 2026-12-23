@@ -3,14 +3,11 @@ use std::sync::Arc;
 
 use wire::types::Reason;
 
-#[cfg(desktop_host)]
 use super::Platform;
-#[cfg(desktop_host)]
 use crate::wake::Wake;
 use crate::session;
 use crate::tools::{Group, Tool, TOOLS};
 
-#[cfg(desktop_host)]
 pub(crate) struct DeskParams {
     pub session: String,
     pub offer: String,

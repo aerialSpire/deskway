@@ -27,16 +27,15 @@ pub struct Browser {
     id: String,
     workspace: Option<Data>,
     greeting: Option<Vec<Control>>,
-    #[cfg(desktop_host)]
     desktop: Option<super::desk::Desktop>,
 }
 
 impl Browser {
     pub(crate) fn new(id: String, workspace: Option<crate::platform::WorkspaceSession>, own: Sender<SessionEvent>, greeting: Vec<Control>,
-        #[cfg(desktop_host)] desktop: Option<crate::platform::DeskParams>) -> Self {
+        desktop: Option<crate::platform::DeskParams>) -> Self {
         let mut greeting = Some(greeting);
         let workspace = workspace.map(|workspace| Data::new(workspace, own, greeting.take().unwrap()));
-        Self { id, workspace, greeting, #[cfg(desktop_host)] desktop: desktop.map(super::desk::Desktop::new) }
+        Self { id, workspace, greeting, desktop: desktop.map(super::desk::Desktop::new) }
     }
 
     fn authenticated(&self) -> bool {
@@ -48,25 +47,21 @@ impl Role for Browser {
     fn accepts(&self, sdp: &str) -> bool { accepts(sdp) }
 
     fn accepts_media(&self) -> bool {
-        #[cfg(desktop_host)]
         if self.desktop.is_some() { return true; }
         false
     }
 
     fn bandwidth(&self) -> Option<u32> {
-        #[cfg(desktop_host)]
         if self.desktop.is_some() { return Some(super::desk::START); }
         None
     }
 
     fn releaser(&self) -> Box<dyn Fn() + Send> {
-        #[cfg(desktop_host)]
         if let Some(desk) = &self.desktop { return desk.releaser(); }
         Box::new(|| {})
     }
 
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
-        #[cfg(desktop_host)]
         if self.desktop.as_ref().is_some_and(super::desk::Desktop::owns_desk) { return None; }
         self.workspace.as_ref().and_then(Data::send_guard)
     }
@@ -76,7 +71,6 @@ impl Role for Browser {
             ch.config().is_some_and(|config| config.ordered && matches!(config.reliability, Reliability::Reliable))
         }) { return true; }
         if matches!(label, "move" | "file") {
-            #[cfg(desktop_host)]
             if let Some(desk) = &mut self.desktop { desk.channel_open(cx, id, label); }
             return false;
         }
@@ -95,7 +89,6 @@ impl Role for Browser {
                 match message {
                     Control::DeskOpen { display, view, force } if cx.active() && self.authenticated() => {
                         if self.accepts_media() {
-                            #[cfg(desktop_host)]
                             if let Some(desk) = &mut self.desktop { desk.request(); }
                             cx.update(SessionUpdate::DeskOpen { id: self.id.clone(), view, display, force: force.unwrap_or(false) });
                         } else {
@@ -104,7 +97,6 @@ impl Role for Browser {
                         return false;
                     }
                     Control::DeskClose {} if self.authenticated() => {
-                        #[cfg(desktop_host)]
                         if let Some(desk) = &mut self.desktop { desk.close(cx); }
                         return false;
                     }
@@ -127,13 +119,11 @@ impl Role for Browser {
             }
         }
         if !self.authenticated() { return false; }
-        #[cfg(desktop_host)]
         if self.desktop.as_mut().is_some_and(|desk| desk.channel_data(cx, &data)) { return false; }
         self.workspace.as_mut().is_some_and(|workspace| workspace.channel_data(cx, data))
     }
 
     fn desk_message(&mut self, cx: &mut Cx, message: Control) {
-        #[cfg(desktop_host)]
         if let Some(desk) = &mut self.desktop {
             if matches!(message, Control::DeskClosed { .. }) { desk.end(); }
             return desk.reply(cx, message);
@@ -142,29 +132,21 @@ impl Role for Browser {
     }
 
     fn desk_granted(&mut self, cx: &mut Cx, view: wire::types::View, display: Option<String>, clip_share: bool, activity: crate::signal::DeskActivity) {
-        #[cfg(desktop_host)]
         if let Some(desk) = &mut self.desktop { desk.opened(cx, view, display, clip_share, activity); }
-        #[cfg(not(desktop_host))]
-        let _ = (cx, view, display, clip_share, activity);
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, event: Event) {
-        #[cfg(desktop_host)]
         if let Some(desk) = &mut self.desktop { desk.rtc_event(cx, &event); }
         if let Some(workspace) = &mut self.workspace { workspace.rtc_event(cx, event); }
     }
-
-    #[cfg(desktop_host)]
     fn platform(&mut self, cx: &mut Cx, event: crate::platform::PlatformEvent) {
         if let Some(desk) = &mut self.desktop { desk.platform(cx, event); }
     }
 
-    #[cfg(desktop_host)]
     fn clip_share(&mut self, cx: &mut Cx, on: bool) {
         if let Some(desk) = &mut self.desktop { desk.clip_share(cx, on); }
     }
 
-    #[cfg(desktop_host)]
     fn sound(&mut self, cx: &mut Cx, on: bool) {
         if let Some(desk) = &mut self.desktop { desk.sound(cx, on); }
         if !on {
@@ -193,7 +175,6 @@ impl Role for Browser {
 
     fn before_wait(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
         let workspace = self.workspace.as_mut().and_then(|workspace| workspace.before_wait(cx, queued));
-        #[cfg(desktop_host)]
         if let Some(desk) = &mut self.desktop { return desk.before_wait(cx, queued).into_iter().chain(workspace).min(); }
         workspace
     }

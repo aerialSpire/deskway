@@ -45,7 +45,7 @@ mod registry;
 mod seats;
 mod workspaces;
 
-use registry::{Entry, Nonces};
+use registry::{Entry, Nonces, Registry};
 pub(crate) use registry::DeskActivity;
 use seats::{Seat, Seats};
 use workspaces::{Admit as SlotAdmit, Slots};
@@ -217,6 +217,12 @@ impl PartialEq for AccountCleanupReply {
     fn eq(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
 }
 
+/// A proxied device's desk seat while its browser sessions use it.
+struct DeviceDesk {
+    seat: Registry<Sender<SessionEvent>>,
+    device: Arc<crate::devices::Proxied>,
+}
+
 pub struct DesktopParams {
     pub features: DesktopFeatures,
     pub platform: Arc<dyn Platform>,
@@ -333,6 +339,10 @@ struct Host {
     /// The desk and AI sessions (their handles feed the session threads).
     sessions: Seats<Sender<SessionEvent>>,
     workspaces: Slots<Sender<SessionEvent>, { wire::MAX_WORKSPACES }>,
+    /// The desk seat of each proxied device a browser session is for (`devices`), and the device
+    /// each such session is for. The host's own desk is `sessions.desk`.
+    device_desks: HashMap<String, DeviceDesk>,
+    session_devices: HashMap<String, String>,
     /// The connect nonces issued, per session: one set for every session, whoever controls.
     nonces: Nonces,
     /// Sessions ended for new ones (replaced or taken over) whose threads have not finished
@@ -643,7 +653,16 @@ impl Host {
         let terminals = self.terminal.as_ref().map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: self.devices.as_deref().map(crate::devices::Devices::report).unwrap_or_default() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
+    }
+
+    /// The proxied devices as the status reports them, each with the session holding its screen.
+    fn proxied_status(&self) -> Vec<types::ProxiedDevice> {
+        let mut list = self.devices.as_deref().map(crate::devices::Devices::report).unwrap_or_default();
+        for d in &mut list {
+            d.holder = self.device_desks.get(&d.id).and_then(|desk| desk.seat.holder());
+        }
+        list
     }
 
     fn attention_changed(&self) -> bool {
@@ -915,6 +934,15 @@ impl Host {
         };
         let features = self.features();
         let browser = verified.role == types::Role::Browser;
+        // A session for a proxied device: its screen and input only, never the host's workspace.
+        let proxied = if device == self.cfg.id {
+            None
+        } else {
+            match self.devices.as_ref().and_then(|devices| devices.open(&device)) {
+                Some(proxied) => Some(proxied),
+                None => return self.refuse(&session, Reason::Offline),
+            }
+        };
         if browser {
             if !session::browser::accepts(&sdp) { return self.refuse(&session, Reason::Forbidden); }
         } else {
@@ -947,8 +975,14 @@ impl Host {
         }
         let greeting = if browser {
             self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.retain_until());
-            let mut caps = features.desk_caps(self.sound);
-            caps.extend(features.workspace_control_caps());
+            let caps = match &proxied {
+                Some(_) => vec![wire::caps::INPUT.to_string(), wire::caps::DESK.to_string()],
+                None => {
+                    let mut caps = features.desk_caps(self.sound);
+                    caps.extend(features.workspace_control_caps());
+                    caps
+                }
+            };
             vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
         } else {
             vec![session::ai::hello()]
@@ -962,7 +996,7 @@ impl Host {
         };
         let ice = ice.as_slice();
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
-        let workspace = (browser && features.browser).then(|| {
+        let workspace = (browser && features.browser && proxied.is_none()).then(|| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted").admit_browser(BrowserAdmission {
                 id: session.clone(), name: name.clone(), cred: verified.controller.clone(),
                 user: self.workspace_state.user,
@@ -979,13 +1013,18 @@ impl Host {
         let tx = if browser {
             let mut params = params;
             let greeting = std::mem::take(&mut params.greeting);
-            #[cfg(desktop_host)]
-            let desktop = self.desktop.as_ref().map(|desktop| crate::platform::DeskParams {
-                session: session.clone(), offer: sdp, platform: desktop.platform.clone(), view_only: self.view_only,
-                sound: self.sound, share: self.share_tx.clone(),
-            });
+            let desktop = match &proxied {
+                Some(proxied) => Some(crate::platform::DeskParams {
+                    session: session.clone(), offer: sdp, platform: proxied.platform.clone(), view_only: false,
+                    sound: false, share: self.share_tx.clone(),
+                }),
+                None => self.desktop.as_ref().map(|desktop| crate::platform::DeskParams {
+                    session: session.clone(), offer: sdp, platform: desktop.platform.clone(), view_only: self.view_only,
+                    sound: self.sound, share: self.share_tx.clone(),
+                }),
+            };
             let id = session.clone();
-            session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, #[cfg(desktop_host)] desktop))
+            session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, desktop))
         } else {
                 let client = Arc::new(ClientIdentity { device: verified.controller.clone(), name: name.clone() });
                 let gate = crate::mcp::gate::Gate { audit: self.audit.clone(), client: client.clone(), session: session.clone() };
@@ -1007,6 +1046,10 @@ impl Host {
         self.session_logins.insert(session.clone(), login);
         let entry = Entry { id: session, name, user, controller: verified.controller, page: verified.page, since: crate::auth::unix_now(), handle: tx };
         if browser {
+            if let Some(proxied) = proxied {
+                self.session_devices.insert(entry.id.clone(), proxied.id.clone());
+                self.device_desks.entry(proxied.id.clone()).or_insert_with(|| DeviceDesk { seat: Registry::default(), device: proxied });
+            }
             self.workspaces.start(entry);
         } else {
             eprintln!("session started by {:?} (AI)", entry.name);
@@ -1157,6 +1200,9 @@ impl Host {
             SessionUpdate::Ended(id) => self.on_ended(&id),
             SessionUpdate::PathChanged(id, lost_at) => {
                 self.sessions.desk.path_changed(&id, lost_at.is_some());
+                if let Some(desk) = self.device_desk(&id) {
+                    desk.seat.path_changed(&id, lost_at.is_some());
+                }
                 if let Some(terminal) = &self.terminal {
                     terminal.path_changed(&id, lost_at);
                 }
@@ -1176,7 +1222,9 @@ impl Host {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
             }
             SessionUpdate::DeskHeld(id) => {
-                if self.sessions.desk.hold(&id) {
+                if self.device_desk(&id).is_some_and(|desk| desk.seat.hold(&id)) {
+                    self.status_changed();
+                } else if self.sessions.desk.hold(&id) {
                     self.note = None;
                     self.status_changed();
                 }
@@ -1196,6 +1244,7 @@ impl Host {
         let pending = self.replaced.len();
         self.replaced.retain(|r| r != session);
         let desk = self.release_desk(session, None, true);
+        self.session_devices.remove(session);
         if self.release_ai(session) || self.workspaces.ended(session) || desk || self.replaced.len() != pending { self.status_changed(); }
     }
 
@@ -1215,10 +1264,37 @@ impl Host {
         }
     }
 
+    /// The desk of the proxied device a session is for; None for the host's own.
+    fn device_desk(&mut self, session: &str) -> Option<&mut DeviceDesk> {
+        let device = self.session_devices.get(session)?;
+        self.device_desks.get_mut(device)
+    }
+
     fn open_desk(&mut self, id: &str, view: types::View, display: Option<String>, force: bool) {
         use wire::control::{DeskCloseReason, DeskRefusal};
         let Some(mut entry) = self.workspaces.get(id).cloned() else { return };
         if self.remote_refusal().is_some() { return; }
+        if let Some(desk) = self.device_desk(id) {
+            // A proxied device's seat: taken and handed over as the host's own is.
+            if let Some(holder) = desk.seat.conflict(id, force, Instant::now()) {
+                let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskRefused { why: DeskRefusal::Active, holder: Some(holder) }));
+                return;
+            }
+            let previous = desk.seat.current().filter(|old| old.id != id).map(|old| old.id.clone());
+            if let Some(old) = previous {
+                self.release_desk(&old, Some((DeskCloseReason::Taken, Some(entry.name.clone()))), false);
+            }
+            let desk = self.device_desk(id).expect("the session's device desk");
+            if desk.seat.get(id).is_none() {
+                *desk.device.router.desk.lock().unwrap() = Some(entry.handle.clone());
+                desk.device.platform.desk_claim(id.into());
+                entry.since = crate::auth::unix_now();
+            }
+            let activity = desk.seat.start(entry.clone());
+            let _ = entry.handle.send(SessionEvent::DeskGranted { view, display, clip_share: false, activity });
+            self.status_changed();
+            return;
+        }
         let refusal = match &self.desktop {
             None => Some(DeskRefusal::NoDesktop),
             Some(desktop) if !(desktop.can_host)() => Some(DeskRefusal::Permissions),
@@ -1245,6 +1321,16 @@ impl Host {
     }
 
     fn release_desk(&mut self, id: &str, message: Option<(wire::control::DeskCloseReason, Option<String>)>, lock: bool) -> bool {
+        if let Some(desk) = self.device_desk(id) {
+            let Some(entry) = desk.seat.get(id).cloned() else { return false };
+            desk.seat.ended(id);
+            *desk.device.router.desk.lock().unwrap() = None;
+            desk.device.platform.video_stop(id);
+            if let Some((reason, by)) = message {
+                let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskClosed { reason, by }));
+            }
+            return true;
+        }
         let Some(entry) = self.sessions.desk.get(id).cloned() else { return false };
         self.sessions.desk.ended(id);
         if let Some(desktop) = &self.desktop {
@@ -1881,6 +1967,8 @@ impl Host {
             out_tx,
             updates_tx,
             sessions: Seats::default(),
+            device_desks: HashMap::new(),
+            session_devices: HashMap::new(),
             workspaces: Slots::default(),
             nonces: Nonces::default(),
             replaced: Vec::new(),
