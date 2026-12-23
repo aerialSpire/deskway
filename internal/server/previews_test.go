@@ -187,20 +187,24 @@ func TestAProxiedDevicePreviewNeedsItsHostAndItsAccount(t *testing.T) {
 	f := signalingFixture(t)
 	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	b.send(proto.Msg{Type: proto.TypeWatch, On: true})
+	b.next(proto.TypeDevices)
 	pc1 := f.hostSocket(f.srv.URL, "pc1")
 	phoneID := hexID(9)
 	pc1.send(proto.Msg{Type: proto.TypeStatus, Proxied: []proto.ProxiedDevice{phone(phoneID, "Pixel")}})
-	b.next(proto.TypeDevices)
-	pc1.send(proto.Msg{Type: proto.TypeThumb, Device: phoneID, Screen: "0", Data: "early"})
-	// The host's messages are handled in order: once its next status is broadcast, the early
-	// thumb was handled (and dropped) before the device is turned on.
-	pc1.send(proto.Msg{Type: proto.TypeStatus, Proxied: []proto.ProxiedDevice{phone(phoneID, "Pixel")}})
-	b.next(proto.TypeDevices)
+	var host *conn
+	for reported := false; !reported; {
+		time.Sleep(10 * time.Millisecond)
+		f.s.mu.Lock()
+		host = f.s.hosts["pc1"]
+		reported = host != nil && host.proxiedByID(phoneID) != nil
+		f.s.mu.Unlock()
+	}
+	f.s.forwardThumb(host, phoneID, "early", "0")
 	if err := f.s.store.EnableProxied(f.id("me"), "pc1", phone(phoneID, "Pixel")); err != nil {
 		t.Fatal(err)
 	}
-	pc1.send(proto.Msg{Type: proto.TypeThumb, Device: hexID(10), Screen: "0", Data: "unknown"})
-	pc1.send(proto.Msg{Type: proto.TypeThumb, Device: phoneID, Screen: "0", Data: "phone"})
+	f.s.forwardThumb(host, hexID(10), "unknown", "0")
+	f.s.forwardThumb(host, phoneID, "phone", "0")
 	for {
 		m := b.next(proto.TypeThumb)
 		if m.Data == "early" || m.Data == "unknown" {
