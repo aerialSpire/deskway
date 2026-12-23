@@ -637,6 +637,7 @@ dependencies = [
  "bincode",
  "block2",
  "bzip2",
+ "deskway-adb",
  "deskway-peer",
  "deskway-server-connection",
  "deskway-wire",
