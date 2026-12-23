@@ -6,7 +6,9 @@ import { ICONS } from '../../ui/controls.js';
 import { standalone } from '../../core/env.js';
 import { currentLang, t } from '../../core/i18n.js';
 import { LANGS } from '../../core/language.js';
+import { appLayout } from './layout.js';
 import { state, navigate } from './state.js';
+import { ownCard } from './windows.js';
 import { dropdown, languageChoices, menuSeparator } from '../../ui/menu.js';
 import { canPromptInstall, promptInstall } from '../../core/pwa.js';
 import { appearanceOptions, browserAppearance } from '../../core/appearance.js';
@@ -59,7 +61,8 @@ export function accountMenu(actions) {
       me && item(t('files.transfer.title'), actions.transfers, { leading: svg(ICONS.transfers) }),
       me && item(t('scanOpen.title'), () => actions.scan(), { leading: svg(ICONS.qr) }),
       me && item(face.label, () => actions.layout.flip(), { leading: svg(face.icon) }),
-      me && item(t('layouts.title'), showLayouts, { leading: svg(ICONS.layouts) }),
+      // They are the main window's landscape arrangements.
+      me && !ownCard && appLayout.get() === 'landscape' && item(t('layouts.title'), showLayouts, { leading: svg(ICONS.layouts) }),
       me && item(t('notify.title'), () => navigate('notifications'), { leading: svg(ICONS.bell) }),
       me && item(t('terminal.settings'), () => actions.settings(), { leading: svg(ICONS.settings) }),
       me && menuSeparator(),

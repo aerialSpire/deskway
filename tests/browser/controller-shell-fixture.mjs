@@ -313,7 +313,8 @@ if (query.has('portrait')) {
   hosts.push({ device: { ...old, version: PROTOCOL_VERSION - 1, caps: [] }, rows: [], groups: [] });
   hosts[2].device.last_seen = Math.floor(Date.now() / 1000) - 3600;
 }
-if (query.get('example') === 'phone') hosts.push({ device: phone, rows: [], groups: [] });
+// Beside it, one its computer found and nobody turned on.
+if (query.get('example') === 'phone') hosts.push({ device: phone, rows: [], groups: [] }, { device: { ...phone, id: 'found', enabled: false, caps: [], displays: undefined }, rows: [], groups: [] });
 if (query.get('example') === 'devices') hosts.splice(0, hosts.length, ...inspectedDevices.map((device) =>
   ({ device, rows: device.id === 'mac' ? [row(1, 'Build', 'zsh', 40)] : [], groups: device.form === 'computer' ? [folder] : [] })));
 if (query.get('example') === 'switcher') {

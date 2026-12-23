@@ -40,7 +40,7 @@ export function setDevices(devices) {
   state.devices = devices.filter(inWorkspace);
   state.discovered = devices.filter((d) => !inWorkspace(d));
   state.devicesLoaded = true;
-  for (const notify of deviceObservers) notify(devices);
+  for (const notify of deviceObservers) notify(state.devices);
 }
 
 export function observeDevices(notify) {

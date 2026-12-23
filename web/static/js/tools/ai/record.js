@@ -182,6 +182,8 @@ export function aiRecord({ devices }) {
   }
 
   function draw() {
+    // The one device chosen is no longer here: all of them again.
+    if (choice.target && !targets().some(({ id }) => id === choice.target)) return choose({ target: '' });
     const all = merged(), waiting = shown.length && !shown.some(({ id }) => pages.has(id));
     drawFilters(all);
     el.toggleAttribute('data-one', targets().length < 2);

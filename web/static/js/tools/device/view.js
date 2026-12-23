@@ -4,7 +4,7 @@
 // page (frames/workspace) or the panel beside a phone's screen (panel.js).
 //
 // A tool's content is made by its own module (tools/apps, elements, log, notifications) from what it may use:
-// { device(), can(operation), ask(op), act(op), point(place), reload() }. It returns { el, fetch(), draw(data), every?,
+// { device(), can(operation), ask(op), act(op), perform(op), point(place), reload() }. It returns { el, fetch(), draw(data), every?,
 // shown?(on), relabel?() }: `fetch` asks for what `draw` shows, and is asked again after `every` ms where it changes by itself.
 //
 // Public surface: deviceTool({ tool, computer, link(), area, problem?, showDesktop? }) → { show(), hide(), refresh(),
@@ -30,6 +30,8 @@ const CONTENTS = { apps: appsContent, elements: elementsContent, log: logContent
 const REASONS = new Set(['not_found', 'invalid_args', 'denied', 'busy', 'failed', 'no_user_session', 'view_only', 'secure_desktop', 'unsupported', 'too_large', 'unavailable']);
 const reasonText = ({ code }) => t(`audit.code.${REASONS.has(code) ? code : 'failed'}`);
 
+const refused = (text, action) => Object.assign(new Error(text), { shown: true, action });
+
 export function deviceTool({ tool, computer, link, area, problem = () => null, showDesktop }) {
   const device = () => state.devices.find(({ id }) => id === computer);
   const el = h('div', { class: 'device-tool', 'data-device-tool': tool });
@@ -40,7 +42,7 @@ export function deviceTool({ tool, computer, link, area, problem = () => null, s
   let visible = false, answering = false, loaded = false, turn = 0, timer, language = currentLang();
 
   const content = CONTENTS[tool]({
-    device, ask, act, reload,
+    device, ask, act, perform, reload,
     can: (operation) => offersOperation(device(), operation),
     point: (place) => link()?.pointOut(place),
   });
@@ -49,14 +51,16 @@ export function deviceTool({ tool, computer, link, area, problem = () => null, s
 
   function ask(op) { return link()?.inspector.ask(op) ?? Promise.reject(Object.assign(new Error('gone'), { code: 'unavailable' })); }
 
-  // Something done on the device, which takes its desktop: `undefined` when it was not done, and why was said.
+  // Something done on the device, which takes its desktop. Not done, it throws the reason as a dialog shows it.
+  async function perform(op) {
+    if (link()?.deskState !== 'open') throw refused(t('inspect.needsDesktop'), showDesktop && { label: t('terminal.viewDesktop'), run: showDesktop });
+    try { return await ask(op) ?? null; } catch (error) { throw refused(reasonText(error)); }
+  }
+
+  // The same from a button: the reason is said, and the answer is undefined.
   async function act(op) {
-    if (link()?.deskState !== 'open') {
-      toast(t('inspect.needsDesktop'), 5000, showDesktop && { label: t('terminal.viewDesktop'), run: showDesktop });
-      return undefined;
-    }
-    try { return await ask(op) ?? null; }
-    catch (error) { toast(reasonText(error)); return undefined; }
+    try { return await perform(op); }
+    catch ({ message, action }) { toast(message, action ? 5000 : undefined, action); return undefined; }
   }
 
   // What was shown stays while it is asked again, and when that fails: only a view with nothing yet waits or fails.

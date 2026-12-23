@@ -93,16 +93,16 @@ function accessSettings(d) {
 }
 
 // The level as a choice among three (docs/design.md, Input: a menu of radio items). While AI is on a choice signs the
-// switch; while it is off it is the level AI will be turned on at.
+// switch, and shows once the device has it; while it is off it is the level AI will be turned on at.
 function levelPicker(d, now, sign) {
   const label = h('span', {}, t(`access.level.${now.level}`));
   const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id,
     'aria-label': `${t('access.level')}: ${d.name}` }, label, svg(ICONS.chevron));
   return dropdown(`ai-level:${d.id}`, button, (item) => LEVELS.map((level) => item(t(`access.level.${level}`), () => {
     if (level === now.level) return;
+    if (now.allow) return void sign({ level });
     chosen.set(d.id, level);
     now.level = level;
     label.textContent = t(`access.level.${level}`);
-    if (now.allow) sign({ level });
   }, { checked: level === now.level }))).el;
 }

@@ -877,9 +877,8 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   // A named layout restores as the saved workspace does on a reload: a resource that is gone or offline keeps its pane
   // as the vacancy it would show then. Portrait keeps its own view and shows the layout on the way back to landscape.
   function useLayout(named) {
-    views.adopt(named.views);
-    retainLayout(named.layout);
-    landscape = named.layout;
+    landscape = views.adopt(named);
+    retainLayout(landscape);
     layoutState = appliedTo(layoutState, { layout: landscape, views: views.snapshot(landscape) });
     if (!portraitMode) workspace.switchLayout(landscape);
     save();

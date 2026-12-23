@@ -1,5 +1,5 @@
 // My devices: every device on the account, in groups: the ones used to control (this phone, a laptop), the computers
-// being controlled and the phones and tablets reached through them, each group one card. A device's actions are under
+// being controlled and the phones and tablets, each group one card. A device's actions are under
 // its ⋯. Each computer, phone or tablet row opens its page; one its computer only found has Turn on instead.
 import { redrawPage } from '../frames/app/page-scroll.js';
 import { $app } from '../core/page-roots.js';

@@ -14,7 +14,7 @@ import { textDialog } from '../device/text-dialog.js';
 const MAX_NODES = 1000;
 let trees = 0;
 
-export function elementsContent({ device, can, ask, act, point, reload }) {
+export function elementsContent({ device, can, ask, act, perform, point, reload }) {
   let windows = [], chosen, tree, selected, picked = false, folded = new Set(), rows = [];
   const id = `elements-${++trees}`;
   const oneWindow = isHandheld(device());
@@ -65,9 +65,8 @@ export function elementsContent({ device, can, ask, act, point, reload }) {
 
   const say = (action, at) => {
     const op = { op: 'ui_act', window: chosen, element: at.id, action };
-    const send = async (fields) => { if (await act({ ...op, ...fields }) !== undefined) await reload(); };
-    if (action !== 'set_value') return send();
-    return textDialog({ title: t('inspect.act.set_value'), label: at.name || at.role, value: at.value ?? '', action: t('common.confirm'), run: (value) => send({ value }) });
+    if (action !== 'set_value') return act(op).then((done) => done !== undefined && reload());
+    return textDialog({ title: t('inspect.act.set_value'), label: at.name || at.role, value: at.value ?? '', action: t('common.confirm'), run: async (value) => { await perform({ ...op, value }); await reload(); } });
   };
 
   function drawDetail() {

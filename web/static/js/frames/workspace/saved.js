@@ -39,10 +39,10 @@ const layoutsKey = (account) => placeKey(account) + '.layouts';
 
 export function readLayouts(account) {
   let saved;
-  try { saved = JSON.parse(storage.get(layoutsKey(account))); } catch { return []; }
+  try { saved = JSON.parse(store.get(layoutsKey(account))); } catch { return []; }
   return saved?.version === VERSION ? namedLayouts(saved.layouts) : [];
 }
 
 export function saveLayouts(account, layouts) {
-  storage.set(layoutsKey(account), JSON.stringify({ version: VERSION, layouts }));
+  store.set(layoutsKey(account), JSON.stringify({ version: VERSION, layouts }));
 }

@@ -185,8 +185,17 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
   return {
     open, describe, create,
     descriptor: id => entries.get(id),
-    // A named layout's views join the ones shown; those its tabs no longer reach go with the next snapshot.
-    adopt(saved) { for (const [id, value] of savedViews(saved)) entries.set(id, structuredClone(value)); },
+    // A named layout's views join the ones shown; those its tabs no longer reach go with the next snapshot. One that
+    // moved on since joins anew, as it was saved. Returns the layout with these views in it.
+    adopt({ layout, views: saved }) {
+      let text = JSON.stringify(layout);
+      for (const [id, value] of savedViews(saved)) {
+        const shown = entries.get(id);
+        if (!shown) entries.set(id, structuredClone(value));
+        else if (JSON.stringify(shown) !== JSON.stringify(value)) text = text.replaceAll(JSON.stringify(id), JSON.stringify(insert(structuredClone(value))));
+      }
+      return JSON.parse(text);
+    },
     overview(tool, duplicate) {
       go({ type: 'all' });
       open({ type: 'tool', tool }, duplicate);

@@ -7,14 +7,14 @@ import { textDialog } from '../device/text-dialog.js';
 
 const EVERY = 10_000;
 
-export function notificationsContent({ can, ask, act, reload }) {
+export function notificationsContent({ can, ask, perform, reload }) {
   let shown = [], names;
   const list = h('div', { class: 'list' }), none = emptyState('');
   const el = h('div', { class: 'device-tool-content' }, h('div', { class: 'device-tool-scroll' }, list, none));
   const rows = keyedViews(() => ({}));
 
   const reply = ({ key, title }, app) => textDialog({ title: title || app, label: t('inspect.reply'), action: t('terminal.sendCompose'), required: true,
-    run: async (text) => { if (await act({ op: 'notifications', action: 'reply', key, text }) !== undefined) await reload(); } });
+    run: async (text) => { await perform({ op: 'notifications', action: 'reply', key, text }); await reload(); } });
 
   function row(entry) {
     const { title, text, time, replyable } = entry, app = names.get(entry.package) ?? entry.package;

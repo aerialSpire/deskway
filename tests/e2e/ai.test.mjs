@@ -4,8 +4,9 @@
 // then it waits, and the page asks for the code shown by the named client. Signed out,
 // it signs in again with its key alone; "My devices" tags it AI, and the computer's page
 // has an "Allow AI control" switch, off until the person turns it on. A call
-// before that is refused (ai_off) and after it is answered; the page says the AI client is
-// working; turning the switch off ends it again. What each side decides is tested where it
+// before that is refused (ai_off) and after it is answered, as far as the level goes, which the
+// person raises to Full; the page says the AI client is working, and pauses it; turning the switch
+// off ends it again. What each side decides is tested where it
 // is decided (auth, signal, the server's tests); this area checks only what a person sees and
 // that the pieces meet.
 import { spawn } from 'node:child_process';
@@ -210,6 +211,14 @@ export const area = {
         return { ok: o.code === 0, v: JSON.parse(answer.content[0].text), text: o.text };
       } catch { return { ok: false, v: {}, text: o.text }; }
     };
+    // The level AI starts at takes the screen, not commands; Full does.
+    r = await deskway(h, home, ['run', computer, 'echo x']).done;
+    h.check('at the level AI starts with, a command is refused as not_allowed', r.code !== 0 && r.text.includes('not_allowed'), r.text.slice(0, 160));
+    const level = `document.querySelector('[data-ai-level=${lit(h.hostId)}]')`;
+    await a.eval(`${level}.click()`);
+    await a.clickText('.menu:popover-open [role=menuitemradio]', t('access.level.full'), { exact: true });
+    await a.until(`d.devices().find((c) => c.id === ${lit(h.hostId)}).ai.level === 'full'`, 'the computer at level Full');
+    h.check('the level chosen is shown', await a.eval(`${level}.textContent === ${q('access.level.full')}`));
     // Administrator rights: refused until a person allows them (asked first); then a run as an
     // administrator runs with them, or says there are none to use here (a host not elevated).
     const elevatedRun = { command: win ? 'Write-Output x' : 'echo x', elevated: true };
@@ -364,6 +373,19 @@ export const area = {
     await a.shot('web-session-ai', 1440, 900);
     await a.v(`s.leave()`);
     await a.until(`!s`, 'the session left');
+    // Paused from the device's page, it stays signed in and its calls wait for the person's word.
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    const nowUsing = `document.querySelector('.detail-ai-now')`;
+    for (const [action, want] of [['pause', 'paused'], ['resume', undefined]]) {
+      await a.until(`!!${nowUsing}`, 'the AI client on the page');
+      await a.eval(`${nowUsing}.click()`);
+      await a.clickText('.menu:popover-open .menu-item', t(`ai.session.${action}`), { exact: true });
+      const answer = await waitFor(async () => {
+        const { result } = await held.call('device_info', { device: computer });
+        return result.structuredContent?.error === want && { result };
+      }, `calls after ${action}`, 10000);
+      h.check(`after ${action}, a call is ${want ?? 'answered'}`, !!answer);
+    }
     // The AI client closes (it quit, was closed or crashed): the computer is given up at once,
     // not after 10 idle minutes.
     await held.close();

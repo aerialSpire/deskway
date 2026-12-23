@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after } from 'node:test';
 import { centre, click, clickSteady, controlsOf, pressSelector, drag, heldPress, hover, keyboardOf, tap, waitFor } from '../browser-input.mjs';
 export { clickSteady, controlsOf, pressSelector } from '../browser-input.mjs';
-import { LANGS, lit, Page, spawnHeadlessChrome } from '../e2e/harness.mjs';
+import { LANGS, lit, Page, spawnHeadlessChrome, words } from '../e2e/harness.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
 const chrome = process.env.CHROME || {
@@ -350,6 +350,24 @@ export async function fromAccountMenu(page, label) {
   await activate(page, '.app-bar-account');
   return page.clickText('.app-bar-account + .menu:popover-open .menu-item', label, { exact: true });
 }
+
+// Named layouts, saved and opened from the account menu.
+export const namedLayouts = (page) => ({
+  async save(name) {
+    await fromAccountMenu(page, words('layouts.title'));
+    await page.until(present('#dialog-root .dialog-actions .primary'), 'layouts');
+    await activate(page, '#dialog-root .dialog-actions .primary');
+    await page.until(visible('#dialog-root input'), 'a name');
+    await page.eval(`(() => { const input = document.querySelector('#dialog-root input'); input.value = ${lit(name)}; input.form.requestSubmit(); })()`);
+    await page.until(`!document.querySelector('#dialog-root .dialog')`, 'saved');
+  },
+  async use(name) {
+    await fromAccountMenu(page, words('layouts.title'));
+    await page.until(present(`#dialog-root [data-layout-name=${lit(name)}] .entry-open`), name);
+    await activate(page, `#dialog-root [data-layout-name=${lit(name)}] .entry-open`);
+    await settle(page);
+  },
+});
 
 // The workspace's sidebar: a computer's row, or All computers.
 export const sidebarComputer = (id) => `#group-sidebar .side-row[data-computer=${id}]`;

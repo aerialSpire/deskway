@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { click } from '../browser-input.mjs';
 import { centre, lit, words } from '../e2e/harness.mjs';
-import { activate, capture, fromAccountMenu, launch, present, settle, visible } from './harness.mjs';
+import { activate, capture, fromAccountMenu, launch, namedLayouts, present, settle, visible } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 const upright = [{ id: '0', x: 0, y: 0, w: 1080, h: 2400, primary: true }];
@@ -87,6 +87,13 @@ test('the access card offers three levels, administrator rights to computers onl
   assert.equal(await page.eval(`${card('pixel')}.querySelector('[data-ai-level]').textContent`), words('access.level.view'));
   assert.equal(await page.eval(`${card('work')}.querySelector('[data-ai-level]').closest('.setting-row').querySelector('.sub').textContent`),
     words('access.levelSubComputer'));
+  // Chosen while AI is on, it is signed, and shows only once the device has it.
+  await activate(page, '[data-ai-level=pixel]');
+  await page.until(present('.menu:popover-open [role=menuitemradio]'), 'the levels');
+  assert.ok(await page.clickText('.menu:popover-open [role=menuitemradio]', words('access.level.full'), { exact: true }));
+  await page.until(`document.querySelector('#dialog-root .dialog h2')?.textContent === ${lit(words('devices.notChanged'))}`, 'not changed');
+  assert.equal(await page.eval("document.querySelector('[data-ai-level=pixel]').textContent"), words('access.level.view'));
+  await activate(page, '#dialog-root .dialog-actions .btn');
   // Chosen while AI is off, the level is the one AI will be turned on at: nothing is signed yet.
   await activate(page, '[data-ai-level=work]');
   await page.until(present('.menu:popover-open [role=menuitemradio]'), 'the levels');
@@ -197,6 +204,7 @@ test('the screen wall shows the phone upright and its desktop has its own keys',
   await page.until(visible('.pane.focused .xterm'), 'terminal');
   await click(page, await centre(page, '.tool-switch [data-tool=desktop]'));
   await page.until(visible('.pane.focused .screen-wall [data-computer=pixel] .card'), 'the phone on the wall');
+  assert.equal(await page.eval("document.querySelectorAll('[data-computer=found]').length"), 0, 'one nobody turned on is no part of the workspace');
   assert.equal(await page.eval(`(() => { const r = document.querySelector('.screen-wall [data-computer=pixel] .thumb-inner').getBoundingClientRect();
     return r.height > r.width; })()`), true, 'upright');
   await capture(page, 'wall-phone');
@@ -223,20 +231,7 @@ test('named layouts save, switch and restore an offline computer\'s desktop as i
   await page.metrics(1280, 850, false, 1);
   await loadTerminalTool('en', { portrait: false });
   await page.until(visible('.pane.focused .xterm'), 'terminal');
-  const save = async (name) => {
-    await fromAccountMenu(page, words('layouts.title'));
-    await page.until(present('#dialog-root .dialog-actions .primary'), 'layouts');
-    await activate(page, '#dialog-root .dialog-actions .primary');
-    await page.until(visible('#dialog-root input'), 'a name');
-    await page.eval(`(() => { const input = document.querySelector('#dialog-root input'); input.value = ${lit(name)}; input.form.requestSubmit(); })()`);
-    await page.until(`!document.querySelector('#dialog-root .dialog')`, 'saved');
-  };
-  const use = async (name) => {
-    await fromAccountMenu(page, words('layouts.title'));
-    await page.until(present(`#dialog-root [data-layout-name=${lit(name)}] .entry-open`), name);
-    await activate(page, `#dialog-root [data-layout-name=${lit(name)}] .entry-open`);
-    await settle(page);
-  };
+  const { save, use } = namedLayouts(page);
   await save('Terminals');
   await page.eval("import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'desktop', computer: 'offline' }))");
   const vacancy = `.pane.resource-pane .empty[data-over] h2`;

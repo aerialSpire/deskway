@@ -1,4 +1,5 @@
-// One text asked for and sent: an element's new value, the answer to a notification.
+// One text asked for and sent: an element's new value, the answer to a notification. It stays, with the text, when
+// `run` throws, and says why.
 import { h } from '../../core/dom.js';
 import { formDialog } from '../../ui/page-dialogs.js';
 

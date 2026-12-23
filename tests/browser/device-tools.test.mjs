@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pointer, waitFor } from '../browser-input.mjs';
 import { centre, LANGS, lit, words } from '../e2e/harness.mjs';
-import { activate, capture, fromAccountMenu, launch, present, settle, visible } from './harness.mjs';
+import { activate, capture, launch, namedLayouts, present, settle, visible } from './harness.mjs';
 
 const open = (page, tool, computer) => page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: ${lit(tool)}, computer: ${lit(computer)} }))`);
 const asked = (page, id, op) => page.eval(`controllerShell.events.filter(([id, { t, op }]) => id === ${lit(id)} && t === 'ask' && op.op === ${lit(op)}).map(([, { op }]) => op)`);
@@ -222,20 +222,7 @@ test('one layout holds a Mac terminal, Linux files, an Android screen with its l
   await page.metrics(1600, 1000, false, 1);
   await loadTerminalTool('en', { portrait: false, example: 'devices' });
   await page.until(visible('.pane.focused .xterm'), 'the Mac\'s terminal');
-  const save = async (name) => {
-    await fromAccountMenu(page, words('layouts.title'));
-    await page.until(present('#dialog-root .dialog-actions .primary'), 'layouts');
-    await activate(page, '#dialog-root .dialog-actions .primary');
-    await page.until(visible('#dialog-root input'), 'a name');
-    await page.eval(`(() => { const input = document.querySelector('#dialog-root input'); input.value = ${lit(name)}; input.form.requestSubmit(); })()`);
-    await page.until(`!document.querySelector('#dialog-root .dialog')`, 'saved');
-  };
-  const use = async (name) => {
-    await fromAccountMenu(page, words('layouts.title'));
-    await page.until(present(`#dialog-root [data-layout-name=${lit(name)}] .entry-open`), name);
-    await activate(page, `#dialog-root [data-layout-name=${lit(name)}] .entry-open`);
-    await settle(page);
-  };
+  const { save, use } = namedLayouts(page);
   await save('Terminal');
   // Each opens as a tab of its own, and its heading is dragged over the first tab into the side of a pane there.
   const count = "[...document.querySelectorAll('.pane')].filter((el) => el.getClientRects().length).length";
@@ -274,6 +261,13 @@ test('one layout holds a Mac terminal, Linux files, an Android screen with its l
   await page.until(`document.querySelectorAll('.pane').length === 1 && document.querySelector('.pane .xterm')`, 'the first layout');
   await use('Release check');
   await whole('the second again');
+  // Files moved on, then the layout opened anew: the folder it was saved with.
+  const folder = "document.querySelector('.pane .files-surface [aria-current=location]')?.textContent";
+  assert.ok(await page.clickText('.pane .files-row .entry-open', 'components'));
+  await page.until(`${folder} === 'components'`, 'another folder');
+  await use('Release check');
+  await page.until(`${folder} === 'deskway'`, 'the folder saved');
+  await whole('the second once more');
   // A live desktop asks before the page goes: the person says yes.
   const reloaded = page.send('Page.reload');
   await waitFor(async () => !(await page.send('Page.handleJavaScriptDialog', { accept: true })).error, 'the question');
