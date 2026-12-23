@@ -187,6 +187,8 @@ func TestSharedTypesMatchDefinition(t *testing.T) {
 		"AiView":     proto.AiView{},
 		"AiSession":  proto.AiSession{},
 
+		"ProxiedDevice": proto.ProxiedDevice{},
+
 		"TerminalStatus": proto.TerminalStatus{},
 	} {
 		def, ok := d.Types[name]

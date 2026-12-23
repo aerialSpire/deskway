@@ -25,7 +25,7 @@ func TestUpgradeCheck(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "state.json")
 			raw := fmt.Appendf(nil, `{"format":%d,"users":{"a":{"name":"owner"},"b":{"name":"admin"}},
-				"devices":{"pc1":{"owner":"a","name":"Laptop","version":%d},
+				"hosts":{"pc1":{"owner":"a","name":"Laptop","version":%d},
 				"pc2":{"owner":"b","name":"Desktop","version":%d}}}`, stateVersion, tc.version, proto.Version)
 			if err := os.WriteFile(path, raw, 0o600); err != nil {
 				t.Fatal(err)

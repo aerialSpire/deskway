@@ -1,4 +1,4 @@
-//! `computer_info`: what this computer is and what it allows now.
+//! `device_info`: what this device is and what it allows now.
 
 use serde_json::{json, Value};
 
@@ -6,7 +6,7 @@ use super::{Ctx, Output};
 use crate::mcp::gate::{Granted, ToolError};
 use crate::platform::Desk;
 
-pub fn computer_info(_: &Granted, _: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+pub fn device_info(_: &Granted, _: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let f = ctx.facts();
     Ok(Output::Data(json!({
         "name": f.name,

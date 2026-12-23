@@ -170,13 +170,13 @@ export const area = {
 
     // This AI client runs on the test computer, and its list of computers says which one that is.
     const mine = await waitFor(async () => {
-      const o = await deskway(h, home, ['computers']).done;
-      try { return JSON.parse(JSON.parse(o.text).content[0].text).find((c) => c.this_computer); } catch { return null; }
+      const o = await deskway(h, home, ['devices']).done;
+      try { return JSON.parse(JSON.parse(o.text).content[0].text).find((c) => c.this_device); } catch { return null; }
     }, 'the computer this AI client runs on', 30000);
     h.check("the AI client's computers list marks the one it runs on", mine.name === computer, JSON.stringify(mine));
     h.check('a computer as new as the AI client lacks none of its tools', !('missing_tools' in mine), JSON.stringify(mine));
 
-    const call = () => deskway(h, home, ['call', computer, 'computer_info']).done;
+    const call = () => deskway(h, home, ['call', computer, 'device_info']).done;
     let r = await call();
     h.check('before it is turned on, a call is refused as ai_off', r.code !== 0 && r.text.includes('ai_off'), r.text.slice(0, 120));
 
@@ -277,7 +277,7 @@ export const area = {
     const web = createServer((_, res) => res.end(body));
     await new Promise((res) => web.listen(0, '127.0.0.1', res));
     const tunneller = mcpOpen(h, home);
-    const tr = await tunneller.call('tunnel', { computer, port: web.address().port });
+    const tr = await tunneller.call('tunnel', { device: computer, port: web.address().port });
     const tv = (() => { try { return JSON.parse(tr.result.content[0].text); } catch { return {}; } })();
     h.check("tunnel answers with a local port for the computer's", !tr.result?.isError && Number.isInteger(tv.local_port), JSON.stringify(tr).slice(0, 160));
     const got = Number.isInteger(tv.local_port) ? Buffer.from(await (await fetch(`http://127.0.0.1:${tv.local_port}/`)).arrayBuffer()) : Buffer.alloc(0);
@@ -347,7 +347,7 @@ export const area = {
     await a.metrics(1440, 900);
     // An AI client at work holds the computer: its MCP server stays open.
     const held = mcpOpen(h, home);
-    const info = await held.call('computer_info', { computer });
+    const info = await held.call('device_info', { device: computer });
     h.check('an AI client kept open holds the computer it called', !info.result?.isError, JSON.stringify(info).slice(0, 160));
     // The page says the AI client is controlling it, beside nobody.
     await a.v(`d.show('list')`);

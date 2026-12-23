@@ -29,7 +29,7 @@ func TestHostKeyVectors(t *testing.T) {
 		OfferTag   string `json:"offer_tag"`
 		AnswerTag  string `json:"answer_tag"`
 		Rekey      KeyUpdate
-		AISwitches []KeyUpdate `json:"ai_switches"`
+		Switches   []KeyUpdate `json:"device_switches"`
 		NextKey    string      `json:"next_key"`
 	}
 	data, err := spec.Files.ReadFile("host-key-vectors.json")
@@ -75,9 +75,9 @@ func TestHostKeyVectors(t *testing.T) {
 			t.Errorf("%s does not match the vector", c.name)
 		}
 	}
-	for _, sw := range v.AISwitches {
+	for _, sw := range v.Switches {
 		if got := EncodeKey(KeyMAC(key, sw.Transcript(v.Context.Account, v.Context.Host))); got != sw.MAC {
-			t.Errorf("AI switch with resume %q: MAC %q, want %q", sw.Resume, got, sw.MAC)
+			t.Errorf("device switch %d: MAC %q, want %q", sw.Counter, got, sw.MAC)
 		}
 	}
 	gcm, err := v.Rekey.RekeyCipher(key, v.Context.Account, v.Context.Host)

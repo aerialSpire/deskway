@@ -359,23 +359,40 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeChallenge:
-		if !s.store.CanAccess(c.user, m.Device) {
+		host, target, ok := s.sessionTarget(c, m.Device)
+		if !ok {
 			c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "forbidden"})
 			return
 		}
-		s.sessions.Open(c, m)
+		m.Device = host
+		s.sessions.Open(c, m, target)
 	case proto.TypeAttach:
-		if !s.store.CanAccess(c.user, m.Device) {
+		host, target, ok := s.sessionTarget(c, m.Device)
+		if !ok {
 			gone(c, m.Session)
 			return
 		}
-		s.sessions.Attach(c, m.Session, m.Device)
+		s.sessions.Attach(c, m.Session, host, target)
 		s.restoreHere(c, m.Session)
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
 	case proto.TypeICE:
 		s.sessions.RefreshICE(c, m)
 	}
+}
+
+// sessionTarget resolves the device a session of c is for to the host that carries it and, for a
+// proxied device, the device itself. An AI client's sessions are with hosts only: it names a
+// proxied device on each call instead (docs/devices.md).
+func (s *Server) sessionTarget(c *conn, device string) (host, target string, ok bool) {
+	host, ok = s.store.HostOf(c.user, device)
+	if !ok || host != device && c.ai {
+		return "", "", false
+	}
+	if host != device {
+		target = device
+	}
+	return host, target, true
 }
 
 // aiMay allows an AI client's login to send session and locate messages. Offers require a
@@ -424,6 +441,10 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			holders = append(holders, workspace)
 		}
 	}
+	proxied := proxiedReport(m.Proxied)
+	for i := range proxied {
+		holders = append(holders, proxied[i].Holder)
+	}
 	terminals := slices.DeleteFunc(m.Terminals, func(terminal proto.TerminalStatus) bool {
 		return !validTerminal(terminal)
 	})
@@ -458,7 +479,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		}
 	}
 	s.onAttentionLocked(c.deviceID, terminals)
-	c.terminals = terminals
+	c.terminals, c.proxied = terminals, proxied
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":
 		c.workspaceAccess = m.WorkspaceAccess

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, Reason, TerminalStatus, Usage};
+use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
 use super::wire_enum;
 
 wire_enum! {
@@ -33,6 +33,8 @@ wire_enum! {
             "terminals" terminals: Option<Vec<TerminalStatus>>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "workspace_access" workspace_access: Option<Reason>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "proxied" proxied: Vec<ProxiedDevice>,
         },
         "thumbs" => Thumbs {
             "on" on: bool,
@@ -71,7 +73,11 @@ wire_enum! {
         "relay-rtts" => RelayRtts { "probe" probe: String, "rtts" rtts: HashMap<String, u32> },
         "auditreq" => AuditRequest { "probe" probe: String, "query" query: serde_json::Value },
         "audit" => Audit { "probe" probe: String, "page" page: serde_json::Value },
-        "challenge" => Challenge { "session" session: String },
+        "challenge" => Challenge {
+            "session" session: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "device" device: Option<String>,
+        },
         "nonce" => Nonce { "session" session: String, "nonce" nonce: String },
         "offer" => Offer {
             "session" session: String,
@@ -82,6 +88,8 @@ wire_enum! {
             "login_id" login: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "from" from: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "device" device: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "auth" auth: Option<OfferAuth>,
         },

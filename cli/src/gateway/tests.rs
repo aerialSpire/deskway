@@ -210,14 +210,14 @@ fn transports_share_dispatch_and_only_stdio_offers_local_tools() {
     let offered = local["result"]["tools"].as_array_mut().unwrap();
     for name in ["copy_to", "copy_from", "tunnel"] {
         assert!(offered.iter().any(|t| t["name"] == name));
-        let call = request("tools/call", json!({"name": name, "arguments": {"computer": "Desk"}}));
+        let call = request("tools/call", json!({"name": name, "arguments": {"device": "Desk"}}));
         assert_eq!(post(&call, &version, 200)["error"]["code"], -32602);
     }
     offered.retain(|t| !["copy_to", "copy_from", "tunnel"].iter().any(|name| t["name"] == *name));
     assert_eq!(post(&list, &version, 200), local);
-    let tool_request = request("tools/call", json!({"name": "run", "arguments": {"computer": "Desk", "command": "pwd"}}));
+    let tool_request = request("tools/call", json!({"name": "run", "arguments": {"device": "Desk", "command": "pwd"}}));
     let ask = |operation: Value| {
-        assert_eq!(operation["computer"], "Desk");
+        assert_eq!(operation["device"], "Desk");
         let forwarded = &operation["request"];
         assert_eq!(forwarded["params"], json!({"name": "run", "arguments": {"command": "pwd"}}));
         Ok(mcp::reply(&forwarded["id"], json!({ "content": [{"type":"text","text":"/"}] })))
@@ -239,7 +239,7 @@ fn result_size_counts_json_characters_and_rejects_whole_images() {
         for limit in [exact, exact - 1, MIN_RESULT_CHARS] {
             let limits = Limits { call: Duration::from_secs(2), result: limit };
             let result = result.clone();
-            let req = request("tools/call", json!({"name": "screenshot", "arguments": {"computer": "Desk"}}));
+            let req = request("tools/call", json!({"name": "screenshot", "arguments": {"device": "Desk"}}));
             let answer = limits.call(req, modern, move |op, _| Ok(mcp::reply(&op["request"]["id"], result.clone())));
             assert!(answer["result"].to_string().chars().count() <= limit);
             if limit == exact {
@@ -258,7 +258,7 @@ fn result_size_counts_json_characters_and_rejects_whole_images() {
 fn call_timeout_includes_waiting_for_the_proxy() {
     let (release, waiting) = mpsc::channel();
     let limits = Limits { call: Duration::from_millis(10), result: MIN_RESULT_CHARS };
-    let req = request("tools/call", json!({"name": "computers"}));
+    let req = request("tools/call", json!({"name": "devices"}));
     let answer = limits.call(req, false, move |_, _| {
         waiting.recv().unwrap();
         Ok(json!([]))

@@ -66,17 +66,17 @@ export async function saveLogin(response, keys) {
   return { ok: true, status: response.status, binding };
 }
 
-export async function proveOffer(roots, { hostId, session, nonce, page, sdp }) {
-  const context = { account: roots.account, host: hostId, session, nonce, page, epoch: roots.epoch, login: roots.login_id };
+export async function proveOffer(roots, { hostId, deviceId, session, nonce, page, sdp }) {
+  const context = { account: roots.account, host: hostId, device: deviceId, session, nonce, page, epoch: roots.epoch, login: roots.login_id };
   const key = await importMAC(await computerKey(roots.hostRoot, roots.account, hostId));
   const mac = await keyMAC(key, await offerTranscript(context, sdp));
   return { k: 'host-mac', key_epoch: roots.epoch, nonce, page, mac };
 }
 
 export async function checkAnswer(roots, details) {
-  const { hostId, session, proof, offerSdp, answerSdp, auth } = details;
+  const { hostId, deviceId, session, proof, offerSdp, answerSdp, auth } = details;
   if (proof?.key_epoch !== roots.epoch || !auth.sig || auth.hk) return 'bad';
-  const context = { account: roots.account, host: hostId, session, nonce: proof.nonce, page: proof.page, epoch: roots.epoch, login: roots.login_id };
+  const context = { account: roots.account, host: hostId, device: deviceId, session, nonce: proof.nonce, page: proof.page, epoch: roots.epoch, login: roots.login_id };
   const key = await importMAC(await computerKey(roots.hostRoot, roots.account, hostId));
   return await checkMAC(key, await answerTranscript(context, offerSdp, answerSdp), auth.sig) ? 'ok' : 'bad';
 }

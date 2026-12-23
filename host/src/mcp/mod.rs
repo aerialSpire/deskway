@@ -259,10 +259,10 @@ mod tests {
         // (request, what the answer holds)
         let cases: [(&str, fn(&Value) -> bool); 7] = [
             (r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#, |a| a["result"] == json!({})),
-            (r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, |a| a["result"]["tools"].as_array().is_some_and(|t| t.contains(&json!("computer_info")))),
-            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"computer_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
+            (r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, |a| a["result"]["tools"].as_array().is_some_and(|t| t.contains(&json!("device_info")))),
+            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"device_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
             (r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"nothing"}}"#, |a| a["result"]["isError"] == true && a["result"]["structuredContent"]["error"] == "not_found"),
-            (r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"computer_info"}}"#, |a| a["error"]["code"] == INVALID_REQUEST),
+            (r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"device_info"}}"#, |a| a["error"]["code"] == INVALID_REQUEST),
             (r#"{"jsonrpc":"2.0","id":5,"method":"resources/list"}"#, |a| a["error"]["code"] == NO_METHOD),
             (r#"not json"#, |a| a["error"]["code"] == PARSE_ERROR),
         ];

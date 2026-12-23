@@ -28,7 +28,7 @@ fn display(ctx: &Ctx, args: &Value) -> Result<crate::display::DisplayInfo, ToolE
     crate::display::choose(&facts.displays, want)
         .filter(|d| want.is_none_or(|w| w == d.id))
         .cloned()
-        .ok_or_else(|| ToolError::new("not_found", format!("no display {}", want.unwrap_or_default()), "Call computer_info for the displays."))
+        .ok_or_else(|| ToolError::new("not_found", format!("no display {}", want.unwrap_or_default()), "Call device_info for the displays."))
 }
 
 /// A picture of `display` at most `max` pixels wide: JPEG, width, height.
@@ -40,7 +40,7 @@ fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result
         Ok(crate::platform::PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
         _ => {
             ctx.replies.forget(&id);
-            Err(ToolError::new("unavailable", "the screen could not be captured now", "Check computer_info: a secure prompt or no display may be showing; try again."))
+            Err(ToolError::new("unavailable", "the screen could not be captured now", "Check device_info: a secure prompt or no display may be showing; try again."))
         }
     }
 }

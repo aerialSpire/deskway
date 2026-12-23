@@ -49,7 +49,7 @@ func (g *testMCPGateway) forward(w http.ResponseWriter, r *http.Request, profile
 	}
 	_ = json.NewDecoder(r.Body).Decode(&message)
 	g.calls = append(g.calls, profile)
-	result := json.RawMessage(`{"tools":[{"name":"computers","inputSchema":{"type":"object"}}]}`)
+	result := json.RawMessage(`{"tools":[{"name":"devices","inputSchema":{"type":"object"}}]}`)
 	switch message.Method {
 	case "initialize":
 		result = json.RawMessage(`{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"test","version":"1"}}`)
@@ -58,7 +58,7 @@ func (g *testMCPGateway) forward(w http.ResponseWriter, r *http.Request, profile
 		return
 	case "tools/call":
 		result = json.RawMessage(`{"content":[{"type":"text","text":"hello from Deskway"}]}`)
-		if message.Params.Name == "computers" {
+		if message.Params.Name == "devices" {
 			result = json.RawMessage(`{"content":[],"structuredContent":{"result":[{"name":"Test computer"}]}}`)
 		}
 	}
@@ -373,7 +373,7 @@ func TestMCPConsentRetriesWithNewComputerGrantPlan(t *testing.T) {
 	a := f.mcpApprover("me")
 	client := f.registerMCPForTest("none")["client_id"].(string)
 	code, stale := a.issue(client)
-	f.s.store.putDevice("new-computer", &DeviceRecord{Owner: f.id("me"), KeyStatus: hostReady, KeyEpoch: 1})
+	f.s.store.putDevice("new-computer", &HostRecord{Owner: f.id("me"), KeyStatus: hostReady, KeyEpoch: 1})
 	redeem := func(code string) *http.Response {
 		q := url.Values{"grant_type": {"authorization_code"}, "client_id": {client}, "resource": {f.s.mcp.resource},
 			"code": {code}, "redirect_uri": {testMCPRedirect}, "code_verifier": {testMCPVerifier}}
@@ -667,7 +667,7 @@ func TestMCPCheckScript(t *testing.T) {
 	}
 	for _, line := range []string{
 		"PASS MCP initialize and notifications/initialized",
-		`Computers: "Test computer"`,
+		`Devices: "Test computer"`,
 		"PASS OAuth refresh token reuse (invalid_grant)",
 		"Deskway MCP check is in My devices. You can remove it there.",
 	} {

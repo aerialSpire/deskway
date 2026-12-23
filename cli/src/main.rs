@@ -1,12 +1,13 @@
 //! deskway: lets AI clients that speak MCP use the account's Deskway
-//! computers (docs/architecture.md, "AI control").
+//! devices (docs/architecture.md, "AI control"; docs/devices.md).
 //!
 //!   deskway login URL --user NAME [--name NAME]   signs in, or prints the code to approve
 //!   deskway login --wait              ends once a browser approved that code
 //!   deskway logout [--forget]
 //!   deskway mcp                       the MCP server an AI client starts (stdio)
-//!   deskway computers                 the account's computers, and where AI is allowed
-//!   deskway call COMPUTER TOOL [JSON] one tool call, as an AI client would make it
+//!   deskway devices                   the account's devices, and where AI is allowed (JSON)
+//!   deskway call DEVICE TOOL [JSON]   one tool call, as an AI client would make it (JSON;
+//!                                     exit status 1 when the call fails)
 //!   deskway proxy                     the shared local proxy (started by `mcp` itself)
 //!   deskway licenses                  third-party notices and corresponding source
 
@@ -44,7 +45,7 @@ fn login(args: &[String]) -> Result<()> {
     }
     if args.len() == 2 && args[1] == "--wait" {
         account::wait()?;
-        eprintln!("Signed in. Allow AI control for each computer it may use, in My devices.");
+        eprintln!("Signed in. Allow AI control for each device it may use, in My devices.");
         return Ok(());
     }
     let server = flag(args, "--server")
@@ -58,7 +59,7 @@ fn login(args: &[String]) -> Result<()> {
     }
     match account::login(&server, &user, &name)? {
         account::Login::Done => {
-            eprintln!("Signed in to {server} as {user}. Allow AI control for each computer it may use, in My devices.");
+            eprintln!("Signed in to {server} as {user}. Allow AI control for each device it may use, in My devices.");
         }
         // Printed and ended at once: whoever ran this (often an AI) can pass the code on now.
         account::Login::Pending { code } => {
@@ -86,7 +87,7 @@ fn call(args: &[String]) -> Result<()> {
         Some(a) => serde_json::from_str(a).context("the arguments are not JSON")?,
         None => json!({}),
     };
-    arguments["computer"] = json!(args[1]);
+    arguments["device"] = json!(args[1]);
     through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": args[2], "arguments": arguments } }))
 }
 
@@ -107,7 +108,7 @@ fn main() {
                 result => result.map_err(Into::into),
             }
         }
-        Some("computers") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "computers", "arguments": {} } })),
+        Some("devices") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "devices", "arguments": {} } })),
         Some("call") if args.len() >= 3 => call(&args),
         _ => {
             eprintln!("{}", include_str!("main.rs").lines().skip(3).take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));

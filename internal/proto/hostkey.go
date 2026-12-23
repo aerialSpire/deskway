@@ -154,10 +154,11 @@ func ComputerKey(hostRoot []byte, account, host string) []byte {
 
 // OfferContext is the authenticated context common to the offer and its answer.
 // AI and Grant are empty for controller offers, and identify the AI client and approval
-// on AI offers.
+// on AI offers. Device is the device a controller session is for: the host's own id or one
+// of its proxied devices, so the server cannot send the session to another device of that host.
 type OfferContext struct {
-	Account, Host, Login, Session, Nonce, Page, AI, Grant string
-	Epoch                                                 uint64
+	Account, Host, Login, Session, Nonce, Page, AI, Grant, Device string
+	Epoch                                                         uint64
 }
 
 func (c OfferContext) transcript(label, offer string, extra ...string) []byte {
@@ -165,7 +166,7 @@ func (c OfferContext) transcript(label, offer string, extra ...string) []byte {
 	fields := []string{label, c.Account, c.Host, strconv.FormatUint(c.Epoch, 10),
 		c.Login, c.Session, c.Nonce}
 	if c.AI == "" {
-		fields = append(fields, c.Page)
+		fields = append(fields, c.Page, c.Device)
 	} else {
 		fields = append(fields, "0", "", "data", c.AI, c.Grant)
 	}
@@ -177,7 +178,7 @@ func (c OfferContext) Offer(sdp string) []byte {
 	if c.AI != "" {
 		return c.transcript("offer-v3", sdp)
 	}
-	return c.transcript("offer-v4", sdp)
+	return c.transcript("offer-v5", sdp)
 }
 
 func (c OfferContext) Answer(offer, answer string) []byte {
@@ -185,7 +186,7 @@ func (c OfferContext) Answer(offer, answer string) []byte {
 	if c.AI != "" {
 		return c.transcript("answer-v3", offer, string(answerHash[:]))
 	}
-	return c.transcript("answer-v4", offer, string(answerHash[:]))
+	return c.transcript("answer-v5", offer, string(answerHash[:]))
 }
 
 func bit(value bool) string {
@@ -199,7 +200,7 @@ const (
 	UpdateRekey  = "rekey"
 	UpdateGrant  = "ai-grant"
 	UpdateRemove = "ai-removal"
-	UpdateSwitch = "ai-switch"
+	UpdateSwitch = "device-switch"
 )
 
 // KeyUpdate is one account-authorized change delivered to a computer.
@@ -214,7 +215,12 @@ type KeyUpdate struct {
 	Grant   string `json:"grant,omitempty"`
 	Key     string `json:"key,omitempty"`
 	Counter uint64 `json:"counter,omitempty"`
+	// A device switch: which device (its host's own when it is the host), whether AI is allowed
+	// and at which level, whether the account's browsers may open it, and administrator rights.
+	Device  string `json:"device,omitempty"`
 	Allow   bool   `json:"allow,omitempty"`
+	Level   string `json:"level,omitempty"`
+	Browser bool   `json:"browser,omitempty"`
 	Admin   bool   `json:"admin,omitempty"`
 	Resume  string `json:"resume,omitempty"`
 	MAC     string `json:"mac,omitempty"`
@@ -230,7 +236,7 @@ func (u KeyUpdate) Transcript(account, host string) []byte {
 	case UpdateRemove:
 		fields = append(fields, u.AI, u.Grant)
 	case UpdateSwitch:
-		fields = append(fields, strconv.FormatUint(u.Counter, 10), bit(u.Allow), bit(u.Admin), u.Resume)
+		fields = append(fields, strconv.FormatUint(u.Counter, 10), u.Device, bit(u.Allow), u.Level, bit(u.Browser), bit(u.Admin), u.Resume)
 	}
 	return Fields(fields...)
 }

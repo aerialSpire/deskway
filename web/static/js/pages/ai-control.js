@@ -5,7 +5,7 @@ import { computerRows } from '../ui/computer-row.js';
 import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
 import { signedOut } from '../core/net.js';
-import { AiSignInRequired, setAi } from '../core/ai-grants.js';
+import { AiSignInRequired, setSwitch } from '../core/ai-grants.js';
 import { dialog, gotIt } from '../ui/page-dialogs.js';
 import { aiSessions, aiSupported, aiUsing } from './common.js';
 import { allAiNames } from '../ui/ai-names.js';
@@ -50,7 +50,7 @@ function aiSettings(d) {
   const admin = on && !!d.ai.admin;
   const set = async (ai, withAdmin) => {
     try {
-      await setAi(d.id, ai, withAdmin);
+      await setSwitch(d, { allow: ai, level: d.ai?.level || 'full', browser: d.ai?.browser ?? d.access === 'native', admin: withAdmin });
     } catch (e) {
       if (!signedOut(e)) {
         gotIt(t('devices.notChanged'), t(e instanceof AiSignInRequired ? 'session.signInAgain' : 'common.tryAgain'));

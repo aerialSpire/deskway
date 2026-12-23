@@ -710,7 +710,7 @@ impl Host {
         let terminals = self.terminal.as_ref().map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: Vec::new() })
     }
 
     fn attention_changed(&self) -> bool {
@@ -946,7 +946,8 @@ impl Host {
     }
 
     fn on_offer(&mut self, offer: Wire) {
-        let Wire::Offer { session, epoch, sdp, ice, user, login, from, auth } = offer else { return };
+        let Wire::Offer { session, epoch, sdp, ice, user, login, from, device, auth } = offer else { return };
+        let device = device.unwrap_or_else(|| self.cfg.id.clone());
         if let Some(reason) = self.remote_refusal() {
             return self.refuse(&session, reason);
         }
@@ -973,7 +974,7 @@ impl Host {
         let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.refuse(&session, Reason::Auth) };
         let offer = crate::auth::offers::Offer {
             enrollment, authority: &self.authority, auth: &auth, user: &user, login: &login, session: &session,
-            from: from.as_deref(), sdp: &sdp,
+            from: from.as_deref(), sdp: &sdp, device: &device,
         };
         let (verified, answer_mac) = match crate::auth::offers::verify(&offer, &mut self.pages, Instant::now()) {
             Ok(checked) => checked,
@@ -2432,7 +2433,8 @@ mod tests {
                 CURSOR => (CURSOR, "Cursor"),
                 _ => ("", "Phone"),
             };
-            let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, page: &page, ai, grant: ai };
+            let device = if ai.is_empty() { "H1" } else { "" };
+            let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, page: &page, ai, grant: ai, device };
             let mut auth = json!({ "nonce": nonce, "key_epoch": 1, "page": page });
             if ai.is_empty() {
                 auth["k"] = json!("host-mac");
@@ -2487,8 +2489,8 @@ mod tests {
 
         fn switch(&mut self, phone: &p256::ecdsa::SigningKey, allow: bool, counter: u64) {
             let enrollment = self.host.cfg.enrollment.as_ref().unwrap();
-            self.apply_update(crate::auth::enrollment::signed_ai_switch(
-                enrollment, &phone.to_bytes().into(), counter, allow, false, enrollment.ai_resume(),
+            self.apply_update(crate::auth::enrollment::signed_switch(
+                enrollment, &phone.to_bytes().into(), &enrollment.host, counter, allow, false, enrollment.ai_resume(),
             ));
         }
 

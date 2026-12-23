@@ -46,10 +46,13 @@ export async function withdrawAI(record) {
 
 export class AiSignInRequired extends Error {}
 
-export async function setAi(host, allow, admin) {
+// setSwitch signs one device's switch (docs/devices.md, Access) for the host that enforces it,
+// with the AI grants that host still lacks when AI is allowed. A proxied device's switch is
+// signed with its host's key. level is view, basic or full while AI is allowed.
+export async function setSwitch(device, { allow, level, browser, admin }) {
   const roots = await currentRoots();
   if (!roots) throw new Error('missing login keys');
-  const endpoint = `/api/computers/${encodeURIComponent(host)}/ai`;
+  const endpoint = `/api/devices/${encodeURIComponent(device.id)}/switch`;
   const response = await api('GET', endpoint);
   if (response.status === 409) throw new AiSignInRequired();
   if (!response.ok) throw new Error('switch plan unavailable');
@@ -58,11 +61,12 @@ export async function setAi(host, allow, admin) {
   const grants = [];
   if (allow) {
     for (const record of missing) {
-      if (await verified(roots, record)) grants.push(await signedUpdate(roots, host, grantFields(record, 'ai-grant')));
+      if (await verified(roots, record)) grants.push(await signedUpdate(roots, device.host, grantFields(record, 'ai-grant')));
     }
   }
-  const update = await signedUpdate(roots, host, {
-    kind: 'ai-switch', counter: counter + 1, allow, admin, ...(allow && resume && { resume }),
+  const update = await signedUpdate(roots, device.host, {
+    kind: 'device-switch', counter: counter + 1, device: device.id, allow, ...(allow && { level }), browser, admin: allow && admin,
+    ...(allow && resume && { resume }),
   });
   if (!(await api('POST', endpoint, { switch: update, grants })).ok) throw new Error('switch failed');
 }

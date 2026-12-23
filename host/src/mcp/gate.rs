@@ -62,7 +62,7 @@ impl Gate {
         let allowed = (|| {
             let tool = wire::tools::get(name).ok_or_else(|| ToolError::new("not_found", format!("no tool {name}"), "List the tools again."))?;
             if !implemented(name) {
-                return Err(ToolError::new("unsupported", format!("This computer does not offer {name}."), "Call computers to see which tools are missing."));
+                return Err(ToolError::new("unsupported", format!("This device does not offer {name}."), "Call devices to see which tools are missing."));
             }
             rules(tool, args, facts).map(|()| tool)
         })();
@@ -237,10 +237,10 @@ mod tests {
         // And through the gate, with a real tool.
         let code = |name: &str, args: Value, f: Facts, imp: &dyn Fn(&str) -> bool| gate.check(name, &args, &f, imp).err().map(|e| e.code);
         assert_eq!(code("no_such_tool", json!({}), facts(true, None), &all), Some("not_found"));
-        assert_eq!(code("computer_info", json!({}), facts(true, None), &none), Some("unsupported"));
-        assert_eq!(code("computer_info", json!({ "x": 1 }), facts(true, None), &all), Some("invalid_args"));
-        assert_eq!(code("computer_info", json!({}), facts(false, Some(Desk::Other)), &all), None, "it needs nobody signed in and acts on nothing");
-        let g = gate.check("computer_info", &json!({}), &facts(true, None), all).unwrap();
+        assert_eq!(code("device_info", json!({}), facts(true, None), &none), Some("unsupported"));
+        assert_eq!(code("device_info", json!({ "x": 1 }), facts(true, None), &all), Some("invalid_args"));
+        assert_eq!(code("device_info", json!({}), facts(false, Some(Desk::Other)), &all), None, "it needs nobody signed in and acts on nothing");
+        let g = gate.check("device_info", &json!({}), &facts(true, None), all).unwrap();
         gate.done(&g, &Ok("Desk".into()));
         let log = std::fs::read_to_string(dir.join("audit.jsonl")).unwrap();
         let whats: Vec<String> = log.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["what"].as_str().unwrap().to_string()).collect();

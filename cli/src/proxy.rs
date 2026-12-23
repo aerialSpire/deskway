@@ -1,13 +1,14 @@
 //! The local proxy (docs/architecture.md, "The local proxy"): one per profile, started by the
 //! first `deskway mcp` or `deskway gateway`, so clients using it are the same AI
-//! device on the same AI session. It holds the signaling socket, knows the account's computers, and
-//! keeps one link per computer in use (`link`), made on the first call and given up when the
-//! computer ends it (idle, stopped) or on `release`.
+//! device on the same AI session. It holds the signaling socket, knows the account's devices, and
+//! keeps one link per host in use (`link`), made on the first call to one of its devices and given
+//! up when the host ends it (idle, stopped) or on `release`. A call for a device a host proxies
+//! goes on that host's link and names the device (docs/devices.md).
 //!
 //! Its clients reach it on 127.0.0.1 at the port in `proxy.json`, and prove themselves with the
 //! token there (a file only this user reads). One JSON line per request:
-//! `{"id", "op": "computers"}`, `{"id", "op": "call", "computer", "request"}` (an MCP
-//! `tools/call`), `{"id", "op": "release", "computer"}`, `{"id", "op": "quit"}` (signing out).
+//! `{"id", "op": "devices"}`, `{"id", "op": "call", "device", "request"}` (an MCP
+//! `tools/call`), `{"id", "op": "release", "device"}`, `{"id", "op": "quit"}` (signing out).
 //! A gateway request can include an absolute `deadline`. Requests are answered
 //! `{"id", "result"}` or `{"id", "error"}` before expiry. With no client and no call for 10
 //! minutes the shared proxy leaves. A gateway that owns its proxy uses the same request queue
@@ -41,28 +42,28 @@ const REINSTALL: &str = "The server was upgraded and this deskway is too old, so
 
 /// What a client asks of the proxy.
 enum Request {
-    Computers(Sender<Value>),
-    Call { computer: String, request: Value, reply: Sender<Value> },
+    Devices(Sender<Value>),
+    Call { device: String, request: Value, reply: Sender<Value> },
     CallerLeft(String),
-    Release { computer: String, reply: Sender<Value> },
-    /// A tunnel to a port the computer allowed, on this machine's port `local`.
-    Tunnel { computer: String, port: u16, local: u16, reply: Sender<Value> },
-    /// Leave now, giving every computer up.
+    Release { device: String, reply: Sender<Value> },
+    /// A tunnel to a port the device allowed, on this machine's port `local`.
+    Tunnel { device: String, port: u16, local: u16, reply: Sender<Value> },
+    /// Leave now, giving every host up.
     Quit(Sender<Value>),
 }
 
 impl Request {
     fn from_message(m: &Value, caller: &str, reply: Sender<Value>) -> Option<Self> {
-        let computer = || m["computer"].as_str().unwrap_or_default().to_string();
+        let device = || m["device"].as_str().unwrap_or_default().to_string();
         Some(match m["op"].as_str()? {
-            "computers" => Self::Computers(reply),
-            "release" => Self::Release { computer: computer(), reply },
+            "devices" => Self::Devices(reply),
+            "release" => Self::Release { device: device(), reply },
             "call" => {
                 let mut request = m["request"].clone();
                 request.as_object_mut()?.insert("caller".into(), json!(caller));
-                Self::Call { computer: computer(), request, reply }
+                Self::Call { device: device(), request, reply }
             }
-            "tunnel" => Self::Tunnel { computer: computer(), port: m["port"].as_u64().unwrap_or_default() as u16, local: m["local_port"].as_u64().unwrap_or_default() as u16, reply },
+            "tunnel" => Self::Tunnel { device: device(), port: m["port"].as_u64().unwrap_or_default() as u16, local: m["local_port"].as_u64().unwrap_or_default() as u16, reply },
             "quit" => Self::Quit(reply),
             _ => return None,
         })
@@ -76,16 +77,25 @@ fn next_request(requests: &Receiver<PendingRequest>) -> Option<PendingRequest> {
         .find(|(_, deadline)| deadline.is_none_or(|until| Instant::now() < until))
 }
 
-/// The account's computers as this AI client sees them; `this_computer`: the one it runs on
-/// (its screen shows this AI client's own windows); `missing_tools`: what this AI client offers
-/// and the computer does not carry out, based on the tools in its hello.
-fn computers(list: &Value) -> Value {
+/// The account's devices as this AI client sees them (the server lists only those it could use);
+/// `this_device`: the one it runs on (its screen shows this AI client's own windows);
+/// `missing_tools`: what this AI client offers and the device does not carry out, based on the
+/// tools its host reported.
+fn devices(list: &Value) -> Value {
     Value::Array(
         list.as_array()
             .into_iter()
             .flatten()
             .map(|d| {
-                let mut c = json!({ "id": d["id"], "name": d["name"], "os": d["os"], "online": d["online"], "ai": d["ai"]["state"].as_str().unwrap_or("off"), "in_use_by": d["ai"]["sessions"].as_array().map(Vec::as_slice).unwrap_or_default(), "this_computer": d["here"].as_bool().unwrap_or(false) });
+                let mut c = json!({ "id": d["id"], "name": d["name"], "host": d["host"], "os": d["os"], "form": d["form"], "access": d["access"],
+                    "online": d["online"], "ai": d["ai"]["state"].as_str().unwrap_or("off"),
+                    "in_use_by": d["ai"]["sessions"].as_array().map(Vec::as_slice).unwrap_or_default(), "this_device": d["here"].as_bool().unwrap_or(false) });
+                if let Some(level) = d["ai"]["level"].as_str() {
+                    c["level"] = json!(level);
+                }
+                if let Some(problem) = d["problem"].as_str() {
+                    c["problem"] = json!(problem);
+                }
                 let missing: Vec<&str> = wire::tools::all().iter().map(|t| t.spec.name.as_str()).filter(|t| !carries(d, t)).collect();
                 if !missing.is_empty() {
                     c["missing_tools"] = json!(missing);
@@ -96,13 +106,13 @@ fn computers(list: &Value) -> Value {
     )
 }
 
-/// Whether computer `d` carries out tool `name`: as its hello said; a computer that never
+/// Whether device `d` carries out tool `name`: as its host said; a computer that never
 /// connected has said nothing and is left to answer for itself.
 fn carries(d: &Value, name: &str) -> bool {
     d["tools"].as_array().is_none_or(|t| t.iter().any(|x| x == name))
 }
 
-/// The computer `want` names, by its id or its name (any case).
+/// The device `want` names, by its id or its name (any case) when no other device has it.
 fn resolve<'a>(list: &'a Value, want: &str) -> Result<&'a Value, String> {
     let all = list.as_array().map(Vec::as_slice).unwrap_or_default();
     if let Some(d) = all.iter().find(|d| d["id"] == want) {
@@ -111,8 +121,8 @@ fn resolve<'a>(list: &'a Value, want: &str) -> Result<&'a Value, String> {
     let named: Vec<&Value> = all.iter().filter(|d| d["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(want))).collect();
     match named.as_slice() {
         [one] => Ok(one),
-        [] => Err(format!("no computer {want}: the account has {}", all.iter().filter_map(|d| d["name"].as_str()).collect::<Vec<_>>().join(", "))),
-        _ => Err(format!("several computers are called {want}: use its id")),
+        [] => Err(format!("no device {want}: the account has {}", all.iter().filter_map(|d| d["name"].as_str()).collect::<Vec<_>>().join(", "))),
+        _ => Err(format!("several devices are called {want}: use its id")),
     }
 }
 
@@ -151,7 +161,7 @@ struct Hub {
     account: Account,
     key: Arc<DeviceKey>,
     list: Value,
-    /// Computer id -> its link's session and handle.
+    /// Host id -> its link's session and handle.
     links: HashMap<String, (String, Sender<LinkEvent>)>,
     out_tx: Sender<String>,
     ended_tx: Sender<(String, Option<Reason>)>,
@@ -176,8 +186,8 @@ impl Hub {
     fn on_request(&mut self, r: Request, deadline: Option<Instant>) {
         self.last_call = Instant::now();
         match r {
-            Request::Computers(reply) => {
-                let _ = reply.send(computers(&self.list));
+            Request::Devices(reply) => {
+                let _ = reply.send(devices(&self.list));
             }
             Request::CallerLeft(caller) => {
                 for (_, tx) in self.links.values() {
@@ -185,55 +195,61 @@ impl Hub {
                 }
             }
             Request::Quit(_) => unreachable!("quitting is the connection's to do"),
-            Request::Release { computer, reply } => {
-                let id = resolve(&self.list, &computer).ok().and_then(|d| d["id"].as_str()).map(str::to_string);
-                if let Some((_, tx)) = id.and_then(|id| self.links.remove(&id)) {
+            Request::Release { device, reply } => {
+                let host = resolve(&self.list, &device).ok().and_then(|d| d["host"].as_str()).map(str::to_string);
+                if let Some((_, tx)) = host.and_then(|host| self.links.remove(&host)) {
                     let _ = tx.send(LinkEvent::Leave);
                 }
-                let _ = reply.send(json!({ "released": computer }));
+                let _ = reply.send(json!({ "released": device }));
             }
-            Request::Tunnel { computer, port, local, reply } => {
-                let id = resolve(&self.list, &computer).ok().and_then(|d| d["id"].as_str()).map(str::to_string);
-                match id.and_then(|id| self.links.get(&id)) {
+            Request::Tunnel { device, port, local, reply } => {
+                let host = resolve(&self.list, &device).ok().and_then(|d| d["host"].as_str()).map(str::to_string);
+                match host.and_then(|host| self.links.get(&host)) {
                     Some((_, tx)) => {
                         let _ = tx.send(LinkEvent::Tunnel { port, local, reply });
                     }
                     None => {
-                        let _ = reply.send(link::error_result("ended", &format!("no connection to {computer} now"), "Call tunnel again."));
+                        let _ = reply.send(link::error_result("ended", &format!("no connection to {device} now"), "Call tunnel again."));
                     }
                 }
             }
-            Request::Call { computer, request, reply } => {
-                let d = match resolve(&self.list, &computer) {
+            Request::Call { device, mut request, reply } => {
+                let d = match resolve(&self.list, &device) {
                     Ok(d) => d.clone(),
                     Err(e) => {
-                        let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result("not_found", &e, "Call computers for their names.") }));
+                        let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result("not_found", &e, "Call devices for their ids.") }));
                         return;
                     }
                 };
                 let id = d["id"].as_str().unwrap_or_default().to_string();
+                let name = d["name"].as_str().unwrap_or(&id).to_string();
                 let tool = request["params"]["name"].as_str().unwrap_or_default();
                 if !carries(&d, tool) {
-                    let name = d["name"].as_str().unwrap_or(&id);
-                    let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result("unsupported", &format!("{name} does not offer {tool}"), "Call computers to see which tools are missing.") }));
+                    let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result("unsupported", &format!("{name} does not offer {tool}"), "Call devices to see which tools are missing.") }));
                     return;
                 }
-                if !self.links.contains_key(&id) {
-                    if d["online"] != true {
-                        let (code, message, next) = link::refusal(Some(Reason::Offline), d["name"].as_str().unwrap_or(&id));
-                        let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result(code, &message, next) }));
-                        return;
-                    }
-                    self.open(&id, d["name"].as_str().unwrap_or(&id));
+                let host = d["host"].as_str().unwrap_or(&id).to_string();
+                if host != id {
+                    request["device"] = json!(id);
                 }
-                if let Some((_, tx)) = self.links.get(&id) {
+                if d["online"] != true {
+                    let (code, message, next) = link::refusal(Some(Reason::Offline), &name);
+                    let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result(code, &message, next) }));
+                    return;
+                }
+                if !self.links.contains_key(&host) {
+                    let host_name = self.list.as_array().into_iter().flatten().find(|h| h["id"] == host.as_str())
+                        .and_then(|h| h["name"].as_str()).unwrap_or(&host).to_string();
+                    self.open(&host, &host_name);
+                }
+                if let Some((_, tx)) = self.links.get(&host) {
                     let _ = tx.send(LinkEvent::Mcp(McpRequest::Call { request, reply, deadline }));
                 }
             }
         }
     }
 
-    /// A new link to computer `id`, on its own thread.
+    /// A new link to host `id`, on its own thread.
     fn open(&mut self, id: &str, name: &str) {
         let session = URL_SAFE_NO_PAD.encode(wire::crypto::random::<16>());
         let (tx, rx) = channel();
@@ -493,7 +509,7 @@ fn answer_incompatible_requests(requests: &Receiver<PendingRequest>, last_call: 
                 let _ = reply.send(crate::mcp::reply(&request["id"], result.clone()));
             }
             Request::CallerLeft(_) => {}
-            Request::Computers(reply) | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
+            Request::Devices(reply) | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
                 let _ = reply.send(result.clone());
             }
         }
@@ -562,7 +578,7 @@ mod tests {
         assert_eq!(request.url(), format!("/ws/client?v={}", wire::PROTOCOL_VERSION));
         request.respond(tiny_http::Response::empty(426)).unwrap();
 
-        let call = json!({"id": 1, "method": "tools/call", "params": {"name": "computers"}});
+        let call = json!({"id": 1, "method": "tools/call", "params": {"name": "devices"}});
         let response = crate::stdio::handle(&call, |m| {
             let (reply, answer) = channel();
             requests.send((Request::from_message(&m, "test", reply).unwrap(), None)).unwrap();
@@ -583,10 +599,10 @@ mod tests {
         let (tx, rx) = channel();
         let deadline = Instant::now() + Duration::from_millis(10);
         let (reply, expired) = channel();
-        tx.send((Request::Call { computer: "Desk".into(), request: json!({"id": 1}), reply }, Some(deadline))).unwrap();
+        tx.send((Request::Call { device: "Desk".into(), request: json!({"id": 1}), reply }, Some(deadline))).unwrap();
         for (id, deadline) in [(2, Some(deadline + Duration::from_secs(60))), (3, None)] {
             let (reply, _) = channel();
-            tx.send((Request::Call { computer: "Desk".into(), request: json!({"id": id}), reply }, deadline)).unwrap();
+            tx.send((Request::Call { device: "Desk".into(), request: json!({"id": id}), reply }, deadline)).unwrap();
         }
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
         for id in [2, 3] {
@@ -621,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_is_named_by_its_id_or_its_one_name() {
+    fn a_device_is_named_by_its_id_or_its_one_name() {
         let list = json!([{ "id": "H1", "name": "Desk" }, { "id": "H2", "name": "Mac" }, { "id": "H3", "name": "mac" }]);
         assert_eq!(resolve(&list, "H2").unwrap()["id"], "H2");
         assert_eq!(resolve(&list, "desk").unwrap()["id"], "H1", "any case");
@@ -639,7 +655,7 @@ mod tests {
         assert_eq!(gateway.id, second_gateway.id);
         assert_ne!(gateway.id, local.id);
         for caller in [&local, &gateway] {
-            let m = json!({"op":"call", "computer":"desk", "request":{"id":1,"caller":"from_mcp"}});
+            let m = json!({"op":"call", "device":"desk", "request":{"id":1,"caller":"from_mcp"}});
             let Some(Request::Call { request, .. }) = Request::from_message(&m, &caller.id, channel().0) else { panic!("expected a call") };
             assert_eq!(request["caller"], caller.id);
             assert!(wire::mcp::valid_caller(&caller.id));
@@ -654,19 +670,48 @@ mod tests {
     }
 
     #[test]
-    fn the_computers_list_says_what_ai_may_do_on_each() {
+    fn a_call_for_a_proxied_device_goes_on_its_hosts_link_and_names_the_device() {
+        let (out_tx, _) = channel();
+        let (ended_tx, _) = channel();
+        let (link, heard) = channel();
+        let mut hub = Hub {
+            account: Account::default(), key: Arc::new(DeviceKey::generate().unwrap()), list: json!([
+                { "id": "H1", "host": "H1", "name": "Desk", "online": true },
+                { "id": "P1", "host": "H1", "name": "Pixel", "online": true },
+                { "id": "P2", "host": "H1", "name": "Tablet", "online": false, "problem": "unauthorized" },
+            ]),
+            links: HashMap::from([("H1".to_string(), ("s1".to_string(), link))]), out_tx, ended_tx, last_call: Instant::now(),
+        };
+        let call = |hub: &mut Hub, device: &str| {
+            let (reply, answer) = channel();
+            hub.on_request(Request::Call { device: device.into(), request: json!({"id": 1, "params": {"name": "screenshot"}}), reply }, None);
+            answer
+        };
+        for (device, named) in [("Pixel", Some("P1")), ("Desk", None)] {
+            let _answer = call(&mut hub, device);
+            let Ok(LinkEvent::Mcp(McpRequest::Call { request, .. })) = heard.try_recv() else { panic!("{device}: not sent on the host's link") };
+            assert_eq!(request.get("device").and_then(Value::as_str), named, "{device}");
+        }
+        let answer = call(&mut hub, "Tablet").try_recv().unwrap();
+        assert_eq!(answer["result"]["structuredContent"]["error"], "offline");
+        assert!(heard.try_recv().is_err(), "an offline device is not asked");
+        assert_eq!(hub.links.len(), 1, "no link of its own for a proxied device");
+    }
+
+    #[test]
+    fn the_devices_list_says_what_ai_may_do_on_each() {
         let all: Vec<&str> = wire::tools::all().iter().map(|t| t.spec.name.as_str()).collect();
         let older: Vec<&str> = all.iter().copied().filter(|t| *t != "ui_tree").collect();
         let list = json!([
-            { "id": "H1", "name": "Desk", "os": "windows", "online": true, "here": true, "tools": all, "ai": { "state": "on", "sessions": [{"name":"Claude","since":1},{"name":"Cursor","since":2}], "admin": false, "ts": 1 } },
+            { "id": "H1", "name": "Desk", "os": "windows", "online": true, "here": true, "tools": all, "ai": { "state": "on", "level": "basic", "sessions": [{"name":"Claude","since":1},{"name":"Cursor","since":2}], "admin": false, "ts": 1 } },
             { "id": "H2", "name": "Mac", "os": "macos", "online": false },
             { "id": "H3", "name": "Old", "os": "windows", "online": true, "tools": older },
         ]);
-        let c = computers(&list);
-        assert_eq!((c[0]["ai"].as_str(), c[0]["this_computer"].as_bool()), (Some("on"), Some(true)));
+        let c = devices(&list);
+        assert_eq!((c[0]["ai"].as_str(), c[0]["this_device"].as_bool(), c[0]["level"].as_str()), (Some("on"), Some(true), Some("basic")));
         assert_eq!(c[0]["in_use_by"], list[0]["ai"]["sessions"]);
         assert_eq!(c[1]["in_use_by"], json!([]));
-        assert_eq!((c[1]["ai"].as_str(), c[1]["this_computer"].as_bool()), (Some("off"), Some(false)));
+        assert_eq!((c[1]["ai"].as_str(), c[1]["this_device"].as_bool(), c[1].get("level")), (Some("off"), Some(false), None));
         assert!(c[0].get("missing_tools").is_none() && c[1].get("missing_tools").is_none(), "all there, or not said");
         assert_eq!(c[2]["missing_tools"], json!(["ui_tree"]));
         // (computer, tool) -> carried out, as far as this end knows

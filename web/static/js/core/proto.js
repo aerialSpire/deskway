@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -56,12 +56,13 @@ export const TYPES = Object.freeze({
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
-  Device: { key_status: 's:ready|sign_in_again?', id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
+  Device: { key_status: 's:ready|sign_in_again?', id: 's', host: 's', name: 's', os: 's', form: 's:computer|phone|tablet|emulator|simulator', access: 's:native|adb|wda', enabled: 'b?', problem: 's:unauthorized|offline|needs_setup|failed?', link: 's?', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
   Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]' },
-  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', sessions: '[AiSession]' },
+  ProxiedDevice: { id: 's', name: 's', os: 's:android|ios|ipados', form: 's:phone|tablet|emulator|simulator', access: 's:adb|wda', online: 'b', problem: 's:unauthorized|offline|needs_setup|failed?', caps: '[s]', tools: '[s]', displays: '[Display]', holder: 'Holder?' },
+  AiView: { state: 's:off|on|stopped', level: 's:view|basic|full?', browser: 'b', admin: 'b', ts: 'i', sessions: '[AiSession]' },
   AiSession: { name: 's', since: 'i' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
   AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },

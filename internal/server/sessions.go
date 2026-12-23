@@ -46,7 +46,10 @@ type Sessions struct {
 // record tracks one connection during setup and while it is running.
 type record struct {
 	here   bool // The host observed this session on a local direct path.
-	device string
+	device string // the host it runs on
+	// target is the proxied device it is for, told to the host with the challenge and offer;
+	// empty for the host's own device.
+	target string
 	// The browser's account: from its login, or from the host's status after a server restart.
 	user string
 	// The browser record it belongs to. After a server restart it is known again from the first
@@ -127,15 +130,16 @@ func gone(c *conn, sid string) {
 // this server started (it restarted, and the computer may be about to connect) waits as an
 // attach does: its page is told presence{away}, then online when the computer connects, and
 // asks again. m.User and m.From are the browser's, from its login.
-func (ss *Sessions) Open(c *conn, m proto.Msg) {
+// m.Device is the host; target is the proxied device the session is for, or empty.
+func (ss *Sessions) Open(c *conn, m proto.Msg, target string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	host := ss.hostOf(m.Device)
 	if r := ss.records[m.Session]; r != nil {
-		if r.device == m.Device && ss.belongsLocked(r, c) {
+		if r.device == m.Device && r.target == target && ss.belongsLocked(r, c) {
 			r.client = c
 			if host != nil {
-				ss.challenge(c, host, m.Session, r.user)
+				ss.challenge(c, host, m.Session, r)
 			}
 		}
 		return
@@ -144,22 +148,22 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 		c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "offline"})
 		return
 	}
-	r := &record{device: m.Device, user: m.User, browser: c.browser, client: c, expires: ss.now().Add(connectExpiry)}
+	r := &record{device: m.Device, target: target, user: m.User, browser: c.browser, client: c, expires: ss.now().Add(connectExpiry)}
 	ss.records[m.Session] = r
 	if host == nil {
 		c.send(proto.Msg{Type: proto.TypePresence, Session: m.Session, Host: "away"})
 	} else {
-		ss.challenge(c, host, m.Session, r.user)
+		ss.challenge(c, host, m.Session, r)
 	}
 }
 
 // challenge gives the browser the session's relay configuration before the host's nonce, so
 // that it can gather candidates while it signs.
-func (ss *Sessions) challenge(c, host *conn, session, user string) {
+func (ss *Sessions) challenge(c, host *conn, session string, r *record) {
 	initial := 0
-	ice := ss.ice(user, host)
+	ice := ss.ice(r.user, host)
 	c.send(proto.Msg{Type: proto.TypeICE, Session: session, Epoch: &initial, ICE: &ice})
-	host.send(proto.Msg{Type: proto.TypeChallenge, Session: session})
+	host.send(proto.Msg{Type: proto.TypeChallenge, Session: session, Device: r.target})
 }
 
 // FromBrowser passes offers, ICE restarts, candidates and byes of the browser's own records to
@@ -184,7 +188,7 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	switch m.Type {
 	case proto.TypeOffer:
 		ice := ss.ice(r.user, host)
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Device: r.target, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
 	case proto.TypeRestart:
 		ice := ss.ice(r.user, host)
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, Login: c.browser})
@@ -218,11 +222,11 @@ func (ss *Sessions) RefreshICE(c *conn, m proto.Msg) {
 // the host is connected, or bye{gone} when the session is not known (or is another browser's).
 // A session not known yet while its host has not reported since it (re)connected waits for
 // that report.
-func (ss *Sessions) Attach(c *conn, sid, device string) {
+func (ss *Sessions) Attach(c *conn, sid, device, target string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	if r := ss.records[sid]; r != nil {
-		if r.device != device || !ss.belongsLocked(r, c) {
+		if r.device != device || r.target != target && r.target != "" || !ss.belongsLocked(r, c) {
 			gone(c, sid)
 			return
 		}

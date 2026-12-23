@@ -1,17 +1,17 @@
 {
   "version": 1,
   "notes": [
-    "The tools an AI client can call on a Deskway computer (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, the computer implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any computer.",
-    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. needs_user: the tool requires an available workspace user. Every tool also takes `computer`, added by the deskway command, which picks the computer and is not passed on.",
+    "The tools an AI client can call on a Deskway device (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, its host implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any host.",
+    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
     "client_tools: tools carried out by the Deskway client. local_only: the MCP tool requires access to the Deskway client's own machine and is available only over stdio. annotations: MCP hints about tool behavior."
   ],
   "tools": [
     {
-      "name": "computer_info",
-      "annotations": {"title": "Computer information", "readOnlyHint": true},
+      "name": "device_info",
+      "annotations": {"title": "Device information", "readOnlyHint": true},
       "screen": "none",
       "needs_user": false,
-      "description": "What this computer is and what it allows now: its name and system, its displays, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
+      "description": "What this device is and what it allows now: its name and system, its displays, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
       "input": {
         "type": "object",
         "properties": {},
@@ -23,7 +23,7 @@
       "annotations": {"title": "Read audit log", "readOnlyHint": true},
       "screen": "none",
       "needs_user": false,
-      "description": "What AI clients did on this computer, from its own record, as calls: when each started (unix seconds), the AI client, its device and session, the tool, its arguments, its result (ok, running, or the error's code) and the result in short, and how long it took. Newest first, a page at a time: total says how many fit, clients and tools what the record holds. Records cannot be changed or removed; about the last 8 MB are kept.",
+      "description": "What AI clients did on this device, from its own record, as calls: when each started (unix seconds), the AI client, its credential and session, the tool, its arguments, its result (ok, running, or the error's code) and the result in short, and how long it took. Newest first, a page at a time: total says how many fit, clients and tools what the record holds. Records cannot be changed or removed; about the last 8 MB are kept.",
       "input": {
         "type": "object",
         "properties": {
@@ -64,13 +64,13 @@
       "annotations": {"title": "Take screenshot", "readOnlyHint": true},
       "screen": "read",
       "needs_user": false,
-      "description": "A picture of one display of the computer (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes. Other AI clients may be working on the same computer.",
+      "description": "A picture of one display of the device (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {
           "display": {
             "type": "string",
-            "description": "The display's id, as computer_info lists them; the primary display by default."
+            "description": "The display's id, as device_info lists them; the primary display by default."
           },
           "max_width": {
             "type": "integer",
@@ -99,7 +99,7 @@
           },
           "display": {
             "type": "string",
-            "description": "The display's id, as computer_info lists them; the primary display by default."
+            "description": "The display's id, as device_info lists them; the primary display by default."
           },
           "still_ms": {
             "type": "integer",
@@ -278,7 +278,7 @@
       "annotations": {"title": "Type text", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Types text where the focus is, as it is, whatever the computer's keyboard layout. On screen_changed, take a new screenshot and decide again.",
+      "description": "Types text where the focus is, as it is, whatever the device's keyboard layout. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -298,7 +298,7 @@
       "annotations": {"title": "Run command", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the computer clears all records and output.",
+      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the device clears all records and output.",
       "input": {
         "type": "object",
         "properties": {
@@ -442,7 +442,7 @@
       "annotations": {"title": "List programs", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Lists only retained programs AI clients started on this computer. Includes id, command, running or exit code, running_for in seconds while running, output size, started_by (the starter's name) and mine (same AI client device). Check this list after reconnecting before repeating work.",
+      "description": "Lists only retained programs AI clients started on this device. Includes id, command, running or exit code, running_for in seconds while running, output size, started_by (the starter's name) and mine (same AI client device). Check this list after reconnecting before repeating work.",
       "input": {
         "type": "object",
         "properties": {},
@@ -454,7 +454,7 @@
       "annotations": {"title": "List Deskway terminals", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Lists the Deskway terminals of this computer: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
+      "description": "Lists the Deskway terminals of this device: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
       "input": {
         "type": "object",
         "properties": {},
@@ -544,7 +544,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           }
         },
         "additionalProperties": false,
@@ -564,7 +564,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           }
         },
         "additionalProperties": false,
@@ -584,7 +584,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "offset": {
             "type": "integer",
@@ -612,7 +612,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "text": {
             "type": "string",
@@ -689,7 +689,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "recursive": {
             "type": "boolean",
@@ -707,7 +707,7 @@
       "annotations": {"title": "Read clipboard", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The text on the computer's clipboard (null when it holds no text). Files and the clipboard are shared with other callers.",
+      "description": "The text on the device's clipboard (null when it holds no text). Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {},
@@ -719,7 +719,7 @@
       "annotations": {"title": "Write clipboard", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Puts text on the computer's clipboard. Files and the clipboard are shared with other callers.",
+      "description": "Puts text on the device's clipboard. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -740,13 +740,13 @@
       "local_only": true,
       "screen": "none",
       "needs_user": false,
-      "description": "Makes a port of the computer's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this computer (release, or 10 idle minutes, ends it).",
+      "description": "Makes a port of the device's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this device (release, or 10 idle minutes, ends it).",
       "input": {
         "type": "object",
         "properties": {
           "port": {
             "type": "integer",
-            "description": "The port on the computer's loopback."
+            "description": "The port on the device's loopback."
           }
         },
         "additionalProperties": false,
@@ -760,7 +760,7 @@
       "annotations": {"title": "List windows", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused. Other AI clients may be working on the same computer.",
+      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {},
@@ -885,7 +885,7 @@
       "annotations": {"title": "Read accessibility tree", "readOnlyHint": true},
       "screen": "read",
       "needs_user": true,
-      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes. Other AI clients may be working on the same computer.",
+      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {
@@ -954,12 +954,12 @@
   ],
   "client_tools": [
     {
-      "name": "computers",
+      "name": "devices",
       "annotations": {
-        "title": "List computers",
+        "title": "List devices",
         "readOnlyHint": true
       },
-      "description": "The computers of the account: name, id, system, whether online, and whether AI may control each (off, on, or stopped at the computer), the AI sessions using it (in_use_by, with their names and start times), whether it is the computer you yourself run on (this_computer: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools, based on the tools the computer reports; calling one says unsupported).",
+      "description": "The devices of the account: computers, and phones, tablets, emulators and simulators that a computer reaches for it. For each: id (pass it as device), name, host (the computer that provides it; its own id for a computer), os, form (computer, phone, tablet, emulator or simulator), access (native, adb or wda), whether online and why not (problem), whether AI may control it (off, on, or stopped at its computer) and at which level (view: screen and reading UI; basic: adds input, gestures and starting apps; full: everything), the AI sessions using its host (in_use_by, with their names and start times), whether it is the device you yourself run on (this_device: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools; calling one says unsupported). Names can repeat: then use the id.",
       "input": {
         "type": "object",
         "properties": {},
@@ -969,10 +969,10 @@
     {
       "name": "release",
       "annotations": {
-        "title": "Release computer",
+        "title": "Release device",
         "destructiveHint": true
       },
-      "description": "Gives a computer up now. It is also given up after 10 idle minutes or when the last client of the profile's proxy disconnects. Programs started there keep running.",
+      "description": "Gives up the connection to a device's computer now. It is also given up after 10 idle minutes or when the last client of the profile's proxy disconnects. Programs started there keep running.",
       "input": {
         "type": "object",
         "properties": {},
@@ -982,11 +982,11 @@
     {
       "name": "copy_to",
       "annotations": {
-        "title": "Copy file to computer",
+        "title": "Copy file to device",
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the machine you run on to the computer (replacing one there), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
+      "description": "Copies a file from the machine you run on to the device (replacing one there), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -996,7 +996,7 @@
           },
           "to": {
             "type": "string",
-            "description": "A file's full path on the computer."
+            "description": "A file's full path on the device."
           }
         },
         "required": [
@@ -1009,17 +1009,17 @@
     {
       "name": "copy_from",
       "annotations": {
-        "title": "Copy file from computer",
+        "title": "Copy file from device",
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the computer to the machine you run on (replacing one here), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
+      "description": "Copies a file from the device to the machine you run on (replacing one here), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "from": {
             "type": "string",
-            "description": "A file's full path on the computer."
+            "description": "A file's full path on the device."
           },
           "to": {
             "type": "string",

@@ -478,7 +478,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     let sdp = offer.to_sdp_string();
     let context = wire::host_key::OfferContext {
         account: &account, host: &p.computer, epoch, login: &login, session: &p.session,
-        nonce: &nonce, page: "", ai: &p.key.cred, grant: &grant,
+        nonce: &nonce, page: "", ai: &p.key.cred, grant: &grant, device: "",
     };
     let auth = OfferAuth {
         k: AuthKind::AiV3, nonce: nonce.clone(), key_epoch: epoch, page: None, mac: None,

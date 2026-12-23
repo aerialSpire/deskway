@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	stateVersion = 2
+	stateVersion = 3
 	maxEpoch     = (1 << 53) - 1
 	hostReady    = "ready"
 	hostReset    = "sign_in_again"
@@ -229,7 +229,7 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 		return loginBinding{}, "", errKeyConflict
 	}
 	binding := loginBinding{Account: account, Epoch: u.Epoch}
-	if existing := s.Devices[body.ID]; existing != nil {
+	if existing := s.Hosts[body.ID]; existing != nil {
 		if existing.Owner != account || !hmac.Equal([]byte(existing.TokenHash), []byte(body.TokenHash)) ||
 			!hmac.Equal([]byte(existing.TokenHash), []byte(hashToken(retryToken))) {
 			return loginBinding{}, "", errKeyConflict
@@ -247,28 +247,28 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	if check && body.Epoch == 0 {
 		return binding, "", nil
 	}
-	var replaced *DeviceRecord
+	var replaced *HostRecord
 	if body.Replace != "" {
-		replaced = s.Devices[body.Replace]
+		replaced = s.Hosts[body.Replace]
 		if replaced != nil && (replaced.Owner != account ||
 			!hmac.Equal([]byte(hashToken(body.ReplaceToken)), []byte(replaced.TokenHash))) {
 			return loginBinding{}, "", errKeyConflict
 		}
 	}
 	count := 0
-	for _, d := range s.Devices {
+	for _, d := range s.Hosts {
 		if d.Owner == account {
 			count++
 		}
 	}
-	if count >= maxComputersPerUser && replaced == nil {
+	if count >= s.limits.HostsPerAccount && replaced == nil {
 		return loginBinding{}, "", errComputers
 	}
 	if check {
 		return binding, "", nil
 	}
 	if err := s.commitLocked(func() {
-		s.Devices[body.ID] = &DeviceRecord{
+		s.Hosts[body.ID] = &HostRecord{
 			Owner: account, TokenHash: body.TokenHash, Name: body.Name, OS: body.OS, LastSeen: now.Unix(),
 			KeyStatus: hostReady, KeyEpoch: u.Epoch, EnrollmentEpoch: u.Epoch,
 		}
@@ -296,7 +296,7 @@ type rekeyPlan struct {
 	Computers []rekeyComputer `json:"computers"`
 }
 
-func queueTail(d *DeviceRecord) uint64 {
+func queueTail(d *HostRecord) uint64 {
 	for _, update := range slices.Backward(d.KeyUpdates) {
 		if update.Kind == proto.UpdateRekey {
 			return update.Next
@@ -311,7 +311,7 @@ func (s *Store) rekeyPlanLocked(account string) rekeyPlan {
 		return rekeyPlan{}
 	}
 	plan := rekeyPlan{Epoch: u.Epoch, Salt: u.Salt, Computers: []rekeyComputer{}}
-	for id, d := range s.Devices {
+	for id, d := range s.Hosts {
 		if d.Owner == account {
 			plan.Computers = append(plan.Computers, rekeyComputer{id, d.KeyStatus, queueTail(d)})
 		}
@@ -413,10 +413,10 @@ func (s *Store) changePassword(account, login string, request passwordChange) (l
 		next.Hash, next.Epoch = hash, plan.Epoch+1
 		s.Users[account] = &next
 		for id, update := range request.Updates {
-			d := *s.Devices[id]
+			d := *s.Hosts[id]
 			d.KeyUpdates = append(slices.Clone(d.KeyUpdates), update)
 			d.Granted = nil
-			s.Devices[id] = &d
+			s.Hosts[id] = &d
 		}
 		ended = s.withdrawLoginsLocked(account)
 	})
@@ -439,7 +439,7 @@ func (s *Store) syncHost(id, token string) (hostSync, bool) {
 func (s *Store) hostSnapshot(id, token string, includeQueue bool) (hostSync, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[id]
+	d := s.Hosts[id]
 	if d == nil {
 		return hostSync{Status: hostRemoved}, true
 	}
@@ -474,7 +474,7 @@ func (s *Store) hostSnapshot(id, token string, includeQueue bool) (hostSync, boo
 func (s *Store) acknowledgeHost(id, token, entry string, epoch uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[id]
+	d := s.Hosts[id]
 	if d == nil || d.KeyStatus != hostReady || !hmac.Equal([]byte(d.TokenHash), []byte(hashToken(token))) {
 		return errKeyConflict
 	}
@@ -494,5 +494,5 @@ func (s *Store) acknowledgeHost(id, token, entry string, epoch uint64) error {
 	}
 	next := *d
 	next.KeyUpdates, next.KeyEpoch, next.AppliedUpdate = next.KeyUpdates[1:], epoch, entry
-	return s.commitLocked(func() { s.Devices[id] = &next })
+	return s.commitLocked(func() { s.Hosts[id] = &next })
 }

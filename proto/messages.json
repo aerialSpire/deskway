@@ -54,13 +54,19 @@
       }
     },
     "Device": {
-      "meaning": "A computer as shown to the account that owns it.",
+      "meaning": "A device as shown to the account that owns it (docs/devices.md): a host's own device, whose id is the host's, or a device the host proxies for the account, such as a phone over ADB. Host-only fields (key_status, workspace_access, terminals, version, app, machine, vitals, here) appear only on a host's own device.",
       "fields": {
         "key_status": { "type": "string", "enum": ["ready", "sign_in_again"], "optional": true, "meaning": "current computer enrollment status" },
-        "id": { "type": "string", "optional": false, "meaning": "device id" },
-        "name": { "type": "string", "optional": false, "meaning": "computer name" },
-        "os": { "type": "string", "optional": false, "meaning": "windows, macos or linux" },
-        "online": { "type": "boolean", "optional": false, "meaning": "connected to the server now" },
+        "id": { "type": "string", "optional": false, "meaning": "device id: opaque, stable, never a serial number or an address" },
+        "host": { "type": "string", "optional": false, "status": "new", "since": 18, "meaning": "id of the host that provides it; the device's own id for a host's own device" },
+        "name": { "type": "string", "optional": false, "meaning": "device name" },
+        "os": { "type": "string", "optional": false, "meaning": "platform: windows, macos, linux, android, ios or ipados" },
+        "form": { "type": "string", "enum": ["computer", "phone", "tablet", "emulator", "simulator"], "optional": false, "status": "new", "since": 18, "meaning": "what kind of device it is" },
+        "access": { "type": "string", "enum": ["native", "adb", "wda"], "optional": false, "status": "new", "since": 18, "meaning": "how its host provides it: native for a host's own device" },
+        "enabled": { "type": "boolean", "optional": true, "status": "new", "since": 18, "meaning": "a proxied device the account turned on; absent or false: only discovered, nobody may open it" },
+        "problem": { "type": "string", "enum": ["unauthorized", "offline", "needs_setup", "failed"], "optional": true, "status": "new", "since": 18, "meaning": "why a proxied device cannot be used now, as its host sees it" },
+        "link": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "id of the account's other entry for the same physical device, such as a phone's own app and its ADB entry; set only by the account" },
+        "online": { "type": "boolean", "optional": false, "meaning": "reachable now: its host is connected and, for a proxied device, reports it" },
         "last_seen": { "type": "integer", "optional": true, "meaning": "unix seconds" },
         "controller": { "type": "Controller", "optional": true, "meaning": "who holds it now (established or still connecting), as this browser sees it; absent: nobody" },
         "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
@@ -71,9 +77,25 @@
         "app": { "type": "string", "optional": true, "since": 5, "meaning": "host program version, or the last saved one while offline" },
         "machine": { "type": "Machine", "optional": true, "since": 5, "meaning": "hardware from the host's current hello" },
         "vitals": { "type": "Vitals", "optional": true, "since": 5, "meaning": "the latest requested sample from the current host connection" },
-        "ai": { "type": "AiView", "optional": true, "meaning": "AI clients on this computer; absent: the switch was never set" },
+        "ai": { "type": "AiView", "optional": true, "meaning": "browser and AI access to this device; absent: the switch was never set" },
         "here": { "type": "boolean", "optional": true, "status": "current", "since": 4, "meaning": "this computer said it is the one this browser or AI client runs on (locate); absent: it did not" },
         "tools": { "type": "array", "items": "string", "optional": true, "status": "current", "since": 4, "meaning": "the AI tools the computer last reported in its hello; absent when none were reported" }
+      }
+    },
+    "ProxiedDevice": {
+      "meaning": "A device a host proxies for its account besides itself, such as a phone over ADB, as the host reports it in status (docs/devices.md).",
+      "fields": {
+        "id": { "type": "string", "optional": false, "meaning": "device id the host minted for it: 32 hex digits, stable for that physical device on this host" },
+        "name": { "type": "string", "optional": false, "meaning": "device name, at most 128 bytes" },
+        "os": { "type": "string", "enum": ["android", "ios", "ipados"], "optional": false, "meaning": "platform" },
+        "form": { "type": "string", "enum": ["phone", "tablet", "emulator", "simulator"], "optional": false, "meaning": "what kind of device it is" },
+        "access": { "type": "string", "enum": ["adb", "wda"], "optional": false, "meaning": "how the host proxies it" },
+        "online": { "type": "boolean", "optional": false, "meaning": "the host can use it now" },
+        "problem": { "type": "string", "enum": ["unauthorized", "offline", "needs_setup", "failed"], "optional": true, "meaning": "why it cannot be used now" },
+        "caps": { "type": "array", "items": "string", "optional": false, "meaning": "its capabilities while online, as in a host hello" },
+        "tools": { "type": "array", "items": "string", "optional": false, "meaning": "the AI tools it carries out (proto/tools.json names)" },
+        "displays": { "type": "array", "items": "Display", "optional": false, "meaning": "its screen while online" },
+        "holder": { "type": "Holder", "optional": true, "meaning": "the session holding its screen, established or still connecting; absent: nobody" }
       }
     },
     "Machine": {
@@ -110,9 +132,11 @@
       }
     },
     "AiView": {
-      "meaning": "AI clients on a computer, as its account sees it (docs/architecture.md, \"AI control\"): the switch and the AI sessions using it.",
+      "meaning": "Access to a device, as its account sees it (docs/devices.md, Access): the latest device switch and the AI sessions using it.",
       "fields": {
-        "state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": false, "meaning": "off: not allowed; on: allowed; stopped: allowed, but stopped at the computer until a newer switch" },
+        "state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": false, "meaning": "off: AI not allowed; on: allowed; stopped: allowed, but stopped at the computer until a newer switch" },
+        "level": { "type": "string", "enum": ["view", "basic", "full"], "optional": true, "status": "new", "since": 18, "meaning": "what AI clients may do while on: view (picture, screenshots, reading UI), basic (adds input, gestures, starting apps) or full (everything); absent while AI is off" },
+        "browser": { "type": "boolean", "optional": false, "status": "new", "since": 18, "meaning": "the account's browsers may open the device" },
         "admin": { "type": "boolean", "optional": false, "meaning": "with administrator rights" },
         "ts": { "type": "integer", "optional": false, "meaning": "the latest switch's time: a new switch is signed later than it" },
         "sessions": { "type": "array", "items": "AiSession", "optional": false, "meaning": "AI devices using the computer" }
@@ -642,7 +666,8 @@
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
-            "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "all running browser terminals, sent to a server with terminals" }
+            "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "all running browser terminals, sent to a server with terminals" },
+            "proxied": { "type": "array", "items": "ProxiedDevice", "optional": true, "status": "new", "since": 18, "meaning": "the devices it proxies besides itself, at most 64; absent: none" }
           }
         },
         {
@@ -758,7 +783,8 @@
           "type": "challenge", "status": "current", "since": 2, "directions": ["server->host"],
           "meaning": "A browser asks for a connect nonce (again, if the first did not arrive).",
           "fields": {
-            "session": { "type": "string", "optional": false, "meaning": "new session id" }
+            "session": { "type": "string", "optional": false, "meaning": "new session id" },
+            "device": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "the proxied device the session is for; absent: the host's own device" }
           }
         },
         {
@@ -780,6 +806,7 @@
             "user": { "type": "string", "optional": false, "meaning": "the browser's account id (never its sign-in name), from its login" },
             "login_id": { "type": "string", "optional": false, "meaning": "authenticated login id" },
             "from": { "type": "string", "optional": true, "meaning": "label of the login" },
+            "device": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "the proxied device the session is for, as in its challenge; absent: the host's own device" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "the browser's proof" }
           }
         },

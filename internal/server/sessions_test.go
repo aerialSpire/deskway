@@ -66,7 +66,7 @@ func nothing(t *testing.T, c *conn) {
 // challenge opens sid for c. The session's ICE pushed before the challenge reaches the host is
 // taken here (TestSessionsPushInitialICEBeforeForwardingTheChallenge checks it).
 func (st *sessionsTest) challenge(c *conn, sid string) {
-	st.ss.Open(c, proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1", User: c.user, From: "Me"})
+	st.ss.Open(c, proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1", User: c.user, From: "Me"}, "")
 	for _, m := range got(c) {
 		if m.Type != proto.TypeICE || m.Session != sid {
 			b, _ := json.Marshal(m)
@@ -123,10 +123,10 @@ func TestSessionsPushInitialICEBeforeForwardingTheChallenge(t *testing.T) {
 			host.out = page.out
 			m := proto.Msg{Type: tc.kind, Session: "S1", Device: "pc1", User: page.user}
 			if tc.repeat {
-				st.ss.Open(page, m)
+				st.ss.Open(page, m, "")
 				got(page)
 			}
-			st.ss.Open(page, m)
+			st.ss.Open(page, m, "")
 			out := got(page)
 			if len(out) != len(tc.want) {
 				t.Fatalf("want %v, got %+v", tc.want, out)
@@ -241,7 +241,7 @@ func TestSessionsKeepARecordWhenItsPageSocketDropsAndAttachBindsItAgain(t *testi
 	nothing(t, page)
 
 	again := fakeConn("u1", "b1")
-	st.ss.Attach(again, "S1", "pc1")
+	st.ss.Attach(again, "S1", "pc1", "")
 	if m := one(t, again); m.Type != proto.TypeAttached || m.Host != "online" {
 		t.Fatalf("%+v", m)
 	}
@@ -251,14 +251,14 @@ func TestSessionsKeepARecordWhenItsPageSocketDropsAndAttachBindsItAgain(t *testi
 	}
 	// The computer away: the attach says so.
 	delete(st.hosts, "pc1")
-	st.ss.Attach(again, "S1", "pc1")
+	st.ss.Attach(again, "S1", "pc1", "")
 	if m := one(t, again); m.Type != proto.TypeAttached || m.Host != "away" {
 		t.Fatalf("%+v", m)
 	}
 	// Another account's page, or another browser of the same account, is not given it.
 	st.hosts["pc1"] = host
 	for _, stranger := range []*conn{fakeConn("u2", "b9"), fakeConn("u1", "b2")} {
-		st.ss.Attach(stranger, "S1", "pc1")
+		st.ss.Attach(stranger, "S1", "pc1", "")
 		if m := one(t, stranger); m.Type != proto.TypeBye || m.Reason != "gone" {
 			t.Fatalf("%+v", m)
 		}
@@ -301,9 +301,9 @@ func TestSessionsBelongToTheBrowserNotToOneSocket(t *testing.T) {
 func TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus(t *testing.T) {
 	st := newSessionsTest(t)
 	page, lost, stranger := fakeConn("u1", "b1"), fakeConn("u1", "b2"), fakeConn("u1", "b3")
-	st.ss.Attach(page, "S1", "pc1")
-	st.ss.Attach(lost, "S2", "pc1")
-	st.ss.Attach(stranger, "S3", "pc1")
+	st.ss.Attach(page, "S1", "pc1", "")
+	st.ss.Attach(lost, "S2", "pc1", "")
+	st.ss.Attach(stranger, "S3", "pc1", "")
 	nothing(t, page)
 	st.ss.Unbind(lost)
 	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Cred: "b1", Name: "Phone", User: "u1", Established: true})
@@ -315,7 +315,7 @@ func TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus(t *testing
 		t.Fatalf("a session the status does not name is gone: %+v", m)
 	}
 	// Once the host has reported, an unknown session is gone at once.
-	st.ss.Attach(stranger, "S4", "pc1")
+	st.ss.Attach(stranger, "S4", "pc1", "")
 	if m := one(t, stranger); m.Reason != "gone" {
 		t.Fatalf("%+v", m)
 	}
@@ -326,7 +326,7 @@ func TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus(t *testing
 	st.hosts["pc1"] = host
 	st.ss.HostUp(host)
 	got(page)
-	st.ss.Attach(stranger, "S5", "pc1")
+	st.ss.Attach(stranger, "S5", "pc1", "")
 	nothing(t, stranger)
 }
 
@@ -334,11 +334,11 @@ func TestSessionsAfterAServerRestartTheBrowserTheStatusNamesClaimsItsSession(t *
 	st := newSessionsTest(t)
 	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Cred: "b1", Name: "Phone", User: "u1", Established: true})
 	other, page := fakeConn("u1", "b2"), fakeConn("u1", "b1")
-	st.ss.Attach(other, "S1", "pc1")
+	st.ss.Attach(other, "S1", "pc1", "")
 	if m := one(t, other); m.Reason != "gone" {
 		t.Fatalf("another browser of the account, not the one holding the computer: %+v", m)
 	}
-	st.ss.Attach(page, "S1", "pc1")
+	st.ss.Attach(page, "S1", "pc1", "")
 	if m := one(t, page); m.Type != proto.TypeAttached {
 		t.Fatalf("%+v", m)
 	}
@@ -357,11 +357,11 @@ func TestSessionAttachAfterRestartUsesTheActiveAIGrant(t *testing.T) {
 	other.aiApproval = &proto.AIApproval{ID: "different-grant"}
 	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "A1", Cred: "active-grant", Name: "AI", User: "u1", Established: true})
 
-	st.ss.Attach(other, "A1", "pc1")
+	st.ss.Attach(other, "A1", "pc1", "")
 	if m := one(t, other); m.Reason != "gone" {
 		t.Fatalf("a different grant cannot claim the session: %+v", m)
 	}
-	st.ss.Attach(client, "A1", "pc1")
+	st.ss.Attach(client, "A1", "pc1", "")
 	if m := one(t, client); m.Type != proto.TypeAttached {
 		t.Fatalf("the active grant can claim the session: %+v", m)
 	}
@@ -426,7 +426,7 @@ func TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence(t *testing.T) {
 	st.ss.Status(old, &proto.Holder{Session: "S1"})
 	st.ss.FromHost(old, proto.Msg{Type: proto.TypeBye, Session: "S1", Reason: "gone"})
 	nothing(t, page)
-	st.ss.Attach(page, "S1", "pc1")
+	st.ss.Attach(page, "S1", "pc1", "")
 	if m := one(t, page); m.Type != proto.TypeAttached || m.Host != "away" {
 		t.Fatalf("the new socket has not named its sessions yet: %+v", m)
 	}

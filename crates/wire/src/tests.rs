@@ -334,6 +334,7 @@ fn shared_types_match_the_definition() {
     check_struct::<OfferAuth>("OfferAuth", OfferAuth::FIELDS);
     check_struct::<AnswerAuth>("AnswerAuth", AnswerAuth::FIELDS);
     check_struct::<Holder>("Holder", Holder::FIELDS);
+    check_struct::<ProxiedDevice>("ProxiedDevice", ProxiedDevice::FIELDS);
     check_struct::<TerminalStatus>("TerminalStatus", TerminalStatus::FIELDS);
     check_struct::<Mods>("Mods", Mods::FIELDS);
     check_struct::<Locks>("Locks", Locks::FIELDS);
@@ -368,6 +369,12 @@ fn value_sets_match_the_definition() {
     assert_eq!(AuthKind::VALUES, values(&t("OfferAuth", "k")));
     assert_eq!(AiState::VALUES, values(field(&def, "signaling.host", "status", "ai_state")));
     assert_eq!(AiState::VALUES, values(&t("AiView", "state")));
+    assert_eq!(Level::VALUES, values(&t("AiView", "level")));
+    assert_eq!(Form::VALUES, values(&t("ProxiedDevice", "form")));
+    assert_eq!(Access::VALUES, values(&t("ProxiedDevice", "access")));
+    assert_eq!(Problem::VALUES, values(&t("ProxiedDevice", "problem")));
+    assert_eq!(Problem::VALUES, values(&t("Device", "problem")));
+    assert_eq!(ProxiedOs::VALUES, values(&t("ProxiedDevice", "os")));
 }
 
 #[test]

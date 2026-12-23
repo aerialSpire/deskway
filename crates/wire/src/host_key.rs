@@ -9,6 +9,7 @@ use ring::{aead, hkdf, hmac, pbkdf2};
 use serde::{Deserialize, Serialize};
 
 use crate::crypto::sha256;
+use crate::types::Level;
 
 pub const PASSWORD_ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 
@@ -129,6 +130,10 @@ pub struct OfferContext<'a> {
     pub ai: &'a str,
     #[serde(default)]
     pub grant: &'a str,
+    /// The device a controller session is for: the host's own id or one of its proxied
+    /// devices, so the server cannot send the session to another device of that host.
+    #[serde(default)]
+    pub device: &'a str,
 }
 
 #[cfg(test)]
@@ -163,7 +168,7 @@ mod tests {
         answer_tag: &'a str,
         rekey: KeyUpdate,
         next_key: &'a str,
-        ai_switches: Vec<KeyUpdate>,
+        device_switches: Vec<KeyUpdate>,
     }
 
     #[test]
@@ -197,7 +202,7 @@ mod tests {
             decode(v.next_key)
         );
         assert_eq!(v.rekey.open(&key, v.context.account, "other host"), None);
-        for switch in v.ai_switches {
+        for switch in v.device_switches {
             assert!(switch.authenticated(&key, v.context.account, v.context.host));
         }
     }
@@ -218,7 +223,7 @@ impl OfferContext<'_> {
             self.nonce.as_bytes(),
         ];
         if self.ai.is_empty() {
-            values.push(self.page.as_bytes());
+            values.extend([self.page.as_bytes(), self.device.as_bytes()]);
         } else {
             // AI clients use their own signed admission transcript.
             values.extend([b"0".as_slice(), b"", b"data", self.ai.as_bytes(), self.grant.as_bytes()]);
@@ -231,11 +236,11 @@ impl OfferContext<'_> {
     }
 
     pub fn offer(&self, sdp: &str) -> Vec<u8> {
-        self.transcript(if self.ai.is_empty() { b"offer-v4" } else { b"offer-v3" }, sdp, None)
+        self.transcript(if self.ai.is_empty() { b"offer-v5" } else { b"offer-v3" }, sdp, None)
     }
 
     pub fn answer(&self, offer: &str, answer: &str) -> Vec<u8> {
-        self.transcript(if self.ai.is_empty() { b"answer-v4" } else { b"answer-v3" }, offer, Some(answer))
+        self.transcript(if self.ai.is_empty() { b"answer-v5" } else { b"answer-v3" }, offer, Some(answer))
     }
 }
 
@@ -266,10 +271,17 @@ pub enum KeyChange {
         grant: String,
         mac: String,
     },
-    AiSwitch {
+    /// Who may use one device (docs/devices.md, Access): `device` is the host's own id or one of
+    /// its proxied devices; `level` is set while AI is allowed.
+    DeviceSwitch {
         counter: u64,
+        device: String,
         #[serde(default)]
         allow: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level: Option<Level>,
+        #[serde(default)]
+        browser: bool,
         #[serde(default)]
         admin: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,9 +357,12 @@ impl KeyUpdate {
                 ),
                 mac,
             ),
-            KeyChange::AiSwitch {
+            KeyChange::DeviceSwitch {
                 counter,
+                device,
                 allow,
+                level,
+                browser,
                 admin,
                 resume,
                 mac,
@@ -355,10 +370,13 @@ impl KeyUpdate {
                 self.transcript(
                     account,
                     host,
-                    b"ai-switch",
+                    b"device-switch",
                     &[
                         counter.to_string().as_bytes(),
+                        device.as_bytes(),
                         bit(*allow),
+                        level.map(Level::as_str).unwrap_or_default().as_bytes(),
+                        bit(*browser),
                         bit(*admin),
                         resume.as_deref().unwrap_or_default().as_bytes(),
                     ],

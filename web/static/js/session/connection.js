@@ -40,6 +40,7 @@ export class Connection {
   constructor({ id, device, page, deps, method = deps.chosenMethod?.(device.id) ?? standardMethod }) {
     this.id = id;
     this.device = device.id;
+    this.host = device.host;
     this.page = page;
     this.deps = deps;
     this.state = 'connecting';
@@ -186,7 +187,7 @@ export class Connection {
     let auth;
     try {
       auth = await this.deps.sign({
-        hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, page: this.page,
+        hostId: this.host, deviceId: this.device, session: this.id, nonce, sdp: this.offerSdp, page: this.page,
       });
     } catch (e) {
       this.end(e && e.message === 'nokey' ? 'nokey' : 'failed');
@@ -282,7 +283,7 @@ export class Connection {
     if (m.epoch !== this.epoch || this.answered) return;
     this.answered = true;
     const pc = this.pc;
-    const verdict = await this.deps.verify({ hostId: this.device, session: this.id, offerSdp: this.offerSdp, answerSdp: m.sdp, auth: m.auth || {},
+    const verdict = await this.deps.verify({ hostId: this.host, deviceId: this.device, session: this.id, offerSdp: this.offerSdp, answerSdp: m.sdp, auth: m.auth || {},
       proof: this.offerProof });
     if (this.ended || m.epoch !== this.epoch) return;
     if (verdict === 'bad') { this.end('forged'); return; }

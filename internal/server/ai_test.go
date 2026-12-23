@@ -103,7 +103,7 @@ func TestAnAIClientRegistersAndIsApproved(t *testing.T) {
 func TestAISwitchPlanReturnsTheCurrentResumeNonce(t *testing.T) {
 	f := newFixture(t)
 	me := f.signedIn("me")
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC", KeyStatus: hostReady, KeyEpoch: 1})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), Name: "PC", KeyStatus: hostReady, KeyEpoch: 1})
 	host := fakeConn("", "")
 	host.deviceID = "pc1"
 	f.s.mu.Lock()
@@ -118,7 +118,7 @@ func TestAISwitchPlanReturnsTheCurrentResumeNonce(t *testing.T) {
 		{AIState: proto.AIOn, AIResume: resume},
 	} {
 		f.s.onStatus(host, status)
-		res := f.do(me, "GET", "/api/computers/pc1/ai", nil)
+		res := f.do(me, "GET", "/api/devices/pc1/switch", nil)
 		want(t, "switch plan", res.StatusCode, http.StatusOK)
 		var plan map[string]json.RawMessage
 		err := json.NewDecoder(res.Body).Decode(&plan)
@@ -137,7 +137,7 @@ func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
 	f := newFixture(t)
 	me := f.signedIn("me")
 	ai := f.aiSignedIn(me, newAIDevice(t))
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC"})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), Name: "PC"})
 	for _, r := range []struct {
 		method, path string
 		body         any
@@ -148,10 +148,10 @@ func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
 		{"GET", "/api/ai/clients", nil, http.StatusForbidden},
 		{"POST", "/api/approvals", map[string]any{"kind": "browser", "id": "x", "allow": true}, http.StatusForbidden},
 		{"POST", "/api/approvals/request", nil, http.StatusMethodNotAllowed},
-		{"POST", "/api/computers/pc1/ai", map[string]any{"ai": true, "proof": testProof}, http.StatusForbidden},
+		{"POST", "/api/devices/pc1/switch", map[string]any{"ai": true, "proof": testProof}, http.StatusForbidden},
 		{"DELETE", "/api/browsers/x", nil, http.StatusForbidden},
 		{"PATCH", "/api/browsers/x", map[string]any{"name": "x"}, http.StatusForbidden},
-		{"DELETE", "/api/computers/pc1", nil, http.StatusForbidden},
+		{"DELETE", "/api/devices/pc1", nil, http.StatusForbidden},
 		{"POST", "/api/password", map[string]any{}, http.StatusForbidden},
 		{"PATCH", "/api/me", map[string]any{"display": "x"}, http.StatusForbidden},
 		{"POST", "/api/ai/window", nil, http.StatusForbidden},

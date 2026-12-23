@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn the_same_features_select_advertised_and_callable_tools() {
-        let base = ["computer_info", "audit_read"];
+        let base = ["device_info", "audit_read"];
         let work = [
             "run", "proc_start", "proc_write", "proc_read", "proc_kill", "proc_list",
             "fs_list", "fs_stat", "fs_read", "fs_write", "fs_hash", "fs_move", "fs_delete",

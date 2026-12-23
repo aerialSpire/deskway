@@ -180,7 +180,7 @@ impl Remote {
     /// Why a request finds no worker.
     fn absent(&self) -> WorkError {
         if self.admin {
-            WorkError::new(Code::ElevationUnavailable, "there are no administrator rights to use here now", "The person signed in must be an administrator; check computer_info, or run without elevated.")
+            WorkError::new(Code::ElevationUnavailable, "there are no administrator rights to use here now", "The person signed in must be an administrator; check device_info, or run without elevated.")
         } else {
             WorkError::new(Code::NoUserSession, crate::workspace::NO_USER_SESSION.0, crate::workspace::NO_USER_SESSION.1)
         }
@@ -232,7 +232,7 @@ impl Remote {
         };
         self.state_changed(WorkspaceState::NO_USER, None);
         for (_, tx) in pending {
-            let _ = tx.send(RequestEvent::Answer(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check computer_info, then proc_list."))));
+            let _ = tx.send(RequestEvent::Answer(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check device_info, then proc_list."))));
         }
         if let Some(local) = self.terminals.as_ref().and_then(|slot| slot.get()) {
             local.runtime_disconnected();

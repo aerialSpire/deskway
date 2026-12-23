@@ -245,16 +245,16 @@ export async function checkMCP(endpoint, { checkRefresh = false, log = console.l
     await step(log, 'MCP initialize and notifications/initialized', () => client.initialize());
     const tools = await step(log, 'MCP tools/list', async () => {
       const { tools } = await client.rpc('tools/list');
-      ensure(Array.isArray(tools) && tools.some(({ name }) => name === 'computers'), 'Missing computers tool');
+      ensure(Array.isArray(tools) && tools.some(({ name }) => name === 'devices'), 'Missing devices tool');
       return tools;
     });
     log('Tools: ' + tools.map(({ name }) => name).join(', '));
-    const computers = await step(log, 'MCP tools/call (computers)', async () => {
-      const { result } = await client.tool('computers');
-      ensure(Array.isArray(result), 'Expected a computer list');
+    const devices = await step(log, 'MCP tools/call (devices)', async () => {
+      const { result } = await client.tool('devices');
+      ensure(Array.isArray(result), 'Expected a device list');
       return result;
     });
-    log('Computers: ' + (computers.map(({ name }) => JSON.stringify(name)).join(', ') || 'none'));
+    log('Devices: ' + (devices.map(({ name }) => JSON.stringify(name)).join(', ') || 'none'));
     if (checkRefresh) {
       const old = credentials.refresh_token;
       credentials = await step(log, 'OAuth refresh token grant', async () => {
@@ -270,7 +270,7 @@ export async function checkMCP(endpoint, { checkRefresh = false, log = console.l
         ensure(result.error === 'invalid_grant', 'Expected invalid_grant for the used refresh token');
       });
     }
-    return { server, clientID, name: clientInfo.name, credentials, computers };
+    return { server, clientID, name: clientInfo.name, credentials, devices };
   } finally {
     log(`${clientInfo.name} is in My devices. You can remove it there.`);
   }

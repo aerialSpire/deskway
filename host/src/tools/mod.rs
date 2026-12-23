@@ -100,7 +100,7 @@ pub(crate) enum Group {
 
 // Keep the hello's order on hosts that offer the full set.
 pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
-    (Group::Base, "computer_info", info::computer_info),
+    (Group::Base, "device_info", info::device_info),
     (Group::Base, "audit_read", audit::audit_read),
     #[cfg(desktop_host)]
     (Group::Desktop, "screenshot", screen::screenshot),

@@ -101,6 +101,8 @@ type conn struct {
 	// Why the browser workspace is unavailable, and the running terminals, from the latest status.
 	workspaceAccess string
 	terminals       []proto.TerminalStatus
+	// Hosts: the devices it proxies, from its latest status. Guarded by Server.mu.
+	proxied []proto.ProxiedDevice
 	// Browsers and AI clients: where they run (locate), the id computers answer it and auditreq
 	// by, and the computers that said they are where it runs (here.go, audit.go).
 	direct bool // Accept local path reports from this page’s sessions.
@@ -262,10 +264,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("PUT /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("DELETE /api/push", s.requireLogin(s.handlePush))
-	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
-	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
-	mux.HandleFunc("GET /api/computers/{id}/ai", s.requireLogin(s.handleSwitchPlan))
-	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleKeySwitch))
+	mux.HandleFunc("PATCH /api/devices/{id}", s.requireLogin(s.handleDeviceRename))
+	mux.HandleFunc("PUT /api/devices/{id}", s.requireLogin(s.handleDeviceEnable))
+	mux.HandleFunc("DELETE /api/devices/{id}", s.requireLogin(s.handleDeviceRemove))
+	mux.HandleFunc("PUT /api/devices/{id}/link", s.requireLogin(s.handleDeviceLink))
+	mux.HandleFunc("DELETE /api/devices/{id}/link", s.requireLogin(s.handleDeviceLink))
+	mux.HandleFunc("GET /api/devices/{id}/switch", s.requireLogin(s.handleSwitchPlan))
+	mux.HandleFunc("POST /api/devices/{id}/switch", s.requireLogin(s.handleKeySwitch))
 	mux.HandleFunc("POST /api/host/enroll", s.handleHostEnrollment)
 	mux.HandleFunc("GET /api/host/sync", s.handleHostSync)
 	mux.HandleFunc("POST /api/host/ack", s.handleHostAck)
@@ -330,7 +335,7 @@ func storeError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, errTooMany):
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
-	case errors.Is(err, errComputers):
+	case errors.Is(err, errComputers), errors.Is(err, errProxiedQuota):
 		http.Error(w, err.Error(), http.StatusForbidden)
 	default:
 		http.Error(w, "save failed", http.StatusInternalServerError)

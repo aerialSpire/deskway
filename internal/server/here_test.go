@@ -31,7 +31,7 @@ func marked(b *peer, id string) bool {
 // a forged answer, and not after it says it runs somewhere else.
 func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	f := signalingFixture(t)
-	f.s.store.putDevice("pc2", &DeviceRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
+	f.s.store.putDevice("pc2", &HostRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
 	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	other := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	friend := f.browserSocket(f.srv.URL, f.signedIn("friend"))
