@@ -72,6 +72,8 @@ func TestParseOptions(t *testing.T) {
 		{"guide without local", []string{"-guide-listen", ":8081"}, "require -local"},
 		{"name without local", []string{"-local-name", "Desk"}, "require -local"},
 		{"supervised without local", []string{"-host-supervised"}, "require -local"},
+		{"quotas", []string{"-max-hosts", "3", "-max-proxied", "0"}, ""},
+		{"no computers", []string{"-max-hosts", "0"}, "-max-hosts must be at least 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o, err := parseOptions(tc.args, &bytes.Buffer{})
