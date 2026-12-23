@@ -50,7 +50,9 @@ wry = "0.53"
 libc = "0.2"
 # The optional virtual desktop: X11 over its socket (no libX11 or libxcb), and H.264 from
 # Cisco's OpenH264 build, downloaded by the desktop and loaded at run time (never linked).
-x11rb = { version = "0.14", default-features = false, features = ["damage", "randr", "shm", "xfixes", "xtest"] }
+x11rb = { version = "0.14", default-features = false, features = ["damage", "randr", "res", "shape", "shm", "xfixes", "xtest"] }
+# The desktop's Shell draws its own text, in the fonts fontconfig names.
+ab_glyph = "0.2.33"
 openh264 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
 openh264-sys2 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
 bzip2 = "0.6"

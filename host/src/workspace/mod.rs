@@ -23,7 +23,7 @@ pub mod remote;
 pub use local::Local;
 pub(crate) use files::new_partial_name;
 pub use desktop::{DesktopOp, UiAction};
-#[cfg(desktop_host)]
+#[cfg(desktop_tools)]
 pub use desktop::WindowAction;
 pub use mobile::{MobileOp, NotificationAction};
 
@@ -320,7 +320,7 @@ pub trait Workspace: Send + Sync {
     fn call(&self, op: Op) -> Answer;
 
     /// What concerns the person's desktop: windows, apps, the accessibility tree, the
-    /// clipboard. A workspace without one (a Linux host) refuses it.
+    /// clipboard. A workspace without one (an Android phone's) refuses it.
     fn desktop(&self, op: DesktopOp) -> Answer {
         let _ = op;
         Err(unsupported())

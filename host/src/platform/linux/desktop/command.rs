@@ -25,6 +25,8 @@ pub fn run(args: &[String]) -> Result<()> {
         (Some("adaptive"), Some("on")) => set_adaptive(true),
         (Some("adaptive"), Some("off")) => set_adaptive(false),
         (Some("diagnose"), None) => diagnose(),
+        // The desktop's own program, which its supervisor starts.
+        (Some("shell"), None) => super::shell::run(),
         _ => bail!(t("desktop.usage")),
     }
 }
@@ -99,7 +101,8 @@ fn request(request: Request) -> Result<()> {
     super::super::reload_host()?;
     let until = Instant::now() + WAIT;
     loop {
-        if let Some(state) = control::read_state(&dir).filter(|s| s.serial > before.serial && settled(request, &s.status)) {
+        // A start or restart is also over once someone stops the desktop meanwhile.
+        if let Some(state) = control::read_state(&dir).filter(|s| s.serial > before.serial && (settled(request, &s.status) || s.status == Status::Stopped)) {
             print(&state.status);
             return Ok(());
         }

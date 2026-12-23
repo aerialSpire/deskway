@@ -164,6 +164,26 @@ jobs:
             exit 1
           fi
 
+  # The optional virtual desktop against its real programs: X server, window manager, input method,
+  # browser and apps, on virtual displays of its own.
+  linux-desktop:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: -D warnings
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The virtual desktop
+        shell: bash
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          RUSTUP_TOOLCHAIN=1.95.0 sh scripts/test-linux-desktop.sh
+
   # The Android app: the Rust host built for both ABIs, the bridge tests on both sides, and an
   # unsigned release APK. The runner's own JDK 17 and Android SDK are used.
   android:
@@ -267,7 +287,7 @@ jobs:
   # cancelled one, including `changes`, fails it. New jobs belong in `needs`.
   tests:
     if: always()
-    needs: [changes, docs, go, web, browser, rust, rust-linux, android, android-emulator, webdriveragent]
+    needs: [changes, docs, go, web, browser, rust, rust-linux, linux-desktop, android, android-emulator, webdriveragent]
     runs-on: ubuntu-24.04
     steps:
       - name: Every job passed or was skipped

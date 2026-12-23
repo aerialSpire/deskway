@@ -36,8 +36,7 @@ pub struct DesktopFeatures {
     pub caps: fn(bool) -> Vec<String>,
     pub ai_awake: fn(bool),
     /// The screen, apps and phone-only tools it offers, when not a computer's (None: the screen
-    /// and apps groups whole): the Linux virtual desktop has the screen only, the Android app's
-    /// phone what its system lets it do.
+    /// and apps groups whole): the Android app's phone has what its system lets it do.
     pub tools: Option<&'static [&'static str]>,
     /// What kind of device the host runs on, when not a computer.
     pub form: Option<wire::types::Form>,
@@ -159,8 +158,7 @@ mod tests {
             (Features { simulators: true, ..Features::default() }, [&base[..], &["virtual_devices"]].concat()),
             (Features { work: true, ..Features::default() }, [&base[..], &work, &network].concat()),
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
-            // A desktop whose system has no apps, windows or accessibility tree for AI tools (the
-            // Linux virtual desktop): the screen tools only.
+            // A desktop that offers some of the tools: only those.
             (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(SCREEN), form: None }), work: true, ..Features::default() },
                 [&base[..], &screen, &work, &network].concat()),
         ].into_iter().chain(desktop_host);

@@ -8,7 +8,7 @@ import { ICONS, notice as statusNotice, settingRow } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { state, device, navigate, setView } from '../frames/app/state.js';
-import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, linkTag, needsComputerUpdate } from './common.js';
+import { statusLine, thumbFor, thumbPlaceholder, noScreen, pageHead, hereTag, linkTag, needsComputerUpdate } from './common.js';
 import { dropdown, menuSeparator } from '../ui/menu.js';
 import { toast } from '../ui/toast.js';
 import { computerMenu } from './computer.js';
@@ -128,7 +128,7 @@ function previewFor(d, previous) {
   const lang = currentLang();
   const displays = clickable ? orderedDisplays(d.displays) : [];
   const chosen = clickable ? chosenDisplay(d.id) : null;
-  const key = JSON.stringify(clickable ? [d.id, chosen,
+  const key = JSON.stringify(clickable ? [d.id, chosen, noScreen(d) && lang,
     displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])] : [d.id, placeholder, lang]);
   const reuse = previous?.key === key;
   const node = reuse ? previous.node : drawPreview(d, placeholder, clickable, displays, chosen);

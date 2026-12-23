@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(desktop_host)]
+#[cfg(desktop_tools)]
 use super::{apps, elements, Answer, Code, WorkError};
 
 fn depth_default() -> u32 {
@@ -88,7 +88,7 @@ pub enum DesktopOp {
     },
 }
 
-#[cfg(desktop_host)]
+#[cfg(desktop_tools)]
 pub(super) fn call(op: DesktopOp) -> Answer {
     match op {
         DesktopOp::ClipboardGet => Ok(serde_json::json!({ "text": crate::platform::clipboard_text() })),

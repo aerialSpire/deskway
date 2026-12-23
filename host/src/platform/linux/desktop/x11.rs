@@ -28,6 +28,14 @@ impl Endpoint {
     }
 }
 
+/// The desktop a program of its session runs on, from its environment (`DISPLAY`,
+/// `XAUTHORITY`).
+pub fn from_env() -> Result<Endpoint> {
+    let display = std::env::var("DISPLAY").ok().and_then(|d| d.strip_prefix(':')?.parse().ok()).context("DISPLAY names no local display")?;
+    let file = std::env::var_os("XAUTHORITY").context("XAUTHORITY is not set")?;
+    Ok(Endpoint { display, cookie: auth::read(file.as_ref())? })
+}
+
 /// A connection with what every user of it needs: the screen's root window.
 pub struct Display {
     pub conn: RustConnection,

@@ -899,7 +899,7 @@
       "screen": "none",
       "needs_user": true,
       "level": "view",
-      "description": "The apps the person can open (Windows: the Start menu's; macOS: the Applications folders'; a phone or tablet: its installed apps, by package or bundle id), by the names app_open takes.",
+      "description": "The apps the person can open (Windows: the Start menu's; macOS: the Applications folders'; Linux: the ones installed for its virtual desktop; a phone or tablet: its installed apps, by package or bundle id), by the names app_open takes.",
       "input": {
         "type": "object",
         "properties": {},

@@ -50,6 +50,8 @@ export const hereTag = (d) => (d.here ? h('span', { class: 'tag accent' }, t('he
 
 // The live hello supplies the caps. Before it arrives, the desk seat is unknown.
 export const noDesktop = (d) => d.online && Array.isArray(d.caps) && !d.caps.includes(CAPS.DESK);
+// It can show a desktop but has no screen now (a Linux computer's virtual desktop is stopped): opening it starts one.
+export const noScreen = (d) => Array.isArray(d.displays) && !d.displays.length;
 // A phone or tablet has its desktop only: no terminals or files.
 export const noWorkspace = (d) => Array.isArray(d.caps) && !d.caps.includes(CAPS.WORKSPACE);
 
@@ -156,7 +158,7 @@ export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const img = h('img', { alt: '', 'data-thumb': d.id, hidden: !src });
   if (src) img.src = src;
   inner.append(img);
-  if (!src) inner.append(pendingPicture(undefined, d.id));
+  if (!src) inner.append(noScreen(d) ? h('span', { 'data-placeholder': d.id }, t('thumb.none')) : pendingPicture(undefined, d.id));
   return inner;
 }
 

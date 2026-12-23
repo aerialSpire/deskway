@@ -1,27 +1,29 @@
-//! The desktop against real programs. Needs the packages `scripts/install-linux-desktop.sh`
-//! installs, plus xterm and ffprobe, and a writable `/tmp/.X11-unix`; never run on a machine's
-//! own desktop session's display (the desktop picks a free display of its own anyway):
-//!
-//! ```sh
-//! cargo test -p deskway-host platform::linux::desktop::tests -- --ignored --test-threads=1
-//! ```
+//! The desktop against real programs. `scripts/test-linux-desktop.sh` installs what they need,
+//! builds the host whose Shell the desktop starts, and runs them; never on a machine's own
+//! desktop session's display (the desktop picks a free display of its own anyway).
 
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, Window};
 
 use super::capture::Capture;
 use super::clipboard::Clipboard;
+use super::control;
 use super::input::XTest;
-use super::supervise::{Config, DisplayWatch, Status, VirtualDesktop};
+use super::supervise::{self, Config, DisplayWatch, Status, VirtualDesktop};
+use super::windows::{Managed, Rect, Windows, SHELL_CLASS};
 use super::x11::{Display, Endpoint};
 use crate::input::{keys, AppliedInput, Backend};
+use crate::platform::linux::desk::DesktopWorkspace;
 use crate::platform::linux::encoder::Encoder;
-use crate::platform::{Bytes, Constraints, PlatformEvent};
+use crate::platform::{Bytes, Call, Constraints, PlatformEvent};
 use crate::video::{self, Capturer};
+use crate::workspace::{self, Code, DesktopOp, UiAction, WindowAction, Workspace as _};
 
 fn until<T>(what: &str, timeout: Duration, mut f: impl FnMut() -> Option<T>) -> T {
     let end = Instant::now() + timeout;
@@ -44,37 +46,65 @@ fn running(vd: &VirtualDesktop) -> (u32, (u32, u32)) {
 
 struct Desk {
     dir: PathBuf,
-    vd: VirtualDesktop,
+    vd: Arc<VirtualDesktop>,
+    /// The Wayland display of a person's desktop, as the host would inherit it. Nothing the
+    /// virtual desktop starts may look for it; nor can a test reach a real one.
+    persons: UnixListener,
 }
 
 impl Desk {
     fn new(name: &str) -> Desk {
         let dir = std::env::temp_dir().join(format!("deskway-vd-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        Desk { vd: VirtualDesktop::new(dir.clone(), Config::default()), dir }
+        // The programs start with no settings and no work left from before, and leave none.
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        std::env::set_var("HOME", home);
+        let session = dir.join("person");
+        std::fs::create_dir_all(&session).unwrap();
+        let persons = UnixListener::bind(session.join("wayland-0")).unwrap();
+        persons.set_nonblocking(true).unwrap();
+        std::env::set_var("XDG_RUNTIME_DIR", session);
+        std::env::set_var("WAYLAND_DISPLAY", "wayland-0");
+        std::env::remove_var("DISPLAY");
+        Desk { vd: Arc::new(VirtualDesktop::new(dir.clone(), Config::default())), dir, persons }
+    }
+
+    fn diagnose(&self) -> control::Diagnosis {
+        control::diagnose(&self.dir, Some(self.vd.status()))
     }
 
     fn connect(&self) -> Display {
         Display::current().expect("a connection to the running desktop")
     }
 
-    /// A program on the desktop, in the environment the dock starts programs with.
-    fn run(&self, display: u32, program: &str, args: &[&str]) -> Child {
-        let input_method = self.vd.diagnose().input_method;
-        let (vars, unset) = super::shell::environment(display, &self.dir.join("Xauthority"), &self.dir.join("bus"), input_method);
-        let mut c = Command::new(program);
-        c.args(args).envs(vars).env("LANG", "C.UTF-8").env("LC_ALL", "C.UTF-8");
-        for k in unset {
-            c.env_remove(k);
-        }
-        c.spawn().unwrap_or_else(|e| panic!("{program}: {e}"))
+    /// A program on the desktop, in the environment its own programs have.
+    fn run(&self, program: &str, args: &[&str]) -> Child {
+        supervise::env().expect("the desktop runs").command(program).args(args).spawn().unwrap_or_else(|e| panic!("{program}: {e}"))
+    }
+
+    /// The desktop's AI tools, as the host serves them.
+    fn tools(&self) -> DesktopWorkspace {
+        DesktopWorkspace { user: Arc::new(workspace::Local::default()), desktop: self.vd.clone() }
     }
 }
 
 impl Drop for Desk {
     fn drop(&mut self) {
+        let failed = std::thread::panicking();
+        if failed {
+            println!("the desktop's log:\n{}", self.diagnose().log);
+        }
         self.vd.stop();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        // The runtime folder goes with the session; what is mounted in it must not go with ours.
+        let gone = (0..200).any(|_| !self.dir.join("runtime").exists() || { std::thread::sleep(Duration::from_millis(100)); false });
+        if gone {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+        if !failed {
+            assert!(gone, "the session's runtime folder is left");
+            assert_eq!(self.persons.accept().map(drop).map_err(|e| e.kind()), Err(std::io::ErrorKind::WouldBlock), "a program looked for the person's desktop");
+        }
     }
 }
 
@@ -83,25 +113,41 @@ fn root_windows(d: &Display, property: &str) -> Vec<Window> {
     d.conn.get_property(false, d.root, atom, AtomEnum::WINDOW, 0, 1024).unwrap().reply().unwrap().value32().map(Iterator::collect).unwrap_or_default()
 }
 
-fn title(d: &Display, w: Window) -> String {
-    let reply = d.conn.get_property(false, w, AtomEnum::WM_NAME, AtomEnum::ANY, 0, 256).unwrap().reply();
-    reply.map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default()
+fn managed(d: &Display) -> Vec<Managed> {
+    Windows::new(d).unwrap().list().unwrap()
 }
 
 /// The managed window titled `name`, once Openbox lists it.
 fn window(d: &Display, name: &str) -> Window {
-    until(name, Duration::from_secs(10), || root_windows(d, "_NET_CLIENT_LIST").into_iter().find(|&w| title(d, w) == name))
+    until(name, Duration::from_secs(10), || managed(d).into_iter().find(|w| w.title == name)).id
 }
 
-/// The pid of the desktop's program `name` (its command line names the desktop's folder).
+/// The pid of the desktop's program `name` (its arguments or its environment name the desktop's
+/// folder).
 fn pid_of(name: &str, dir: &Path) -> Option<i32> {
-    let dir = dir.to_str()?;
+    let ours = dir.to_str()?.as_bytes();
     std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
         let pid: i32 = e.file_name().to_str()?.parse().ok()?;
-        let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-        let args: Vec<String> = cmd.split(|&b| b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
-        (args.first().is_some_and(|a| a.ends_with(name)) && args.iter().any(|a| a.contains(dir))).then_some(pid)
+        let read = |file: &str| std::fs::read(e.path().join(file)).unwrap_or_default();
+        let command = read("cmdline");
+        let named = command.split(|&b| b == 0).next()?.ends_with(name.as_bytes());
+        (named && [command, read("environ")].iter().any(|text| text.windows(ours.len()).any(|w| w == ours))).then_some(pid)
     })
+}
+
+fn press(input: &mut XTest, codes: &[&str]) {
+    let keys: Vec<_> = codes.iter().map(|code| keys::find(code).unwrap()).collect();
+    keys.iter().for_each(|&k| assert!(input.key(k, true, false)));
+    keys.iter().rev().for_each(|&k| assert!(input.key(k, false, false)));
+    std::thread::sleep(Duration::from_millis(30));
+}
+
+/// Clicks the middle of `at`, a place on the screen.
+fn click(d: &Display, input: &mut XTest, at: Rect, button: u8) {
+    let (w, h) = d.size().unwrap();
+    input.mouse_move(f64::from(at.x + at.w / 2) / f64::from(w - 1), f64::from(at.y + at.h / 2) / f64::from(h - 1));
+    input.mouse_button(button, true);
+    input.mouse_button(button, false);
 }
 
 /// Collects what the capture loop sends: frames and encoder sizes.
@@ -148,8 +194,8 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
 
     // A program that keeps changing the screen, and one that writes what is typed to a file.
     let typed = desk.dir.join("typed.txt");
-    let mut clock = desk.run(display, "xterm", &["-T", "clock", "-geometry", "60x10+40+40", "-e", "sh", "-c", "while :; do date +%T.%N; sleep 0.05; done"]);
-    let mut typing = desk.run(display, "xterm", &["-u8", "-T", "typing", "-geometry", "60x10+700+300", "-e", "sh", "-c", &format!("cat > {}", typed.display())]);
+    let mut clock = desk.run("xterm", &["-T", "clock", "-geometry", "60x10+40+40", "-e", "sh", "-c", "while :; do date +%T.%N; sleep 0.05; done"]);
+    let mut typing = desk.run("xterm", &["-u8", "-T", "typing", "-geometry", "60x10+700+300", "-e", "sh", "-c", &format!("cat > {}", typed.display())]);
     let (clock_w, typing_w) = (window(&d, "clock"), window(&d, "typing"));
 
     // Three seconds of H.264, the first access unit an IDR with its parameter sets.
@@ -177,14 +223,10 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
 
     // A click raises and focuses the typing window; keys and text land in it.
     let mut input = XTest::new();
-    let g = d.conn.get_geometry(typing_w).unwrap().reply().unwrap();
-    let at = d.conn.translate_coordinates(typing_w, d.root, (g.width / 2) as i16, (g.height / 2) as i16).unwrap().reply().unwrap();
-    input.mouse_move(f64::from(at.dst_x) / 1919.0, f64::from(at.dst_y) / 1079.0);
-    input.mouse_button(0, true);
-    input.mouse_button(0, false);
+    let at = managed(&d).into_iter().find(|w| w.id == typing_w).unwrap().client;
+    click(&d, &mut input, at, 0);
     until("the click to focus the typing window", Duration::from_secs(5), || (root_windows(&d, "_NET_ACTIVE_WINDOW") == [typing_w]).then_some(()));
-    let key_a = keys::find("KeyA").unwrap();
-    assert!(input.key(key_a, true, false) && input.key(key_a, false, false));
+    press(&mut input, &["KeyA"]);
     input.text("bé 你好 ∑ Ω\n");
     let content = until("the typed text", Duration::from_secs(5), || std::fs::read_to_string(&typed).ok().filter(|t| t.ends_with('\n')));
     assert_eq!(content, "abé 你好 ∑ Ω\n");
@@ -203,6 +245,8 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     use crate::clipboard::{Data, Format, Native};
     use wire::types::FormatKind;
     a.share(true);
+    // Answered once it shares: the copy that follows is heard.
+    a.text().unwrap();
     b.set_text("copied on the desktop".into()).unwrap();
     let heard = |what: &str| until(what, Duration::from_secs(5), || a_heard.try_recv().ok());
     assert!(matches!(heard("the copy"), PlatformEvent::ClipboardChanged { text: Some(t), .. } if t == "copied on the desktop"));
@@ -221,9 +265,10 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     a.share(false);
 
     // A new size: the windows stay, the capture follows.
-    desk.vd.set_resolution(1280, 800).unwrap();
-    assert!(desk.vd.set_resolution(1281, 800).is_err(), "not a multiple of 8");
-    assert_eq!(d.size().unwrap(), (1280, 800));
+    let sized = |w: u16, h: u16| until("the new size", Duration::from_secs(5), || (d.size().unwrap() == (w, h)).then_some(()));
+    desk.vd.configure(Config { size: (1280, 800), adaptive: false });
+    sized(1280, 800);
+    desk.vd.configure(Config { size: (1281, 800), adaptive: false });
     assert_eq!(Capture::displays()[0].w, 1280);
     let (_, sizes) = frames(&events, Duration::from_secs(2));
     assert!(sizes.contains(&(1280, 800)), "the encoder follows: {sizes:?}");
@@ -232,21 +277,27 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     assert!(d.conn.get_geometry(typing_w).unwrap().reply().is_ok());
 
     // Following the desk holder's viewport, once it settles.
-    desk.vd.set_adaptive(true);
-    desk.vd.viewport(1600, 900);
-    until("the screen to follow the viewport", Duration::from_secs(5), || (d.size().unwrap() == (1600, 896)).then_some(()));
-    assert!(matches!(desk.vd.status(), Status::Running { size: (1600, 896), .. }));
+    assert_eq!(d.size().unwrap(), (1280, 800), "1281 is not a multiple of 8");
+    let view = |session: &str, w, h| Call::VideoStart { session: session.into(), generation: 1, view: Constraints { w, h, ..Constraints::default() }, display: None, bitrate: 1, behind: false };
+    desk.vd.configure(Config { size: (1280, 800), adaptive: true });
+    desk.vd.follow(&view("watching", 800, 640), Some("holder"));
+    desk.vd.follow(&view("holder", 1600, 900), Some("holder"));
+    desk.vd.follow(&view("watching", 800, 640), Some("holder"));
+    sized(1600, 896);
+    until("the status to say so", Duration::from_secs(2), || matches!(desk.vd.status(), Status::Running { size: (1600, 896), .. }).then_some(()));
     assert!(root_windows(&d, "_NET_CLIENT_LIST").contains(&typing_w));
-    desk.vd.set_resolution(1280, 800).unwrap();
-    desk.vd.viewport(1024, 768);
+    desk.vd.configure(Config { size: (1280, 800), adaptive: false });
+    desk.vd.follow(&view("holder", 1024, 768), Some("holder"));
     std::thread::sleep(Duration::from_secs(2));
     assert_eq!(d.size().unwrap(), (1280, 800), "a size set by hand ends following");
 
-    // The dock crashing comes back by itself, the windows untouched.
-    let tint2 = until("tint2", Duration::from_secs(5), || pid_of("tint2", &desk.dir));
-    unsafe { libc::kill(tint2, libc::SIGKILL) };
-    until("tint2 to start again", Duration::from_secs(10), || pid_of("tint2", &desk.dir).filter(|&p| p != tint2));
-    assert!(root_windows(&d, "_NET_CLIENT_LIST").contains(&typing_w));
+    // Openbox and the Shell come back by themselves, the windows untouched.
+    for name in ["openbox", super::processes::SHELL] {
+        let pid = until(name, Duration::from_secs(5), || pid_of(name, &desk.dir));
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        until("it to start again", Duration::from_secs(10), || pid_of(name, &desk.dir).filter(|&p| p != pid));
+        until("the windows to be listed", Duration::from_secs(5), || managed(&d).iter().any(|w| w.id == typing_w).then_some(()));
+    }
 
     // Xvfb crashing: the display goes, and the desktop starts again by itself.
     let xvfb = pid_of("Xvfb", &desk.dir).expect("Xvfb runs");
@@ -261,16 +312,19 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     let (aus, _) = frames(&events, Duration::from_secs(3));
     assert!(!aus.is_empty() && nal_types(&aus.iter().find(|au| nal_types(au).contains(&5)).expect("an IDR on the new desktop")[..]).starts_with(&[7, 8, 5]));
 
-    // Stop, then start by request.
+    // Stopped, it stays so for whoever only looks; it starts when its screen is opened.
     desk.vd.stop();
     until("the desktop to stop", Duration::from_secs(10), || (desk.vd.status() == Status::Stopped).then_some(()));
-    assert!(Capture::displays().is_empty() && super::supervise::endpoint().is_none());
+    assert!(Capture::displays().is_empty() && supervise::endpoint().is_none());
     assert!(pid_of("Xvfb", &desk.dir).is_none() && pid_of("openbox", &desk.dir).is_none(), "nothing of it is left");
-    desk.vd.restart();
+    desk.vd.follow(&Call::Thumbnails { on: true }, None);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(desk.vd.status(), Status::Stopped);
+    desk.vd.follow(&Call::DeskClaim { session: "s".into() }, Some("s"));
     running(&desk.vd);
-    let diagnosis = desk.vd.diagnose();
+    let diagnosis = desk.diagnose();
     assert!(diagnosis.missing.is_empty() && diagnosis.codec, "the packages and Cisco's encoder are there");
-    let state = super::control::read_state(&desk.dir).expect("the host records its state");
+    let state = control::read_state(&desk.dir).expect("the host records its state");
     assert!(matches!(state.status, Status::Running { .. }), "{state:?}");
     assert!(!diagnosis.log.is_empty(), "the programs' output is kept");
     if diagnosis.input_method {
@@ -288,41 +342,182 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     drop(video);
 }
 
-/// Needs fcitx5 with Pinyin (`fcitx5-chinese-addons`) on top of the above.
+/// A tool's answer; panics with what an AI client would be told.
+fn done(answer: workspace::Answer) -> serde_json::Value {
+    answer.unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// The first element, its own first, that `wanted` takes.
+fn element(node: &serde_json::Value, wanted: &dyn Fn(&serde_json::Value) -> bool) -> Option<serde_json::Value> {
+    if wanted(node) {
+        return Some(node.clone());
+    }
+    node["children"].as_array()?.iter().find_map(|child| element(child, wanted))
+}
+
 #[test]
 #[ignore]
-fn pinyin_types_chinese_into_a_program() {
-    let desk = Desk::new("pinyin");
-    desk.vd.start();
-    let (display, _) = running(&desk.vd);
-    assert!(desk.vd.diagnose().input_method, "install fcitx5 first");
-    let d = desk.connect();
-    let typed = desk.dir.join("typed.txt");
-    // A GTK terminal: its input method module talks to fcitx5 over the session bus.
-    let mut terminal = desk.run(display, "lxterminal", &["--title=typing", "-e", &format!("sh -c 'cat > {}'", typed.display())]);
-    let w = window(&d, "typing");
-    until("the window to take the focus", Duration::from_secs(5), || (root_windows(&d, "_NET_ACTIVE_WINDOW") == [w]).then_some(()));
-    // fcitx5 needs a moment to attach to the new window.
-    std::thread::sleep(Duration::from_secs(2));
-    let mut input = XTest::new();
-    let press = |input: &mut XTest, code: &str| {
-        let key = keys::find(code).unwrap();
-        input.key(key, true, false);
-        input.key(key, false, false);
-        std::thread::sleep(Duration::from_millis(30));
+fn ai_tools_work_with_the_desktops_windows_apps_and_controls() {
+    let desk = Desk::new("tools");
+    let tools = desk.tools();
+    let refused = tools.desktop(DesktopOp::Windows).unwrap_err();
+    assert!(refused.code == Code::Failed && refused.next.contains("app_open"), "{refused:?}");
+    let apps = done(tools.desktop(DesktopOp::AppList));
+    assert!(apps.as_array().unwrap().iter().any(|a| a["name"] == "LXTerminal"), "{apps}");
+    assert_eq!(desk.vd.status(), Status::Stopped, "looking starts nothing");
+
+    // Opening an app starts the desktop.
+    done(tools.desktop(DesktopOp::AppOpen { name: "mousepad".into(), args: vec![] }));
+    let find = |app: &str| until(app, Duration::from_secs(15), || done(tools.desktop(DesktopOp::Windows)).as_array().unwrap().iter().find(|w| w["app"] == app && w["title"] != "").cloned());
+    let id = find("mousepad")["id"].as_u64().unwrap();
+    let act = |action, place: Option<[i32; 4]>| {
+        let at = |i: usize| place.map(|p| p[i]);
+        done(tools.desktop(DesktopOp::WindowAct { id, action, x: at(0), y: at(1), w: at(2), h: at(3) }));
+        find("mousepad")
     };
-    let ctrl = keys::find("ControlLeft").unwrap();
-    input.key(ctrl, true, false);
-    press(&mut input, "Space");
-    input.key(ctrl, false, false);
-    // Pinyin loads when first switched to.
-    std::thread::sleep(Duration::from_millis(1500));
-    for code in ["KeyN", "KeyI", "KeyH", "KeyA", "KeyO", "Space", "Enter"] {
-        press(&mut input, code);
+    let moved = act(WindowAction::Move, Some([100, 60, 800, 600]));
+    assert_eq!(["x", "y", "w", "h"].map(|k| moved[k].as_i64().unwrap()), [100, 60, 800, 600]);
+    for (action, state, want) in [
+        (WindowAction::Maximize, "maximized", true), (WindowAction::Restore, "maximized", false),
+        (WindowAction::Minimize, "minimized", true), (WindowAction::Restore, "minimized", false), (WindowAction::Focus, "focused", true),
+    ] {
+        assert_eq!(act(action, None)[state], want, "{action:?}");
     }
-    let content = until("the committed text", Duration::from_secs(5), || std::fs::read_to_string(&typed).ok().filter(|t| t.ends_with('\n')));
-    assert_eq!(content, "你好\n");
-    let _ = (terminal.kill(), terminal.wait());
+
+    // A GTK editor's text, then a Qt one's: set and read back through what it is.
+    let tree = |window: u64| done(tools.desktop(DesktopOp::UiTree { window, depth: 30, max_nodes: 1500 }))["root"].clone();
+    let sets_text = |window: u64| {
+        let edit = until("the text box", Duration::from_secs(10), || element(&tree(window), &|n| n["role"] == "edit" && n["h"].as_i64() > Some(100)));
+        done(tools.desktop(DesktopOp::UiAct { window, element: edit["id"].as_str().unwrap().into(), action: UiAction::SetValue, value: Some("第一行\nsecond line".into()) }));
+        let after = element(&tree(window), &|n| n["id"] == edit["id"]).unwrap();
+        assert_eq!(after["value"], "第一行\nsecond line");
+        edit
+    };
+    let edit = sets_text(id);
+    let window = find("mousepad");
+    let inside = |axis: &str, size: &str| edit[axis].as_i64() >= window[axis].as_i64() && edit[axis].as_i64().unwrap() + edit[size].as_i64().unwrap() <= window[axis].as_i64().unwrap() + window[size].as_i64().unwrap();
+    assert!(inside("x", "w") && inside("y", "h"), "elements are placed on the screen: {edit} in {window}");
+    let menu = element(&tree(id), &|n| n["role"] == "menu").expect("a menu");
+    done(tools.desktop(DesktopOp::UiAct { window: id, element: menu["id"].as_str().unwrap().into(), action: UiAction::Invoke, value: None }));
+    until("the menu to open", Duration::from_secs(5), || element(&tree(id), &|n| n["role"] == "menu_item" && n["h"].as_i64() > Some(0)));
+    let mut input = XTest::new();
+    press(&mut input, &["Escape"]);
+    let missing = tools.desktop(DesktopOp::UiAct { window: id, element: "999999".into(), action: UiAction::Invoke, value: None }).unwrap_err();
+    assert_eq!(missing.code, Code::NotFound, "{missing:?}");
+    done(tools.desktop(DesktopOp::AppOpen { name: "featherpad".into(), args: vec![] }));
+    let qt = find("featherpad")["id"].as_u64().unwrap();
+    sets_text(qt);
+
+    // A program with nothing to describe says to use its picture.
+    let mut plain = desk.run("xterm", &["-T", "plain"]);
+    let xterm = find("xterm")["id"].as_u64().unwrap();
+    let silent = tools.desktop(DesktopOp::UiTree { window: xterm, depth: 5, max_nodes: 50 }).unwrap_err();
+    assert!(silent.message.contains("take a screenshot"), "{silent:?}");
+
+    // A copy too large for one property, which GTK hands over in parts.
+    let large = "剪贴板 clipboard\n".repeat(60_000);
+    done(tools.desktop(DesktopOp::UiAct { window: id, element: edit["id"].as_str().unwrap().into(), action: UiAction::SetValue, value: Some(large.clone()) }));
+    done(tools.desktop(DesktopOp::UiAct { window: id, element: edit["id"].as_str().unwrap().into(), action: UiAction::Focus, value: None }));
+    act(WindowAction::Focus, None);
+    press(&mut input, &["ControlLeft", "KeyA"]);
+    press(&mut input, &["ControlLeft", "KeyC"]);
+    until("the large copy", Duration::from_secs(10), || (done(tools.desktop(DesktopOp::ClipboardGet))["text"] == large).then_some(()));
+    done(tools.desktop(DesktopOp::ClipboardSet { text: "从工具 set".into() }));
+    assert_eq!(done(tools.desktop(DesktopOp::ClipboardGet))["text"], "从工具 set");
+    let quit = |name: &str, force| done(tools.desktop(DesktopOp::AppQuit { name: Some(name.into()), pid: None, force }));
+    assert_eq!(quit("xterm", false)["still_running"], serde_json::json!([]));
+    // Unsaved text: it asks, and stays.
+    assert_ne!(quit("mousepad", false)["still_running"], serde_json::json!([]));
+    assert_eq!(quit("mousepad", true)["still_running"], serde_json::json!([]));
+    quit("featherpad", true);
+    let _ = plain.wait();
+}
+
+#[test]
+#[ignore]
+fn the_shell_finds_starts_and_switches_apps_on_every_screen() {
+    let desk = Desk::new("shell");
+    desk.vd.start();
+    running(&desk.vd);
+    let d = desk.connect();
+    let mut input = XTest::new();
+    // The Dock is not among the managed windows an AI client sees; it is found by its class.
+    let dock = || {
+        root_windows(&d, "_NET_CLIENT_LIST").into_iter().find(|&w| {
+            d.conn.get_property(false, w, AtomEnum::WM_CLASS, AtomEnum::ANY, 0, 64).unwrap().reply().is_ok_and(|r| r.value.starts_with(SHELL_CLASS.as_bytes()))
+        }).and_then(|w| {
+            let g = d.conn.get_geometry(w).ok()?.reply().ok()?;
+            let at = d.conn.translate_coordinates(w, d.root, 0, 0).ok()?.reply().ok()?;
+            Some(Rect { x: at.dst_x.into(), y: at.dst_y.into(), w: g.width.into(), h: g.height.into() })
+        })
+    };
+    for (w, h) in [(1280, 720), (720, 1280)] {
+        desk.vd.configure(Config { size: (w, h), adaptive: false });
+        let centred = |r: &Rect| (r.x * 2 + r.w - w as i32).abs() <= 1 && r.y + r.h < h as i32 && r.y > h as i32 - 80;
+        let at = until("the Dock at the bottom centre", Duration::from_secs(10), || dock().filter(centred));
+
+        // Super+Space, part of a name, Enter: the editor opens, in front.
+        press(&mut input, &["MetaLeft", "Space"]);
+        std::thread::sleep(Duration::from_millis(300));
+        input.text("mousep");
+        press(&mut input, &["Enter"]);
+        let editor = until("the editor", Duration::from_secs(10), || managed(&d).into_iter().find(|w| w.class.0.eq_ignore_ascii_case("mousepad") && w.focused));
+
+        // Its icon is the Dock's last pinned one: a click minimizes it, another brings it back.
+        let last = Rect { x: at.x + at.w - 6 - 46, w: 46, ..at };
+        for minimized in [true, false] {
+            // As soon as a person could.
+            std::thread::sleep(Duration::from_millis(300));
+            click(&d, &mut input, last, 0);
+            until("the click to act", Duration::from_secs(5), || managed(&d).into_iter().find(|w| w.id == editor.id && w.minimized == minimized));
+        }
+        // Maximized, a window leaves the Dock its room.
+        Windows::new(&d).unwrap().act(&editor, WindowAction::Maximize, None).unwrap();
+        let full = managed(&d).into_iter().find(|w| w.id == editor.id).unwrap().frame;
+        assert!(full.w == w as i32 && full.y + full.h <= at.y, "{full:?} above {at:?}");
+        // The menu's last row closes it.
+        click(&d, &mut input, last, 2);
+        std::thread::sleep(Duration::from_millis(300));
+        click(&d, &mut input, Rect { y: at.y - 6 - 6 - 40, h: 40, ..last }, 0);
+        until("the editor to close", Duration::from_secs(5), || managed(&d).iter().all(|w| w.id != editor.id).then_some(()));
+    }
+}
+
+/// Needs fcitx5 with Pinyin (`fcitx5-chinese-addons`) and Firefox ESR on top of the above.
+#[test]
+#[ignore]
+fn pinyin_types_chinese_into_the_terminal_the_editor_and_the_browser() {
+    let desk = Desk::new("pinyin");
+    let tools = desk.tools();
+    let page = desk.dir.join("page.html");
+    std::fs::write(&page, "<!doctype html><title>page</title><textarea autofocus rows=9></textarea>").unwrap();
+    // Past what Firefox asks on its first start, which would take the keys.
+    let profile = desk.dir.join("profile");
+    std::fs::create_dir_all(&profile).unwrap();
+    let settings = [("browser.aboutwelcome.enabled", false), ("termsofuse.bypassNotification", true), ("datareporting.policy.dataSubmissionPolicyBypassNotification", true)];
+    std::fs::write(profile.join("user.js"), settings.map(|(name, value)| format!("user_pref({name:?}, {value});\n")).concat()).unwrap();
+    let browser = vec!["--profile".into(), profile.display().to_string(), format!("file://{}", page.display())];
+    let mut input = XTest::new();
+    for (name, args) in [("lxterminal", vec![]), ("mousepad", vec![]), ("firefox-esr", browser)] {
+        done(tools.desktop(DesktopOp::AppOpen { name: name.into(), args }));
+        let id = until(name, Duration::from_secs(40), || {
+            managed(&desk.connect()).into_iter().find(|w| w.focused && [&w.class.0, &w.class.1].iter().any(|c| c.eq_ignore_ascii_case(name)))
+        }).id;
+        let holds = |want: &dyn Fn(&serde_json::Value) -> bool| {
+            let tree = done(tools.desktop(DesktopOp::UiTree { window: id.into(), depth: 30, max_nodes: 1500 }));
+            element(&tree["root"], want)
+        };
+        until("a field to type in", Duration::from_secs(20), || holds(&|n| n["focused"] == true && (n["role"] == "edit" || n["role"] == "terminal")));
+        // The program needs a moment to attach to fcitx5, and Pinyin to load.
+        std::thread::sleep(Duration::from_secs(2));
+        press(&mut input, &["ControlLeft", "Space"]);
+        std::thread::sleep(Duration::from_millis(1500));
+        for code in ["KeyN", "KeyI", "KeyH", "KeyA", "KeyO", "Space"] {
+            press(&mut input, &[code]);
+        }
+        until("the text in the program", Duration::from_secs(10), || holds(&|n| n["value"].as_str().is_some_and(|v| v.contains("你好"))));
+    }
+    assert!(desk.diagnose().input_method);
 }
 
 /// Without Cisco's encoder the desktop does not start, and says why. The download goes to a
@@ -340,6 +535,6 @@ fn a_desktop_that_cannot_download_its_encoder_needs_setup() {
     std::env::remove_var("HTTPS_PROXY");
     let Status::NeedsSetup { missing, codec: Some(why) } = status else { panic!("{status:?}") };
     assert!(missing.is_empty() && why.contains("ciscobinary.openh264.org"), "{why}");
-    assert!(super::supervise::endpoint().is_none() && pid_of("Xvfb", &desk.dir).is_none(), "nothing started");
-    assert!(!desk.vd.diagnose().codec);
+    assert!(supervise::endpoint().is_none() && pid_of("Xvfb", &desk.dir).is_none(), "nothing started");
+    assert!(!desk.diagnose().codec);
 }

@@ -27,6 +27,9 @@ const WAIT: Duration = Duration::from_secs(15);
 fn display(ctx: &Ctx, args: &Value) -> Result<crate::display::DisplayInfo, ToolError> {
     let facts = ctx.facts();
     let want = args["display"].as_str();
+    if facts.displays.is_empty() {
+        return Err(ToolError::new("unavailable", "no display is on now", "On Linux, open an app with app_open: that starts the virtual desktop. Elsewhere, try again once a display is connected."));
+    }
     crate::display::choose(&facts.displays, want)
         .filter(|d| want.is_none_or(|w| w == d.id))
         .cloned()

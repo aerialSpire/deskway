@@ -115,6 +115,26 @@ What differs from a computer or an Android phone:
   nothing on the network reaches it, but while it runs any program on this computer can control
   the device through it.
 
+## A Linux computer's virtual desktop
+
+A Linux computer has terminals and files, and a screen once its optional virtual desktop is
+installed: [install it](install-host-linux.md#virtual-desktop-optional) with
+`install-linux-desktop.sh`. The computer then works like any other with a screen, under the same
+switches.
+
+- **What starts it.** Opening its screen, or an AI client that opens an app or sends input. The
+  picture in **My devices**, a screenshot and the other AI tools that only look never start a
+  stopped desktop. It keeps running, with its apps, when nobody is connected.
+- **What is on it.** A Dock with a terminal, files, Firefox and a text editor, a search for apps
+  and windows (**Super+Space**), and Pinyin input (**Ctrl+Space**).
+- **Where it shows.** In Deskway alone: its programs never open on a desktop that the computer
+  itself shows.
+- **AI tools.** The screen tools, `windows`, `window_act`, `app_list`, `app_open`, `app_quit`,
+  `ui_tree` and `ui_act`. Programs describe their controls over AT-SPI: GTK, Qt and Firefox do.
+  For one that does not, `ui_tree` says so, and the AI client works from screenshots.
+- **Several viewers.** With `desktop adaptive on` the screen takes the size of the browser that
+  controls it. The others that watch never change it.
+
 ## Records
 
 Each computer keeps the record of what AI clients did on it and on the devices it provides.

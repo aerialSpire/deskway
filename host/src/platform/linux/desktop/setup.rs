@@ -4,12 +4,12 @@
 use std::path::{Path, PathBuf};
 
 /// The programs the desktop cannot start without, and the package each comes from.
-pub const REQUIRED: [(&str, &str); 5] = [
+pub const REQUIRED: [(&str, &str); 4] = [
     ("Xvfb", "xvfb"),
     ("openbox", "openbox"),
-    ("tint2", "tint2"),
-    ("rofi", "rofi"),
     ("dbus-daemon", "dbus"),
+    // The Deskway Shell asks it for fonts.
+    ("fc-match", "fontconfig"),
 ];
 
 /// Started when installed: Chinese input. The installer adds its fonts and frontends too.
@@ -39,8 +39,8 @@ mod tests {
     #[test]
     fn missing_programs_name_their_packages_in_order() {
         assert_eq!(missing(|_| true), Vec::<&str>::new());
-        assert_eq!(missing(|_| false), ["xvfb", "openbox", "tint2", "rofi", "dbus"]);
-        assert_eq!(missing(|p| p != "rofi" && p != "Xvfb"), ["xvfb", "rofi"]);
+        assert_eq!(missing(|_| false), ["xvfb", "openbox", "dbus", "fontconfig"]);
+        assert_eq!(missing(|p| p != "fc-match" && p != "Xvfb"), ["xvfb", "fontconfig"]);
     }
 
     #[test]

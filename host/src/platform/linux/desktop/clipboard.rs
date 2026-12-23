@@ -5,7 +5,8 @@
 //! its own holds a small window and what it serves: text put there by this host, or the
 //! browser's announced copy, whose text is asked of the browser (`ClipboardRender`) only when a
 //! program pastes, and handed over when it comes (X lets the answer wait). XFixes reports
-//! another program copying; while sharing is on its text is announced to the browser.
+//! another program copying; while sharing is on its text is announced to the browser. The
+//! thread is connected only while it shares or serves something, and sleeps otherwise.
 //! Pictures, HTML and files are not offered: a copy of only those is reported unsupported.
 
 use std::path::PathBuf;
@@ -13,25 +14,28 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use x11rb::connection::Connection;
+use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
+    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, GetPropertyReply, PropMode, Property, SelectionNotifyEvent, SelectionRequestEvent, Window, WindowClass,
     SELECTION_NOTIFY_EVENT,
 };
 use x11rb::protocol::Event;
 use x11rb::wrapper::ConnectionExt as _;
 use wire::types::{ClipboardError, FormatKind};
 
+use super::supervise::DisplayWatch;
 use super::x11::Display;
 use crate::clipboard::{self, Data, Format, PendingRender, Read, INLINE_MAX, RENDER_DEADLINE};
 use crate::platform::PlatformEvent;
 use crate::video::NoDisplay;
 
-/// How long a program that owns the clipboard has to hand its text over.
+/// How long a program that owns the clipboard has to hand its text over, or its next part.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// How often the thread looks for requests and expired renders between operations.
 const POLL: Duration = Duration::from_millis(50);
+/// A copied text larger than this is not read.
+const TEXT_MAX: usize = 64 << 20;
 
 enum Op {
     Share(bool),
@@ -39,11 +43,14 @@ enum Op {
     Provide { id: String, gen: u64, format: FormatKind, data: Option<Data>, reply: Sender<bool> },
     Get(Sender<Result<Option<String>>>),
     Set(String, Sender<Result<()>>),
+    /// The desktop came or went.
+    Desktop,
 }
 
 /// The clipboard of the desktop running now.
 pub struct Clipboard {
     ops: Sender<Op>,
+    _desktop: DisplayWatch,
 }
 
 impl Clipboard {
@@ -51,7 +58,11 @@ impl Clipboard {
     pub fn start(events: Sender<PlatformEvent>) -> Clipboard {
         let (ops, rx) = channel();
         std::thread::Builder::new().name("virtual desktop clipboard".into()).spawn(move || serve(rx, events)).expect("spawn the clipboard thread");
-        Clipboard { ops }
+        let to_thread = ops.clone();
+        let desktop = DisplayWatch::start(move || {
+            let _ = to_thread.send(Op::Desktop);
+        });
+        Clipboard { ops, _desktop: desktop }
     }
 
     fn ask<T>(&self, op: impl FnOnce(Sender<T>) -> Op) -> Result<T> {
@@ -154,7 +165,7 @@ impl Owner {
         let d = Display::current()?;
         d.conn.xfixes_query_version(5, 0)?.reply()?;
         let window = d.conn.generate_id()?;
-        d.conn.create_window(0, window, d.root, -1, -1, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new())?.check()?;
+        d.conn.create_window(0, window, d.root, -1, -1, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE))?.check()?;
         let atoms = Atoms {
             clipboard: d.atom("CLIPBOARD")?,
             utf8: d.atom("UTF8_STRING")?,
@@ -210,19 +221,45 @@ impl Owner {
         }
         self.d.conn.convert_selection(self.window, a.clipboard, a.utf8, a.property, x11rb::CURRENT_TIME)?;
         self.d.conn.flush()?;
+        let window = self.window;
+        let Event::SelectionNotify(e) = self.wait_for(|e| matches!(e, Event::SelectionNotify(e) if e.requestor == window))? else { unreachable!("asked for") };
+        if e.property == x11rb::NONE {
+            return Ok(None);
+        }
+        let whole = self.take_property()?;
+        let mut text = Vec::new();
+        if whole.type_ != a.incr {
+            text = whole.value;
+        } else {
+            // Too large for one property: it comes in parts, each written once the last was
+            // taken, and an empty one ends it.
+            loop {
+                self.d.conn.flush()?;
+                self.wait_for(|e| matches!(e, Event::PropertyNotify(e) if e.window == window && e.atom == a.property && e.state == Property::NEW_VALUE))?;
+                let part = self.take_property()?.value;
+                if part.is_empty() {
+                    break;
+                }
+                text.extend_from_slice(&part);
+                if text.len() > TEXT_MAX {
+                    bail!("the copied text is larger than {} MB", TEXT_MAX >> 20);
+                }
+            }
+        }
+        Ok(Some(String::from_utf8_lossy(&text).into_owned()))
+    }
+
+    /// What a program wrote for us, taken off the window (which asks for the next part).
+    fn take_property(&self) -> Result<GetPropertyReply> {
+        Ok(self.d.conn.get_property(true, self.window, self.atoms.property, AtomEnum::ANY, 0, u32::MAX / 4)?.reply()?)
+    }
+
+    /// The next event `wanted` takes, handling the others meanwhile.
+    fn wait_for(&mut self, wanted: impl Fn(&Event) -> bool) -> Result<Event> {
         let until = Instant::now() + READ_TIMEOUT;
         loop {
             match self.d.conn.poll_for_event()? {
-                Some(Event::SelectionNotify(e)) if e.requestor == self.window => {
-                    if e.property == x11rb::NONE {
-                        return Ok(None);
-                    }
-                    let reply = self.d.conn.get_property(true, self.window, a.property, AtomEnum::ANY, 0, u32::MAX / 4)?.reply()?;
-                    if reply.type_ == a.incr {
-                        bail!("the clipboard's text is too large to read at once");
-                    }
-                    return Ok(Some(String::from_utf8_lossy(&reply.value).into_owned()));
-                }
+                Some(e) if wanted(&e) => return Ok(e),
                 Some(e) => self.event(e, None)?,
                 None => {
                     let left = until.saturating_duration_since(Instant::now());
@@ -290,6 +327,9 @@ impl Owner {
         let a = &self.atoms;
         // Old clients leave the property out: the target names it then.
         let property = if r.property == x11rb::NONE { r.target } else { r.property };
+        // One request carries it (16 MB on Xvfb): a longer text is refused, as by a program
+        // that has none.
+        let text = text.filter(|t| t.len() + 64 <= self.d.conn.maximum_request_bytes());
         let stored = if r.target == a.targets && !matches!(self.held, Held::Nothing) {
             let targets = [a.targets, a.utf8, a.text, AtomEnum::STRING.into()];
             self.d.conn.change_property32(PropMode::REPLACE, r.requestor, property, AtomEnum::ATOM, &targets)?;
@@ -342,7 +382,8 @@ fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
         if owner.as_ref().is_some_and(|o| !o.d.is_current()) {
             owner = None;
         }
-        let op = match ops.recv_timeout(POLL) {
+        let next = if owner.is_some() { ops.recv_timeout(POLL) } else { ops.recv().map_err(|_| RecvTimeoutError::Disconnected) };
+        let op = match next {
             Ok(op) => Some(op),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return,
@@ -381,7 +422,7 @@ fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
                 (Some(Op::Set(text, reply)), Some(o)) => drop(reply.send(o.own(Held::Text(text)))),
                 (Some(Op::Get(reply)), None) => drop(reply.send(Err(NoDisplay.into()))),
                 (Some(Op::Set(_, reply)), None) => drop(reply.send(Err(NoDisplay.into()))),
-                (None, _) => {}
+                (Some(Op::Desktop) | None, _) => {}
             }
             let Some(o) = owner.as_mut() else { return Ok(()) };
             while let Some(e) = o.d.conn.poll_for_event()? {
@@ -401,6 +442,7 @@ fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
             eprintln!("virtual desktop clipboard: {e:#}");
             owner = None;
         }
+        owner = owner.filter(|o| sharing || !matches!(o.held, Held::Nothing));
     }
 }
 

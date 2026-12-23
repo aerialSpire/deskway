@@ -52,7 +52,7 @@ impl Workspace for Local {
         }
     }
 
-    #[cfg(desktop_host)]
+    #[cfg(desktop_tools)]
     fn desktop(&self, op: super::DesktopOp) -> Answer {
         super::desktop::call(op)
     }

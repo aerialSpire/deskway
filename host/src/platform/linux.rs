@@ -26,7 +26,11 @@ mod programs;
 #[cfg(target_os = "linux")]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
+pub mod apps;
+#[cfg(target_os = "linux")]
 mod desk;
+#[cfg(target_os = "linux")]
+pub mod elements;
 #[cfg(target_os = "linux")]
 pub use desk::*;
 #[cfg(target_os = "linux")]
@@ -169,6 +173,11 @@ pub(crate) fn serve(
     // A Linux computer's own desktop is its optional virtual desktop.
     #[cfg(target_os = "linux")]
     let desktop = desktop.or_else(|| virtual_desktop.as_ref().map(desk::desk_params));
+    #[cfg(target_os = "linux")]
+    let workspace = match &virtual_desktop {
+        Some(desktop) => Arc::new(desk::DesktopWorkspace { user: workspace, desktop: desktop.clone() }),
+        None => workspace,
+    };
     let reload = {
         let settings = settings.clone();
         #[cfg(target_os = "linux")]

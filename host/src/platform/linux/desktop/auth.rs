@@ -6,7 +6,7 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 
 pub const NAME: &[u8] = b"MIT-MAGIC-COOKIE-1";
 
@@ -40,6 +40,14 @@ pub fn write(path: &Path, cookie: &Cookie) -> Result<()> {
     Ok(())
 }
 
+/// The cookie of a file `write` made: its one entry ends with it.
+pub fn read(path: &Path) -> Result<Cookie> {
+    let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let cookie = bytes.last_chunk::<16>().copied().unwrap_or_default();
+    ensure!(bytes == entry(&cookie), "{} is not the virtual desktop's", path.display());
+    Ok(cookie)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,7 +71,9 @@ mod tests {
         write(&path, &[1; 16]).unwrap();
         write(&path, &[2; 16]).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::read(&path).unwrap(), entry(&[2; 16]), "rewritten, not appended");
+        assert_eq!(read(&path).unwrap(), [2; 16], "rewritten, not appended");
+        std::fs::write(&path, [0; 50]).unwrap();
+        assert!(read(&path).is_err(), "another program's file");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

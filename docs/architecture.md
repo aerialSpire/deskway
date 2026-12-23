@@ -225,6 +225,11 @@ platform/
   linux/lock.rs    the running host's process id in its lock file, and the signal sent to it
   linux/file_metadata.rs Linux no-replace rename and procfs file handles
   linux/programs.rs process setup and enumeration on Linux
+  linux/desk.rs     what the desk and the AI tools take from a Linux computer's virtual desktop
+  linux/apps.rs, elements.rs  its windows, apps (EWMH, .desktop files) and controls (AT-SPI)
+  linux/desktop/    the optional virtual desktop: Xvfb, Openbox, the input method and the Deskway
+                    Shell under one supervisor (`supervise`), capture, input and clipboard over X11
+  linux/desktop/shell/  the Shell (`deskway-host desktop shell`): Dock, app and window search
   unix/programs.rs  login shell, process groups and pseudo-terminals on Linux and macOS
   unix/file_metadata.rs Unix ownership, mode, modification time and partial files
   macos/file_metadata.rs Darwin file handles, stored names and no-replace rename

@@ -8,19 +8,28 @@
 //! pieces the shared pipelines take are here: `capture::Capture` (`video::Capturer`),
 //! `input::XTest` (`input::Backend`), the H.264 encoder (`platform::linux::encoder`),
 //! `supervise::DisplayWatch` and `clipboard::Clipboard`. `supervise::VirtualDesktop` runs
-//! the processes.
+//! the processes (`processes`, with the settings of `session`): Xvfb, Openbox, the input method
+//! and the Deskway Shell (`shell`), which is this program too. What the Shell and the AI tools
+//! both need is beside them: the open windows (`windows`), the installed apps (`entries`) and the
+//! session's message bus (`dbus`).
 
 mod auth;
 pub(crate) mod capture;
 pub(crate) mod clipboard;
 mod command;
 pub(crate) mod control;
+pub(super) mod dbus;
+pub(super) mod entries;
 pub(crate) mod input;
+mod keymap;
+pub(super) mod processes;
 mod resolution;
+mod session;
 pub(crate) mod setup;
 mod shell;
 pub(crate) mod supervise;
-mod x11;
+pub(super) mod windows;
+pub(super) mod x11;
 
 pub use command::run as command;
 

@@ -80,9 +80,14 @@ fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     embed_status_rules(&out);
     let os = std::env::var("CARGO_CFG_TARGET_OS");
-    println!("cargo:rustc-check-cfg=cfg(desktop_host)");
+    println!("cargo:rustc-check-cfg=cfg(desktop_host, desktop_tools)");
     if matches!(os.as_deref(), Ok("windows" | "macos")) {
         println!("cargo:rustc-cfg=desktop_host");
+    }
+    // Systems whose desktop has windows, apps and controls an AI client works with: also the
+    // Linux virtual desktop's.
+    if matches!(os.as_deref(), Ok("windows" | "macos" | "linux")) {
+        println!("cargo:rustc-cfg=desktop_tools");
     }
     if os.as_deref() != Ok("windows") {
         return;

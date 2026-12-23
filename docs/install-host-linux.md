@@ -152,10 +152,10 @@ as Debian's does, drops them.
 The host can run one graphical desktop of its own, for programs that need a screen. It does not
 show or take over a desktop the computer already has. Once its packages are installed, the
 computer's page shows a screen like any desktop computer's, and approved AI clients get the
-screen tools (screenshot, click, type and the others). The desktop starts the first time a
-device opens the computer's page or screen, or an AI client uses the screen, and keeps running
-when nobody is connected, so programs stay open between visits. While nobody watches, nothing is
-captured or encoded.
+tools for the screen, windows, apps and their controls. The desktop starts when a device opens
+its screen, or an AI client opens an app or sends input, and keeps running when nobody is
+connected, so programs stay open between visits. A preview or an AI screenshot never starts it.
+While nobody watches, nothing is captured or encoded.
 
 The host itself needs no graphics packages. The desktop needs a display server, a window manager
 and a few programs. The release archive includes a script that installs them with apt. Run it
@@ -166,11 +166,12 @@ sudo sh install-linux-desktop.sh
 ```
 
 The script lists the packages it installs and skips those already present. It installs Xvfb,
-Openbox, the tint2 dock, the rofi application search, a terminal (LXTerminal), a file manager
-(PCManFM), a text editor (Mousepad), fonts that include Chinese, Japanese and Korean, and fcitx5
-with Pinyin input. On Debian it also installs Firefox ESR. Ubuntu ships Firefox only as a snap:
-install it with `sudo snap install firefox` if you want a browser on the desktop. Then restart
-the service so the host offers the desktop:
+Openbox, a terminal (LXTerminal), a file manager (PCManFM), a text editor (Mousepad), Firefox
+ESR, fonts that include Chinese, Japanese and Korean, fcitx5 with Pinyin input, and AT-SPI, which
+lets programs describe their controls to AI tools. On Debian, Firefox ESR comes from Debian.
+Ubuntu ships Firefox only as a snap, which does not run under a system service, so there the
+script adds Mozilla's package repository (`/etc/apt/sources.list.d/deskway-mozilla.sources`)
+with Mozilla's signing key. Then restart the service so the host offers the desktop:
 
 ```sh
 sudo systemctl restart deskway-host.service
@@ -192,10 +193,12 @@ OpenH264 Video Codec provided by Cisco Systems, Inc.
 
 On the desktop:
 
-- The dock at the bottom centre starts the application search, the terminal, the file manager,
-  the browser and the editor, and shows an icon for each open window. Click an icon to switch
-  to its window or minimize it. Middle-click closes it.
-- **Super+Space** opens the application search. Type part of a name and press **Enter**.
+- The Dock at the bottom centre holds the terminal, the file manager, the browser and the editor,
+  then the other apps that have windows open. Click an icon to start the app, switch to its window
+  or minimize it. With several windows open, a click lists them. Right-click for a new window, or
+  to minimize or close the app's windows.
+- **Super+Space**, or the first button of the Dock, searches open windows and installed apps. Type
+  part of a name in any language the app has one in and press **Enter**.
 - **Alt+Tab** switches windows. Drag a title bar to move a window and its edges to resize it.
 - **Ctrl+Space** switches between the keyboard layout and Pinyin when fcitx5 is installed.
 
@@ -219,7 +222,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
 |---|---|
 | `desktop status` | Says whether the desktop is stopped, starting or running, and at which size. |
 | `desktop start` | Starts the desktop now, without waiting for a device or an AI client. |
-| `desktop stop` | Stops the desktop and closes its programs. It starts again when the screen is used. |
+| `desktop stop` | Stops the desktop and closes its programs. It starts again when its screen is opened, or an AI client opens an app or sends input. |
 | `desktop restart` | Stops and starts the desktop. |
 | `desktop resolution 1600x900` | Sets the screen size, now and for later starts. |
 | `desktop adaptive on` or `off` | Turns following the controlling browser window's size on or off. |
@@ -230,7 +233,7 @@ saved while it is stopped and apply when it starts.
 
 If the display server stops unexpectedly, the host starts the desktop again after a pause that
 grows from one second to one minute, and the programs that were open close. If the window
-manager, the dock or the input method stops, only that program starts again and the windows stay
+manager, the Dock or the input method stops, only that program starts again and the windows stay
 open. Stopping or restarting the host service ends the desktop and its programs.
 
 The display server listens only on a local socket, never on the network, and accepts only

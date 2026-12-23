@@ -1,19 +1,22 @@
-//! What `platform::Local` takes from a Linux computer: the virtual desktop's capture, input,
-//! clipboard and display notice, the OpenH264 encoder, and files received into Downloads.
-//! What a Linux host does not have is said here, once.
+//! What `platform::Local` and the AI tools take from a Linux computer: the virtual desktop's
+//! capture, input, clipboard and display notice, its windows, programs and their controls, the
+//! OpenH264 encoder, and files received into Downloads. What a Linux host does not have is said
+//! here, once.
 
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
-use super::desktop::{control, setup, supervise::VirtualDesktop};
+use super::desktop::{control, setup, supervise::{Status, VirtualDesktop}};
 use crate::platform::{DesktopFeatures, Local};
 use crate::signal::DesktopParams;
+use crate::workspace::{Answer, Code, DesktopOp, Op, WorkError, Workspace};
 
-/// The virtual desktop's tools for AI clients: its screen and input. It has no accessibility
-/// tree, windows or apps an AI tool could read reliably, so those are not offered.
-const SCREEN_TOOLS: &[&str] = &["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+/// How long an app an AI client opens waits for the desktop to start: the first start
+/// downloads the encoder.
+const OPEN_WAIT: Duration = Duration::from_secs(60);
 
 pub use super::desktop::capture::Capture as NativeCapture;
 pub use super::desktop::clipboard::Clipboard as NativeClipboard;
@@ -40,11 +43,54 @@ pub(super) fn desk_params(desktop: &Arc<VirtualDesktop>) -> DesktopParams {
     let desktop = desktop.clone();
     DesktopParams {
         // An AI client's work keeps nothing awake here: see `keep_awake`.
-        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, tools: Some(SCREEN_TOOLS), form: None },
+        features: DesktopFeatures { caps: crate::session::desk::caps, ai_awake: |_| {}, tools: None, form: None },
         platform,
         events: platform_events,
         can_host: Box::new(move || desktop.can_host()),
     }
+}
+
+/// The host user's workspace on a computer with a virtual desktop: AI tools for windows, apps,
+/// controls and the clipboard act there. Opening an app starts a stopped desktop; the others
+/// say it is stopped.
+pub(super) struct DesktopWorkspace {
+    pub user: Arc<dyn Workspace>,
+    pub desktop: Arc<VirtualDesktop>,
+}
+
+impl Workspace for DesktopWorkspace {
+    fn call(&self, op: Op) -> Answer {
+        self.user.call(op)
+    }
+
+    fn desktop(&self, op: DesktopOp) -> Answer {
+        match op {
+            // The installed apps are known without a desktop.
+            DesktopOp::AppList => {}
+            DesktopOp::AppOpen { .. } => self.desktop.open(OPEN_WAIT).map_err(|why| WorkError::new(Code::Failed, why, "Try again in a moment. If it stays so, someone has to look at deskway-host desktop diagnose on the computer."))?,
+            _ if matches!(self.desktop.status(), Status::Running { .. }) => {}
+            _ => return Err(WorkError::new(Code::Failed, "the virtual desktop is not running", "Open an app with app_open: that starts it.")),
+        }
+        self.user.desktop(op)
+    }
+}
+
+/// The clipboard as the AI tools use it, with a connection of its own: to a browser sharing the
+/// clipboard, a text put there is a program's copy like any other.
+fn clipboard() -> &'static NativeClipboard {
+    static CLIPBOARD: OnceLock<NativeClipboard> = OnceLock::new();
+    CLIPBOARD.get_or_init(|| NativeClipboard::start(std::sync::mpsc::channel().0))
+}
+
+pub fn clipboard_text() -> Option<String> {
+    clipboard().text().unwrap_or_else(|e| {
+        eprintln!("virtual desktop clipboard: {e:#}");
+        None
+    })
+}
+
+pub fn set_clipboard_text(text: &str) -> bool {
+    clipboard().set_text(text.to_string()).is_ok()
 }
 
 /// Nothing to do: a Linux host runs as a service and leaves the computer's sleep to it, and the
