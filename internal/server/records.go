@@ -16,11 +16,11 @@ import (
 // HTTP answers.
 
 var (
-	errTooMany   = errors.New("too many AI clients waiting for approval")
-	errComputers = errors.New("this account has as many computers as it may have")
+	errTooMany      = errors.New("too many AI clients waiting for approval")
+	errComputers    = errors.New("this account has as many computers as it may have")
 	errProxiedQuota = errors.New("this computer has as many devices turned on as it may have")
-	errStale     = errors.New("a newer AI switch is already set for this computer")
-	errNoBrowser = errors.New("no such browser")
+	errStale        = errors.New("a newer AI switch is already set for this computer")
+	errNoBrowser    = errors.New("no such browser")
 )
 
 // ---- accounts ----

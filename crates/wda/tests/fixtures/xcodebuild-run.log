@@ -1,0 +1,20 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project /Users/me/deskway-wda/WebDriverAgent-16.15.3/WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner -destination id=00008110-001A2B3C4D5E801E -derivedDataPath /Users/me/deskway-wda/dd
+
+User defaults from command line:
+    IDEPackageSupportUseBuiltinSCM = YES
+
+2026-12-22 16:02:11.418 xcodebuild[48213:1904411] [MT] IDETestOperationsObserverDebug: Writing diagnostic log for test session to:
+/Users/me/deskway-wda/dd/Logs/Test/Test-WebDriverAgentRunner-2026.12.22_16-02-08-+0800.xcresult/Staging/1_Test/Diagnostics/WebDriverAgentRunner-6B1F0E9A/WebDriverAgentRunner-1C2D3E4F/Session-WebDriverAgentRunner-2026-12-22_160211-AbCdEf.log
+2026-12-22 16:02:11.419 xcodebuild[48213:1903990] [MT] IDETestOperationsObserverDebug: (8F1E2D3C-4B5A-6978-8A9B-0C1D2E3F4A5B) Beginning test session WebDriverAgentRunner-8F1E2D3C at 2026-12-22 16:02:11.419 with Xcode 16C5032a on target <DVTiPhonePlaceholder: 0x6000034a1f40> {
+		SDK iOS 18.2
+}
+Test Suite 'All tests' started at 2026-12-22 16:02:15.802.
+Test Suite 'WebDriverAgentRunner.xctest' started at 2026-12-22 16:02:15.803.
+Test Suite 'UITestingUITests' started at 2026-12-22 16:02:15.803.
+Test Case '-[UITestingUITests testRunner]' started.
+    t =     0.00s Start Test at 2026-12-22 16:02:15.804
+    t =     0.03s Set Up
+2026-12-22 16:02:16.112937+0800 WebDriverAgentRunner-Runner[1204:221840] Built at Dec 22 2026 16:01:02
+2026-12-22 16:02:16.161004+0800 WebDriverAgentRunner-Runner[1204:221840] ServerURLHere->http://192.168.1.23:8100<-ServerURLHere
+2026-12-22 16:02:16.161520+0800 WebDriverAgentRunner-Runner[1204:221869] Using singleton test manager

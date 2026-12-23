@@ -22,15 +22,15 @@ func TestHostKeyVectors(t *testing.T) {
 			HostRoot string `json:"host_root"`
 			AIRoot   string `json:"ai_root"`
 		} `json:"long_passwords"`
-		Key        string
-		Context    OfferContext
-		Offer      string
-		Answer     string
-		OfferTag   string `json:"offer_tag"`
-		AnswerTag  string `json:"answer_tag"`
-		Rekey      KeyUpdate
-		Switches   []KeyUpdate `json:"device_switches"`
-		NextKey    string      `json:"next_key"`
+		Key       string
+		Context   OfferContext
+		Offer     string
+		Answer    string
+		OfferTag  string `json:"offer_tag"`
+		AnswerTag string `json:"answer_tag"`
+		Rekey     KeyUpdate
+		Switches  []KeyUpdate `json:"device_switches"`
+		NextKey   string      `json:"next_key"`
 	}
 	data, err := spec.Files.ReadFile("host-key-vectors.json")
 	if err != nil {

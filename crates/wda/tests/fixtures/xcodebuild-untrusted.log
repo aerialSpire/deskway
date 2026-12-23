@@ -1,0 +1,7 @@
+2026-12-22 16:10:41.905 xcodebuild[48890:1911022] [MT] IDETestOperationsObserverDebug: Writing diagnostic log for test session to:
+/Users/me/deskway-wda/dd/Logs/Test/Test-WebDriverAgentRunner-2026.12.22_16-10-39-+0800.xcresult/Staging/1_Test/Diagnostics/WebDriverAgentRunner-0A1B2C3D/WebDriverAgentRunner-4E5F6A7B/Session-WebDriverAgentRunner-2026-12-22_161041-QwErTy.log
+2026-12-22 16:10:52.221 xcodebuild[48890:1911022] Error Domain=com.apple.dt.deviceprocesscontrolservice Code=8 "Failed to show Widget, Complication, or Live Activity" UserInfo={NSLocalizedRecoverySuggestion=Unable to launch com.example.deskway.WebDriverAgentRunner.xctrunner because it has an invalid code signature, inadequate entitlements or its profile has not been explicitly trusted by the user.}
+Testing failed:
+	WebDriverAgentRunner-Runner encountered an error (The test runner failed to launch. Unable to launch com.example.deskway.WebDriverAgentRunner.xctrunner because it has an invalid code signature, inadequate entitlements or its profile has not been explicitly trusted by the user.)
+
+** TEST EXECUTE FAILED **

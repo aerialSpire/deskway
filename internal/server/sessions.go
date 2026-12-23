@@ -45,7 +45,7 @@ type Sessions struct {
 
 // record tracks one connection during setup and while it is running.
 type record struct {
-	here   bool // The host observed this session on a local direct path.
+	here   bool   // The host observed this session on a local direct path.
 	device string // the host it runs on
 	// target is the proxied device it is for, told to the host with the challenge and offer;
 	// empty for the host's own device.
