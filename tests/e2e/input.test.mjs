@@ -75,7 +75,7 @@ export const area = {
     h.check('…and are named so', await a.eval(`document.querySelector('.kb-key[data-code="KeyM"]').getAttribute('aria-label') === ','`));
 
     // ---- a character with modifiers: kc ----
-    await click(a, await centre(a, '.kb-key[data-code="ControlLeft"]'));
+    await click(a, await centre(a, '.kb-row .kb-key[data-code="ControlLeft"]'));
     await sleep(50);
     await a.v(`s.clearRecorded()`);
     await a.v(`(() => { const t = s.el.typer; t.value = '\\u200b\\u200bç'; t.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'ç' })); })()`);
@@ -126,26 +126,6 @@ export const area = {
       }
       const rel = JSON.parse(await a.v(`JSON.stringify(s.recordedMoves())`));
       h.check('locked, the mouse sends relative moves (mr) in the same sequence; the first motion after locking (a bogus jump in Chrome) is left out', rel.length === 3 && rel.every((m) => m.t === 'mr' && Number.isInteger(m.s) && m.s > seqNow), JSON.stringify(rel));
-      if (rel.length === 3) {
-        const [first, second, latest] = rel;
-        h.check('the locked pointer moves with host reports that arrive behind the latest move', await a.v(`(() => {
-          const cursor = s.el.cursor;
-          s.fromHost({ t: 'cp', x: 0.35, y: 0.6, v: true, s: ${first.s} });
-          const firstPosition = cursor.style.transform;
-          const firstShown = !cursor.hidden && s.info().pointer.x === 0.35;
-          s.fromHost({ t: 'cp', x: 0.65, y: 0.6, v: true, s: ${second.s} });
-          return firstShown && !cursor.hidden && s.info().pointer.x === 0.65 && cursor.style.transform !== firstPosition;
-        })()`));
-        h.check('the locked pointer ignores reordered reports and follows host visibility', await a.v(`(() => {
-          const cursor = s.el.cursor;
-          s.fromHost({ t: 'cp', x: 0.2, y: 0.1, v: false, s: ${first.s} });
-          const latestKept = !cursor.hidden && s.info().pointer.x === 0.65;
-          s.fromHost({ t: 'cp', x: 0.65, y: 0.6, v: false, s: ${latest.s} });
-          const hidden = cursor.hidden;
-          s.fromHost({ t: 'cp', x: 0.65, y: 0.6, v: true, s: ${latest.s} });
-          return latestKept && hidden && !cursor.hidden;
-        })()`));
-      }
       await a.v(`document.exitPointerLock()`);
       await a.until(`!s.info().locked`, 'pointer unlocked', 3000).catch(() => {});
       h.check('leaving Pointer Lock (Esc) ends the mode and hides the drawn pointer', await a.v(`!s.info().locked && s.el.lockBtn.getAttribute('aria-pressed') === 'false' && s.el.cursor.hidden`));

@@ -52,7 +52,7 @@ Four more jobs cover the devices:
 
 | Job | What it does |
 |---|---|
-| `linux-desktop` | Installs the virtual desktop's packages and runs [`scripts/test-linux-desktop.sh`](../scripts/test-linux-desktop.sh) |
+| `linux-desktop` | Installs the virtual desktop's packages and runs [`scripts/test-linux-desktop.sh`](../scripts/test-linux-desktop.sh), then uses the desktop through a browser and an AI client (`tests/process/linux-desktop.test.mjs`) |
 | `android` | Builds the Host for both Android ABIs, runs its bridge tests, the app's unit tests and lint, and builds the unsigned release APK |
 | `android-emulator` | On an Android 15 (API 35) emulator, runs the app's tests, the Host's tests that reach the emulator over ADB, and a [process test](../tests/process/proxied-device.test.mjs) of the server, Host and AI client with it |
 | `webdriveragent` | Builds WebDriverAgent for a simulator from its pinned source on macOS 15 |

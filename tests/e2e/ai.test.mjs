@@ -139,7 +139,7 @@ export const area = {
     const approve = "document.querySelector('.ai-request button.primary')";
     await a.until('!!' + input, 'the AI client asking on the page');
     h.check('the page asks for the AI client by name and requires the code', await a.eval(
-      "document.querySelector('.ai-request').textContent.includes('Claude E2E') && !document.querySelector('.dialog') && " + approve + '.disabled'));
+      "document.querySelector('.ai-request').textContent.includes('Claude E2E') && !document.querySelector('.overlay:not(.dialog-leaving)') && " + approve + '.disabled'));
     const enter = (value) => a.eval(`(() => { const input = ${input}; input.value = ${lit(value)};
       input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await enter('wrong');
@@ -175,7 +175,8 @@ export const area = {
       try { return JSON.parse(JSON.parse(o.text).content[0].text).find((c) => c.this_device); } catch { return null; }
     }, 'the computer this AI client runs on', 30000);
     h.check("the AI client's computers list marks the one it runs on", mine.name === computer, JSON.stringify(mine));
-    h.check('a computer as new as the AI client lacks none of its tools', !('missing_tools' in mine), JSON.stringify(mine));
+    h.check('a computer as new as the AI client lacks none of its tools, but simulators, which only a Mac runs',
+      (mine.missing_tools ?? []).every((name) => name === 'virtual_devices'), JSON.stringify(mine));
 
     const call = () => deskway(h, home, ['call', computer, 'device_info']).done;
     let r = await call();
@@ -187,7 +188,8 @@ export const area = {
     await a.shot('web-ai-on-confirm', 1440, 900);
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch on');
-    h.check('the switch turns on once confirmed', true);
+    h.check('the switch turns on once confirmed, and browsers may still open the computer',
+      await a.eval(`document.querySelector('[data-access-browser=${lit(h.hostId)}]')?.getAttribute('aria-checked') === 'true'`));
     await a.shot('web-detail-ai-on', 1440, 900);
     await a.shot('web-detail-ai-on-phone', 390, 844);
     await a.metrics(1440, 900);
@@ -329,10 +331,12 @@ export const area = {
     h.check('audit_read reads back the calls made here, newest first, a page at a time', recs.length === 2 && res.v.total > 2 && recs.every((x) => x.tool === 'run' && x.client === 'Claude E2E' && x.result) && recs[0].at >= recs[1].at && res.v.tools.includes('screenshot'), res.text.slice(0, 200));
     // ...and in the computer detail page, narrowed by tool.
     await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    await a.until(`!!document.querySelector('.audit .heading-toggle')`, 'the AI activity heading');
+    await a.eval(`document.querySelector('.audit .heading-toggle').click()`);
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
     await a.until(`${rows}.length > 3`, 'the AI record in the computer detail page', 20000);
     h.check('the computer detail page lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
-    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-permissions button.list-row')?.textContent.includes(${q('devices.addAI')})`));
+    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && [...document.querySelectorAll('.detail-ai button.list-row')].some((b) => b.textContent.includes(${q('devices.addAI')}))`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);

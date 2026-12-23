@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
+import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
 import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { Connection } from '../../web/static/js/session/connection.js';
 import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
@@ -795,6 +795,15 @@ test('terminal lists publish progress without creating any terminal channel', as
   assert.deepEqual(source.rows.map((row) => terminalProgress(row, (key) => key).tone), ['warn', 'working', 'ok', 'accent', 'accent', 'danger']);
   for (const connection of [first, second]) assert.equal(connection.pc.channels.terminal, undefined);
   source.stop();
+});
+
+test('a hello older than this page ends the connection, and nothing before a hello says anything', () => {
+  const ends = [];
+  const channel = new WorkspaceChannel({ on() {}, channels: {}, end: (reason) => ends.push(reason) });
+  assert.equal(channel.receive(JSON.stringify({ t: 'cp', x: 0.5, y: 0.5, v: true, s: 0 })), undefined);
+  assert.deepEqual(ends, []);
+  channel.receive(JSON.stringify({ t: Control.HELLO, version: MIN_VERSION - 1, caps: [] }));
+  assert.deepEqual([ends, channel.caps], [['old'], undefined]);
 });
 
 test('gzip replay requires both workspace hellos', (t) => {

@@ -129,7 +129,7 @@ function sessionHandle(s) {
     restartIce: () => s.connection.restart(),
     // What a person does.
     // Leaving the desktop as a person does: the brand goes back to My computers.
-    leave: () => document.querySelector('.terminal-tool .shell-brand')?.click(),
+    leave: () => document.querySelector('.app-bar-brand').click(),
     openDesk: () => s.open(),
     deskInput: () => s.send({ t: Control.KEY, c: 'ShiftLeft', d: false }),
     chooseDisplay: (id) => s.displays.choose(id),
@@ -197,8 +197,6 @@ function sessionHandle(s) {
     toHost: (m) => (real.send || s.send).call(s, m),
     // A message on the input channel, as if from the computer.
     fromHost: (m) => s.onHostMessage(JSON.stringify(m)),
-    // As if the computer's control hello had not arrived yet.
-    forgetHello: () => { s.link.channel.caps = null; },
     // As if the page had connected again as a new session after losing its connection.
     readmitted: () => s.desktop.reconnect(),
     // A message (text or bytes) on the file channel, as if from the computer.

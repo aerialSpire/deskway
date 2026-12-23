@@ -183,6 +183,16 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal
           RUSTUP_TOOLCHAIN=1.95.0 sh scripts/test-linux-desktop.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: A browser and an AI client with the virtual desktop
+        shell: bash
+        run: |
+          cargo +1.95.0 build --locked -p deskway-host -p deskway
+          go build -o "$RUNNER_TEMP/deskway-server" ./cmd/deskway-server
+          DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" DESKWAY_TEST_HOST=target/debug/deskway-host DESKWAY_TEST_CLI=target/debug/deskway \
+            DESKWAY_TEST_BROWSER=/usr/bin/google-chrome node --test tests/process/linux-desktop.test.mjs
 
   # The Android app: the Rust host built for both ABIs, the bridge tests on both sides, and an
   # unsigned release APK. The runner's own JDK 17 and Android SDK are used.
@@ -285,7 +295,8 @@ jobs:
       - name: Emulator log
         if: failure()
         shell: bash
-        run: tail -n 100 "$RUNNER_TEMP/emulator.log"
+        # A step before the emulator may be what failed.
+        run: tail -n 100 "$RUNNER_TEMP/emulator.log" || true
 
   # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
   # the runner's Xcode. It needs no Apple account and starts no simulator.

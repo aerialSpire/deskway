@@ -164,9 +164,14 @@ export class Page {
   }
 
   // Page functions run without their Node closure. Pass data as a single JSON argument list.
-  async eval(code, ...args) {
+  eval(code, ...args) { return this.evaluate(code, args); }
+
+  // As a person's press, without which a page may not go full screen or float a picture.
+  pressed(code, ...args) { return this.evaluate(code, args, { userGesture: true }); }
+
+  async evaluate(code, args, options) {
     if (typeof code === 'function') code = `(${code})(...${lit(args)})`;
-    const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
+    const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, ...options });
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
     return r.result?.result?.value;
   }
@@ -219,9 +224,8 @@ export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.js
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
 // Presses a desktop tool on the picture by the name in its tip (an icon has no words).
-export const pressTool = (p, label) => p.eval((name) => {
-  const button = [...document.querySelectorAll('.terminal-tool .toolbar button[aria-label]')]
-    .find((item) => item.getAttribute('aria-label') === name);
+export const pressTool = (p, label) => p.pressed((name) => {
+  const button = [...document.querySelectorAll('.terminal-tool .toolbar button')].find((item) => item.dataset.tip === name);
   button?.click();
   return !!button;
 }, label);
