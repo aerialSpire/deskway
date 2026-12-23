@@ -154,6 +154,9 @@ test('a computer lists its running programs first and the elements of the window
   assert.deepEqual((await asked(page, 'mac', 'ui_tree')).map(({ window }) => window), [11, 12]);
   await settle(page);
   await capture(page, 'computer-elements');
+  // Each was opened over what showed, which Back returns to.
+  await page.eval('history.back()');
+  await page.until(visible('.pane.focused [data-device-tool=apps] .list-row'), 'the apps again');
   assert.deepEqual(page.errors, []);
 });
 

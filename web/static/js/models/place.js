@@ -60,26 +60,38 @@ function moved(place, move) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const remember = (at, tool, computer, value) => ({ ...at, [tool]: { ...at[tool], [computer]: value } });
 
+// A view opened over the tool in use that is no place itself, such as a device's apps: the place stays, and Back from
+// there returns to what showed.
+export const visitOver = ({ place, entry, showing }) => ({ tool: place.tool, computer: scopeOf(place), view: 'tool', origin: showing, previous: entry });
+
 // The page owns browser history. Here both Back sources ask for the same
 // destination after transient controls have had their turn. An omitted filter
 // keeps the live subset, null means all computers.
-export function workspaceTransition({ place, entry, portrait, shows, fromPage, mounting, atEntry }, event) {
+// `showing` is what shows now, its `tool` the one in view (page.js here()). `entry` is where the tool in use was
+// entered: from a page, or as a visit from another tool, with `origin` (what showed there) and `previous` (its entry).
+// Back with no step left in the tool ends the visit, or leaves for the page.
+export function workspaceTransition({ place, entry, portrait, shows, fromPage, mounting, atEntry, showing }, event) {
   const type = event?.type ?? 'restore';
   const back = type === 'back';
-  // A desktop shortcut visits a tool on this computer. Keep the desktop's own way back to its opening page.
-  if (back && atEntry && entry?.fromDesktop) {
-    const move = { type: 'open', tool: 'desktop', computer: place.computer };
-    return { place: movePlace(place, move), move, entry: entry.previous, filter: null };
+  if (back && (atEntry || !portrait || place.tool === 'terminal' || place.computer === null)) {
+    if (!entry?.origin) return { leave: true };
+    const { origin, previous } = entry;
+    const { tool, computer } = origin.place;
+    const move = { type: computer === null ? 'tool' : 'open', tool, computer };
+    return { place: movePlace(place, move), entry: previous, move, origin };
   }
-  if (back && (atEntry || !portrait || place.tool === 'terminal' || place.computer === null)) return { leave: true };
   const move = back || type === 'layout' ? { type: 'all' } : event;
   const next = move ? movePlace(place, move) : place;
-  const terminalList = (portrait || event?.fromDesktop) && next.tool === 'terminal' && event?.at === undefined;
-  const origin = (fromPage || event?.fromDesktop) && move ? { tool: next.tool, computer: next.computer,
-    ...(event.fromDesktop && { fromDesktop: true, previous: entry }),
-    view: next.tool !== 'terminal' ? 'tool' : move.at === undefined ? 'list' : 'terminal' } : undefined;
+  const terminalList = portrait && next.tool === 'terminal' && event?.at === undefined;
+  const visit = showing && !fromPage && ['open', 'computer'].includes(type) && next.tool !== showing.tool;
+  let entered;
+  if ((fromPage || visit) && move) entered = { tool: next.tool, computer: next.computer,
+    ...(visit && { origin: showing, previous: entry }),
+    view: next.tool !== 'terminal' ? 'tool' : move.at === undefined ? 'list' : 'terminal' };
+  // Moved on inside the tool, the way out is from its list.
+  else if (entry && type !== 'layout' && next.tool === place.tool) entered = { ...entry, computer: null, view: next.tool === 'terminal' ? 'list' : 'tool' };
   const list = next.tool === 'terminal' && (place.tool !== next.tool || place.computer !== next.computer);
-  const result = { place: next, entry: origin, move, list };
+  const result = { place: next, entry: entered, move, list };
   switch (type) {
     case 'at': case 'computers': return { ...result, entry };
     case 'layout': case 'tool': return { ...result, filter: null, list: true };

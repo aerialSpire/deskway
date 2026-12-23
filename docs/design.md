@@ -312,9 +312,12 @@ motion the finger does not travel.
 
 ### Back
 
-Back returns where the person came from. The workspace keeps the place it was entered at from a page; Back from there
-returns to that page, and from deeper it steps back to there first. Moves made inside the workspace are its own steps.
-When the workspace has no step left, every way back leaves it.
+Back returns where the person came from. A tool keeps the place it was entered at, from a page or from another tool;
+Back from there returns to what opened it, and from deeper it steps back to there first. Opening something of another
+tool is a visit whatever opened it (a terminal's or a desktop's menu, a list row, a card, a folder, a layer's Go to, a
+notification): Back shows the terminal, folder, list or pane again as it was, visit by visit. A tool chosen by hand or
+the layout switched is no step and ends the visits. A page opened from the workspace returns to what the workspace
+showed there, even after it opened the workspace elsewhere. When no step is left, every way back leaves the workspace.
 
 ### Transitions
 
@@ -419,11 +422,14 @@ supplies the insets for system controls on either side. Buttons and menus remain
 drags the window. Outside macOS the bar draws the same 2 px line with a short glow below the system buttons; it pauses
 while the window is unfocused and becomes static with reduced motion.
 
-One toolbar sits over the top centre of the desktop picture in both layouts, in the layer and in a computer’s own
-window. Touch, Mouse, Keyboard, Clipboard, the live signal, picture mode, Sound, Full screen and Disconnect
-share the row with the display tabs. The row scrolls sideways when space runs out. Only full screen lets the toolbar
-slide away and brings it back at the same spot by a tab (Floating bar). A refused full-screen request restores the
-toolbar and its control. Browsers without that API use the whole page. Pointer lock is in the Mouse panel and confirms once with the Escape instruction. The desktop starts on all computers, and the sidebar starts open in every tool.
+One toolbar stands above the desktop picture, centred, in both layouts, in the layer and in a computer’s own
+window. While it stays, the picture starts below it and nothing of the remote screen lies under it. Touch, Mouse,
+Keyboard, Clipboard, the live signal, picture mode, Sound, Full screen and Disconnect share the row with the display
+tabs. The row scrolls sideways when space runs out. Only in full screen does the picture take the whole height, with
+the toolbar over it: there it slides away and comes back at the same spot by a tab (Floating bar). A refused
+full-screen request restores the toolbar and its control. Browsers without that API use the whole page. Pointer lock
+is in the Mouse panel and confirms once with the Escape instruction. The desktop starts on all computers, and the
+sidebar starts open in every tool.
 
 Every signal uses the same press action (`pressSignal()` in `ui/computer-status.js`) on cards, status lines,
 sidebars, lists, compact bars and pickers. Pressed while the computer has a WebRTC connection it opens the one live connection panel beside it

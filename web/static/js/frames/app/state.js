@@ -52,7 +52,8 @@ export function observeDevices(notify) {
 // `draw()` draws the page into the app root; `leave()` releases resources owned by it.
 export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }
 
-const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user,
+// `key` names the page's place in the history; what stands above it on the same page (ownWindowHistory) shares it.
+const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user, key: crypto.randomUUID(),
   ...(history.state?.sameWindow && { sameWindow: true }) });
 const isPageEntry = (entry) => entry?.deskway === 'page';
 export const terminalToolGuard = 'terminal-tool';
@@ -115,11 +116,10 @@ export function restorePage({ state: entry }) {
 // catches the browser's Back gesture, including when a transient overlay has already closed.
 // `shown`: the guard goes in now; otherwise when the returned push is called (a page made hidden, shown later).
 export function ownWindowHistory(name, back, signal, { shown = true } = {}) {
-  const guard = { ...history.state, deskway: name, user: state.me?.user };
   // Only leaving the guard is a step back: coming forward to the page is not.
   let on, left;
   const push = () => {
-    if (history.state?.deskway !== name) history.pushState({ ...guard, back: history.state?.back }, '');
+    if (history.state?.deskway !== name) history.pushState({ ...history.state, deskway: name, user: state.me?.user }, '');
     on = true;
   };
   if (shown) push();

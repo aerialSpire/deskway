@@ -1,4 +1,5 @@
-/* ---- Session: the remote screen fills the window; toolbar, panels and notes float above ---- */
+/* ---- Session: the toolbar stands above the remote screen and covers none of it; in full screen the picture takes the
+   whole window and the toolbar slides over it. Panels and notes float above. ---- */
 .session { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--screen); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 .stage {
   position: relative; flex: 1; min-height: 0; background: var(--screen); overflow: hidden;
@@ -24,21 +25,22 @@
 /* Notes sit below the toolbar or its tab and end above the keyboard. */
 .stack {
   --stack-origin: 0px;
-  --stack-top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1));
+  --stack-top: var(--s2);
   position: absolute; z-index: 6; top: var(--stack-top); right: var(--s2);
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
   width: min(360px, calc(100% - var(--s4))); pointer-events: none;
   max-height: max(0px, calc(var(--keyboard-top, 100dvh) - var(--stack-origin) - var(--stack-top) - var(--s2)));
   overflow-y: auto; overscroll-behavior: contain;
 }
-.stage .stack { --stack-origin: env(safe-area-inset-top); }
+.stage > .stack { --stack-origin: var(--h-control); }
+.session[data-full] > .stage > .stack { --stack-origin: var(--toolbar-top); --stack-top: calc(var(--s6) + var(--s1)); }
 .stack > * { flex: none; pointer-events: auto; width: min(var(--w-session-note), 100%); }
 .stack > .passive { pointer-events: none; }
 /* Center actionable offers within their pane. Other notices stay right-aligned. */
 :is(.stage, .pane-body) > .stack:has(> .clip-note > .x-detail) {
   inset-inline: var(--s2); width: auto;
 }
-.stage > .stack:has(> .clip-note > .x-detail) { --stack-top: calc(var(--h-control) + var(--s2)); }
+.session[data-full] > .stage > .stack:has(> .clip-note > .x-detail) { --stack-top: calc(var(--h-control) + var(--s2)); }
 .stack > .clip-note:has(> .x-detail) { order: -1; align-self: center; width: min(var(--w-clipboard-note), 100%); }
 .transfer-list { display: flex; flex-direction: column; gap: var(--s1); }
 .transfer-list:empty { display: none; }
@@ -162,11 +164,12 @@
   --toolbar-top: env(safe-area-inset-top);
   position: fixed; inset: 0; z-index: 50; padding-top: var(--toolbar-top); padding-bottom: env(safe-area-inset-bottom);
 }
-.toolbar, .toolbar-tab {
-  position: absolute; z-index: 8; top: var(--toolbar-top, 0px); inset-inline: 0; margin-inline: auto;
-  border-radius: 0 0 var(--r-box) var(--r-box);
+.toolbar, .toolbar-tab { z-index: 8; border-radius: 0 0 var(--r-box) var(--r-box); }
+.session[data-full] > .toolbar, .toolbar-tab {
+  position: absolute; top: var(--toolbar-top); inset-inline: 0; margin-inline: auto;
 }
 .toolbar {
+  order: -1; flex: none; align-self: center;
   display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: 100%; height: var(--h-control);
   padding-inline: var(--s2); overflow-x: auto; scrollbar-width: none; background: var(--dark-solid); color: var(--dark-ink);
 }

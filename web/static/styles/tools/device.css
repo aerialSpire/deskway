@@ -59,4 +59,4 @@
 .session[data-panel-side="end"] { --device-panel: 340px; }
 .session[data-panel-side="end"] > .device-panel { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--device-panel); border-inline-start: 1px solid var(--line); }
 .session[data-device-panel][data-panel-side="end"] { padding-inline-end: var(--device-panel); }
-.session[data-device-panel][data-panel-side="end"] > :is(.toolbar, .toolbar-tab, .panels) { inset-inline-end: var(--device-panel); max-width: calc(100% - var(--device-panel)); }
+.session[data-device-panel][data-panel-side="end"] > :is(.toolbar-tab, .panels), .session[data-full][data-device-panel][data-panel-side="end"] > .toolbar { inset-inline-end: var(--device-panel); max-width: calc(100% - var(--device-panel)); }

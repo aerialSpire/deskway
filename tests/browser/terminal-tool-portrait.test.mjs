@@ -912,6 +912,11 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await checkToolbar(page, '[data-tool-area=desktop]');
   await page.eval(`import('/js/frames/workspace/page.js').then(({ openWorkspace }) => openWorkspace({ type: 'open', tool: 'files', computer: 'first', at: [btoa('projects')] }))`);
   await page.until(`!!(${readme})`, 'the folder again');
+  // Each tool opened from another is a step back to it, down to where Files was chosen.
+  await page.eval('history.back()');
+  await page.until(`!!document.querySelector('[data-tool-area=desktop] .toolbar')?.getClientRects().length`, 'the desktop that opened it');
+  await page.eval('history.back()');
+  await page.until(`!!(${readme})`, 'the folder that opened the desktop');
   await page.eval('history.back()');
   await page.until(`document.querySelector('.workspace-heading:not([hidden]) h1')?.textContent === 'Files'`, 'then all computers');
   await page.eval('history.back()');

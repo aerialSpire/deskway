@@ -369,8 +369,9 @@ does not float a video, going to the background behaves as it would without this
 ## History (the back gesture)
 
 The workspace keeps one history entry above the page it opened from. Back closes an open menu or
-keyboard; in portrait, a tool showing one computer then shows all of them; past that it returns to
-the page before. Changing tools adds no entry, and leaving the desktop pauses its picture and
+keyboard; then it returns to what opened the tool (`models/place.js`); in portrait, a tool showing one
+computer that nothing else opened shows all of them; past that it returns to the page before. Changing
+tools adds no browser entry, and leaving the desktop pauses its picture and
 gives back the seat. The browser keeps the computer link
 in the page registry. **Keep connected** links start at sign-in and recover in parallel when
 the page comes forward. Other links close two minutes after their last use.

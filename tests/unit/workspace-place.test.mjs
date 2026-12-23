@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspaceTransition, firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/models/place.js';
+import { workspaceTransition, firstPlace, movePlace, placeAt, restorePlace, scopeOf, visitOver } from '../../web/static/js/models/place.js';
 
 const walk = (...moves) => moves.reduce(movePlace, firstPlace());
 
@@ -62,23 +62,43 @@ test('a place already remembered changes nothing', () => {
   assert.notEqual(movePlace(place, { type: 'at', tool: 'files', computer: 'a', at: ['C:'] }), place);
 });
 
-test('a desktop shortcut returns to the same desktop and preserves its page origin', () => {
-  const place = walk({ type: 'open', tool: 'terminal', computer: 'a', at: 2 },
-    { type: 'open', tool: 'desktop', computer: 'a', at: 'left' });
-  const entry = { tool: 'desktop', computer: 'a', view: 'tool' };
-  for (const portrait of [true, false]) for (const tool of ['terminal', 'files']) {
-    const visit = workspaceTransition({ place, entry, portrait }, { type: 'open', tool, computer: 'a', fromDesktop: true });
-    assert.equal(visit.place.computer, 'a');
-    if (tool === 'terminal') {
-      assert.equal(visit.entry.view, 'list');
-      assert.equal(visit.filter, 'a');
-      assert.equal(visit.move.at, undefined);
-    }
-    const back = workspaceTransition({ ...visit, portrait, atEntry: true }, { type: 'back' });
-    assert.deepEqual(back.place, place);
-    assert.deepEqual(back.entry, entry);
-    assert.ok(workspaceTransition({ ...back, portrait, atEntry: true }, { type: 'back' }).leave);
+test('Back from a visit to another tool returns to what opened it, visit by visit, then to the page', () => {
+  const entry = { computer: 'a', view: 'tool' };
+  for (const portrait of [true, false]) for (const [from, to] of [
+    ['desktop', 'terminal'], ['desktop', 'files'], ['terminal', 'desktop'], ['files', 'terminal'], ['files', 'desktop'],
+  ]) for (const computer of ['a', null]) {
+    const name = [portrait ? 'portrait' : 'landscape', from, to, computer].join(' ');
+    const start = { place: { ...walk({ type: 'open', tool: from, computer: 'a', at: 'x' }), computer }, entry: { ...entry, tool: from } };
+    const showing = { tool: from, place: start.place, filter: ['a'] };
+    const go = (at, event, options) => workspaceTransition({ ...at, portrait, shows: () => true, ...options }, event);
+    const visit = go(start, { type: 'open', tool: to, computer: 'a' }, { showing });
+    if (portrait && to === 'terminal') assert.deepEqual([visit.entry.view, visit.filter, visit.list], ['list', 'a', true], name);
+    const again = go(visit, { type: 'open', tool: from, computer: 'a' }, { showing: { tool: to, place: visit.place } });
+    const back = go(go(again, { type: 'back' }, { atEntry: true }), { type: 'back' }, { atEntry: true });
+    assert.deepEqual([back.place, back.entry, back.origin], [start.place, start.entry, showing], name);
+    assert.ok(go(back, { type: 'back' }, { atEntry: true }).leave, name);
   }
+});
+
+test('Back from a view over the tool in use returns to what showed, with the place as it was', () => {
+  const place = walk({ type: 'open', tool: 'desktop', computer: 'a' }), entry = { tool: 'desktop', computer: 'a', view: 'tool' };
+  const showing = { tool: 'desktop', place, pane: 'p' };
+  const back = workspaceTransition({ place, entry: visitOver({ place, entry, showing }), portrait: false, atEntry: true, shows: () => true }, { type: 'back' });
+  assert.deepEqual([back.place, back.entry, back.origin], [place, entry, showing]);
+});
+
+test('a visit ends from the list once the person moved on inside it, and with another tool chosen', () => {
+  const place = walk({ type: 'open', tool: 'terminal', computer: 'a' });
+  const showing = { tool: 'terminal', place };
+  const go = (at, event, options) => workspaceTransition({ ...at, portrait: true, shows: () => true, ...options }, event);
+  const visit = go({ place }, { type: 'open', tool: 'desktop', computer: 'a' }, { showing });
+  const other = go(go(visit, { type: 'all' }), { type: 'computer', computer: 'b' }, { showing: { tool: 'desktop', place: visit.place } });
+  assert.deepEqual([other.entry.computer, other.entry.origin], [null, showing]);
+  const wall = go(other, { type: 'back' });
+  assert.deepEqual([wall.place.tool, wall.place.computer], ['desktop', null]);
+  assert.deepEqual(go(wall, { type: 'back' }, { atEntry: true }).origin, showing);
+  for (const event of [{ type: 'tool', tool: 'files' }, { type: 'layout' }]) assert.equal(go(visit, event).entry, undefined, event.type);
+  assert.equal(go(visit, { type: 'open', tool: 'files', computer: 'a' }, { showing, fromPage: true }).entry.origin, undefined, 'the history leads back to a page');
 });
 
 test('workspace entries, tool changes and Back share one subset policy', () => {

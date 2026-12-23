@@ -36,6 +36,9 @@ was on stays on, as **Full**. The AI tools `computers` and `computer_info` are n
 - Save the landscape layout under a name in the account menu and open it again.
 - The server's limits are options: `-max-hosts` computers per account (10) and `-max-proxied` devices
   turned on per computer (32).
+- Outside full screen, the desktop's picture starts below its toolbar, so the top of the remote screen is
+  no longer covered.
+- Back returns to the terminal, folder or list that opened another tool, in portrait and landscape.
 
 ## [0.3.0] - 2026-12-22
 
