@@ -1,14 +1,17 @@
 // What kind of device an entry of the account's device list is (proto Device: form, access, host, enabled), decided
 // once here for every place that shows a device. Pure, for views and tests.
 //
-// Public surface: isComputer(d), isHandheld(d), isProxied(d), inWorkspace(d), deviceGlyph(d), controllerGlyph(name),
+// Public surface: isComputer(d), isHandheld(d), systemKeys(d), isProxied(d), inWorkspace(d), deviceGlyph(d), controllerGlyph(name),
 // screenRatio(d, display).
 
 // Its form: a computer, or a phone, tablet, emulator or simulator.
 export const isComputer = (d) => (d?.form ?? 'computer') === 'computer';
 
-// Held in the hand or shaped like it: touch first, with the system's Back, Home and Recents keys.
+// Held in the hand or shaped like it: touch first, with keys of its system.
 export const isHandheld = (d) => !!d && !isComputer(d);
+
+// Those keys, as the KeyboardEvent codes its host maps to them. An iPhone or iPad has Home alone.
+export const systemKeys = (d) => !isHandheld(d) ? [] : d.os === 'android' ? ['BrowserBack', 'BrowserHome', 'LaunchApp1'] : ['BrowserHome'];
 
 // Reached through a computer (its `host`, by ADB or WebDriverAgent) rather than running Deskway itself, as a computer
 // or a phone with the Deskway app does.

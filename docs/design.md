@@ -295,7 +295,7 @@ Phones, tablets, emulators and simulators use the computers' rows, cards, menus 
 - The picture keeps the shape of the device's screen, an upright phone included. The icon is its form's.
 - The device's page has one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
   devices** for a computer that found some. Both open a menu of choices.
-- The desktop's toolbar has the phone's Back, Home and Recents keys. Touch goes straight to the device by
+- The desktop's toolbar has the phone's Back, Home and Recents keys; an iPhone's or iPad's has Home. Touch goes straight to the device by
   default, and the mouse panel is not offered.
 
 A device's own tools (**Apps**, **Elements**, **Log**, **Notifications**) are declared once in

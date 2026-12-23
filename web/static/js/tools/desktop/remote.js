@@ -12,7 +12,7 @@ import { Desktop } from './desktop.js';
 import { Keyboard } from '../../ui/input/keyboard.js';
 import { OnscreenKeyboard } from '../../ui/input/onscreen-keyboard.js';
 import { DesktopBar } from './bar.js';
-import { isHandheld } from '../../models/device-kind.js';
+import { isHandheld, systemKeys } from '../../models/device-kind.js';
 import { devicePanel } from '../device/panel.js';
 
 const PERSON_INPUT = new Set([Control.KEY, Control.CHAR, Control.TEXT, Control.BUTTON, Control.WHEEL, Control.TOUCH]);
@@ -41,7 +41,7 @@ export class RemoteDesktop {
       // Under the picture it stands where the on-screen keyboard would.
       openedBelow: () => this.osk.showManually(false) }) : undefined;
     this.toolbar.use({ displays: this.displays, buttons: this.desktop.buttons, picture: this.desktop.picture, tools: this.tools?.button,
-      phoneKeys: isHandheld(this.device) ? (code) => { this.keyboard.press(code, true); this.keyboard.press(code, false); } : undefined });
+      keys: systemKeys(this.device), press: (code) => { this.keyboard.press(code, true); this.keyboard.press(code, false); } });
     this.el = h('section', { class: 'session', 'data-view': 'desktop', 'aria-label': t('terminal.desktop'), 'data-i18n-attr': 'aria-label=terminal.desktop' }, this.stage, ...this.tools ? [this.tools.el] : [], this.toolbar.el, this.toolbar.panels);
     this.tools?.within(this.el);
     area.append(this.el);

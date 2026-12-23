@@ -4,7 +4,7 @@
 //   node --test tests/unit/device-kind.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { controllerGlyph, deviceGlyph, inWorkspace, isHandheld, isProxied, screenRatio } from '../../web/static/js/models/device-kind.js';
+import { controllerGlyph, deviceGlyph, inWorkspace, isHandheld, isProxied, screenRatio, systemKeys } from '../../web/static/js/models/device-kind.js';
 
 const portrait = { id: '0', w: 1080, h: 2400, primary: true };
 const devices = {
@@ -36,6 +36,7 @@ test('each kind has its glyph, its way in, its place and its screen shape', () =
   }
   assert.equal(screenRatio(devices.emulator, devices.emulator.displays[0]), '720 / 1280', 'a chosen display');
   assert.equal(isHandheld(undefined), false);
+  for (const [os, form, keys] of [['android', 'phone', 3], ['ios', 'phone', 1], ['ipados', 'tablet', 1], ['macos', 'computer', 0]]) assert.equal(systemKeys({ os, form }).length, keys, os);
 });
 
 test('a login without a form is named by its default name', () => {

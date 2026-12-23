@@ -10,7 +10,7 @@ const computerTools = ['app_list', 'app_open', 'app_quit', 'windows', 'ui_tree',
 export const inspectedDevices = [
   device('mac', 'Studio Mac', 'macos', 'computer', 'native', [CAPS.WORKSPACE, CAPS.DESK], computerTools, { w: 2560, h: 1440 }),
   device('linux', 'build-box', 'linux', 'computer', 'native', [CAPS.WORKSPACE, CAPS.DESK], computerTools, { w: 1920, h: 1080 }),
-  device('pixel', 'Pixel 8', 'android', 'phone', 'adb', [CAPS.DESK], ['app_list', 'app_open', 'app_quit', 'app_uninstall', 'windows', 'ui_tree', 'ui_act', 'logs', 'notifications'], { w: 1080, h: 2400 }),
+  device('pixel', 'Pixel 8', 'android', 'phone', 'adb', [CAPS.DESK, CAPS.CLIPBOARD], ['app_list', 'app_open', 'app_quit', 'app_uninstall', 'windows', 'ui_tree', 'ui_act', 'logs', 'notifications'], { w: 1080, h: 2400 }),
   device('iphone', 'iPhone 15 Pro', 'ios', 'phone', 'wda', [CAPS.DESK], ['app_list', 'app_open', 'app_quit', 'windows', 'ui_tree', 'ui_act'], { w: 1179, h: 2556 }),
 ];
 

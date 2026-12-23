@@ -11,8 +11,8 @@ import { FloatingBar } from '../../ui/floating-bar.js';
 import { latency, linkMark } from '../../ui/computer-status.js';
 import { toast } from '../../ui/toast.js';
 
-// A phone's or tablet's own keys, sent as the KeyboardEvent codes its host maps to them: Back, Home and Recents.
-const PHONE_KEYS = [['BrowserBack', ICONS.navBack, 'tb.back'], ['BrowserHome', ICONS.navHome, 'tb.home'], ['LaunchApp1', ICONS.navRecents, 'tb.recents']];
+// How a device's own keys look (models/device-kind.js, systemKeys).
+const SYSTEM_KEYS = { BrowserBack: [ICONS.navBack, 'tb.back'], BrowserHome: [ICONS.navHome, 'tb.home'], LaunchApp1: [ICONS.navRecents, 'tb.recents'] };
 
 export class DesktopBar {
   constructor({ deviceId, screen, stage, end }) {
@@ -34,11 +34,14 @@ export class DesktopBar {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.isFull) this.applyFull(false); }, { signal });
   }
 
-  // `phoneKeys(code)`: a phone, tablet, emulator or simulator presses one of its own keys; absent for a computer.
+  // `keys`: the codes of the device's own keys, none for a computer; `press(code)` presses one.
   // `tools`: opens the panel of the tools beside such a screen (tools/device/panel.js).
-  use({ displays, buttons, picture, phoneKeys, tools }) {
+  use({ displays, buttons, picture, keys, press, tools }) {
     this.displays = displays;
-    const phone = phoneKeys ? PHONE_KEYS.map(([code, icon, label]) => toolButton({ icon, label, 'data-phone-key': code, onclick: () => phoneKeys(code) })) : [];
+    const phone = keys.map((code) => {
+      const [icon, label] = SYSTEM_KEYS[code];
+      return toolButton({ icon, label, 'data-phone-key': code, onclick: () => press(code) });
+    });
     this.remote = [picture, ...Object.values(buttons), ...phone].filter(Boolean);
     const input = [buttons.touch, buttons.mouse].filter(Boolean);
     const hands = [buttons.keyboard, buttons.clipboard].filter(Boolean);
