@@ -29,9 +29,15 @@ fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
         if let Some(found) = found() {
             return found;
         }
-        assert!(Instant::now() < deadline, "waited in vain for {what}");
+        assert!(Instant::now() < deadline, "waited in vain for {what}\n{}", front());
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+/// What the device shows, and which of its programs failed lately.
+fn front() -> String {
+    let look = "dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp='; logcat -d -b events | grep -E 'am_crash|am_anr' | tail -n 5";
+    device().shell(look).map_or_else(|e| e.to_string(), |out| out.stdout_text())
 }
 
 /// The test device, by a connection beside the host's.
@@ -59,9 +65,9 @@ impl Drop for Rig {
 }
 
 impl Rig {
-    /// The device awake, unlocked and upright, whatever ran on it before.
+    /// The device awake, unlocked and upright, with Settings closed, whatever ran on it before.
     fn new() -> Rig {
-        device().shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; wm user-rotation lock 0").unwrap();
+        device().shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am force-stop com.android.settings; wm user-rotation lock 0").unwrap();
         until("an upright screen", || device().shell("dumpsys window displays").unwrap().stdout_text().contains("mDisplayRotation=ROTATION_0").then_some(()));
         // One after another: a fixed name keeps scrcpy-server from being fetched for each.
         let dir = std::env::temp_dir().join(format!("deskway-android-{}", std::process::id()));
@@ -212,14 +218,14 @@ fn text_reaches_the_focused_field_and_elements_are_what_they_were() {
         rig.ai.data("ui_act", json!({ "window": 1, "element": field["id"], "action": "set_value", "value": value }));
         field = named(value);
     }
-    // An entry opens its page, and then names nothing there. That page is not the one shown first.
-    device().force_stop("com.android.settings").unwrap();
+    // An entry opens its page, and then names nothing there. Not one about the network, which
+    // fails with an emulator's telephony.
     rig.ai.data("app_open", json!({ "name": "com.android.settings" }));
-    let open = json!({ "window": 1, "element": rig.element("Network & internet")["id"], "action": "invoke" });
+    let open = json!({ "window": 1, "element": rig.element("Apps")["id"], "action": "invoke" });
     rig.ai.data("ui_act", open.clone());
     let gone = until("the entry to be gone", || rig.ai.call("ui_act", open.clone()).err());
     assert_eq!(gone.code, "not_found");
-    rig.element("Internet");
+    rig.element("Default apps");
 }
 
 #[test]
