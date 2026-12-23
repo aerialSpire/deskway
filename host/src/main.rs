@@ -14,7 +14,6 @@ mod display;
 mod i18n;
 #[cfg(desktop_host)]
 mod icon;
-#[cfg(desktop_host)]
 mod input;
 mod mcp;
 mod platform;
@@ -41,7 +40,6 @@ mod transfer;
 mod ui;
 #[cfg(desktop_host)]
 mod audio;
-#[cfg(desktop_host)]
 mod video;
 mod vitals;
 mod wake;

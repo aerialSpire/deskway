@@ -590,5 +590,6 @@ pub fn spawn<B: Backend + 'static>(make: fn() -> B, events: Sender<PlatformEvent
     tx
 }
 
-#[cfg(test)]
+// The tests decode browser messages with the desk session's channel parser.
+#[cfg(all(test, desktop_host))]
 mod tests;

@@ -19,6 +19,9 @@ use crate::wake::Wake;
 use crate::workspace::Local;
 
 mod programs;
+pub(crate) mod desktop;
+pub(crate) mod encoder;
+pub(crate) mod openh264;
 pub(crate) mod file_metadata;
 mod lock;
 use super::unix::{open_host_lock, try_lock_host};

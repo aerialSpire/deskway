@@ -1,0 +1,24 @@
+//! The optional virtual desktop of a Linux host: one graphical session of its own, started on
+//! request, that a browser views and controls like any desktop host's screen. It never takes
+//! over a desktop the computer already shows, its programs keep running while no one is
+//! connected, and nothing is captured or encoded while no one watches.
+//!
+//! The host needs no graphics library to start: the desktop's programs are found when it
+//! starts (`setup`), the X protocol is spoken over the display's socket (`x11`), and the
+//! pieces the shared pipelines take are here: `capture::Capture` (`video::Capturer`),
+//! `input::XTest` (`input::Backend`), the H.264 encoder (`platform::linux::encoder`),
+//! `supervise::DisplayWatch` and `clipboard::Clipboard`. `supervise::VirtualDesktop` runs
+//! the processes.
+
+mod auth;
+pub(crate) mod capture;
+pub(crate) mod clipboard;
+pub(crate) mod input;
+mod resolution;
+mod setup;
+mod shell;
+pub(crate) mod supervise;
+mod x11;
+
+#[cfg(test)]
+mod tests;

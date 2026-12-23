@@ -3,6 +3,7 @@
 English · [简体中文](zh-Hans/install-host-linux.md) · [繁體中文](zh-Hant/install-host-linux.md) · [日本語](ja/install-host-linux.md) · [Deutsch](de/install-host-linux.md) · [Español](es/install-host-linux.md) · [Português (Brasil)](pt-BR/install-host-linux.md)
 
 Deskway Host runs as a headless service on Linux. Use the browser for terminal and file access, or an approved AI client for commands, files and tunnels.
+It can also run an optional [virtual desktop](#virtual-desktop-optional) of its own.
 
 ## What you need
 
@@ -145,6 +146,66 @@ the computer and manage its AI access in the browser.
 AI commands use `$SHELL -lc` or `/bin/sh -lc` if `SHELL` is unset. Deskway appends the
 directories the host user's interactive shell adds to PATH. A login profile that resets PATH,
 as Debian's does, drops them.
+
+## Virtual desktop (optional)
+
+The host can run one graphical desktop of its own, for programs that need a screen. It does not
+show or take over a desktop the computer already has. The host starts it when it is requested
+and keeps it running when nobody is connected, so programs stay open between visits. While nobody
+watches, nothing is captured or encoded.
+
+The host itself needs no graphics packages. The desktop needs a display server, a window manager
+and a few programs. The release archive includes a script that installs them with apt. Run it
+once as an administrator:
+
+```sh
+sudo sh install-linux-desktop.sh
+```
+
+The script lists the packages it installs and skips those already present. It installs Xvfb,
+Openbox, the tint2 dock, the rofi application search, a terminal (LXTerminal), a file manager
+(PCManFM), a text editor (Mousepad), fonts that include Chinese, Japanese and Korean, and fcitx5
+with Pinyin input. On Debian it also installs Firefox ESR. Ubuntu ships Firefox only as a snap:
+install it with `sudo snap install firefox` if you want a browser on the desktop. Until the
+required packages are installed, the host reports which ones are missing instead of starting the
+desktop.
+
+The desktop's picture is encoded with Cisco's OpenH264 library. Deskway does not include it:
+the first time the desktop starts, the host downloads Cisco's build for the computer's
+processor from `ciscobinary.openh264.org` (about 0.7 MB), checks it against the checksum
+recorded in Deskway, and keeps it in the desktop's folder. Later starts check the saved copy
+again. If it cannot be downloaded, for example without internet access, the desktop does not
+start and the host reports why. The host's proxy settings (`HTTPS_PROXY`) apply to the
+download. Cisco's binary is used only while the virtual desktop runs. Stop the desktop to stop
+using it, and delete the `openh264` folder to remove it. Cisco's licence for the binary is in
+`third_party/openh264/BINARY_LICENSE.txt` in the source code.
+
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+On the desktop:
+
+- The dock at the bottom centre starts the application search, the terminal, the file manager,
+  the browser and the editor, and shows an icon for each open window. Click an icon to switch
+  to its window or minimize it. Middle-click closes it.
+- **Super+Space** opens the application search. Type part of a name and press **Enter**.
+- **Alt+Tab** switches windows. Drag a title bar to move a window and its edges to resize it.
+- **Ctrl+Space** switches between the keyboard layout and Pinyin when fcitx5 is installed.
+
+The screen is 1920×1080 unless another size is set, up to 3840×2160 in steps of 8 pixels. It can
+also follow the size of the browser window that controls the desktop, after that size has
+settled. Open windows stay when the size changes.
+
+If the display server stops unexpectedly, the host starts the desktop again after a pause that
+grows from one second to one minute, and the programs that were open close. If the window
+manager, the dock or the input method stops, only that program starts again and the windows stay
+open. Stopping or restarting the host service ends the desktop and its programs.
+
+The display server listens only on a local socket, never on the network, and accepts only
+programs that present the desktop's key. The host creates a new key at each start, readable
+only by the host user. The desktop's configuration, key and log are kept in the `desktop` folder
+of the host's state directory, for example `~/.local/state/deskway/desktop`. The desktop's
+programs write to `desktop.log` there, and Cisco's library is in its `openh264` folder. Programs on the desktop run as the host user, like
+terminals and AI commands.
 
 ## Stop AI control locally
 

@@ -33,10 +33,10 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 getrandom = "0.2"
 sysinfo = { version = "0.40.4", default-features = false, features = ["disk", "system"] }
 mdns-sd = { version = "0.22.0", default-features = false }
+jpeg-encoder = "0.6"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 opusic-c = "1"
-jpeg-encoder = "0.6"
 tao = "0.34"
 tray-icon = "0.21"
 wry = "0.53"
@@ -44,6 +44,13 @@ png = "0.17"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# The optional virtual desktop: X11 over its socket (no libX11 or libxcb), and H.264 from
+# Cisco's OpenH264 build, downloaded by the desktop and loaded at run time (never linked).
+x11rb = { version = "0.14", default-features = false, features = ["damage", "randr", "shm", "xfixes", "xtest"] }
+openh264 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
+openh264-sys2 = { version = "=0.9.10", default-features = false, features = ["libloading"] }
+bzip2 = "0.6"
+native-tls = "0.2"
 
 [dev-dependencies]
 flume = { version = "0.12", default-features = false }

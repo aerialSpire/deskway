@@ -38,7 +38,7 @@ fn shell(command: Option<&str>, cwd: Option<&str>, elevated: bool) -> io::Result
     Ok(programs::shell(DEFAULT_SHELL, command, cwd, prepare_child))
 }
 
-fn prepare_child(mut c: Command) -> Command {
+pub(super) fn prepare_child(mut c: Command) -> Command {
     let signals = host_signals();
     // Children should receive signals that the host consumes through sigwait.
     unsafe {
