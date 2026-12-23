@@ -148,8 +148,10 @@ mod tests {
                 assert_eq!(features.tool(name).is_some(), expected.contains(name), "{name}");
             }
         }
+        // Tools only phones, tablets, emulators and simulators have (`devices`).
+        let mobile = ["app_install", "app_uninstall", "logs"];
         for t in wire::tools::all() {
-            assert!(full.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
+            assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
         }
     }
 }

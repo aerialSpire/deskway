@@ -643,6 +643,7 @@ impl Host {
             matches!(enrollment.ai_access(), AiAccess::On { admin: true })
         });
         let facts = Facts {
+            id: self.cfg.id.clone(),
             name: crate::platform::facts_name(name),
             os: std::env::consts::OS.to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
@@ -653,6 +654,7 @@ impl Host {
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
+            levels: self.cfg.enrollment.as_ref().map(Enrollment::ai_levels).unwrap_or_default(),
         };
         let mut f = self.facts.write().unwrap_or_else(|e| e.into_inner());
         if *f != facts {

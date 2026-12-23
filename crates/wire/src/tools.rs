@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::types::Level;
+
 const TOOLS: &str = include_str!("../../../proto/tools.json");
 
 /// Whether a tool looks at or changes what the screen shows.
@@ -23,6 +25,8 @@ pub struct Tool {
     pub screen: Screen,
     /// It works only with someone signed in at the computer.
     pub needs_user: bool,
+    /// The least of a device's AI levels that allows it.
+    pub level: Level,
 }
 
 #[derive(Deserialize, Debug, Clone)]

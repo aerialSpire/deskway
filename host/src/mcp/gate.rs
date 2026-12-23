@@ -12,6 +12,7 @@ use crate::audit::{short, Audit, Record};
 use crate::auth::ClientIdentity;
 use crate::platform::Desk;
 use wire::tools::{Screen, Tool, ToolSpec};
+use wire::types::Level;
 
 /// Why a call was not carried out: a code the AI client can act on, what happened, and what to
 /// do next.
@@ -54,16 +55,19 @@ pub struct Gate {
 }
 
 impl Gate {
-    /// In order: the tool exists, this computer has it, its arguments fit, someone is signed in
-    /// if it needs that, and it does not act on a secure desktop (UAC and the like: an AI
-    /// client never answers those; the input itself is held back where it is injected too).
-    pub fn check(&self, name: &str, args: &Value, facts: &Facts, implemented: impl Fn(&str) -> bool) -> Result<Granted, ToolError> {
+    /// In order: the tool exists, the device has it, the device's AI level allows it now,
+    /// its arguments fit, someone is signed in if it needs that, and it does not act on a
+    /// secure desktop (UAC and the like: an AI client never answers those; the input itself is
+    /// held back where it is injected too). `device` is the device the call is for: the host's
+    /// own id or one of its proxied devices.
+    pub fn check(&self, name: &str, args: &Value, facts: &Facts, device: &str, implemented: impl Fn(&str) -> bool) -> Result<Granted, ToolError> {
         self.record(name, "start", what_was_asked(name, args), None);
         let allowed = (|| {
             let tool = wire::tools::get(name).ok_or_else(|| ToolError::new("not_found", format!("no tool {name}"), "List the tools again."))?;
             if !implemented(name) {
                 return Err(ToolError::new("unsupported", format!("This device does not offer {name}."), "Call devices to see which tools are missing."));
             }
+            allowed_level(tool, facts.levels.get(device).copied())?;
             rules(tool, args, facts).map(|()| tool)
         })();
         match allowed {
@@ -107,6 +111,19 @@ fn what_was_asked(tool: &str, args: &Value) -> String {
         }
     }
     short(&a.to_string(), 200)
+}
+
+/// Whether the device's AI level allows the tool: off (no level) allows nothing.
+fn allowed_level(tool: &Tool, level: Option<Level>) -> Result<(), ToolError> {
+    match level {
+        None => Err(ToolError::new("ai_off", "AI clients may not use this device now", "A person turns on AI control for it in My devices.")),
+        Some(level) if !level.allows(tool.level) => Err(ToolError::new(
+            "not_allowed",
+            format!("{} needs the {} level; this device allows AI {}", tool.spec.name, tool.level.as_str(), level.as_str()),
+            "Use a tool the level allows, or ask a person to raise the device's AI level in My devices.",
+        )),
+        Some(_) => Ok(()),
+    }
 }
 
 /// What the computer's state and the tool's own definition allow.
@@ -200,12 +217,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
         let gate = Gate { audit: Arc::new(Audit::new(Some(dir.clone()))), client, session: "s1".into() };
-        let facts = |user: bool, desk: Option<Desk>| Facts { user_session: user, desk, admin: Some(false), ..Facts::default() };
+        let facts = |user: bool, desk: Option<Desk>| Facts {
+            user_session: user, desk, admin: Some(false), levels: [("pc".to_string(), Level::Full)].into(), ..Facts::default()
+        };
         let all = |_: &str| true;
         let none = |_: &str| false;
         // Tools made up here: the rules read only their flags and schema.
         let tool = |screen, needs_user| Tool {
-            screen, needs_user,
+            screen, needs_user, level: Level::View,
             spec: ToolSpec {
                 name: "t".into(), description: "x".into(), input: json!({ "type": "object" }),
                 annotations: json!({}), local_only: false,
@@ -235,20 +254,53 @@ mod tests {
         }
         assert!(rules(&tool(Screen::None, false), &json!({ "elevated": false }), &Facts::default()).is_ok());
         // And through the gate, with a real tool.
-        let code = |name: &str, args: Value, f: Facts, imp: &dyn Fn(&str) -> bool| gate.check(name, &args, &f, imp).err().map(|e| e.code);
+        let code = |name: &str, args: Value, f: Facts, imp: &dyn Fn(&str) -> bool| gate.check(name, &args, &f, "pc", imp).err().map(|e| e.code);
         assert_eq!(code("no_such_tool", json!({}), facts(true, None), &all), Some("not_found"));
         assert_eq!(code("device_info", json!({}), facts(true, None), &none), Some("unsupported"));
         assert_eq!(code("device_info", json!({ "x": 1 }), facts(true, None), &all), Some("invalid_args"));
         assert_eq!(code("device_info", json!({}), facts(false, Some(Desk::Other)), &all), None, "it needs nobody signed in and acts on nothing");
-        let g = gate.check("device_info", &json!({}), &facts(true, None), all).unwrap();
+        let g = gate.check("device_info", &json!({}), &facts(true, None), "pc", all).unwrap();
         gate.done(&g, &Ok("Desk".into()));
         let log = std::fs::read_to_string(dir.join("audit.jsonl")).unwrap();
         let whats: Vec<String> = log.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["what"].as_str().unwrap().to_string()).collect();
         assert_eq!(whats.iter().rev().take(2).collect::<Vec<_>>(), ["ok", "start"], "each call that passes is recorded at both ends");
         // A call refused here is recorded too, as one that failed at once with its reason.
-        let _ = gate.check("run", &json!({ "command": "x", "elevated": true }), &facts(true, None), all);
+        let _ = gate.check("run", &json!({ "command": "x", "elevated": true }), &facts(true, None), "pc", all);
         let calls = gate.audit.calls(&crate::audit::Query { failed: true, limit: 50, ..crate::audit::Query::default() }).calls;
         assert!(calls.iter().any(|c| c.tool == "run" && c.result == "elevation_off" && c.ms == Some(0) && c.args.contains("elevated")), "{calls:?}");
+    }
+
+    /// (device's level, tool) -> the refusal: a level allows its own tools and those of the
+    /// levels below it; a device AI may not use refuses everything.
+    #[test]
+    fn a_devices_ai_level_decides_which_tools_it_allows() {
+        let dir = std::env::temp_dir().join(format!("deskway-gate-level-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
+        let gate = Gate { audit: Arc::new(Audit::new(Some(dir))), client, session: "s1".into() };
+        let facts = Facts {
+            user_session: true,
+            levels: [("phone".to_string(), Level::View), ("tablet".to_string(), Level::Basic), ("pc".to_string(), Level::Full)].into(),
+            ..Facts::default()
+        };
+        for (device, tool, args, refusal) in [
+            ("phone", "screenshot", json!({}), None),
+            ("phone", "click", json!({ "x": 1, "y": 1 }), Some("not_allowed")),
+            ("tablet", "click", json!({ "x": 1, "y": 1 }), None),
+            ("tablet", "app_open", json!({ "name": "x" }), None),
+            ("tablet", "fs_list", json!({ "path": "/" }), Some("not_allowed")),
+            ("tablet", "clipboard_get", json!({}), Some("not_allowed")),
+            ("pc", "fs_list", json!({ "path": "/" }), None),
+            ("other", "screenshot", json!({}), Some("ai_off")),
+        ] {
+            let got = gate.check(tool, &args, &facts, device, |_| true).err().map(|e| e.code);
+            assert_eq!(got, refusal, "{tool} on {device}");
+        }
+        let levels: Vec<(&str, Level)> = wire::tools::all().iter().map(|t| (t.spec.name.as_str(), t.level)).collect();
+        for (tool, level) in [("device_info", Level::View), ("ui_tree", Level::View), ("type", Level::Basic), ("run", Level::Full), ("logs", Level::Full), ("tunnel", Level::Full)] {
+            assert!(levels.contains(&(tool, level)), "{tool} is {level:?}");
+        }
     }
 
     /// (tool, arguments) -> what is recorded of them: the content a call carries, by its size.

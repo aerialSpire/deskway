@@ -7,7 +7,7 @@
 //! - `tools/call`: one call, through the gate (`gate`) to its tool (`crate::tools`);
 //! - `ping`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, RwLock};
@@ -31,6 +31,8 @@ use gate::{Gate, ToolError};
 /// status changes); the gate and the tools read it.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Facts {
+    /// The host's id: its own device's.
+    pub id: String,
     /// The computer's name, as its account sees it.
     pub name: String,
     pub os: String,
@@ -48,6 +50,11 @@ pub struct Facts {
     pub user_session: bool,
     /// The computer may be watched, not controlled (`deskway-host net --view-only`): no input.
     pub view_only: bool,
+    /// What AI clients may do on each device of this host now (its own and proxied ones): the
+    /// gate checks every call against it, so a switch turned down holds for sessions already
+    /// open (docs/devices.md, Access).
+    #[serde(skip)]
+    pub levels: BTreeMap<String, wire::types::Level>,
 }
 
 pub type SharedFacts = Arc<RwLock<Facts>>;
@@ -139,7 +146,7 @@ impl Mcp {
                     let ctx = Ctx { host: &mcp.session, shot: &caller.shot };
                     let facts = ctx.facts();
                     let call = mcp.features.tool(&name);
-                    let result = mcp.gate.check(&name, &args, &facts, |_| call.is_some()).and_then(|g| {
+                    let result = mcp.gate.check(&name, &args, &facts, &facts.id, |_| call.is_some()).and_then(|g| {
                         let r = mcp.screen.call(&name, &ctx, &caller, &mcp.active, || {
                             call.expect("the gate lets only offered tools through")(&g, &args, &ctx)
                         });
@@ -207,7 +214,10 @@ mod tests {
     fn server(features: Features) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
         let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
         let gate = Gate { audit: Arc::new(Audit::new(None)), client: client.clone(), session: "s1".into() };
-        let facts = Facts { name: "Desk".into(), os: "windows".into(), ..Facts::default() };
+        let facts = Facts {
+            id: "pc".into(), name: "Desk".into(), os: "windows".into(),
+            levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Facts::default()
+        };
         let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)), terminals: None };
         let (out, rx) = channel();
         (spawn(features, gate, ctx, Arc::default(), out), rx)

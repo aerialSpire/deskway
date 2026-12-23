@@ -172,6 +172,11 @@ impl Enrollment {
         self.switches.get(device).filter(|s| s.allow).and_then(|s| s.level)
     }
 
+    /// The level AI clients have on each device they may use now.
+    pub fn ai_levels(&self) -> BTreeMap<String, Level> {
+        self.switches.keys().filter_map(|device| Some((device.clone(), self.ai_level(device)?))).collect()
+    }
+
     /// Whether the account's browsers may open a device: the host's own device until a switch
     /// says otherwise, a proxied device only once a switch allows it.
     pub fn browser_allowed(&self, device: &str) -> bool {
