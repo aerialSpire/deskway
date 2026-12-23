@@ -1,18 +1,24 @@
 //! Connections to the virtual display: over its Unix socket with its cookie, by x11rb's own
 //! protocol code, so nothing links libX11 or libxcb.
 
+use std::io::{Error, ErrorKind, IoSlice};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{Atom, ConnectionExt as _, Window};
-use x11rb::rust_connection::{DefaultStream, RustConnection};
+use x11rb::rust_connection::{DefaultStream, PollMode, RustConnection, Stream};
+use x11rb::utils::RawFdContainer;
 
 use super::auth::{self, Cookie};
 use crate::video::NoDisplay;
+
+/// How long the server may take to answer. One that is stopped, or that a hung program has
+/// grabbed, answers nothing; whoever waited for it goes on (the supervisor, to end it).
+const ANSWER: Duration = Duration::from_secs(10);
 
 /// A running virtual display: where it listens and what it accepts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,9 +42,51 @@ pub fn from_env() -> Result<Endpoint> {
     Ok(Endpoint { display, cookie: auth::read(file.as_ref())? })
 }
 
+/// The server's socket, whose waits end after [`ANSWER`] with an error.
+pub struct Socket(DefaultStream);
+
+impl Socket {
+    /// Waits until the socket is ready for `events` or `timeout` passed.
+    fn ready(&self, events: libc::c_short, timeout: Duration) -> std::io::Result<bool> {
+        let since = Instant::now();
+        loop {
+            let mut fd = libc::pollfd { fd: self.0.as_raw_fd(), events, revents: 0 };
+            let ms = timeout.saturating_sub(since.elapsed()).as_millis().min(i32::MAX as u128) as i32;
+            // One valid pollfd, owned here, for the length of the call.
+            match unsafe { libc::poll(&mut fd, 1, ms) } {
+                0 => return Ok(false),
+                1.. => return Ok(true),
+                _ => match Error::last_os_error() {
+                    e if e.kind() == ErrorKind::Interrupted => {}
+                    e => return Err(e),
+                },
+            }
+        }
+    }
+}
+
+impl Stream for Socket {
+    fn poll(&self, mode: PollMode) -> std::io::Result<()> {
+        let events = if mode.readable() { libc::POLLIN } else { 0 } | if mode.writable() { libc::POLLOUT } else { 0 };
+        if self.ready(events, ANSWER)? { Ok(()) } else { Err(Error::new(ErrorKind::TimedOut, "the virtual display does not answer")) }
+    }
+
+    fn read(&self, buf: &mut [u8], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
+        self.0.read(buf, fds)
+    }
+
+    fn write(&self, buf: &[u8], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
+        self.0.write(buf, fds)
+    }
+
+    fn write_vectored(&self, bufs: &[IoSlice<'_>], fds: &mut Vec<RawFdContainer>) -> std::io::Result<usize> {
+        self.0.write_vectored(bufs, fds)
+    }
+}
+
 /// A connection with what every user of it needs: the screen's root window.
 pub struct Display {
-    pub conn: RustConnection,
+    pub conn: RustConnection<Socket>,
     pub root: Window,
     /// The display it is connected to, to notice a restarted desktop.
     pub endpoint: Endpoint,
@@ -48,7 +96,7 @@ impl Display {
     pub fn connect(endpoint: &Endpoint) -> Result<Display> {
         let stream = UnixStream::connect(endpoint.socket()).with_context(|| format!("connect to {}", endpoint.socket().display()))?;
         let (stream, _) = DefaultStream::from_unix_stream(stream)?;
-        let conn = RustConnection::connect_to_stream_with_auth_info(stream, 0, auth::NAME.to_vec(), endpoint.cookie.to_vec()).context("X11 handshake")?;
+        let conn = RustConnection::connect_to_stream_with_auth_info(Socket(stream), 0, auth::NAME.to_vec(), endpoint.cookie.to_vec()).context("X11 handshake")?;
         let root = conn.setup().roots[0].root;
         Ok(Display { conn, root, endpoint: endpoint.clone() })
     }
@@ -77,14 +125,6 @@ impl Display {
     /// Waits until the server has sent something or `timeout` passed. Events already read
     /// are not waited for: take them with `poll_for_event` first.
     pub fn wait_readable(&self, timeout: Duration) -> std::io::Result<bool> {
-        let mut fd = libc::pollfd { fd: self.conn.stream().as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
-        // One valid pollfd, owned here, for the length of the call.
-        let n = unsafe { libc::poll(&mut fd, 1, ms) };
-        if n < 0 {
-            let e = std::io::Error::last_os_error();
-            return if e.kind() == std::io::ErrorKind::Interrupted { Ok(false) } else { Err(e) };
-        }
-        Ok(n > 0)
+        self.conn.stream().ready(libc::POLLIN, timeout)
     }
 }

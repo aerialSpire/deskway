@@ -21,7 +21,7 @@ const TEXT: &str = "org.a11y.atspi.Text";
 const VALUE: &str = "org.a11y.atspi.Value";
 const GET: Method = Method("org.freedesktop.DBus.Properties", "Get");
 const SET: Method = Method("org.freedesktop.DBus.Properties", "Set");
-/// Where a program's elements are; an element's id is the rest.
+/// Where most programs' elements are; an element's id there is the rest.
 const ELEMENTS: &str = "/org/a11y/atspi/accessible/";
 
 /// The most a value says, in characters: a document in a text box is not sent whole.
@@ -29,6 +29,8 @@ const VALUE_MAX: usize = 10_000;
 /// How long a program may take to describe itself once its window is there, and a control to
 /// show the text it was given.
 const SETTLE: Duration = Duration::from_secs(2);
+/// How long reading a tree, or acting on an element, may take in all.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// AT-SPI's states used here, by their bit.
 #[derive(Clone, Copy)]
@@ -76,7 +78,17 @@ struct Tree {
 }
 
 fn failed(e: anyhow::Error) -> UiError {
-    if e.is::<Refused>() { UiError::NoElement } else { UiError::Failed(e.to_string()) }
+    if e.is::<Refused>() { UiError::NoElement } else { UiError::Failed(format!("{e:#}")) }
+}
+
+/// An answer, or nothing when the program refused: it has no such thing, or the element went
+/// away. A program that does not answer is an error: every further call would wait for it too.
+fn given(answer: anyhow::Result<Vec<Value>>) -> Result<Option<Vec<Value>>, UiError> {
+    match answer {
+        Ok(values) => Ok(Some(values)),
+        Err(e) if e.is::<Refused>() => Ok(None),
+        Err(e) => Err(failed(e)),
+    }
 }
 
 fn object(value: &Value) -> Option<Object> {
@@ -88,8 +100,8 @@ fn objects(answer: &[Value]) -> Vec<Object> {
     answer.first().map(Value::list).unwrap_or_default().iter().filter_map(object).collect()
 }
 
-fn first_text(answer: anyhow::Result<Vec<Value>>) -> String {
-    answer.ok().and_then(|a| a.first()?.text().map(String::from)).unwrap_or_default()
+fn first_text(answer: anyhow::Result<Vec<Value>>) -> Result<String, UiError> {
+    Ok(given(answer)?.and_then(|a| a.first()?.text().map(String::from)).unwrap_or_default())
 }
 
 impl Tree {
@@ -98,7 +110,7 @@ impl Tree {
         let display = Display::current().map_err(|_| UiError::NoWindow)?;
         let managed = Windows::new(&display).and_then(|w| w.list()).map_err(failed)?.into_iter().find(|w| u64::from(w.id) == window).ok_or(UiError::NoWindow)?;
         let env = supervise::env().ok_or(UiError::NoWindow)?;
-        let mut bus = connect(&env.paths.bus.to_string_lossy()).map_err(|e| UiError::Failed(format!("{e:#}")))?;
+        let mut bus = connect(&env.paths.bus.to_string_lossy()).map_err(failed)?;
         let until = Instant::now() + SETTLE;
         loop {
             if let Some((app, root, place)) = described(&mut bus, &managed)? {
@@ -128,18 +140,14 @@ impl Tree {
         let mut out = Vec::new();
         for (object, (role_name, name, state, place, interfaces, children)) in objects.into_iter().zip(sent) {
             // An element that went away meanwhile answers with errors: it is left out.
-            let mut answer = |sent| match bus.answer(sent) {
-                Ok(values) => Ok(Some(values)),
-                Err(e) if e.is::<Refused>() => Ok(None),
-                Err(e) => Err(UiError::Failed(format!("{e:#}"))),
-            };
+            let mut answer = |sent| given(bus.answer(sent));
             let (role_name, name, state) = (answer(role_name)?, answer(name)?, answer(state)?);
             let (place, interfaces, children) = (answer(place)?, answer(interfaces)?, answer(children)?);
             let Some(role_name) = role_name else { continue };
             let role_name = role_name.first().and_then(Value::text).unwrap_or_default();
             let states = States::of(&state.unwrap_or_default());
             let interfaces: Vec<String> = interfaces.as_ref().and_then(|a| a.first()).map(Value::list).unwrap_or_default().iter().filter_map(|v| v.text().map(String::from)).collect();
-            let value = if role_name == "password text" { None } else { value(bus, &object, &interfaces) };
+            let value = if role_name == "password text" { None } else { value(bus, &object, &interfaces)? };
             // One that does not show has no place.
             let place = place.filter(|_| states.has(State::Showing)).map(|a| rect(&a)).unwrap_or_default();
             let shown = place.w > 0 && place.h > 0;
@@ -185,11 +193,7 @@ impl Tree {
     }
 
     fn element(&self, id: &str) -> Object {
-        match id.split_once('/') {
-            _ if id.is_empty() => self.root.clone(),
-            Some((bus_name, rest)) => Object::new(bus_name, &format!("{ELEMENTS}{rest}")),
-            None => Object::new(&self.app, &format!("{ELEMENTS}{id}")),
-        }
+        if id.is_empty() { self.root.clone() } else { named(&self.app, id) }
     }
 
     fn states(&mut self, element: &Object) -> Result<States, UiError> {
@@ -199,22 +203,18 @@ impl Tree {
     /// Does the element's action called by one of `names`, the first of them it has; with
     /// `any`, its first action whatever it is called.
     fn press(&mut self, element: &Object, names: &[&str], any: bool) -> Result<(), UiError> {
-        let actions = match self.bus.call(element, Method(ACTION, "GetActions"), &[]) {
-            Ok(answer) => answer.first().map(Value::list).unwrap_or_default().iter().map(|a| a.list().first().and_then(Value::text).unwrap_or_default().to_lowercase()).collect::<Vec<_>>(),
-            Err(e) if e.is::<Refused>() => Vec::new(),
-            Err(e) => return Err(failed(e)),
-        };
+        let answer = given(self.bus.call(element, Method(ACTION, "GetActions"), &[]))?.unwrap_or_default();
+        let actions: Vec<String> = answer.first().map(Value::list).unwrap_or_default().iter().map(|a| a.list().first().and_then(Value::text).unwrap_or_default().to_lowercase()).collect();
         let index = names.iter().find_map(|name| actions.iter().position(|a| a == name)).or((any && !actions.is_empty()).then_some(0)).ok_or(UiError::Unsupported)?;
         self.done(element, Method(ACTION, "DoAction"), &[Arg::Int(index as i32)])
     }
 
     /// A call that answers whether the program did it.
     fn done(&mut self, element: &Object, method: Method, args: &[Arg]) -> Result<(), UiError> {
-        match self.bus.call(element, method, args) {
-            Ok(answer) if answer.first().and_then(Value::int) == Some(0) => Err(UiError::Failed("the program did not do it".into())),
-            Ok(_) => Ok(()),
-            Err(e) if e.is::<Refused>() => Err(UiError::Unsupported),
-            Err(e) => Err(failed(e)),
+        match given(self.bus.call(element, method, args))? {
+            Some(answer) if answer.first().and_then(Value::int) == Some(0) => Err(UiError::Failed("the program did not do it".into())),
+            Some(_) => Ok(()),
+            None => Err(UiError::Unsupported),
         }
     }
 }
@@ -229,14 +229,14 @@ fn described(bus: &mut Bus, managed: &Managed) -> Result<Option<(String, Object,
     let registry = Object::new("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root");
     let daemon = Object::new("org.freedesktop.DBus", "/org/freedesktop/DBus");
     for program in objects(&bus.call(&registry, Method(ACCESSIBLE, "GetChildren"), &[]).map_err(failed)?) {
-        let pid = bus.call(&daemon, Method("org.freedesktop.DBus", "GetConnectionUnixProcessID"), &[Arg::Text(&program.bus_name)]);
-        if !pid.is_ok_and(|a| a.first().and_then(Value::int) == Some(managed.pid.into())) {
+        let pid = given(bus.call(&daemon, Method("org.freedesktop.DBus", "GetConnectionUnixProcessID"), &[Arg::Text(&program.bus_name)]))?;
+        if !pid.is_some_and(|a| a.first().and_then(Value::int) == Some(managed.pid.into())) {
             continue;
         }
         let mut windows = Vec::new();
         for object in objects(&bus.call(&program, Method(ACCESSIBLE, "GetChildren"), &[]).map_err(failed)?) {
-            let name = first_text(bus.call(&object, GET, &[Arg::Text(ACCESSIBLE), Arg::Text("Name")]));
-            let place = bus.call(&object, Method(COMPONENT, "GetExtents"), &[Arg::Uint(0)]).map(|a| rect(&a)).unwrap_or_default();
+            let name = first_text(bus.call(&object, GET, &[Arg::Text(ACCESSIBLE), Arg::Text("Name")]))?;
+            let place = given(bus.call(&object, Method(COMPONENT, "GetExtents"), &[Arg::Uint(0)]))?.map(|a| rect(&a)).unwrap_or_default();
             windows.push((object, name, place));
         }
         let best = windows.into_iter().max_by_key(|(_, name, place)| likeness(managed, name, *place));
@@ -251,12 +251,13 @@ fn described(bus: &mut Bus, managed: &Managed) -> Result<Option<(String, Object,
 /// switched on for the programs that wait for that.
 fn connect(session: &str) -> anyhow::Result<Bus> {
     let service = Object::new("org.a11y.Bus", "/org/a11y/bus");
-    let mut session = Bus::connect(&format!("unix:path={session}"))?;
+    let until = Instant::now() + PATIENCE;
+    let mut session = Bus::connect(&format!("unix:path={session}"), until)?;
     let address = session
         .call(&service, Method("org.a11y.Bus", "GetAddress"), &[])
         .map_err(|_| anyhow::anyhow!("programs here cannot describe their controls: the package at-spi2-core is not installed"))?;
     let _ = session.call(&service, SET, &[Arg::Text("org.a11y.Status"), Arg::Text("IsEnabled"), Arg::BoolVariant(true)]);
-    Bus::connect(address.first().and_then(Value::text).unwrap_or_default())
+    Bus::connect(address.first().and_then(Value::text).unwrap_or_default(), until)
 }
 
 /// `GetExtents`' answer.
@@ -281,28 +282,37 @@ fn offset(window: &Managed, place: Rect) -> (i32, i32) {
     if unknown { (window.client.x, window.client.y) } else { (0, 0) }
 }
 
+/// An element's id: its path, shortened to its last part where most programs' elements are,
+/// and before it the program's name and a slash when another program shows it.
 fn id(app: &str, object: &Object) -> String {
-    let rest = object.path.strip_prefix(ELEMENTS).unwrap_or(&object.path);
+    let rest = object.path.strip_prefix(ELEMENTS).filter(|last| !last.contains('/')).unwrap_or(&object.path);
     if object.bus_name == app { rest.to_string() } else { format!("{}/{rest}", object.bus_name) }
 }
 
+/// The element `id` names.
+fn named(app: &str, id: &str) -> Object {
+    let (bus_name, rest) = id.split_once('/').filter(|(name, _)| !name.is_empty()).unwrap_or((app, id));
+    if rest.starts_with('/') { Object::new(bus_name, rest) } else { Object::new(bus_name, &format!("{ELEMENTS}{rest}")) }
+}
+
 /// What an element holds: its text, or its number.
-fn value(bus: &mut Bus, object: &Object, interfaces: &[String]) -> Option<String> {
+fn value(bus: &mut Bus, object: &Object, interfaces: &[String]) -> Result<Option<String>, UiError> {
     let has = |name: &str| interfaces.iter().any(|i| i == name);
     if has(TEXT) {
         // Asked for more than there is, some programs give nothing.
-        let long = bus.call(object, GET, &[Arg::Text(TEXT), Arg::Text("CharacterCount")]).ok()?.first()?.int()?;
-        let text = first_text(bus.call(object, Method(TEXT, "GetText"), &[Arg::Int(0), Arg::Int(long.min(VALUE_MAX as i64 + 1) as i32)]));
+        let count = given(bus.call(object, GET, &[Arg::Text(TEXT), Arg::Text("CharacterCount")]))?;
+        let Some(long) = count.and_then(|a| a.first()?.int()) else { return Ok(None) };
+        let text = first_text(bus.call(object, Method(TEXT, "GetText"), &[Arg::Int(0), Arg::Int(long.min(VALUE_MAX as i64 + 1) as i32)]))?;
         // What stands for an element inside the text says nothing.
         let text = text.replace('\u{fffc}', "");
-        return Some(if text.chars().count() > VALUE_MAX { text.chars().take(VALUE_MAX).chain(['…']).collect() } else { text });
+        return Ok(Some(if text.chars().count() > VALUE_MAX { text.chars().take(VALUE_MAX).chain(['…']).collect() } else { text }));
     }
     if has(VALUE) {
-        if let Some(Value::Float(n)) = bus.call(object, GET, &[Arg::Text(VALUE), Arg::Text("CurrentValue")]).ok()?.first() {
-            return Some(n.to_string());
+        if let Some(Value::Float(n)) = given(bus.call(object, GET, &[Arg::Text(VALUE), Arg::Text("CurrentValue")]))?.unwrap_or_default().first() {
+            return Ok(Some(n.to_string()));
         }
     }
-    None
+    Ok(None)
 }
 
 /// AT-SPI's name for a role as the tools name roles on every system.
@@ -376,13 +386,13 @@ fn set_value(tree: &mut Tree, target: &Object, wanted: &str) -> Result<(), UiErr
     let has = |name: &str| interfaces.iter().any(|i| i == name);
     if has(EDITABLE_TEXT) {
         tree.done(target, Method(EDITABLE_TEXT, "SetTextContents"), &[Arg::Text(wanted)])?;
-        let role = first_text(tree.bus.call(target, Method(ACCESSIBLE, "GetRoleName"), &[]));
+        let role = first_text(tree.bus.call(target, Method(ACCESSIBLE, "GetRoleName"), &[]))?;
         if role == "password text" || wanted.chars().count() > VALUE_MAX {
             return Ok(());
         }
         let until = Instant::now() + SETTLE;
         while Instant::now() < until {
-            if value(&mut tree.bus, target, &interfaces).as_deref() == Some(wanted) {
+            if value(&mut tree.bus, target, &interfaces)?.as_deref() == Some(wanted) {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -390,7 +400,7 @@ fn set_value(tree: &mut Tree, target: &Object, wanted: &str) -> Result<(), UiErr
         return Err(UiError::Failed("the program took the text but the control does not hold it".into()));
     }
     match (has(VALUE), wanted.trim().parse()) {
-        (true, Ok(number)) => tree.bus.call(target, SET, &[Arg::Text(VALUE), Arg::Text("CurrentValue"), Arg::FloatVariant(number)]).map(|_| ()).map_err(|_| UiError::Unsupported),
+        (true, Ok(number)) => tree.done(target, SET, &[Arg::Text(VALUE), Arg::Text("CurrentValue"), Arg::FloatVariant(number)]),
         (true, Err(_)) => Err(UiError::Failed("this control takes a number".into())),
         (false, _) => Err(UiError::Unsupported),
     }
@@ -430,8 +440,17 @@ mod tests {
 
     #[test]
     fn an_id_names_the_object_and_another_programs_with_its_name() {
-        let object = Object::new(":1.7", "/org/a11y/atspi/accessible/42");
-        assert_eq!(id(":1.7", &object), "42");
-        assert_eq!(id(":1.8", &object), ":1.7/42");
+        for (path, own, others) in [
+            ("/org/a11y/atspi/accessible/42", "42", ":1.7/42"),
+            ("/org/a11y/atspi/accessible/42/7", "/org/a11y/atspi/accessible/42/7", ":1.7//org/a11y/atspi/accessible/42/7"),
+            // GTK 4 puts them under the app's own name.
+            ("/org/gnome/TextEditor/a11y/9f_1", "/org/gnome/TextEditor/a11y/9f_1", ":1.7//org/gnome/TextEditor/a11y/9f_1"),
+        ] {
+            let object = Object::new(":1.7", path);
+            for (app, want) in [(":1.7", own), (":1.8", others)] {
+                assert_eq!(id(app, &object), want);
+                assert_eq!(named(app, want), object, "{want}");
+            }
+        }
     }
 }

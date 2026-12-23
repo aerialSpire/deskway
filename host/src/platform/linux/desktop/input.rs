@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use x11rb::connection::Connection;
+use x11rb::protocol::xkb::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
     self, Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, EventMask, KeyButMask, Keycode, Keysym,
 };
@@ -126,6 +127,11 @@ impl Session {
         let d = Display::current()?;
         d.conn.change_window_attributes(d.root, &ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY))?.check()?;
         let size = d.size()?;
+        // XKB sets `bypass_input_method`'s modifier. The server tells a client of XKB about new
+        // keymaps only through XKB's own events.
+        d.conn.xkb_use_extension(1, 0)?.reply()?;
+        let (changes, syms) = (xkb::EventType::NEW_KEYBOARD_NOTIFY | xkb::EventType::MAP_NOTIFY, xkb::MapPart::KEY_SYMS);
+        d.conn.xkb_select_events(xkb::ID::USE_CORE_KBD.into(), Default::default(), changes, syms, syms, &Default::default())?.check()?;
         let keymap = Keymap::load(&d)?;
         let spare = keymap.spare(SPARE);
         let rules = d.atom("_XKB_RULES_NAMES")?;
@@ -137,7 +143,7 @@ impl Session {
         while let Some(e) = self.d.conn.poll_for_event()? {
             match e {
                 Event::ConfigureNotify(e) if e.window == self.d.root => self.size = (e.width, e.height),
-                Event::MappingNotify(e) if e.request == xproto::Mapping::KEYBOARD => {
+                Event::XkbNewKeyboardNotify(_) | Event::XkbMapNotify(_) => {
                     let keymap = Keymap::load(&self.d)?;
                     // Our own spare codes changing is no new layout; another program's is.
                     let changed = keymap.id(&[], &self.spare) != self.keymap.id(&[], &self.spare);
@@ -161,6 +167,15 @@ impl Session {
 
     fn key(&self, code: Keycode, down: bool) -> Result<()> {
         self.fake(if down { xproto::KEY_PRESS_EVENT } else { xproto::KEY_RELEASE_EVENT }, code, 0, 0)
+    }
+
+    /// Whether the keys from here on pass the input method by: each carries Mod3, a modifier
+    /// no key has. An input method takes only keys whose modifiers it knows, whatever its
+    /// state, and programs take the character as ever.
+    fn bypass_input_method(&self, on: bool) -> Result<()> {
+        let mods = xproto::ModMask::M3;
+        self.d.conn.xkb_latch_lock_state(xkb::ID::USE_CORE_KBD.into(), mods, if on { mods } else { Default::default() }, false, xkb::Group::M1, Default::default(), false, 0)?;
+        Ok(())
     }
 
     fn mask(&self) -> Result<KeyButMask> {
@@ -329,7 +344,10 @@ impl Backend for XTest {
     fn text(&mut self, text: &str) {
         self.with(|s| {
             let caps = s.mask()?.contains(KeyButMask::LOCK);
-            text.chars().try_for_each(|c| s.type_char(c, caps))
+            s.bypass_input_method(true)?;
+            let typed = text.chars().try_for_each(|c| s.type_char(c, caps));
+            s.bypass_input_method(false)?;
+            typed
         });
     }
 

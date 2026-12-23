@@ -273,17 +273,19 @@ type Answer = std::result::Result<Vec<Value>, Refused>;
 /// A connection to a message bus.
 pub struct Bus {
     stream: UnixStream,
+    /// When its last answer is due, however many calls there are.
+    until: Instant,
     serial: u32,
     /// Answers read while another was waited for.
     answers: HashMap<u32, Answer>,
 }
 
 impl Bus {
-    /// Connects to a bus of this computer and says who we are.
-    pub fn connect(address: &str) -> Result<Bus> {
+    /// Connects to a bus of this computer, to be done with it by `until`, and says who we are.
+    pub fn connect(address: &str, until: Instant) -> Result<Bus> {
         let stream = UnixStream::connect_addr(&socket_address(address)?).context("connect to the message bus")?;
         stream.set_write_timeout(Some(ANSWER))?;
-        let mut bus = Bus { stream, serial: 0, answers: HashMap::new() };
+        let mut bus = Bus { stream, until, serial: 0, answers: HashMap::new() };
         bus.authenticate()?;
         let hello = bus.send(&Object::new("org.freedesktop.DBus", "/org/freedesktop/DBus"), Method("org.freedesktop.DBus", "Hello"), &[])?;
         bus.answer(hello)?;
@@ -339,7 +341,7 @@ impl Bus {
     /// The answer to a call. An error of the bus itself ends the connection's use; an error
     /// the program answered with is [`Refused`].
     pub fn answer(&mut self, Sent(serial): Sent) -> Result<Vec<Value>> {
-        let until = Instant::now() + ANSWER;
+        let until = self.until.min(Instant::now() + ANSWER);
         loop {
             if let Some(answer) = self.answers.remove(&serial) {
                 return Ok(answer?);
@@ -462,6 +464,17 @@ mod tests {
     fn an_error_says_why() {
         let (message, start) = answer(3, "s", |m| m.text("no such object"));
         assert_eq!(parse(&message, start).unwrap().unwrap().1.unwrap_err().0, "no such object");
+    }
+
+    #[test]
+    fn a_connection_waits_no_longer_than_it_has_in_all() {
+        let (stream, _silent) = UnixStream::pair().unwrap();
+        let started = Instant::now();
+        let mut bus = Bus { stream, until: started + Duration::from_millis(100), serial: 0, answers: HashMap::new() };
+        for _ in 0..3 {
+            assert!(bus.call(&Object::new(":1.5", "/a"), Method("a.b", "C"), &[]).is_err_and(|e| !e.is::<Refused>()));
+        }
+        assert!(started.elapsed() < ANSWER);
     }
 
     #[test]

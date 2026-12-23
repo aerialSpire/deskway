@@ -136,10 +136,9 @@ pub fn run() -> Result<()> {
         d.conn.flush()?;
         // The display going away is an error here, and ends the Shell.
         let mut next = d.conn.poll_for_event()?;
-        if next.is_none() && !shell.managed && !d.wait_readable(ASK_AGAIN)? {
-            shell.stale = true;
-        } else if next.is_none() {
-            next = Some(d.conn.wait_for_event()?);
+        if next.is_none() {
+            shell.stale = !d.wait_readable(if shell.managed { Duration::MAX } else { ASK_AGAIN })?;
+            next = d.conn.poll_for_event()?;
         }
         while let Some(event) = next {
             shell.event(event)?;
@@ -572,7 +571,10 @@ impl<'a> Shell<'a> {
             0 => self.keymap.sym(e.detail, 0),
             sym => sym,
         };
-        let Some(popup) = &mut self.popup else { return self.open_search(e.time) };
+        let Some(popup) = &mut self.popup else {
+            // Without Super it is no shortcut: it was typed to a list that has closed since.
+            return if with(ModMask::M4) { self.open_search(e.time) } else { Ok(()) };
+        };
         let page = popup.list.page as isize;
         match sym {
             // The shortcut again closes what it opened.

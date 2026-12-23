@@ -11,6 +11,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
@@ -30,8 +31,8 @@ use crate::clipboard::{self, Data, Format, PendingRender, Read, INLINE_MAX, REND
 use crate::platform::PlatformEvent;
 use crate::video::NoDisplay;
 
-/// How long a program that owns the clipboard has to hand its text over, or its next part.
-const READ_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a program that owns the clipboard has to hand all of its text over.
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often the thread looks for requests and expired renders between operations.
 const POLL: Duration = Duration::from_millis(50);
 /// A copied text larger than this is not read.
@@ -40,16 +41,16 @@ const TEXT_MAX: usize = 64 << 20;
 enum Op {
     Share(bool),
     Announce(u64, Vec<Format>),
-    Provide { id: String, gen: u64, format: FormatKind, data: Option<Data>, reply: Sender<bool> },
     Get(Sender<Result<Option<String>>>),
     Set(String, Sender<Result<()>>),
-    /// The desktop came or went.
-    Desktop,
+    /// The desktop came or went, or the browser answered a paste.
+    Look,
 }
 
 /// The clipboard of the desktop running now.
 pub struct Clipboard {
     ops: Sender<Op>,
+    pastes: Pastes,
     _desktop: DisplayWatch,
 }
 
@@ -57,12 +58,14 @@ impl Clipboard {
     /// Its thread; changes and render requests go to `events`.
     pub fn start(events: Sender<PlatformEvent>) -> Clipboard {
         let (ops, rx) = channel();
-        std::thread::Builder::new().name("virtual desktop clipboard".into()).spawn(move || serve(rx, events)).expect("spawn the clipboard thread");
+        let pastes = Pastes::default();
+        let waiting = pastes.clone();
+        std::thread::Builder::new().name("virtual desktop clipboard".into()).spawn(move || serve(rx, events, waiting)).expect("spawn the clipboard thread");
         let to_thread = ops.clone();
         let desktop = DisplayWatch::start(move || {
-            let _ = to_thread.send(Op::Desktop);
+            let _ = to_thread.send(Op::Look);
         });
-        Clipboard { ops, _desktop: desktop }
+        Clipboard { ops, pastes, _desktop: desktop }
     }
 
     fn ask<T>(&self, op: impl FnOnce(Sender<T>) -> Op) -> Result<T> {
@@ -92,7 +95,12 @@ impl clipboard::Native for Clipboard {
     }
 
     fn provide(&self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> bool {
-        self.ask(|reply| Op::Provide { id: id.to_string(), gen, format, data, reply }).unwrap_or(false)
+        // Taken here, handed over by the thread: it may be reading another program's copy.
+        let taken = self.pastes.lock().unwrap().iter_mut().find(|p| p.render.id == id).is_some_and(|p| p.render.provide(id, gen, format, data));
+        if taken {
+            let _ = self.ops.send(Op::Look);
+        }
+        taken
     }
 
     fn read(&self, kind: FormatKind, _: Option<u32>) -> Result<Read, ClipboardError> {
@@ -144,10 +152,13 @@ enum Held {
 }
 
 /// A program's paste waiting for the browser's text.
-struct Waiting {
+struct Paste {
     render: PendingRender,
     request: SelectionRequestEvent,
 }
+
+/// The pastes waiting now, which the browser's answers go to. Never locked for long.
+type Pastes = Arc<Mutex<Vec<Paste>>>;
 
 /// A connection with the window that owns the clipboard, and what it holds.
 struct Owner {
@@ -155,13 +166,13 @@ struct Owner {
     window: Window,
     atoms: Atoms,
     held: Held,
-    waiting: Vec<Waiting>,
+    pastes: Pastes,
     /// Another program copied since the last look.
     copied: bool,
 }
 
 impl Owner {
-    fn open() -> Result<Owner> {
+    fn open(pastes: Pastes) -> Result<Owner> {
         let d = Display::current()?;
         d.conn.xfixes_query_version(5, 0)?.reply()?;
         let window = d.conn.generate_id()?;
@@ -176,18 +187,24 @@ impl Owner {
         };
         let mask = SelectionEventMask::SET_SELECTION_OWNER | SelectionEventMask::SELECTION_WINDOW_DESTROY | SelectionEventMask::SELECTION_CLIENT_CLOSE;
         d.conn.xfixes_select_selection_input(window, atoms.clipboard, mask)?.check()?;
-        Ok(Owner { d, window, atoms, held: Held::Nothing, waiting: Vec::new(), copied: false })
+        Ok(Owner { d, window, atoms, held: Held::Nothing, pastes, copied: false })
     }
 
     /// Takes the clipboard to serve `held`.
     fn own(&mut self, held: Held) -> Result<()> {
         self.d.conn.set_selection_owner(self.window, self.atoms.clipboard, x11rb::CURRENT_TIME)?;
-        if self.d.conn.get_selection_owner(self.atoms.clipboard)?.reply()?.owner != self.window {
+        if self.owner()? != self.window {
             bail!("another program kept the clipboard");
         }
-        self.cancel_waiting()?;
+        self.cancel_pastes()?;
         self.held = held;
         Ok(())
+    }
+
+    /// The window that owns the clipboard: the server's word, not that of an event, which may
+    /// still be on its way or tell of an ownership long past.
+    fn owner(&self) -> Result<Window> {
+        Ok(self.d.conn.get_selection_owner(self.atoms.clipboard)?.reply()?.owner)
     }
 
     /// Withdraws the browser's copy, leaving anyone else's alone.
@@ -196,20 +213,17 @@ impl Owner {
             self.held = Held::Nothing;
             self.d.conn.set_selection_owner(x11rb::NONE, self.atoms.clipboard, x11rb::CURRENT_TIME)?;
         }
-        self.cancel_waiting()
+        self.cancel_pastes()
     }
 
-    fn cancel_waiting(&mut self) -> Result<()> {
-        for w in std::mem::take(&mut self.waiting) {
-            self.answer(&w.request, None)?;
-        }
-        Ok(())
+    fn cancel_pastes(&self) -> Result<()> {
+        let pastes = std::mem::take(&mut *self.pastes.lock().unwrap());
+        pastes.iter().try_for_each(|p| self.answer(&p.request, None))
     }
 
     fn get(&mut self) -> Result<Option<String>> {
         let a = self.atoms;
-        // The server's word, not a SelectionClear that may still be on its way.
-        let owner = self.d.conn.get_selection_owner(a.clipboard)?.reply()?.owner;
+        let owner = self.owner()?;
         if owner == self.window {
             return Ok(match &self.held {
                 Held::Text(text) => Some(text.clone()),
@@ -222,7 +236,8 @@ impl Owner {
         self.d.conn.convert_selection(self.window, a.clipboard, a.utf8, a.property, x11rb::CURRENT_TIME)?;
         self.d.conn.flush()?;
         let window = self.window;
-        let Event::SelectionNotify(e) = self.wait_for(|e| matches!(e, Event::SelectionNotify(e) if e.requestor == window))? else { unreachable!("asked for") };
+        let until = Instant::now() + READ_TIMEOUT;
+        let Event::SelectionNotify(e) = self.wait_for(until, |e| matches!(e, Event::SelectionNotify(e) if e.requestor == window))? else { unreachable!("asked for") };
         if e.property == x11rb::NONE {
             return Ok(None);
         }
@@ -235,7 +250,7 @@ impl Owner {
             // taken, and an empty one ends it.
             loop {
                 self.d.conn.flush()?;
-                self.wait_for(|e| matches!(e, Event::PropertyNotify(e) if e.window == window && e.atom == a.property && e.state == Property::NEW_VALUE))?;
+                self.wait_for(until, |e| matches!(e, Event::PropertyNotify(e) if e.window == window && e.atom == a.property && e.state == Property::NEW_VALUE))?;
                 let part = self.take_property()?.value;
                 if part.is_empty() {
                     break;
@@ -255,19 +270,16 @@ impl Owner {
     }
 
     /// The next event `wanted` takes, handling the others meanwhile.
-    fn wait_for(&mut self, wanted: impl Fn(&Event) -> bool) -> Result<Event> {
-        let until = Instant::now() + READ_TIMEOUT;
+    fn wait_for(&mut self, until: Instant, wanted: impl Fn(&Event) -> bool) -> Result<Event> {
         loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                bail!("the program holding the clipboard did not hand its text over");
+            }
             match self.d.conn.poll_for_event()? {
                 Some(e) if wanted(&e) => return Ok(e),
                 Some(e) => self.event(e, None)?,
-                None => {
-                    let left = until.saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        bail!("the program holding the clipboard did not answer");
-                    }
-                    self.d.wait_readable(left.min(POLL))?;
-                }
+                None => drop(self.d.wait_readable(left.min(POLL))?),
             }
         }
     }
@@ -277,14 +289,18 @@ impl Owner {
     fn event(&mut self, e: Event, events: Option<&Sender<PlatformEvent>>) -> Result<()> {
         match e {
             Event::SelectionClear(e) if e.selection == self.atoms.clipboard => {
-                self.held = Held::Nothing;
-                self.cancel_waiting()?;
+                if self.owner()? != self.window {
+                    self.held = Held::Nothing;
+                    self.cancel_pastes()?;
+                }
             }
             Event::SelectionRequest(r) if r.selection == self.atoms.clipboard => match (&self.held, events) {
                 (Held::Browser(gen), Some(events)) if self.atoms.is_text(r.target) => {
                     let render = PendingRender::new(*gen, FormatKind::Text, Instant::now() + RENDER_DEADLINE);
-                    let _ = events.send(PlatformEvent::ClipboardRender { gen: *gen, format: FormatKind::Text, id: render.id.clone() });
-                    self.waiting.push(Waiting { render, request: r });
+                    let asked = PlatformEvent::ClipboardRender { gen: *gen, format: FormatKind::Text, id: render.id.clone() };
+                    // Waiting before it is asked for: the answer finds it.
+                    self.pastes.lock().unwrap().push(Paste { render, request: r });
+                    let _ = events.send(asked);
                 }
                 (Held::Text(text), _) if self.atoms.is_text(r.target) => {
                     let text = text.clone();
@@ -299,27 +315,14 @@ impl Owner {
         Ok(())
     }
 
-    /// The browser's text for a waiting paste; true when one took it.
-    fn provide(&mut self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> Result<bool> {
-        let Some(i) = self.waiting.iter_mut().position(|w| w.render.provide(id, gen, format, data.clone())) else { return Ok(false) };
-        let w = self.waiting.remove(i);
-        let text = match w.render.answer.flatten() {
-            Some(Data::Text(text)) => Some(text),
-            _ => None,
-        };
-        self.answer(&w.request, text.as_deref())?;
-        Ok(true)
-    }
-
-    /// Pastes the browser did not answer in time get nothing.
-    fn expire(&mut self) -> Result<()> {
+    /// Hands over what the browser answered; a paste it did not answer in time gets nothing.
+    fn answer_pastes(&self) -> Result<()> {
         let now = Instant::now();
-        let (late, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting).into_iter().partition(|w| now >= w.render.deadline);
-        self.waiting = live;
-        for w in late {
-            self.answer(&w.request, None)?;
-        }
-        Ok(())
+        let over: Vec<Paste> = self.pastes.lock().unwrap().extract_if(.., |p| p.render.answer.is_some() || now >= p.render.deadline).collect();
+        over.into_iter().try_for_each(|p| match p.render.answer.flatten() {
+            Some(Data::Text(text)) => self.answer(&p.request, Some(&text)),
+            _ => self.answer(&p.request, None),
+        })
     }
 
     /// Answers a paste: the targets this clipboard offers, its text, or nothing.
@@ -356,6 +359,13 @@ impl Owner {
     }
 }
 
+impl Drop for Owner {
+    /// The pastes it was asked for go with its connection.
+    fn drop(&mut self) {
+        self.pastes.lock().unwrap().clear();
+    }
+}
+
 /// A program's copy, as the browser hears of it: its text, inline when small.
 fn changed(text: String) -> PlatformEvent {
     let format = Format { size: Some(text.len() as u64), ..Format::of(FormatKind::Text) };
@@ -375,7 +385,7 @@ fn announce_refusal(sharing: bool, formats: &[Format]) -> Option<ClipboardError>
 
 /// The thread: connects to the desktop running now (again after it restarted), carries the
 /// operations out and answers programs in between.
-fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
+fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>, pastes: Pastes) {
     let mut owner: Option<Owner> = None;
     let mut sharing = false;
     loop {
@@ -390,7 +400,7 @@ fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
         };
         // Connected while sharing (to hear of copies) or for an operation.
         if owner.is_none() && (sharing || op.is_some()) && super::supervise::endpoint().is_some() {
-            owner = Owner::open().map_err(|e| eprintln!("virtual desktop clipboard: {e:#}")).ok();
+            owner = Owner::open(pastes.clone()).map_err(|e| eprintln!("virtual desktop clipboard: {e:#}")).ok();
         }
         let result = (|| -> Result<()> {
             match (op, owner.as_mut()) {
@@ -411,24 +421,17 @@ fn serve(ops: Receiver<Op>, events: Sender<PlatformEvent>) {
                     };
                     let _ = events.send(PlatformEvent::ClipboardAnnounced { gen, why });
                 }
-                (Some(Op::Provide { id, gen, format, data, reply }), o) => {
-                    let taken = match o {
-                        Some(o) => o.provide(&id, gen, format, data)?,
-                        None => false,
-                    };
-                    let _ = reply.send(taken);
-                }
                 (Some(Op::Get(reply)), Some(o)) => drop(reply.send(o.get())),
                 (Some(Op::Set(text, reply)), Some(o)) => drop(reply.send(o.own(Held::Text(text)))),
                 (Some(Op::Get(reply)), None) => drop(reply.send(Err(NoDisplay.into()))),
                 (Some(Op::Set(_, reply)), None) => drop(reply.send(Err(NoDisplay.into()))),
-                (Some(Op::Desktop) | None, _) => {}
+                (Some(Op::Look) | None, _) => {}
             }
             let Some(o) = owner.as_mut() else { return Ok(()) };
             while let Some(e) = o.d.conn.poll_for_event()? {
                 o.event(e, Some(&events))?;
             }
-            o.expire()?;
+            o.answer_pastes()?;
             if std::mem::take(&mut o.copied) && sharing {
                 if let Some(text) = o.get()? {
                     let _ = events.send(changed(text));

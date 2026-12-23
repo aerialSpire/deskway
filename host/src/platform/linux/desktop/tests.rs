@@ -5,11 +5,16 @@
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, Window};
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{
+    AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, GrabMode, GrabStatus, PropMode, SelectionNotifyEvent, Window, WindowClass, SELECTION_NOTIFY_EVENT,
+};
+use x11rb::protocol::Event;
+use x11rb::wrapper::ConnectionExt as _;
 
 use super::capture::Capture;
 use super::clipboard::Clipboard;
@@ -231,7 +236,14 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     let content = until("the typed text", Duration::from_secs(5), || std::fs::read_to_string(&typed).ok().filter(|t| t.ends_with('\n')));
     assert_eq!(content, "abé 你好 ∑ Ω\n");
     assert_eq!(input.layout_name(), "us");
-    assert!(input.layout_id().is_some());
+    // Another layout is typed on as it is.
+    let layout = |name: &str| assert!(desk.run("setxkbmap", &[name]).wait().unwrap().success());
+    let us = input.layout_id();
+    layout("de");
+    until("the new layout", Duration::from_secs(5), || (input.layout_name() == "de" && input.layout_id() != us).then_some(()));
+    input.text("yz{@}ß\n");
+    until("the text typed on it", Duration::from_secs(5), || std::fs::read_to_string(&typed).ok().filter(|t| t.ends_with("\nyz{@}ß\n")));
+    layout("us");
 
     // The clipboard, set by one owner and read through another connection.
     let (a_events, a_heard) = channel();
@@ -240,6 +252,10 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     assert_eq!(b.text().unwrap().as_deref(), Some("剪贴板 clipboard"));
     b.set_text("taken over".into()).unwrap();
     assert_eq!(a.text().unwrap().as_deref(), Some("taken over"), "the first owner let go");
+    // Taken back before the news of losing it was read: it holds the new text all the same.
+    a.set_text("ours".into()).unwrap();
+    b.set_text("taken back".into()).unwrap();
+    assert_eq!(a.text().unwrap().as_deref(), Some("taken back"));
     // Shared with a browser: a program's copy is announced, the browser's copy is asked for
     // when a program pastes it.
     use crate::clipboard::{Data, Format, Native};
@@ -340,6 +356,54 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     }
     println!("input method installed: {}", diagnosis.input_method);
     drop(video);
+
+    // An X server that answers nothing does not keep the desktop from being stopped.
+    let xvfb = pid_of("Xvfb", &desk.dir).expect("Xvfb runs");
+    unsafe { libc::kill(xvfb, libc::SIGSTOP) };
+    desk.vd.configure(Config { size: (1024, 768), adaptive: false });
+    desk.vd.stop();
+    until("the desktop to stop", Duration::from_secs(25), || (desk.vd.status() == Status::Stopped).then_some(()));
+    assert!(pid_of("Xvfb", &desk.dir).is_none());
+}
+
+#[test]
+#[ignore]
+fn a_copy_handed_over_for_ever_is_given_up_and_holds_no_one_else_up() {
+    let desk = Desk::new("slow-copy");
+    desk.vd.start();
+    running(&desk.vd);
+    // A program that hands its copy over a character at a time and never ends it.
+    let d = desk.connect();
+    let (clipboard, incr, owner) = (d.atom("CLIPBOARD").unwrap(), d.atom("INCR").unwrap(), d.conn.generate_id().unwrap());
+    d.conn.create_window(0, owner, d.root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new()).unwrap();
+    d.conn.set_selection_owner(owner, clipboard, x11rb::CURRENT_TIME).unwrap().check().unwrap();
+    let (stop, stopped) = channel::<()>();
+    let program = std::thread::spawn(move || {
+        let mut readers = Vec::new();
+        while stopped.recv_timeout(Duration::from_millis(100)) == Err(RecvTimeoutError::Timeout) {
+            readers.iter().for_each(|&(window, property)| drop(d.conn.change_property8(PropMode::REPLACE, window, property, AtomEnum::STRING, b"x").unwrap()));
+            while let Some(e) = d.conn.poll_for_event().unwrap() {
+                let Event::SelectionRequest(r) = e else { continue };
+                d.conn.change_property32(PropMode::REPLACE, r.requestor, r.property, incr, &[0]).unwrap();
+                let answer = SelectionNotifyEvent { response_type: SELECTION_NOTIFY_EVENT, sequence: 0, time: r.time, requestor: r.requestor, selection: r.selection, target: r.target, property: r.property };
+                d.conn.send_event(false, r.requestor, EventMask::NO_EVENT, answer).unwrap();
+                readers.push((r.requestor, r.property));
+            }
+            d.conn.flush().unwrap();
+        }
+    });
+    let ours = Arc::new(Clipboard::start(channel().0));
+    let started = Instant::now();
+    let reading = std::thread::spawn({ let ours = ours.clone(); move || ours.text() });
+    std::thread::sleep(Duration::from_millis(500));
+    // The browser's answers come with the desk locked: they never wait for that read.
+    use crate::clipboard::Native;
+    assert!(!ours.provide("none", 1, wire::types::FormatKind::Text, None));
+    assert!(!reading.is_finished() && started.elapsed() < Duration::from_secs(1));
+    let given_up = reading.join().unwrap().unwrap_err();
+    assert!(given_up.to_string().contains("did not hand its text over") && started.elapsed() < Duration::from_secs(8), "{given_up:#}");
+    stop.send(()).unwrap();
+    program.join().unwrap();
 }
 
 /// A tool's answer; panics with what an AI client would be told.
@@ -457,6 +521,17 @@ fn the_shell_finds_starts_and_switches_apps_on_every_screen() {
         let centred = |r: &Rect| (r.x * 2 + r.w - w as i32).abs() <= 1 && r.y + r.h < h as i32 && r.y > h as i32 - 80;
         let at = until("the Dock at the bottom centre", Duration::from_secs(10), || dock().filter(centred));
 
+        // Closed, the search does not open again for keys that were on their way to it.
+        press(&mut input, &["MetaLeft", "Space"]);
+        std::thread::sleep(Duration::from_millis(300));
+        for key in ["Escape", "KeyA", "KeyB"].map(|code| keys::find(code).unwrap()) {
+            assert!(input.key(key, true, false) && input.key(key, false, false));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let grab = d.conn.grab_keyboard(false, d.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).unwrap().reply().unwrap();
+        assert_eq!(grab.status, GrabStatus::SUCCESS, "the search has the keyboard");
+        d.conn.ungrab_keyboard(x11rb::CURRENT_TIME).unwrap().check().unwrap();
+
         // Super+Space, part of a name, Enter: the editor opens, in front.
         press(&mut input, &["MetaLeft", "Space"]);
         std::thread::sleep(Duration::from_millis(300));
@@ -513,10 +588,15 @@ fn pinyin_types_chinese_into_the_terminal_the_editor_and_the_browser() {
         std::thread::sleep(Duration::from_secs(2));
         press(&mut input, &["ControlLeft", "Space"]);
         std::thread::sleep(Duration::from_millis(1500));
-        for code in ["KeyN", "KeyI", "KeyH", "KeyA", "KeyO", "Space"] {
-            press(&mut input, &[code]);
-        }
-        until("the text in the program", Duration::from_secs(10), || holds(&|n| n["value"].as_str().is_some_and(|v| v.contains("你好"))));
+        let compose = |input: &mut XTest| ["KeyN", "KeyI", "KeyH", "KeyA", "KeyO", "Space"].iter().for_each(|code| press(input, &[code]));
+        let written = |text: &str| until(text, Duration::from_secs(10), || holds(&|n| n["value"].as_str().is_some_and(|v| v.contains(text))));
+        compose(&mut input);
+        written("你好");
+        // Text sent as text stays what it is, and Pinyin stays on for the keys after it.
+        input.text("Hi, it's \"1+1\" <ok>; 好.");
+        written("你好Hi, it's \"1+1\" <ok>; 好.");
+        compose(&mut input);
+        written("好.你好");
     }
     assert!(desk.diagnose().input_method);
 }
