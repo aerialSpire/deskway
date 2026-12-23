@@ -13,12 +13,16 @@
 mod auth;
 pub(crate) mod capture;
 pub(crate) mod clipboard;
+mod command;
+pub(crate) mod control;
 pub(crate) mod input;
 mod resolution;
-mod setup;
+pub(crate) mod setup;
 mod shell;
 pub(crate) mod supervise;
 mod x11;
+
+pub use command::run as command;
 
 #[cfg(test)]
 mod tests;

@@ -38,17 +38,21 @@ pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     // Desktop-independent signaling tests use a stand-in for the session thread.
     caps: |_| vec![wire::caps::DESK.into()],
     ai_awake: |_| {},
+    apps: true,
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, apps: true };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;
 
 #[cfg(desktop_host)]
+use crate::power::session as keep_awake;
+// The Linux virtual desktop's pieces are in `linux::desk`; the Android app has its own platform.
+#[cfg(any(desktop_host, target_os = "linux"))]
 mod local;
-#[cfg(desktop_host)]
+#[cfg(any(desktop_host, target_os = "linux"))]
 pub use local::Local;
 
 #[cfg(unix)]

@@ -150,9 +150,12 @@ as Debian's does, drops them.
 ## Virtual desktop (optional)
 
 The host can run one graphical desktop of its own, for programs that need a screen. It does not
-show or take over a desktop the computer already has. The host starts it when it is requested
-and keeps it running when nobody is connected, so programs stay open between visits. While nobody
-watches, nothing is captured or encoded.
+show or take over a desktop the computer already has. Once its packages are installed, the
+computer's page shows a screen like any desktop computer's, and approved AI clients get the
+screen tools (screenshot, click, type and the others). The desktop starts the first time a
+device opens the computer's page or screen, or an AI client uses the screen, and keeps running
+when nobody is connected, so programs stay open between visits. While nobody watches, nothing is
+captured or encoded.
 
 The host itself needs no graphics packages. The desktop needs a display server, a window manager
 and a few programs. The release archive includes a script that installs them with apt. Run it
@@ -166,9 +169,14 @@ The script lists the packages it installs and skips those already present. It in
 Openbox, the tint2 dock, the rofi application search, a terminal (LXTerminal), a file manager
 (PCManFM), a text editor (Mousepad), fonts that include Chinese, Japanese and Korean, and fcitx5
 with Pinyin input. On Debian it also installs Firefox ESR. Ubuntu ships Firefox only as a snap:
-install it with `sudo snap install firefox` if you want a browser on the desktop. Until the
-required packages are installed, the host reports which ones are missing instead of starting the
-desktop.
+install it with `sudo snap install firefox` if you want a browser on the desktop. Then restart
+the service so the host offers the desktop:
+
+```sh
+sudo systemctl restart deskway-host.service
+```
+
+Without these packages the host offers terminals and files only, as before.
 
 The desktop's picture is encoded with Cisco's OpenH264 library. Deskway does not include it:
 the first time the desktop starts, the host downloads Cisco's build for the computer's
@@ -194,6 +202,31 @@ On the desktop:
 The screen is 1920×1080 unless another size is set, up to 3840×2160 in steps of 8 pixels. It can
 also follow the size of the browser window that controls the desktop, after that size has
 settled. Open windows stay when the size changes.
+
+The desktop's clipboard is shared with the controlling browser as text. Files sent to the
+desktop go to the host user's Downloads folder (`XDG_DOWNLOAD_DIR` when set). The desktop has no
+sound and no lock screen.
+
+### The desktop command
+
+Run these as the host user, with the same state directory as the service:
+
+```sh
+sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
+```
+
+| Command | What it does |
+|---|---|
+| `desktop status` | Says whether the desktop is stopped, starting or running, and at which size. |
+| `desktop start` | Starts the desktop now, without waiting for a device or an AI client. |
+| `desktop stop` | Stops the desktop and closes its programs. It starts again when the screen is used. |
+| `desktop restart` | Stops and starts the desktop. |
+| `desktop resolution 1600x900` | Sets the screen size, now and for later starts. |
+| `desktop adaptive on` or `off` | Turns following the controlling browser window's size on or off. |
+| `desktop diagnose` | Lists missing packages, Chinese input, the encoder download and the end of the desktop's log. It works while the service is stopped. |
+
+`start`, `stop` and `restart` need the service to be running. `resolution` and `adaptive` are
+saved while it is stopped and apply when it starts.
 
 If the display server stops unexpectedly, the host starts the desktop again after a pause that
 grows from one second to one minute, and the programs that were open close. If the window

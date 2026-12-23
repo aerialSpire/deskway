@@ -6,7 +6,7 @@ import { sleep, click, centre, t, q, fixed, lit } from './harness.mjs';
 
 // The open menu's items, or null when no menu is open.
 const OPEN_MENU = `(() => { const m = [...document.querySelectorAll('.page .menu')].find((x) => !x.hidden); return m ? [...m.querySelectorAll('.menu-item')].map((x) => x.textContent) : null; })()`;
-const COMPUTER_MENU = JSON.stringify([t('common.rename'), t('workspace.keepConnected'), t('workspace.connectWhenUsed'), t('computer.removeFromAccount')]);
+const COMPUTER_MENU = JSON.stringify([t('common.rename'), t('workspace.keepConnected'), t('computer.removeFromAccount')]);
 const pick = (text) => `[...document.querySelectorAll('.page .menu:not([hidden]) .menu-item')].find((x) => x.textContent === ${JSON.stringify(text)}).click()`;
 
 // The title row of a computer's page: where the way back, the name, the ⋯ and the status are.

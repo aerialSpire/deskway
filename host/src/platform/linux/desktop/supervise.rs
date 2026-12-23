@@ -10,7 +10,6 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -20,12 +19,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
 
 use super::resolution::{self, Follow};
 use super::shell;
 use super::setup;
 use super::x11::{Display, Endpoint};
 use super::auth;
+use super::control;
 use crate::platform::linux::openh264;
 
 /// A run at least this long counts as a success: the next failure waits the shortest pause.
@@ -42,7 +43,7 @@ const TICK: Duration = Duration::from_millis(250);
 const LOG_MAX: u64 = 1 << 20;
 
 /// What a person can set: the screen size, and whether it follows the desk holder's viewport.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
     pub size: (u32, u32),
     pub adaptive: bool,
@@ -54,33 +55,18 @@ impl Default for Config {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
 pub enum Status {
     /// These packages must be installed first (`scripts/install-linux-desktop.sh`), or
     /// Cisco's H.264 encoder could not be downloaded (`codec`: why). Nothing retries by itself:
     /// the next `start` tries again.
-    NeedsSetup { missing: Vec<&'static str>, codec: Option<String> },
+    NeedsSetup { missing: Vec<String>, codec: Option<String> },
     Stopped,
     Starting,
     Running { display: u32, size: (u32, u32) },
     /// The desktop ended or would not start; it starts again after a pause.
     Restarting { failures: u32, reason: String },
-}
-
-/// What `diagnose` reports.
-#[derive(Clone, Debug)]
-pub struct Diagnosis {
-    pub status: Status,
-    /// Packages the desktop cannot start without.
-    pub missing: Vec<&'static str>,
-    /// Chinese input is installed and starts with the desktop.
-    pub input_method: bool,
-    /// Cisco's H.264 encoder is downloaded and checked.
-    pub codec: bool,
-    /// To show wherever the person turns the desktop on (Cisco's licence).
-    pub codec_notice: &'static str,
-    /// The end of the desktop's log (its programs' output).
-    pub log: String,
 }
 
 static PUBLISHED: Mutex<Option<Endpoint>> = Mutex::new(None);
@@ -206,15 +192,49 @@ impl VirtualDesktop {
         let _ = self.ops.send(Op::Viewport(w, h));
     }
 
-    pub fn diagnose(&self) -> Diagnosis {
-        Diagnosis {
-            status: self.status(),
-            missing: setup::missing(|p| setup::find(p).is_some()),
-            input_method: setup::find(setup::INPUT_METHOD.0).is_some(),
-            codec: openh264::is_installed(&codec_dir(&self.dir)),
-            codec_notice: openh264::NOTICE,
-            log: log_tail(&self.dir.join("desktop.log"), 4096),
+    pub fn diagnose(&self) -> control::Diagnosis {
+        control::diagnose(&self.dir, Some(self.status()))
+    }
+
+    /// Takes what the `desktop` command saved (`control`): the settings, and a start, stop or
+    /// restart asked for.
+    pub fn apply_saved(&self) {
+        let config = control::load_config(&self.dir);
+        self.set_adaptive(config.adaptive);
+        if !config.adaptive {
+            if let Err(e) = self.set_resolution(config.size.0, config.size.1) {
+                eprintln!("virtual desktop: {e:#}");
+            }
         }
+        match control::take_request(&self.dir) {
+            Some(control::Request::Start) => self.start(),
+            Some(control::Request::Stop) => self.stop(),
+            Some(control::Request::Restart) => self.restart(),
+            None => {}
+        }
+    }
+
+    /// What a session asks of the computer that needs the screen starts the desktop: a desk
+    /// claimed, a screenshot, input, or the device list's preview (a computer shows its screen
+    /// there; once started, the desktop keeps running). `call` was obeyed (`platform::local`),
+    /// so a view it carries is the desk holder's, which the screen follows when that is on.
+    pub fn follow(&self, call: &crate::platform::Call, owner: Option<&str>) {
+        use crate::platform::Call;
+        let wanted = call.is_input() || matches!(call, Call::DeskClaim { .. } | Call::VideoStart { .. } | Call::Snapshot { .. } | Call::Thumbnails { on: true });
+        if wanted && !matches!(self.status(), Status::Running { .. } | Status::Starting) {
+            self.start();
+        }
+        match call {
+            Call::ViewConstraints { w, h, .. } => self.viewport(*w, *h),
+            Call::VideoStart { session, view, .. } if owner == Some(session.as_str()) => self.viewport(view.w, view.h),
+            _ => {}
+        }
+    }
+
+    /// Whether a desk session can be taken now: the desktop's packages are still installed.
+    /// A stopped desktop starts when the desk is claimed, so it can.
+    pub fn can_host(&self) -> bool {
+        !matches!(self.status(), Status::NeedsSetup { ref missing, .. } if !missing.is_empty())
     }
 }
 
@@ -228,20 +248,6 @@ impl Drop for VirtualDesktop {
             let _ = thread.join();
         }
     }
-}
-
-/// The last `max` bytes of the log, from a line start.
-fn log_tail(path: &Path, max: u64) -> String {
-    let Ok(mut file) = File::open(path) else { return String::new() };
-    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut buf = Vec::new();
-    use std::io::Seek;
-    if file.seek(std::io::SeekFrom::Start(len.saturating_sub(max))).is_err() || file.read_to_end(&mut buf).is_err() {
-        return String::new();
-    }
-    let text = String::from_utf8_lossy(&buf);
-    let start = if len > max { text.find('\n').map_or(0, |i| i + 1) } else { 0 };
-    text[start..].to_string()
 }
 
 /// One of the session's programs after Xvfb.
@@ -274,18 +280,26 @@ struct Supervisor {
     backoff: Backoff,
     retry_at: Option<Instant>,
     follow: Follow,
+    /// Counts status changes, so the `desktop` command sees a change it waits for.
+    serial: u64,
 }
 
 impl Supervisor {
     fn new(dir: PathBuf, config: Config, status: Arc<Mutex<Status>>) -> Supervisor {
-        Supervisor { dir, config, status, session: None, wanted: false, backoff: Backoff::default(), retry_at: None, follow: Follow::default() }
+        Supervisor { dir, config, status, session: None, wanted: false, backoff: Backoff::default(), retry_at: None, follow: Follow::default(), serial: 0 }
     }
 
-    fn set_status(&self, status: Status) {
+    /// The status, here and in the state file the `desktop` command reads.
+    fn set_status(&mut self, status: Status) {
+        self.serial += 1;
+        if let Err(e) = control::write_state(&self.dir, &control::State { serial: self.serial, status: status.clone() }) {
+            eprintln!("virtual desktop: cannot record its state: {e:#}");
+        }
         *self.status.lock().unwrap() = status;
     }
 
     fn run(&mut self, ops: Receiver<Op>) {
+        self.set_status(Status::Stopped);
         loop {
             let deadline = [self.retry_at, self.session.as_ref().map(|_| Instant::now() + TICK), self.follow.due_at().filter(|_| self.config.adaptive)]
                 .into_iter()
@@ -341,6 +355,9 @@ impl Supervisor {
     fn resize(&mut self, size: (u32, u32)) -> Result<()> {
         ensure!(size == resolution::fit(size.0, size.1), "{}x{} is not a size the desktop takes (multiples of 8, {}x{} to {}x{})", size.0, size.1, resolution::MIN.0, resolution::MIN.1, resolution::MAX.0, resolution::MAX.1);
         let Some(session) = &self.session else { return Ok(()) };
+        if matches!(*self.status.lock().unwrap(), Status::Running { size: now, .. } if now == size) {
+            return Ok(());
+        }
         resolution::set(&session.display, size)?;
         self.set_status(Status::Running { display: session.display.endpoint.display, size });
         displays_changed();
@@ -404,17 +421,17 @@ impl Supervisor {
         let missing = setup::missing(|p| setup::find(p).is_some());
         if !missing.is_empty() {
             self.wanted = false;
-            self.set_status(Status::NeedsSetup { missing, codec: None });
+            self.set_status(Status::NeedsSetup { missing: missing.into_iter().map(String::from).collect(), codec: None });
             return;
         }
-        if let Err(e) = private_dir(&self.dir) {
+        if let Err(e) = control::private_dir(&self.dir) {
             return self.failed(format!("{e:#}"), Duration::ZERO);
         }
         // Downloaded from Cisco on the first start, checked on every start.
         if let Err(e) = openh264::install(&codec_dir(&self.dir)) {
             eprintln!("virtual desktop: {e:#}");
             self.wanted = false;
-            self.set_status(Status::NeedsSetup { missing, codec: Some(format!("{e:#}")) });
+            self.set_status(Status::NeedsSetup { missing: Vec::new(), codec: Some(format!("{e:#}")) });
             return;
         }
         self.set_status(Status::Starting);
@@ -503,15 +520,8 @@ impl Drop for Ending {
     }
 }
 
-/// The desktop's folder, the host user's alone: its key, settings, log and Cisco's library.
-fn private_dir(dir: &Path) -> Result<()> {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).with_context(|| format!("create {}", dir.display()))?;
-    std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-    Ok(())
-}
-
 /// Where Cisco's library is kept: beside the desktop's other files, the host user's alone.
-fn codec_dir(dir: &Path) -> PathBuf {
+pub(super) fn codec_dir(dir: &Path) -> PathBuf {
     dir.join("openh264")
 }
 
@@ -667,16 +677,6 @@ mod tests {
         let pauses: Vec<u64> = (0..9).map(|_| b.failed(Duration::from_secs(5)).as_secs()).collect();
         assert_eq!(pauses, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
         assert_eq!(b.failed(STABLE).as_secs(), 1, "a run that lasted starts the pauses over");
-    }
-
-    #[test]
-    fn the_log_tail_starts_at_a_line() {
-        let path = std::env::temp_dir().join(format!("deskway-log-{}", std::process::id()));
-        std::fs::write(&path, "first line\nsecond line\nthird\n").unwrap();
-        assert_eq!(log_tail(&path, 15), "third\n");
-        assert_eq!(log_tail(&path, 100), "first line\nsecond line\nthird\n");
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(log_tail(&path, 100), "");
     }
 
     #[test]

@@ -96,7 +96,9 @@ fn devices(list: &Value) -> Value {
                 if let Some(problem) = d["problem"].as_str() {
                     c["problem"] = json!(problem);
                 }
-                let missing: Vec<&str> = wire::tools::all().iter().map(|t| t.spec.name.as_str()).filter(|t| !carries(d, t)).collect();
+                let form = d["form"].as_str().unwrap_or("computer");
+                let missing: Vec<&str> = wire::tools::all().iter().filter(|t| t.for_form(form))
+                    .map(|t| t.spec.name.as_str()).filter(|t| !carries(d, t)).collect();
                 if !missing.is_empty() {
                     c["missing_tools"] = json!(missing);
                 }
@@ -714,6 +716,10 @@ mod tests {
         assert_eq!((c[1]["ai"].as_str(), c[1]["this_device"].as_bool(), c[1].get("level")), (Some("off"), Some(false), None));
         assert!(c[0].get("missing_tools").is_none() && c[1].get("missing_tools").is_none(), "all there, or not said");
         assert_eq!(c[2]["missing_tools"], json!(["ui_tree"]));
+        // A phone is not missing a computer's tools, nor a computer a phone's.
+        let phone_tools: Vec<&str> = wire::tools::all().iter().filter(|t| t.for_form("phone") && t.spec.name != "logs").map(|t| t.spec.name.as_str()).collect();
+        let phones = devices(&json!([{ "id": "P1", "name": "Pixel", "form": "phone", "online": true, "tools": phone_tools }]));
+        assert_eq!(phones[0]["missing_tools"], json!(["logs"]));
         // (computer, tool) -> carried out, as far as this end knows
         for (d, tool, want) in [(0, "ui_tree", true), (2, "ui_tree", false), (2, "run", true), (1, "ui_tree", true)] {
             assert_eq!(carries(&list[d], tool), want, "{} {tool}", list[d]["name"]);

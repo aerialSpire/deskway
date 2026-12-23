@@ -27,6 +27,28 @@ pub struct Tool {
     pub needs_user: bool,
     /// The least of a device's AI levels that allows it.
     pub level: Level,
+    /// The kind of device that has it, when only one kind does.
+    #[serde(default)]
+    pub devices: Option<Kind>,
+}
+
+/// Computers, or phones, tablets, emulators and simulators.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Computers,
+    Phones,
+}
+
+impl Tool {
+    /// Whether a device of this form (`computer`, `phone`, ...) is meant to have the tool.
+    pub fn for_form(&self, form: &str) -> bool {
+        match self.devices {
+            None => true,
+            Some(Kind::Computers) => form == "computer",
+            Some(Kind::Phones) => form != "computer",
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone)]

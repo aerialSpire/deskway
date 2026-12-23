@@ -410,6 +410,8 @@ fn main() -> Result<()> {
         Some("remote-access") => remote_access_command(&args),
         #[cfg(any(target_os = "linux", target_os = "android"))]
         Some("stop-ai") => platform::stop_ai(),
+        #[cfg(target_os = "linux")]
+        Some("desktop") => platform::desktop::command(&args[1..]),
         // Started by the Deskway app's instrumented test.
         #[cfg(target_os = "android")]
         Some("bridge-selftest") => platform::android::selftest(),

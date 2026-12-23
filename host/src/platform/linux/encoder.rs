@@ -16,7 +16,7 @@ use openh264::encoder::{
 };
 use openh264::formats::YUVSlices;
 use openh264::Timestamp;
-use openh264_sys2::{SBitrateInfo, ENCODER_OPTION_BITRATE, ENCODER_OPTION_MAX_BITRATE, SPATIAL_LAYER_ALL};
+use openh264_sys2::{SBitrateInfo, ENCODER_OPTION_BITRATE, ENCODER_OPTION_MAX_BITRATE, SPATIAL_LAYER_0};
 
 use crate::video::Encoder as VideoEncoder;
 
@@ -32,6 +32,8 @@ pub struct Encoder {
     i420: Vec<u8>,
     /// A bit rate set since the last frame, applied before the next one.
     bitrate: Cell<Option<u32>>,
+    /// The bit rate the encoder has now.
+    current: u32,
     force_keyframe: Cell<bool>,
     /// A frame has gone in: before it, the first frame is an IDR anyway.
     started: bool,
@@ -106,22 +108,26 @@ impl Encoder {
             h: h as usize,
             i420: Vec::new(),
             bitrate: Cell::new(None),
+            current: bitrate,
             force_keyframe: Cell::new(false),
             started: false,
             start: Instant::now(),
         })
     }
 
-    /// Sets the target and the ceiling together: OpenH264 holds the target below the ceiling.
+    /// Sets the target and the ceiling of the one spatial layer together. OpenH264 checks the
+    /// target against the ceiling at each step, so a rise sets the ceiling first and a fall the
+    /// target first.
     fn apply_bitrate(&mut self, bps: u32) -> Result<()> {
-        let mut info = SBitrateInfo { iLayer: SPATIAL_LAYER_ALL, iBitrate: bps.min(i32::MAX as u32) as i32 };
-        // The encoder is initialized (a frame went in) and `info` outlives both calls.
-        let (max, target) = unsafe {
-            let api = self.inner.raw_api();
-            let info = (&raw mut info).cast();
-            (api.set_option(ENCODER_OPTION_MAX_BITRATE, info), api.set_option(ENCODER_OPTION_BITRATE, info))
+        let rate = |option| -> i32 {
+            let mut info = SBitrateInfo { iLayer: SPATIAL_LAYER_0, iBitrate: bps.min(i32::MAX as u32) as i32 };
+            // The encoder is initialized (a frame went in) and `info` outlives the call.
+            unsafe { self.inner.raw_api().set_option(option, (&raw mut info).cast()) }
         };
-        ensure!(max == 0 && target == 0, "OpenH264 refused bit rate {bps} ({max}, {target})");
+        let order = if bps > self.current { [ENCODER_OPTION_MAX_BITRATE, ENCODER_OPTION_BITRATE] } else { [ENCODER_OPTION_BITRATE, ENCODER_OPTION_MAX_BITRATE] };
+        let results = order.map(rate);
+        ensure!(results == [0, 0], "OpenH264 refused bit rate {bps} ({results:?})");
+        self.current = bps;
         Ok(())
     }
 }
@@ -240,8 +246,12 @@ mod tests {
             if t == 8 {
                 e.force_keyframe();
             }
+            // A fall, then a rise above where it started.
             if t == 4 {
                 e.set_bitrate(300_000);
+            }
+            if t == 6 {
+                e.set_bitrate(2_500_000);
             }
             let aus = e.encode(&frame(w, h, t)).unwrap();
             assert_eq!(aus.len(), 1, "every frame is encoded, none skipped");

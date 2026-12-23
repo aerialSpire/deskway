@@ -31,6 +31,9 @@ pub struct WorkspaceSession {
 pub struct DesktopFeatures {
     pub caps: fn(bool) -> Vec<String>,
     pub ai_awake: fn(bool),
+    /// The desktop's system offers windows, apps, an accessibility tree and a clipboard to AI
+    /// tools (Windows, macOS); without them only the screen tools are offered.
+    pub apps: bool,
 }
 
 /// Identity of the current sign-in and whether it accepts browser workspace access.
@@ -97,7 +100,8 @@ impl Features {
             Group::Base => true,
             Group::Work => self.work,
             Group::Terminal => self.browser,
-            Group::Desktop => self.desktop.is_some(),
+            Group::Screen => self.desktop.is_some(),
+            Group::Apps => self.desktop.is_some_and(|d| d.apps),
             Group::Mobile => false,
         })
     }
@@ -138,6 +142,10 @@ mod tests {
             (Features::default(), base.to_vec()),
             (Features { work: true, ..Features::default() }, [&base[..], &work, &network].concat()),
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
+            // A desktop whose system has no apps, windows or accessibility tree for AI tools (the
+            // Linux virtual desktop): the screen tools only.
+            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, apps: false }), work: true, ..Features::default() },
+                [&base[..], &screen, &work, &network].concat()),
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
             assert_eq!(features.tools().collect::<Vec<_>>(), expected);

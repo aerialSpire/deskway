@@ -2,7 +2,7 @@
   "version": 1,
   "notes": [
     "The tools an AI client can call on a Deskway device (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, its host implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any host.",
-    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. level: the least of a device's AI levels that allows the tool (view, basic or full; docs/devices.md). needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
+    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. level: the least of a device's AI levels that allows the tool (view, basic or full; docs/devices.md). devices: computers or phones (phones, tablets, emulators, simulators) when only those have the tool; absent: both. needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
     "client_tools: tools carried out by the Deskway client. local_only: the MCP tool requires access to the Deskway client's own machine and is available only over stdio. annotations: MCP hints about tool behavior."
   ],
   "tools": [
@@ -22,6 +22,7 @@
     {
       "name": "audit_read",
       "annotations": {"title": "Read audit log", "readOnlyHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": false,
       "level": "view",
@@ -339,6 +340,7 @@
     {
       "name": "proc_start",
       "annotations": {"title": "Start terminal", "destructiveHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -373,6 +375,7 @@
     {
       "name": "proc_write",
       "annotations": {"title": "Send terminal input", "destructiveHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -405,6 +408,7 @@
     {
       "name": "proc_read",
       "annotations": {"title": "Read program output", "readOnlyHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -434,6 +438,7 @@
     {
       "name": "proc_kill",
       "annotations": {"title": "Stop program", "destructiveHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -455,6 +460,7 @@
     {
       "name": "proc_list",
       "annotations": {"title": "List programs", "readOnlyHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -468,6 +474,7 @@
     {
       "name": "terminal_list",
       "annotations": {"title": "List Deskway terminals", "readOnlyHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -481,6 +488,7 @@
     {
       "name": "terminal_read",
       "annotations": {"title": "Read Deskway terminal", "readOnlyHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -515,6 +523,7 @@
     {
       "name": "terminal_write",
       "annotations": {"title": "Type into Deskway terminal", "destructiveHint": true},
+      "devices": "computers",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -765,6 +774,7 @@
     {
       "name": "tunnel",
       "annotations": {"title": "Open tunnel", "destructiveHint": false},
+      "devices": "computers",
       "local_only": true,
       "screen": "none",
       "needs_user": false,
@@ -800,6 +810,7 @@
     {
       "name": "window_act",
       "annotations": {"title": "Control window", "destructiveHint": true},
+      "devices": "computers",
       "screen": "act",
       "needs_user": true,
       "level": "basic",
@@ -917,6 +928,7 @@
     {
       "name": "app_install",
       "annotations": {"title": "Install app", "destructiveHint": true},
+      "devices": "phones",
       "screen": "act",
       "needs_user": false,
       "level": "full",
@@ -938,6 +950,7 @@
     {
       "name": "app_uninstall",
       "annotations": {"title": "Uninstall app", "destructiveHint": true},
+      "devices": "phones",
       "screen": "act",
       "needs_user": false,
       "level": "full",
@@ -959,6 +972,7 @@
     {
       "name": "logs",
       "annotations": {"title": "Read device logs", "readOnlyHint": true},
+      "devices": "phones",
       "screen": "none",
       "needs_user": false,
       "level": "full",

@@ -25,6 +25,10 @@ mod programs;
 #[cfg(target_os = "linux")]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
+mod desk;
+#[cfg(target_os = "linux")]
+pub use desk::*;
+#[cfg(target_os = "linux")]
 pub(crate) mod encoder;
 #[cfg(target_os = "linux")]
 pub(crate) mod openh264;
@@ -103,13 +107,25 @@ fn stop() -> Result<bool> {
 
 /// Saves the switch and asks a running host to reload it.
 pub fn remote_access(on: bool) -> Result<()> {
-    let dir = config::dir()?;
-    Config::update_in(&dir, |c| c.remote_access = on)?;
-    let file = open_host_lock(&dir, true)?;
+    Config::update_in(&config::dir()?, |c| c.remote_access = on)?;
+    reload_host()
+}
+
+/// The lock file of the host running in this state directory; none when no host runs.
+fn running_host() -> Result<Option<File>> {
+    let file = open_host_lock(&config::dir()?, true)?;
     match try_lock_host(&file) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => lock::signal_host(&file, libc::SIGHUP).map_err(Into::into),
+        Ok(()) => Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(Some(file)),
         Err(e) => Err(e.into()),
+    }
+}
+
+/// Asks the running host, if any, to take what a command saved (SIGHUP).
+fn reload_host() -> Result<()> {
+    match running_host()? {
+        Some(file) => lock::signal_host(&file, libc::SIGHUP).map_err(Into::into),
+        None => Ok(()),
     }
 }
 
@@ -140,9 +156,29 @@ pub(crate) fn serve(notify: signal::Notifier, attach: impl FnOnce(Wake<Control>)
     awake?;
     let settings = Arc::new(settings);
     attach(control.clone());
-    receive_signals(signals, control, settings.clone())?;
+    #[cfg(target_os = "linux")]
+    let virtual_desktop = desk::virtual_desktop()?;
+    #[cfg(target_os = "linux")]
+    let desktop = virtual_desktop.as_ref().map(desk::desk_params);
+    #[cfg(not(target_os = "linux"))]
+    let desktop = None;
+    let reload = {
+        let settings = settings.clone();
+        #[cfg(target_os = "linux")]
+        let virtual_desktop = virtual_desktop.clone();
+        move || {
+            if let Err(e) = settings.apply_saved() {
+                eprintln!("{e:#}");
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(desktop) = &virtual_desktop {
+                desktop.apply_saved();
+            }
+        }
+    };
+    receive_signals(signals, control, reload)?;
     signal::run(signal::Params {
-        cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
+        cfg, view_only: false, desktop, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
         notify, settings, workspace: Some(Arc::new(Local::default())), admin: None, devices: config::dir().ok(),
     }, requests)
 }
@@ -171,8 +207,9 @@ fn block_signals() -> io::Result<libc::sigset_t> {
     Ok(signals)
 }
 
-/// Receives the host's blocked signals synchronously.
-fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, settings: Arc<Settings>) -> io::Result<()> {
+/// Receives the host's blocked signals synchronously. SIGHUP: a command saved settings
+/// (`reload` takes them).
+fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, reload: impl Fn() + Send + 'static) -> io::Result<()> {
     std::thread::Builder::new().name("signals".into()).spawn(move || {
         let mut received = 0;
         loop {
@@ -183,11 +220,7 @@ fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, settings: Ar
             }
             match received {
                 libc::SIGUSR1 if control.send(Control::StopAi).is_ok() => {}
-                libc::SIGHUP => {
-                    if let Err(e) = settings.apply_saved() {
-                        eprintln!("{e:#}");
-                    }
-                }
+                libc::SIGHUP => reload(),
                 _ => break,
             }
         }

@@ -1,4 +1,5 @@
-//! The platform in this process: the shared pipelines on top of this computer's native pieces.
+//! The platform in this process: the shared pipelines on top of this computer's native pieces
+//! (on Linux, those of its virtual desktop).
 //!
 //! It is the one place that decides which session's acts reach the computer (see the module
 //! docs of `platform`). The desk holder can use every session call. Admitted AI sessions can
@@ -13,6 +14,8 @@ use crate::{input, transfer, video};
 
 pub struct Local {
     video: Sender<video::Command>,
+    /// A Linux host captures no sound.
+    #[cfg(desktop_host)]
     audio: Sender<crate::audio::Command>,
     input: Sender<(Hand, input::Command)>,
     files: Sender<transfer::Command>,
@@ -21,6 +24,9 @@ pub struct Local {
     state: Mutex<State>,
     #[cfg(windows)]
     dev: bool,
+    /// The virtual desktop a Linux host shows, started when a session needs the screen.
+    #[cfg(target_os = "linux")]
+    desktop: Arc<super::desktop::supervise::VirtualDesktop>,
     /// The system's notice that displays changed, passed to the capture loop.
     _displays: super::DisplayWatch,
 }
@@ -39,7 +45,7 @@ struct State {
 
 impl Local {
     /// Starts the pipelines. They report through `events`, and end when this is dropped.
-    pub fn new(events: Sender<PlatformEvent>, #[cfg(windows)] dev: bool) -> Local {
+    pub fn new(events: Sender<PlatformEvent>, #[cfg(windows)] dev: bool, #[cfg(target_os = "linux")] desktop: Arc<super::desktop::supervise::VirtualDesktop>) -> Local {
         // Capture observes applied input independently of the session transport.
         let applied = input::AppliedInput::default();
         let video = video::spawn::<super::NativeCapture, super::NativeEncoder>(events.clone(), applied.clone());
@@ -49,6 +55,7 @@ impl Local {
         });
         let clipboard = Arc::new(super::NativeClipboard::start(events.clone()));
         Local {
+            #[cfg(desktop_host)]
             audio: super::spawn_audio(events.clone(), &video),
             video,
             input: input::spawn(super::NativeInput::new, events.clone(), applied),
@@ -58,18 +65,31 @@ impl Local {
             state: Mutex::new(State::default()),
             #[cfg(windows)]
             dev,
+            #[cfg(target_os = "linux")]
+            desktop,
             _displays: displays,
         }
     }
 
     /// What a session leaves behind when it gives the computer up, or loses it to another.
     fn clear_session(&self) {
-        let _ = self.audio.send(crate::audio::Command::Stop);
+        self.sound(None);
         let _ = self.input.send((Hand::Person, input::Command::ReleaseAll));
         let _ = self.files.send(transfer::Command::Stop);
         let _ = self.video.send(video::Command::LocalCursor(false));
         // A paste waiting for that session's browser gets nothing now; its placeholders go.
         self.clipboard.share(false);
+    }
+
+    /// Starts sound for a session's capture, or stops it.
+    fn sound(&self, start: Option<(String, u32)>) {
+        #[cfg(desktop_host)]
+        let _ = self.audio.send(match start {
+            Some((session, generation)) => crate::audio::Command::Start { session, generation },
+            None => crate::audio::Command::Stop,
+        });
+        #[cfg(not(desktop_host))]
+        let _ = start;
     }
 
     /// Reads one clipboard format for the browser, off the caller's thread: reading a file can
@@ -130,6 +150,8 @@ impl Forward for Local {
             s.ai_input = if matches!(call, Call::ReleaseAll { .. } | Call::InputDone { .. }) { None }
                 else { call.held_by().map(str::to_owned) };
         }
+        #[cfg(target_os = "linux")]
+        self.desktop.follow(&call, s.owner.as_deref());
         let input = |c: input::Command| {
             let _ = self.input.send((hand, c));
         };
@@ -141,7 +163,7 @@ impl Forward for Local {
                     let _ = self.video.send(video::Command::Stop);
                 }
                 // While a session runs the computer neither sleeps nor turns its display off.
-                crate::power::session(true);
+                super::keep_awake(true);
                 // Each session starts from the computer's own key state, not the last session's.
                 input(input::Command::Reset);
             }
@@ -159,16 +181,14 @@ impl Forward for Local {
                 s.owner = None;
                 s.capture_generation = None;
                 self.clear_session();
-                crate::power::session(false);
+                super::keep_awake(false);
                 let _ = self.video.send(video::Command::Stop);
             }
             Call::Audio { session, on } => {
-                if on {
-                    if let Some(generation) = s.capture_generation {
-                        let _ = self.audio.send(crate::audio::Command::Start { session, generation });
-                    }
-                } else {
-                    let _ = self.audio.send(crate::audio::Command::Stop);
+                if !on {
+                    self.sound(None);
+                } else if let Some(generation) = s.capture_generation {
+                    self.sound(Some((session, generation)));
                 }
             }
             Call::Keyframe { .. } => {
