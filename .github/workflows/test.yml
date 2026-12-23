@@ -267,7 +267,8 @@ jobs:
       - name: Start the emulator
         shell: bash
         run: |
-          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          # A small screen: the runner draws and encodes it without a graphics card.
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -skin 720x1600 -dpi-device 280 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           # A slow runner's "System UI isn't responding" would cover the app under test.
@@ -299,6 +300,9 @@ jobs:
         run: |
           grep -rh -B1 -A20 "<failure" android/app/build/outputs/androidTest-results --include='*.xml' || true
           tail -n 100 "$RUNNER_TEMP/emulator.log" || true
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" devices -l || true
+          timeout 20 "$adb" -s emulator-5554 logcat -d -b crash,events -t 200 || true
 
   # The pinned WebDriverAgent, which a Mac builds on first use for iOS devices, still builds with
   # the runner's Xcode. It needs no Apple account and starts no simulator.
