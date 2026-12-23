@@ -23,6 +23,7 @@ use crate::auth::enrollment::{AiAccess, Enrollment, LiveAuthority, Snapshot, Sta
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
+use crate::mcp::gate::{self, Access, SharedAccess};
 use crate::mcp::{Facts, SharedFacts};
 use crate::platform::{Desk, DesktopFeatures, Features, Platform, PlatformEvent, Router, WorkspaceState};
 use wire::control::Control as Message;
@@ -362,6 +363,10 @@ struct Host {
     replaced: Vec<String>,
     /// What the AI side knows of this computer, kept here and read by AI sessions' tools.
     facts: SharedFacts,
+    /// What AI clients may do on this host's devices now, read by their sessions.
+    access: SharedAccess,
+    /// When an AI client last acted on each device's screen: the status names those just used.
+    ai_acted: HashMap<String, Instant>,
     /// The devices this host proxies (`devices`); None when they cannot be followed here.
     devices: Option<Arc<crate::devices::Devices>>,
     screen: Arc<crate::mcp::Screen>,
@@ -541,6 +546,11 @@ impl Host {
         #[cfg(desktop_host)]
         let privacy_active = cfg.privacy_mode && controller.is_some();
         self.update_facts(&cfg.name);
+        self.change_ai_access(|access| {
+            access.host = self.cfg.id.clone();
+            access.levels = self.ai_levels();
+            access.paused.retain(|session| self.sessions.ai.get(session).is_some());
+        });
         (self.notify)(Status {
             online: self.online,
             rtt: self.rtt,
@@ -548,7 +558,7 @@ impl Host {
             tools: self.workspaces.active_tools(self.sessions.desk.current().filter(|_| controller.is_some()).map(|e| e.id.as_str())),
             controller,
             workspaces: self.workspaces.holders().filter(|holder| holder.established).collect(),
-            ai_sessions: self.sessions.ai.holders().filter(|holder| holder.established).collect(),
+            ai_sessions: self.ai_holders().into_iter().filter(|holder| holder.established).collect(),
             ai_state: self.ai_state().as_str().to_string(),
             ai_stop_save_failed: self.ai_stop_save_failed,
             display: self.display.clone(),
@@ -612,12 +622,64 @@ impl Host {
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
-            levels: self.ai_levels(),
         };
         let mut f = self.facts.write().unwrap_or_else(|e| e.into_inner());
         if *f != facts {
             *f = facts;
         }
+    }
+
+    /// Changes what AI clients may do, and tells their sessions. Commands still running on a
+    /// proxied device end with its full level.
+    fn change_ai_access(&self, change: impl FnOnce(&mut Access)) {
+        let old = gate::read(&self.access).clone();
+        let mut new = old.clone();
+        change(&mut new);
+        if new == old { return; }
+        *self.access.write().unwrap_or_else(|e| e.into_inner()) = new.clone();
+        for entry in self.sessions.ai.entries() {
+            let _ = entry.handle.send(SessionEvent::AiAccess);
+        }
+        let full = |access: &Access, device: &str| access.levels.get(device) == Some(&types::Level::Full);
+        if let Some(devices) = &self.devices {
+            devices.stop_programs(|device| full(&old, device) && !full(&new, device));
+        }
+    }
+
+    /// The AI sessions, those a person paused marked.
+    fn ai_holders(&self) -> Vec<types::Holder> {
+        let access = gate::read(&self.access);
+        self.sessions.ai.holders().map(|holder| types::Holder {
+            paused: access.paused.contains(&holder.session).then_some(true), ..holder
+        }).collect()
+    }
+
+    fn on_ai_control(&mut self, session: String, action: types::AiAction) {
+        if self.sessions.ai.get(&session).is_none() { return; }
+        match action {
+            types::AiAction::Pause => self.change_ai_access(|access| { access.paused.insert(session); }),
+            types::AiAction::Resume => self.change_ai_access(|access| { access.paused.remove(&session); }),
+            types::AiAction::End => return self.on_control(Control::DisconnectAi(session)),
+        }
+        self.status_changed();
+    }
+
+    /// An AI client acts on a device's screen: the status says so while it goes on.
+    fn on_ai_acting(&mut self, device: String) {
+        if self.ai_acted.insert(device, Instant::now()).is_none() { self.status_changed(); }
+    }
+
+    fn expire_ai_acting(&mut self, now: Instant) {
+        let before = self.ai_acted.len();
+        self.ai_acted.retain(|_, at| now.saturating_duration_since(*at) < AI_ACTING);
+        if self.ai_acted.len() != before { self.status_changed(); }
+    }
+
+    /// The physical device was taken over through its other entry.
+    fn on_release(&mut self, device: &str, by: String) {
+        let seat = if device == self.cfg.id { Some(&self.sessions.desk) } else { self.device_desks.get(device).map(|desk| &desk.seat) };
+        let Some(id) = seat.and_then(|seat| seat.current()).map(|entry| entry.id.clone()) else { return };
+        if self.release_desk(&id, Some((wire::control::DeskCloseReason::Taken, Some(by))), false) { self.status_changed(); }
     }
 
     fn status_changed(&mut self) {
@@ -639,6 +701,8 @@ impl Host {
         self.hello_pending = false;
         self.previews_pending = false;
         self.vitals_pending = false;
+        // The server says again how linked devices are used.
+        self.change_ai_access(|access| access.linked.clear());
         self.status_changed();
     }
 
@@ -675,11 +739,13 @@ impl Host {
             return None;
         }
         let holder = self.sessions.desk.holder();
-        let ai_sessions = self.sessions.ai.holders().collect();
+        let ai_sessions = self.ai_holders();
+        let mut ai_input: Vec<_> = self.ai_acted.keys().cloned().collect();
+        ai_input.sort_unstable();
         let terminals = self.terminal.as_ref().map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_levels: self.ai_levels(), terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_levels: self.ai_levels(), ai_input, terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
     }
 
     /// The proxied devices as the status reports them, each with the session holding its screen.
@@ -1078,8 +1144,10 @@ impl Host {
             session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, desktop))
         } else {
                 let client = Arc::new(ClientIdentity { device: verified.controller.clone(), name: name.clone() });
-                let gate = crate::mcp::gate::Gate { audit: self.audit.clone(), client: client.clone(), session: session.clone() };
-                let tunnels = crate::tools::tunnel::Allowed::default();
+                let gate = gate::Gate::new(self.audit.clone(), client.clone(), session.clone(), self.access.clone());
+                let tunnels = Arc::new(crate::tools::tunnel::Tunnels::new(session.clone(), self.access.clone()));
+                let updates = self.updates_tx.clone();
+                let acting = Box::new(move |device: &str| { let _ = updates.send(SessionUpdate::AiActing(device.into())); });
                 let platform = self.desktop.as_ref().map(|d| d.platform.clone());
                 self.publish_ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone()).chain(std::iter::once(session.clone())).collect());
                 let ctx = crate::tools::Session {
@@ -1092,7 +1160,7 @@ impl Host {
                     devices: self.devices.clone(),
                 };
                 let screen = self.screen.clone();
-                session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, own.clone()), session::ai::IDLE, tunnels, own))
+                session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, acting, own.clone()), session::ai::IDLE, tunnels, own))
         };
         self.session_logins.insert(session.clone(), login);
         let entry = Entry { id: session, name, user, controller: verified.controller, page: verified.page, since: crate::auth::unix_now(), handle: tx };
@@ -1204,6 +1272,17 @@ impl Host {
             }
             "locate" => self.on_locate(&m),
             "relay-list" => self.on_relay_list(m),
+            "ai-control" => {
+                if let Ok(Wire::AiControl { session, action }) = serde_json::from_value(m) { self.on_ai_control(session, action); }
+            }
+            "linked-use" => {
+                if let Ok(Wire::LinkedUse { device, usage }) = serde_json::from_value(m) {
+                    self.change_ai_access(|access| { access.linked.insert(device, usage); });
+                }
+            }
+            "release" => {
+                if let Ok(Wire::Release { device, by }) = serde_json::from_value(m) { self.on_release(&device, by); }
+            }
             // A browser of the account reads what AI clients did here, a page at a time.
             "auditreq" if self.remote_enabled() => {
                 if let Ok(Wire::AuditRequest { probe, query }) = serde_json::from_value::<Wire>(m.clone()) {
@@ -1273,6 +1352,7 @@ impl Host {
             SessionUpdate::Tools { id, terminal, files } => {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
             }
+            SessionUpdate::AiActing(device) => self.on_ai_acting(device),
             SessionUpdate::DeskHeld(id) => {
                 if self.desk_seat(&id).is_some_and(|desk| desk.seat.hold(&id)) {
                     if !self.session_devices.contains_key(&id) { self.note = None; }
@@ -1336,8 +1416,12 @@ impl Host {
             Some(desktop) if !(desktop.can_host)() => Some(DeskRefusal::Permissions),
             _ => None,
         };
+        let device = self.session_device(id).to_owned();
         let holder = self.desk_seat(id).and_then(|desk| desk.seat.conflict(id, force, Instant::now()));
-        if let Some(why) = refusal.or_else(|| holder.as_ref().map(|_| DeskRefusal::Active)) {
+        // Whoever holds the physical device through its other entry is asked for, too.
+        let elsewhere = !force && gate::read(&self.access).linked.get(&device) == Some(&types::LinkUse::Held)
+            && self.desk_seat(id).is_some_and(|desk| desk.seat.get(id).is_none());
+        if let Some(why) = refusal.or_else(|| (holder.is_some() || elsewhere).then_some(DeskRefusal::Active)) {
             let _ = entry.handle.send(SessionEvent::DeskMessage(Message::DeskRefused { why, holder }));
             return;
         }
@@ -1565,13 +1649,9 @@ impl Host {
         if !on {
             self.close_remote(Reason::RemoteOff);
             for workspace in [&self.workspace, &self.admin].into_iter().flatten() {
-                let workspace = workspace.clone();
-                std::thread::spawn(move || {
-                    if let Err(e) = workspace.call(Op::StopAll) {
-                        eprintln!("cannot stop programs: {:?}", e.message);
-                    }
-                });
+                crate::workspace::stop_programs(workspace.clone());
             }
+            if let Some(devices) = &self.devices { devices.stop_programs(|_| true); }
         }
         self.status_changed();
     }
@@ -1611,6 +1691,10 @@ fn tcp(ws: &Socket) -> &TcpStream {
         _ => unreachable!("signaling uses plain TCP or native TLS"),
     }
 }
+
+/// How long after an AI client's last act on a device's screen the status still names it: the
+/// other entry of the same phone takes no AI input meanwhile.
+const AI_ACTING: Duration = Duration::from_secs(30);
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -1783,6 +1867,7 @@ impl Queues {
     /// What can be handled without the server.
     fn drain_local(&self, host: &mut Host, first: Option<Control>) -> bool {
         host.transfers.expire(Instant::now());
+        host.expire_ai_acting(Instant::now());
         let announced = self.drain_control(host, first);
         while let Ok(u) = self.updates.try_recv() {
             host.on_update(u);
@@ -1914,7 +1999,8 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             }
             let deadline = host.key_retry_at.filter(|_| host.key_worker.is_none())
                 .map_or_else(|| alive.next_deadline(), |when| when.min(alive.next_deadline()));
-            let deadline = host.transfers.next_deadline().map_or(deadline, |t| t.min(deadline));
+            let deadline = host.transfers.next_deadline().into_iter()
+                .chain(host.ai_acted.values().map(|at| *at + AI_ACTING)).fold(deadline, Instant::min);
             poller.wait(&mut events, Some(deadline.saturating_duration_since(Instant::now())))?;
         }
     }
@@ -2009,6 +2095,8 @@ impl Host {
             nonces: Nonces::default(),
             replaced: Vec::new(),
             facts: Arc::new(RwLock::new(Facts::default())),
+            access: SharedAccess::default(),
+            ai_acted: HashMap::new(),
             devices,
             screen: Arc::default(),
             workspace,
@@ -3135,6 +3223,88 @@ mod tests {
         t.host.on_key_sync(on);
         port.unplug();
         assert_eq!(offer(&mut t, "d", 4), Some(json!("offline")));
+    }
+
+    /// While the same phone is held through its other entry, a session here takes it over only when
+    /// asked to; taken over there, the session here ends as on any takeover.
+    #[test]
+    fn a_linked_entry_shares_one_hold_with_its_other_entry() {
+        let mut t = Test::with_features("linked-hold", true, true, Features {
+            desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
+        });
+        let session = t.workspace_session("s1", "one");
+        let used = |t: &mut Test, how: &str| { t.host.on_message(&json!({ "type": "linked-use", "device": "H1", "use": how }).to_string()); };
+        for (how, force, granted) in [("held", false, false), ("ai", false, true), ("held", false, true), ("free", false, true)] {
+            used(&mut t, how);
+            t.host.open_desk("s1", desk_view(), None, force);
+            let got = session.try_recv();
+            assert_eq!(matches!(got, Ok(SessionEvent::DeskGranted { .. })), granted, "{how}: a session that holds it keeps it");
+        }
+        t.host.on_message(&json!({ "type": "release", "device": "H1", "by": "Tablet" }).to_string());
+        assert!(matches!(session.try_recv(), Ok(SessionEvent::DeskMessage(Message::DeskClosed { reason: wire::control::DeskCloseReason::Taken, by: Some(by) })) if by == "Tablet"));
+        assert!(t.host.sessions.desk.current().is_none());
+        used(&mut t, "held");
+        t.host.open_desk("s1", desk_view(), None, true);
+        assert!(matches!(session.try_recv(), Ok(SessionEvent::DeskGranted { .. })), "taken over");
+        t.host.start_signaling();
+        assert!(gate::read(&t.host.access).linked.is_empty(), "a new connection says it again");
+    }
+
+    /// A person pauses, resumes and ends one AI session; the status says so, and names the
+    /// devices AI clients act on while they do.
+    #[test]
+    fn one_ai_session_is_paused_and_ended_and_its_acts_are_reported() {
+        let mut t = Test::new("ai-control", true, true);
+        let claude = t.seated(Seat::Ai, "a1", CLAUDE);
+        let cursor = t.seated(Seat::Ai, "a2", CURSOR);
+        t.host.status_changed();
+        t.sent();
+        for (action, paused) in [("pause", json!(true)), ("resume", Value::Null)] {
+            t.host.on_message(&json!({ "type": "ai-control", "session": "a1", "action": action }).to_string());
+            let sent = t.sent();
+            let sessions = &statuses(&sent)[0]["ai_sessions"];
+            let marks: BTreeMap<_, _> = sessions.as_array().unwrap().iter().map(|s| (s["session"].as_str().unwrap(), s["paused"].clone())).collect();
+            assert_eq!((&marks["a1"], &marks["a2"]), (&paused, &Value::Null), "{action}");
+            assert!(matches!(claude.try_iter().last(), Some(SessionEvent::AiAccess)), "{action}: its tunnels hear of it");
+        }
+        cursor.try_iter().for_each(drop);
+        t.host.on_message(&json!({ "type": "ai-control", "session": "a1", "action": "end" }).to_string());
+        assert!(matches!(claude.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(cursor.try_recv().is_err(), "the other session goes on");
+
+        for _ in 0..2 { t.host.on_update(SessionUpdate::AiActing("H1".into())); }
+        let sent = t.sent();
+        assert_eq!((statuses(&sent).len(), &statuses(&sent)[0]["ai_input"]), (1, &json!(["H1"])));
+        let acted = t.host.ai_acted["H1"];
+        t.host.expire_ai_acting(acted + AI_ACTING - Duration::from_millis(1));
+        assert!(t.sent().is_empty());
+        t.host.expire_ai_acting(acted + AI_ACTING);
+        assert_eq!(statuses(&t.sent())[0]["ai_input"], Value::Null);
+    }
+
+    /// Commands on a phone end when its AI level drops below full, or remote access closes.
+    #[test]
+    fn commands_on_a_phone_end_with_its_full_level() {
+        use crate::devices::testing::{Port, ID};
+        let mut t = Test::new("phone-commands", true, true);
+        let port = Arc::new(Port::default());
+        t.host.devices = Some(crate::devices::Devices::testing(port.clone()));
+        let phone = port.plug();
+        let level = |t: &Test, level: Option<types::Level>| t.host.change_ai_access(|access| {
+            access.levels.remove(ID);
+            if let Some(level) = level { access.levels.insert(ID.into(), level); }
+        });
+        let stops = |want: usize| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while phone.1.lock().unwrap().len() < want && Instant::now() < end { std::thread::sleep(Duration::from_millis(5)); }
+            assert_eq!(*phone.1.lock().unwrap(), vec![Op::StopAll; want]);
+        };
+        for (next, want) in [(Some(types::Level::Full), 0), (Some(types::Level::Basic), 1), (None, 1), (Some(types::Level::Full), 1), (None, 2)] {
+            level(&t, next);
+            stops(want);
+        }
+        t.host.on_control(Control::SetRemoteAccess(false));
+        stops(3);
     }
 
     /// The computer's own browser switch ends the sessions already open, terminals included.

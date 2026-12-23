@@ -698,7 +698,7 @@
             "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
-            "ai_levels": { "type": "map", "values": "string", "optional": false, "status": "new", "since": 18, "meaning": "device id -> level (view, basic or full) of each device AI clients may use now: the host's own and the ones it proxies" },
+            "ai_levels": { "type": "map", "values": "string", "value_enum": ["view", "basic", "full"], "optional": false, "status": "new", "since": 18, "meaning": "device id -> level (view, basic or full) of each device AI clients may use now: the host's own and the ones it proxies" },
             "ai_input": { "type": "array", "items": "string", "optional": true, "status": "new", "since": 18, "meaning": "ids of the devices whose screen an AI client acted on within the last 30 seconds; absent: none" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
             "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "all running browser terminals, sent to a server with terminals" },

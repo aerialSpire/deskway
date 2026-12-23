@@ -16,7 +16,7 @@ use super::phone::Phone;
 use super::{link, TOOLS};
 use crate::video::annexb;
 use crate::auth::ClientIdentity;
-use crate::mcp::gate::Gate;
+use crate::mcp::gate::{Access, Gate};
 use crate::mcp::Facts;
 use crate::platform::{Bytes, Constraints, Platform, PlatformEvent, Router};
 use crate::tools::{Ctx, Output, Session};
@@ -73,8 +73,7 @@ pub fn selftest() -> Result<()> {
     device.ai_sessions(vec![AI.into()]);
     let facts = Facts {
         id: PHONE.into(), name: link.model.clone(), os: "android".into(),
-        displays: vec![crate::display::DisplayInfo { id: "screen".into(), x: 0, y: 0, w: w as i32, h: h as i32, primary: true }],
-        levels: [(PHONE.into(), wire::types::Level::Full)].into(), ..Facts::default()
+        displays: vec![crate::display::DisplayInfo { id: "screen".into(), x: 0, y: 0, w: w as i32, h: h as i32, primary: true }], ..Facts::default()
     };
     let session = Session {
         facts: Arc::new(std::sync::RwLock::new(facts)), platform: Some(device.clone()),
@@ -82,12 +81,13 @@ pub fn selftest() -> Result<()> {
         session: AI.into(), replies: router.replies.clone(), workspace: Some(phone.workspace.clone()),
         tunnels: Default::default(), admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None,
     };
-    let gate = Gate { audit: session.audit.clone(), client: session.client.clone(), session: session.session.clone() };
+    let access = Access { host: PHONE.into(), levels: [(PHONE.into(), wire::types::Level::Full)].into(), ..Access::default() };
+    let gate = Gate::new(session.audit.clone(), session.client.clone(), AI.into(), Arc::new(std::sync::RwLock::new(access)));
     let shot = std::sync::Mutex::default();
     let ctx = Ctx { host: &session, shot: &shot };
     let call = |name: &str, args: Value| -> Result<Output> {
         let tool = crate::tools::function(name).ok_or_else(|| anyhow!("no tool {name}"))?;
-        let granted = gate.check(name, &args, &ctx.facts(), PHONE, |n| TOOLS.contains(&n)).map_err(|e| anyhow!("{name}: {}: {}", e.code, e.message))?;
+        let granted = gate.check(name, &args, &ctx.facts(), |n| TOOLS.contains(&n)).map_err(|e| anyhow!("{name}: {}: {}", e.code, e.message))?;
         tool(&granted, &args, &ctx).map_err(|e| anyhow!("{name}: {}: {}", e.code, e.message))
     };
     let data = |name: &str, args: Value| -> Result<Value> {

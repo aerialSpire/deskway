@@ -11,27 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::auth::ClientIdentity;
+use crate::devices::testing::AiTools;
 use crate::devices::Devices;
-use crate::mcp::gate::{Gate, ToolError};
-use crate::mcp::Facts;
-use crate::tools::{Ctx, Output, Session};
-
-fn host_session(devices: Arc<Devices>, levels: Facts) -> Session {
-    Session {
-        facts: Arc::new(std::sync::RwLock::new(levels)),
-        platform: None,
-        client: Arc::new(ClientIdentity { device: "c1".into(), name: "Test".into() }),
-        session: "ai-test".into(),
-        replies: Arc::default(),
-        workspace: None,
-        tunnels: Default::default(),
-        admin: None,
-        audit: Arc::new(crate::audit::Audit::new(None)),
-        terminals: None,
-        devices: Some(devices),
-    }
-}
+use crate::tools::Output;
 
 #[test]
 #[ignore = "needs a Mac with Xcode and a booted iOS simulator"]
@@ -68,19 +50,8 @@ fn a_simulator_answers_the_host_tools() {
     let thumb: Value = serde_json::from_str(&sent.recv_timeout(Duration::from_secs(20)).expect("a thumb")).unwrap();
     assert_eq!((thumb["type"].as_str(), thumb["device"].as_str()), (Some("thumb"), Some(reported.id.as_str())));
     let device = devices.open(&reported.id).expect("the simulator opens");
-    devices.ai_sessions(vec!["ai-test".into()]);
-
-    let levels = Facts { levels: [(reported.id.clone(), wire::types::Level::Full)].into(), ..Facts::default() };
-    let session = host_session(devices.clone(), levels).for_device(&device);
-    let gate = Gate { audit: session.audit.clone(), client: session.client.clone(), session: session.session.clone() };
-    let shot = std::sync::Mutex::default();
-    let ctx = Ctx { host: &session, shot: &shot };
-    let call = |name: &str, args: Value| -> Result<Output, ToolError> {
-        let tool = crate::tools::function(name).unwrap();
-        let facts = ctx.facts();
-        let granted = gate.check(name, &args, &facts, &reported.id, |n| device.tools.contains(&n))?;
-        tool(&granted, &args, &ctx)
-    };
+    let ai = AiTools::on(&devices, device);
+    let call = |name: &str, args: Value| ai.call(name, args);
     let data = |name: &str, args: Value| match call(name, args) {
         Ok(Output::Data(v)) => v,
         Ok(Output::Image { .. }) => panic!("{name}: an image"),
@@ -113,9 +84,7 @@ fn a_simulator_answers_the_host_tools() {
     data("key", json!({ "keys": "BrowserHome" }));
     data("app_quit", json!({ "name": "com.apple.Preferences" }));
 
-    // A level below a tool's refuses it; a computer's tool the simulator lacks is not offered.
-    let view = Facts { levels: [(reported.id.clone(), wire::types::Level::View)].into(), ..Facts::default() };
-    assert_eq!(gate.check("click", &json!({ "x": 1, "y": 1 }), &view, &reported.id, |_| true).err().map(|e| e.code), Some("not_allowed"));
+    // A tool the device lacks is not offered.
     assert_eq!(call("run", json!({ "command": "true" })).err().map(|e| e.code), Some("unsupported"));
     let _ = std::fs::remove_dir_all(&dir);
 }

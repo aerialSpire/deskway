@@ -305,6 +305,16 @@ pub struct BrowserUser {
     pub(crate) _lease: Option<Arc<dyn Send + Sync>>,
 }
 
+/// Ends every program AI clients started in a workspace. Its answer may take a while, so not on
+/// the caller's thread.
+pub fn stop_programs(workspace: Arc<dyn Workspace>) {
+    std::thread::spawn(move || {
+        if let Err(e) = workspace.call(Op::StopAll) {
+            eprintln!("cannot stop programs: {:?}", e.message);
+        }
+    });
+}
+
 /// Carries out requests with the workspace user's rights.
 pub trait Workspace: Send + Sync {
     fn call(&self, op: Op) -> Answer;

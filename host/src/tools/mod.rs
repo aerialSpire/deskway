@@ -47,7 +47,7 @@ pub struct Session {
     /// its programs outlive sessions).
     pub workspace: Option<Arc<dyn crate::workspace::Workspace>>,
     /// The loopback ports this session's client may reach (`tunnel`), which its session reads.
-    pub tunnels: tunnel::Allowed,
+    pub tunnels: Arc<tunnel::Tunnels>,
     /// The person's workspace as an administrator, where it is a process of its own (the
     /// Windows admin worker); `work` sends it what is asked as an administrator.
     pub admin: Option<Arc<dyn crate::workspace::Workspace>>,
@@ -66,12 +66,12 @@ impl Session {
     }
 
     /// This session's tools on a proxied device instead: its screen and workspace, and facts of
-    /// its own with the host's levels (the gate checks the device's).
+    /// its own.
     pub fn for_device(&self, device: &crate::devices::Proxied) -> Session {
         let host = self.facts();
         let facts = Facts {
             id: device.id.clone(), access: device.access, name: device.name.clone(), os: device.os.into(), version: host.version,
-            displays: device.displays.clone(), levels: host.levels, view_only: host.view_only, ..Facts::default()
+            displays: device.displays.clone(), view_only: host.view_only, ..Facts::default()
         };
         Session {
             facts: Arc::new(std::sync::RwLock::new(facts)),
@@ -80,7 +80,7 @@ impl Session {
             session: self.session.clone(),
             replies: device.router.replies.clone(),
             workspace: Some(device.workspace.clone()),
-            tunnels: tunnel::Allowed::default(),
+            tunnels: Arc::default(),
             admin: None,
             audit: self.audit.clone(),
             terminals: None,
@@ -174,6 +174,7 @@ pub(crate) const TOOLS: &[(Group, &str, Tool)] = &[
     (Group::Apps, "app_quit", desktop::work),
     (Group::Apps, "ui_tree", desktop::work),
     (Group::Apps, "ui_act", desktop::work),
+    (Group::Mobile, "gesture", screen::gesture),
     (Group::Mobile, "app_install", mobile::work),
     (Group::Mobile, "app_uninstall", mobile::work),
     (Group::Mobile, "logs", mobile::work),

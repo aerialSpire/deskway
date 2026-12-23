@@ -155,6 +155,13 @@ impl Pipes {
         }
     }
 
+    /// Every connection ends now, and its channel closes, while the session goes on.
+    pub fn end_all(&mut self, rtc: &mut Rtc) {
+        for id in self.pipes.keys().copied().collect::<Vec<_>>() {
+            self.close(rtc, id);
+        }
+    }
+
     /// Every connection ends with the session.
     pub fn close_all(&mut self) {
         for (_, p) in self.pipes.drain() {

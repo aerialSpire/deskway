@@ -95,7 +95,7 @@ fn sample(def: &Value, field: &Value, full: bool) -> Value {
         "boolean" => json!(true),
         "any" | "object" => json!({}),
         "array" => json!([of(&field["items"])]),
-        "map" => json!({ "KeyA": of(&field["values"]) }),
+        "map" => json!({ "KeyA": sample(def, &json!({ "type": field["values"], "enum": field["value_enum"] }), full) }),
         name => {
             let t = &def["types"][name];
             assert!(t.is_object(), "unknown type {name}");
@@ -198,7 +198,7 @@ fn signaling_host_matches_the_definition() {
     round_trip::<Signal>("terminal left at the computer", &json!({
         "type": "status",
         "displays": [],
-        "ai_sessions": [],
+        "ai_sessions": [], "ai_levels": {},
         "terminals": [{ "id": 2, "number": 1, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
     }));
 }

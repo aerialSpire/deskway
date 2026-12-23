@@ -79,7 +79,7 @@ pub(super) struct Current<T> {
 impl<T> Current<T> {
     pub(super) fn holder(&self) -> Holder {
         let e = &self.entry;
-        Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since) }
+        Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since), paused: None }
     }
 }
 

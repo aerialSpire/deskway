@@ -4,17 +4,46 @@
 
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::mcp::gate::{Granted, ToolError};
+use crate::mcp::gate::{self, Granted, SharedAccess, ToolError};
 use super::{Ctx, Output};
 
-/// The ports an AI session's client may reach: one set, which its tools add to and its session
-/// reads when a channel opens.
-pub type Allowed = Arc<Mutex<BTreeSet<u16>>>;
+/// The ports one AI session's client may reach: its `tunnel` calls add to them, and its session
+/// asks when a channel opens and whenever what AI may do here changes.
+#[derive(Default)]
+pub struct Tunnels {
+    session: String,
+    access: SharedAccess,
+    ports: Mutex<BTreeSet<u16>>,
+}
+
+impl Tunnels {
+    pub fn new(session: String, access: SharedAccess) -> Tunnels {
+        Tunnels { session, access, ports: Mutex::default() }
+    }
+
+    /// Whether any connection may exist now: only while the session has this computer's full level.
+    pub fn open(&self) -> bool {
+        gate::read(&self.access).full(&self.session)
+    }
+
+    pub fn allows(&self, port: u16) -> bool {
+        self.open() && self.ports.lock().unwrap().contains(&port)
+    }
+
+    pub fn allow(&self, port: u16) {
+        self.ports.lock().unwrap().insert(port);
+    }
+
+    /// Forgets every port: each needs a new call.
+    pub fn close(&self) {
+        self.ports.lock().unwrap().clear();
+    }
+}
 
 /// Where on this computer a tunnel's connections go.
 pub fn place(port: u16) -> SocketAddr {
@@ -26,6 +55,6 @@ pub fn tunnel(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError>
     if TcpStream::connect_timeout(&place(port), Duration::from_secs(2)).is_err() {
         return Err(ToolError::new("not_found", format!("nothing listens on port {port} of the computer's loopback"), "Start the program first (run), then try again."));
     }
-    ctx.tunnels.lock().unwrap().insert(port);
+    ctx.tunnels.allow(port);
     Ok(Output::Data(json!({ "port": port })))
 }

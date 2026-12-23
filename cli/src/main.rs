@@ -10,6 +10,13 @@
 //!                                     one tool call, as an AI client would make it (JSON;
 //!                                     exit status 1 when the call fails); --save writes an
 //!                                     image result (screenshot) to FILE as JPEG
+//!
+//! Short forms of common calls, with the same answers and exit status:
+//!   deskway screenshot DEVICE FILE    deskway run DEVICE COMMAND
+//!   deskway open DEVICE APP           deskway install DEVICE PATH
+//!   deskway type DEVICE TEXT          deskway key DEVICE KEYS
+//!   deskway copy-to DEVICE FROM TO    deskway copy-from DEVICE FROM TO
+//!
 //!   deskway proxy                     the shared local proxy (started by `mcp` itself)
 //!   deskway licenses                  third-party notices and corresponding source
 
@@ -104,18 +111,65 @@ fn save_image(result: &mut Value, path: &str) -> Result<()> {
     Ok(())
 }
 
-fn call(args: &[String]) -> Result<()> {
-    let (args, save) = match args.iter().position(|a| a == "--save") {
-        Some(i) if i + 1 < args.len() => ([&args[..i], &args[i + 2..]].concat(), Some(args[i + 1].as_str())),
-        Some(_) => bail!("--save needs a file"),
-        None => (args.to_vec(), None),
-    };
-    let mut arguments: Value = match args.get(3) {
-        Some(a) => serde_json::from_str(a).context("the arguments are not JSON")?,
-        None => json!({}),
-    };
-    arguments["device"] = json!(args[1]);
-    through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": args[2], "arguments": arguments } }), save)
+/// What one call from the command line asks for, and where its image goes.
+#[derive(Debug, PartialEq)]
+struct Call {
+    device: String,
+    tool: String,
+    arguments: Value,
+    save: Option<String>,
+}
+
+/// The common calls' short forms: the command, its tool and the arguments it takes in order.
+const SHORT: &[(&str, &str, &[&str])] = &[
+    ("run", "run", &["command"]),
+    ("open", "app_open", &["name"]),
+    ("install", "app_install", &["path"]),
+    ("type", "type", &["text"]),
+    ("key", "key", &["keys"]),
+    ("copy-to", "copy_to", &["from", "to"]),
+    ("copy-from", "copy_from", &["from", "to"]),
+];
+
+impl Call {
+    /// The call `args` make, the command first; None when they make none.
+    fn parse(args: &[String]) -> Result<Option<Call>> {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (args, save) = match args.iter().position(|a| *a == "--save") {
+            Some(i) if args[0] == "call" => {
+                let file = args.get(i + 1).context("--save needs a file")?;
+                ([&args[..i], &args[i + 2..]].concat(), Some(file.to_string()))
+            }
+            _ => (args, None),
+        };
+        let call = |device: &str, tool: &str, arguments, save| Some(Call { device: device.into(), tool: tool.into(), arguments, save });
+        Ok(match args.as_slice() {
+            ["call", device, tool] => call(device, tool, json!({}), save),
+            ["call", device, tool, arguments] => {
+                let arguments: Value = serde_json::from_str(arguments).context("the arguments are not JSON")?;
+                call(device, tool, arguments, save).filter(|c| c.arguments.is_object())
+            }
+            ["screenshot", device, file] => call(device, "screenshot", json!({}), Some(file.to_string())),
+            [command, device, values @ ..] => SHORT.iter().find(|(name, _, takes)| name == command && takes.len() == values.len())
+                .and_then(|(_, tool, takes)| call(device, tool, takes.iter().map(|k| k.to_string()).zip(values.iter().map(|v| json!(v))).collect::<serde_json::Map<_, _>>().into(), None)),
+            _ => None,
+        })
+    }
+
+    fn make(mut self) -> Result<()> {
+        self.arguments["device"] = json!(self.device);
+        through_mcp(tool_call(&self.tool, self.arguments), self.save.as_deref())
+    }
+}
+
+fn tool_call(tool: &str, arguments: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })
+}
+
+fn usage() -> ! {
+    eprintln!("{}", include_str!("main.rs").lines().skip(3).take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
+    eprintln!("{}", gateway::USAGE);
+    std::process::exit(2);
 }
 
 fn main() {
@@ -135,13 +189,13 @@ fn main() {
                 result => result.map_err(Into::into),
             }
         }
-        Some("devices") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "devices", "arguments": {} } }), None),
-        Some("call") if args.len() >= 3 => call(&args),
-        _ => {
-            eprintln!("{}", include_str!("main.rs").lines().skip(3).take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
-            eprintln!("{}", gateway::USAGE);
-            std::process::exit(2);
-        }
+        Some("devices") => through_mcp(tool_call("devices", json!({})), None),
+        Some(_) => match Call::parse(&args) {
+            Ok(Some(call)) => call.make(),
+            Ok(None) => usage(),
+            Err(e) => Err(e),
+        },
+        None => usage(),
     };
     if let Err(e) = r {
         eprintln!("deskway: {e:#}");
@@ -155,6 +209,34 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_line_becomes_one_call_or_none() {
+        let call = |tool: &str, arguments: Value, save: Option<&str>| Some(Call { device: "Pixel".into(), tool: tool.into(), arguments, save: save.map(String::from) });
+        for (line, want) in [
+            ("call Pixel screenshot", call("screenshot", json!({}), None)),
+            ("call Pixel screenshot --save a.jpg", call("screenshot", json!({}), Some("a.jpg"))),
+            ("call Pixel --save a.jpg screenshot {\"max_width\":9}", call("screenshot", json!({ "max_width": 9 }), Some("a.jpg"))),
+            ("screenshot Pixel a.jpg", call("screenshot", json!({}), Some("a.jpg"))),
+            ("run Pixel --save", call("run", json!({ "command": "--save" }), None)),
+            ("copy-to Pixel a b", call("copy_to", json!({ "from": "a", "to": "b" }), None)),
+            ("call Pixel --save a.jpg", None),
+            ("call Pixel key []", None),
+            ("copy-to Pixel a", None),
+            ("screenshot Pixel", None),
+            ("nothing", None),
+        ] {
+            let args: Vec<String> = line.split(' ').map(String::from).collect();
+            assert_eq!(Call::parse(&args).unwrap(), want, "{line}");
+        }
+        for bad in ["call Pixel screenshot --save", "call Pixel key {"] {
+            assert!(Call::parse(&bad.split(' ').map(String::from).collect::<Vec<_>>()).is_err(), "{bad}");
+        }
+        for (_, tool, takes) in SHORT {
+            let spec = wire::tools::catalog().find(|t| t.name == *tool).expect("a tool");
+            assert_eq!(serde_json::from_value::<Vec<String>>(spec.input["required"].clone()).unwrap(), *takes, "{tool}");
+        }
+    }
 
     #[test]
     fn an_image_result_is_saved_and_replaced_by_where_it_went() {

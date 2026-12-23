@@ -117,6 +117,14 @@ impl Devices {
         *self.ai.lock().unwrap() = sessions;
     }
 
+    /// Ends the commands AI clients run on the devices in use that `which` picks. Each on a
+    /// thread of its own: a phone may take a while to answer.
+    pub fn stop_programs(&self, which: impl Fn(&str) -> bool) {
+        for device in self.providers.iter().flat_map(|p| p.live()).filter(|d| which(&d.id)) {
+            crate::workspace::stop_programs(device.workspace.clone());
+        }
+    }
+
     /// `virtual_devices`: the simulators of this host, where it has Xcode.
     pub fn virtual_devices(&self, args: &serde_json::Value) -> Result<serde_json::Value, crate::mcp::gate::ToolError> {
         #[cfg(not(target_os = "android"))]
@@ -169,11 +177,25 @@ const MAX_REPORTED: usize = 64;
 /// A device that is plugged in and out by a test, and records what it is asked to do.
 #[cfg(test)]
 pub(crate) mod testing {
+    use std::sync::RwLock;
+
+    use serde_json::Value;
+
     use super::*;
+    use crate::mcp::gate::{Access, Gate, ToolError};
     use crate::platform::{Call, Forward};
+    use crate::tools::{Ctx, Output, Session, Shot};
+    use crate::workspace::Op;
 
     #[derive(Default)]
-    pub struct Calls(pub Mutex<Vec<Call>>);
+    pub struct Calls(pub Mutex<Vec<Call>>, pub Mutex<Vec<Op>>);
+
+    impl Workspace for Calls {
+        fn call(&self, op: Op) -> crate::workspace::Answer {
+            self.1.lock().unwrap().push(op);
+            Ok(Value::Null)
+        }
+    }
 
     impl Forward for Calls {
         fn forward(&self, call: Call) {
@@ -194,7 +216,7 @@ pub(crate) mod testing {
             let (_, received) = std::sync::mpsc::channel();
             *self.0.lock().unwrap() = Some(Arc::new(Proxied {
                 id: ID.into(), name: "Phone".into(), os: "android", access: "adb", displays: Vec::new(),
-                platform: calls.clone(), workspace: Arc::new(crate::workspace::Local::default()),
+                platform: calls.clone(), workspace: calls.clone(),
                 router: Router::spawn_device(received), tools: &["screenshot", "click", "app_open", "audit_read"],
                 caps: &[wire::caps::INPUT, wire::caps::DESK, wire::caps::TOUCH], screen: Arc::default(),
             }));
@@ -213,6 +235,37 @@ pub(crate) mod testing {
         }
         fn live(&self) -> Vec<Arc<Proxied>> { self.0.lock().unwrap().iter().cloned().collect() }
         fn thumbnail(&self, _: &str) -> Option<Vec<u8>> { None }
+    }
+
+    /// The tools of an AI session on one proxied device, through the gate as its session calls
+    /// them.
+    pub struct AiTools {
+        device: Arc<Proxied>,
+        session: Session,
+        gate: Gate,
+        shot: Mutex<Option<Shot>>,
+    }
+
+    impl AiTools {
+        pub fn on(devices: &Arc<Devices>, device: Arc<Proxied>) -> AiTools {
+            devices.ai_sessions(vec!["ai-test".into()]);
+            let client = Arc::new(crate::auth::ClientIdentity { device: "c1".into(), name: "Test".into() });
+            let audit = Arc::new(crate::audit::Audit::new(None));
+            let full = wire::types::Level::Full;
+            let access = Access { host: "host".into(), levels: [("host".to_string(), full), (device.id.clone(), full)].into(), ..Default::default() };
+            let gate = Gate::new(audit.clone(), client.clone(), "ai-test".into(), Arc::new(RwLock::new(access)));
+            let host = Session {
+                facts: Arc::default(), platform: None, client, session: "ai-test".into(), replies: Arc::default(), workspace: None,
+                tunnels: Arc::default(), admin: None, audit, terminals: None, devices: Some(devices.clone()),
+            };
+            AiTools { session: host.for_device(&device), device, gate, shot: Mutex::default() }
+        }
+
+        pub fn call(&self, name: &str, args: Value) -> Result<Output, ToolError> {
+            let ctx = Ctx { host: &self.session, shot: &self.shot };
+            let granted = self.gate.check(name, &args, &ctx.facts(), |n| self.device.tools.contains(&n))?;
+            crate::tools::function(name).expect("an offered tool")(&granted, &args, &ctx)
+        }
     }
 
     impl Devices {

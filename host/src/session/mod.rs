@@ -61,6 +61,8 @@ pub enum SessionEvent {
     DeskGranted { view: wire::types::View, display: Option<String>, clip_share: bool, activity: crate::signal::DeskActivity },
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
+    /// What AI clients may do here changed (`crate::mcp::gate::Access`).
+    AiAccess,
     FileManager { channel: ChannelId, text: Vec<u8> },
     /// A file transfer worker has output for the session.
     TransferReady,
@@ -107,6 +109,8 @@ pub enum SessionUpdate {
     DeskHeld(String),
     DeskRelease(String),
     Tools { id: String, terminal: bool, files: bool },
+    /// An AI client acts on this device's screen.
+    AiActing(String),
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.
@@ -166,6 +170,8 @@ pub trait Role: Send + 'static {
     fn clip_share(&mut self, _cx: &mut Cx, _on: bool) {}
     /// The computer changed whether it shares sound.
     fn sound(&mut self, _cx: &mut Cx, _on: bool) {}
+    /// What AI clients may do here changed.
+    fn ai_access_changed(&mut self, _cx: &mut Cx) {}
     /// An answer to an MCP request, to send.
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     #[cfg(desktop_host)]
@@ -533,6 +539,7 @@ impl<R: Role> Session<R> {
                 }
             }
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
+            SessionEvent::AiAccess => self.role.ai_access_changed(cx!(self, rtc)),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
             SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),

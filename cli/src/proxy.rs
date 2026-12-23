@@ -93,11 +93,13 @@ fn devices(list: &Value) -> Value {
                 if let Some(level) = d["ai"]["level"].as_str() {
                     c["level"] = json!(level);
                 }
-                if let Some(problem) = d["problem"].as_str() {
-                    c["problem"] = json!(problem);
+                for optional in ["problem", "link"] {
+                    if !d[optional].is_null() {
+                        c[optional] = d[optional].clone();
+                    }
                 }
-                let form = d["form"].as_str().unwrap_or("computer");
-                let missing: Vec<&str> = wire::tools::all().iter().filter(|t| t.for_form(form))
+                let (form, access) = (d["form"].as_str().unwrap_or("computer"), d["access"].as_str().unwrap_or("native"));
+                let missing: Vec<&str> = wire::tools::all().iter().filter(|t| t.is_for(form, access))
                     .map(|t| t.spec.name.as_str()).filter(|t| !carries(d, t)).collect();
                 if !missing.is_empty() {
                     c["missing_tools"] = json!(missing);
@@ -114,18 +116,37 @@ fn carries(d: &Value, name: &str) -> bool {
     d["tools"].as_array().is_none_or(|t| t.iter().any(|x| x == name))
 }
 
-/// The device `want` names, by its id or its name (any case) when no other device has it.
+/// The device `want` names, by its id, or by its name (any case) when no other device has it. A
+/// name stands for the physical device: of two entries the account linked to stand in for each
+/// other, it means the preferred one while that is online. An id always means that entry. Decided
+/// once for each call: a call sent to one entry is never sent again to the other.
 fn resolve<'a>(list: &'a Value, want: &str) -> Result<&'a Value, String> {
     let all = list.as_array().map(Vec::as_slice).unwrap_or_default();
     if let Some(d) = all.iter().find(|d| d["id"] == want) {
         return Ok(d);
     }
     let named: Vec<&Value> = all.iter().filter(|d| d["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(want))).collect();
+    let one = match named.as_slice() {
+        [one] => Some(*one),
+        [a, b] if a["link"]["device"] == b["id"] => Some(*a),
+        _ => None,
+    };
+    if let Some(one) = one.filter(|d| d["link"]["auto"] == true) {
+        if let Some(other) = all.iter().find(|d| d["id"] == one["link"]["device"]) {
+            let (preferred, spare) = if one["link"]["preferred"] == true { (one, other) } else { (other, one) };
+            return Ok(if preferred["online"] == true || spare["online"] != true { preferred } else { spare });
+        }
+    }
     match named.as_slice() {
         [one] => Ok(one),
         [] => Err(format!("no device {want}: the account has {}", all.iter().filter_map(|d| d["name"].as_str()).collect::<Vec<_>>().join(", "))),
         _ => Err(format!("several devices are called {want}: use its id")),
     }
+}
+
+/// The refusal of a call whose device `resolve` did not find.
+fn not_found(why: &str) -> Value {
+    link::error_result("not_found", why, "Call devices for their ids.")
 }
 
 fn refused(e: &anyhow::Error, status: u16) -> bool {
@@ -198,11 +219,16 @@ impl Hub {
             }
             Request::Quit(_) => unreachable!("quitting is the connection's to do"),
             Request::Release { device, reply } => {
-                let host = resolve(&self.list, &device).ok().and_then(|d| d["host"].as_str()).map(str::to_string);
-                if let Some((_, tx)) = host.and_then(|host| self.links.remove(&host)) {
-                    let _ = tx.send(LinkEvent::Leave);
-                }
-                let _ = reply.send(json!({ "released": device }));
+                let answer = match resolve(&self.list, &device) {
+                    Ok(d) => {
+                        if let Some((_, tx)) = d["host"].as_str().and_then(|host| self.links.remove(host)) {
+                            let _ = tx.send(LinkEvent::Leave);
+                        }
+                        json!({ "released": d["name"] })
+                    }
+                    Err(e) => not_found(&e),
+                };
+                let _ = reply.send(answer);
             }
             Request::Tunnel { device, port, local, reply } => {
                 let host = resolve(&self.list, &device).ok().and_then(|d| d["host"].as_str()).map(str::to_string);
@@ -219,7 +245,7 @@ impl Hub {
                 let d = match resolve(&self.list, &device) {
                     Ok(d) => d.clone(),
                     Err(e) => {
-                        let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result("not_found", &e, "Call devices for their ids.") }));
+                        let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": not_found(&e) }));
                         return;
                     }
                 };
@@ -236,7 +262,9 @@ impl Hub {
                 }
                 if d["online"] != true {
                     let (code, message, next) = link::refusal(Some(Reason::Offline), &name);
-                    let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result(code, &message, next) }));
+                    let other = self.list.as_array().into_iter().flatten().find(|o| o["id"] == d["link"]["device"] && o["online"] == true);
+                    let next = other.map_or(next.to_string(), |o| format!("{next} The same device is online as {}: look at its screen again before acting there.", o["id"].as_str().unwrap_or_default()));
+                    let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": link::error_result(code, &message, &next) }));
                     return;
                 }
                 if !self.links.contains_key(&host) {
@@ -647,6 +675,33 @@ mod tests {
         assert!(resolve(&list, "Laptop").unwrap_err().contains("Desk, Mac, mac"));
     }
 
+    /// The app's entry A is preferred to the ADB entry B of the same phone.
+    #[test]
+    fn a_name_means_the_linked_entry_that_can_be_used() {
+        for (names, auto, online, want, got) in [
+            (["Pixel", "Pixel"], true, [true, true], "Pixel", Some("A")),
+            (["Pixel", "Pixel"], true, [false, true], "Pixel", Some("B")),
+            (["Pixel", "Pixel"], true, [false, false], "Pixel", Some("A")),
+            (["Pixel", "Pixel 8"], true, [true, true], "pixel 8", Some("A")),
+            (["Pixel", "Pixel 8"], true, [false, true], "pixel", Some("B")),
+            (["Pixel", "Pixel 8"], false, [false, true], "pixel", Some("A")),
+            (["Pixel", "Pixel"], false, [false, true], "Pixel", None),
+            (["Pixel", "Pixel"], true, [false, true], "A", Some("A")),
+        ] {
+            let entry = |i: usize| {
+                let (id, other) = [("A", "B"), ("B", "A")][i];
+                json!({ "id": id, "name": (names[i]), "online": (online[i]), "link": { "device": other, "preferred": (i == 0), "auto": auto } })
+            };
+            // In either order in the list.
+            for list in [json!([entry(0), entry(1)]), json!([entry(1), entry(0)])] {
+                assert_eq!(resolve(&list, want).ok().and_then(|d| d["id"].as_str()), got, "{want} of {list}");
+            }
+        }
+        // The other entry is not one this client may use: only its own is known.
+        let alone = json!([{ "id": "B", "name": "Pixel", "online": true, "link": { "device": "A", "preferred": false, "auto": true } }]);
+        assert_eq!(resolve(&alone, "Pixel").unwrap()["id"], "B");
+    }
+
     #[test]
     fn the_proxy_stamps_calls_and_releases_each_caller() {
         let (tx, rx) = channel();
@@ -716,10 +771,13 @@ mod tests {
         assert_eq!((c[1]["ai"].as_str(), c[1]["this_device"].as_bool(), c[1].get("level")), (Some("off"), Some(false), None));
         assert!(c[0].get("missing_tools").is_none() && c[1].get("missing_tools").is_none(), "all there, or not said");
         assert_eq!(c[2]["missing_tools"], json!(["ui_tree"]));
-        // A phone is not missing a computer's tools, nor a computer a phone's.
-        let phone_tools: Vec<&str> = wire::tools::all().iter().filter(|t| t.for_form("phone") && t.spec.name != "logs").map(|t| t.spec.name.as_str()).collect();
-        let phones = devices(&json!([{ "id": "P1", "name": "Pixel", "form": "phone", "online": true, "tools": phone_tools }]));
-        assert_eq!(phones[0]["missing_tools"], json!(["logs"]));
+        // A phone is not missing a computer's tools, nor a computer a phone's; only a phone that
+        // runs a host itself could keep an audit record.
+        for (access, missing) in [("adb", json!(["logs"])), ("native", json!(["audit_read", "logs"]))] {
+            let tools: Vec<&str> = wire::tools::all().iter().filter(|t| t.is_for("phone", access) && !["audit_read", "logs"].contains(&t.spec.name.as_str())).map(|t| t.spec.name.as_str()).collect();
+            let phones = devices(&json!([{ "id": "P1", "name": "Pixel", "form": "phone", "access": access, "online": true, "tools": tools }]));
+            assert_eq!(phones[0]["missing_tools"], missing, "{access}");
+        }
         // (computer, tool) -> carried out, as far as this end knows
         for (d, tool, want) in [(0, "ui_tree", true), (2, "ui_tree", false), (2, "run", true), (1, "ui_tree", true)] {
             assert_eq!(carries(&list[d], tool), want, "{} {tool}", list[d]["name"]);

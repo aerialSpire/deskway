@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Level, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
+use super::types::{AiAction, AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Level, LinkUse, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
 use super::wire_enum;
 
 wire_enum! {
@@ -30,6 +30,8 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "ai_resume" ai_resume: Option<String>,
             "ai_levels" ai_levels: BTreeMap<String, Level>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "ai_input" ai_input: Vec<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "terminals" terminals: Option<Vec<TerminalStatus>>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +81,9 @@ wire_enum! {
         "relay-rtts" => RelayRtts { "probe" probe: String, "rtts" rtts: HashMap<String, u32> },
         "auditreq" => AuditRequest { "probe" probe: String, "query" query: serde_json::Value },
         "audit" => Audit { "probe" probe: String, "page" page: serde_json::Value },
+        "ai-control" => AiControl { "session" session: String, "action" action: AiAction },
+        "linked-use" => LinkedUse { "device" device: String, "use" usage: LinkUse },
+        "release" => Release { "device" device: String, "by" by: String },
         "challenge" => Challenge {
             "session" session: String,
             #[serde(default, skip_serializing_if = "Option::is_none")]

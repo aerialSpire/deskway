@@ -1,11 +1,12 @@
 //! `screenshot` and `wait_for`, and the pointer and keys in a screenshot's coordinates:
-//! `click`, `move`, `drag`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this caller took;
+//! `click`, `move`, `drag`, `gesture`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this caller took;
 //! they become a display and a place on it (0..1 each way), which is what the computer's input
 //! takes (`Platform`, the AI client's hand: `platform::local`).
 
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use wire::types::TouchPoint;
 
 use crate::tools::{Ctx, Output, Shot};
 use crate::mcp::gate::{Granted, ToolError};
@@ -177,6 +178,42 @@ pub fn drag(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     done("dragged")
 }
 
+/// How many fingers and places a gesture may have, and how often its fingers move.
+const FINGERS: usize = 10;
+const PLACES: usize = 100;
+const STEP: Duration = Duration::from_millis(16);
+
+/// Several fingers at once, each along its own path in the same time.
+pub fn gesture(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+    let paths = args["fingers"].as_array().filter(|f| (1..=FINGERS).contains(&f.len())).ok_or_else(|| ToolError::new("invalid_args", format!("fingers is 1 to {FINGERS} paths"), "Pass one list of [x, y] places for each finger."))?;
+    // Every place is checked before a finger goes down.
+    let paths = paths.iter().map(|path| {
+        let places = path.as_array().filter(|p| (1..=PLACES).contains(&p.len())).ok_or_else(|| ToolError::new("invalid_args", format!("a finger's path is 1 to {PLACES} places"), "Pass each place as [x, y]."))?;
+        places.iter().map(|at| place(ctx, &at[0], &at[1]).map(|(_, x, y)| (x, y))).collect::<Result<Vec<_>, _>>()
+    }).collect::<Result<Vec<_>, _>>()?;
+    let steps = Duration::from_millis(args["duration_ms"].as_u64().unwrap_or(400).min(10_000)).as_millis() as u32 / STEP.as_millis() as u32;
+    for step in 0..=steps {
+        let t = if steps == 0 { 1.0 } else { step as f64 / steps as f64 };
+        let points = paths.iter().enumerate().map(|(i, path)| {
+            let (x, y) = along(path, t);
+            TouchPoint { id: i as u8, x, y }
+        }).collect();
+        ctx.platform().touch(&ctx.session, points);
+        std::thread::sleep(STEP);
+    }
+    ctx.platform().touch(&ctx.session, Vec::new());
+    carried_out(ctx)?;
+    done("gestured")
+}
+
+/// Where on `path` a finger is after `t` (0 to 1) of the gesture, its places at even times.
+fn along(path: &[(f64, f64)], t: f64) -> (f64, f64) {
+    let at = t * (path.len() - 1) as f64;
+    let (from, part) = (at as usize, at.fract());
+    let (a, b) = (path[from], path[(from + 1).min(path.len() - 1)]);
+    (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part)
+}
+
 pub fn scroll(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     point(ctx, &args["x"], &args["y"])?;
     // The computer's input takes a browser's wheel deltas: about 100 a notch.
@@ -297,6 +334,15 @@ mod tests {
             }
             assert_eq!(w.met(at(now)), want, "case {i}");
         }
+    }
+
+    #[test]
+    fn a_finger_reaches_its_places_at_even_times() {
+        let path = [(0.0, 0.0), (0.4, 0.0), (0.4, 1.0)];
+        for (t, want) in [(0.0, (0.0, 0.0)), (0.25, (0.2, 0.0)), (0.5, (0.4, 0.0)), (0.75, (0.4, 0.5)), (1.0, (0.4, 1.0))] {
+            assert_eq!(along(&path, t), want, "at {t}");
+        }
+        assert_eq!(along(&path[..1], 0.5), (0.0, 0.0), "a finger that stays");
     }
 
     #[test]

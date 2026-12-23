@@ -127,6 +127,9 @@ wire_struct! {
         /// Unix seconds: since when it holds the computer.
         #[serde(skip_serializing_if = "Option::is_none")]
         "since" since: Option<u64>,
+        /// An AI session a person paused.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "paused" paused: Option<bool>,
     }
 }
 
@@ -328,6 +331,16 @@ impl Level {
         };
         if rank(self) < rank(other) { self } else { other }
     }
+}
+
+wire_values! {
+    /// What a browser of the account does to one AI session.
+    pub enum AiAction { "pause" => Pause, "resume" => Resume, "end" => End }
+}
+
+wire_values! {
+    /// How a device is used through the other entry of its link (docs/devices.md, Linking).
+    pub enum LinkUse { "free" => Free, "ai" => Ai, "held" => Held }
 }
 
 wire_values! {

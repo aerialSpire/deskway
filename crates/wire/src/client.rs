@@ -47,6 +47,7 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "probe" probe: Option<String>,
         },
+        "ai-control" => AiControl { "device" device: String, "session" session: String, "action" action: crate::types::AiAction },
         "audit" => Audit {
             "device" device: String,
             "page" page: Value,

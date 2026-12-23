@@ -32,21 +32,25 @@ pub struct Tool {
     pub devices: Option<Kind>,
 }
 
-/// Computers, or phones, tablets, emulators and simulators.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Computers,
+    /// Phones, tablets, emulators and simulators.
     Phones,
+    /// Devices that run a Deskway host themselves: computers, and phones with its app.
+    Hosts,
 }
 
 impl Tool {
-    /// Whether a device of this form (`computer`, `phone`, ...) is meant to have the tool.
-    pub fn for_form(&self, form: &str) -> bool {
+    /// Whether a device of this form (`computer`, `phone`, ...), provided this way (`native`,
+    /// `adb`, ...), is meant to have the tool.
+    pub fn is_for(&self, form: &str, access: &str) -> bool {
         match self.devices {
             None => true,
             Some(Kind::Computers) => form == "computer",
             Some(Kind::Phones) => form != "computer",
+            Some(Kind::Hosts) => access == "native",
         }
     }
 }

@@ -2,7 +2,7 @@
   "version": 1,
   "notes": [
     "The tools an AI client can call on a Deskway device (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, its host implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any host.",
-    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. level: the least of a device's AI levels that allows the tool (view, basic or full; docs/devices.md). devices: computers or phones (phones, tablets, emulators, simulators) when only those have the tool; absent: both. needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
+    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. level: the least of a device's AI levels that allows the tool (view, basic or full; docs/devices.md). devices: computers, phones (phones, tablets, emulators, simulators) or hosts (whatever runs a Deskway host itself) when only those have the tool; absent: all. needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
     "client_tools: tools carried out by the Deskway client. local_only: the MCP tool requires access to the Deskway client's own machine and is available only over stdio. annotations: MCP hints about tool behavior."
   ],
   "tools": [
@@ -22,7 +22,7 @@
     {
       "name": "audit_read",
       "annotations": {"title": "Read audit log", "readOnlyHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": false,
       "level": "view",
@@ -229,6 +229,41 @@
       }
     },
     {
+      "name": "gesture",
+      "annotations": {"title": "Multi-finger gesture", "destructiveHint": true},
+      "devices": "phones",
+      "screen": "act",
+      "needs_user": false,
+      "level": "basic",
+      "description": "Moves one or more fingers at once over the latest screenshot, such as a pinch, a rotation or a two-finger swipe: every finger goes down at its first place, follows its path together with the others, and lifts at its last. For one finger, click, drag and scroll are simpler. On screen_changed, take a new screenshot and decide again.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "fingers": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Each finger's path: its places as [x, y] pixels of the latest screenshot, 1 to 100 of them, reached at even times. At most 10 fingers."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "description": "How long the whole gesture takes (default 400, at most 10000)."
+          }
+        },
+        "required": [
+          "fingers"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "scroll",
       "annotations": {"title": "Scroll", "destructiveHint": true},
       "screen": "act",
@@ -340,7 +375,7 @@
     {
       "name": "proc_start",
       "annotations": {"title": "Start terminal", "destructiveHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -375,7 +410,7 @@
     {
       "name": "proc_write",
       "annotations": {"title": "Send terminal input", "destructiveHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -408,7 +443,7 @@
     {
       "name": "proc_read",
       "annotations": {"title": "Read program output", "readOnlyHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -438,7 +473,7 @@
     {
       "name": "proc_kill",
       "annotations": {"title": "Stop program", "destructiveHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -460,7 +495,7 @@
     {
       "name": "proc_list",
       "annotations": {"title": "List programs", "readOnlyHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -474,7 +509,7 @@
     {
       "name": "terminal_list",
       "annotations": {"title": "List Deskway terminals", "readOnlyHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -488,7 +523,7 @@
     {
       "name": "terminal_read",
       "annotations": {"title": "Read Deskway terminal", "readOnlyHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -523,7 +558,7 @@
     {
       "name": "terminal_write",
       "annotations": {"title": "Type into Deskway terminal", "destructiveHint": true},
-      "devices": "computers",
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
       "level": "full",
@@ -755,7 +790,7 @@
       "annotations": {"title": "Write clipboard", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "level": "basic",
+      "level": "full",
       "description": "Puts text on the device's clipboard. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
@@ -774,7 +809,7 @@
     {
       "name": "tunnel",
       "annotations": {"title": "Open tunnel", "destructiveHint": false},
-      "devices": "computers",
+      "devices": "hosts",
       "local_only": true,
       "screen": "none",
       "needs_user": false,
@@ -877,7 +912,7 @@
       "screen": "act",
       "needs_user": true,
       "level": "basic",
-      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. Its window may take a moment: wait_for, then screenshot. This action can change what other AI clients see.",
+      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. At the basic level only apps by name and http or https addresses, without args: a path or args need full. Its window may take a moment: wait_for, then screenshot. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -932,7 +967,7 @@
       "screen": "act",
       "needs_user": false,
       "level": "full",
-      "description": "Installs or updates an app on a phone, tablet, emulator or simulator from a file on the computer that provides it (an .apk for Android; an .app or .ipa for iOS): copy the file there first with copy_to to that computer. Says the app's id.",
+      "description": "Installs or updates an app on a phone, tablet, emulator or simulator from a file on the computer that provides it (an .apk for Android; an .app or .ipa for iOS): copy the file there first with copy_to to that computer. Needs the full level on that computer too, whose file it reads. Says the app's id.",
       "input": {
         "type": "object",
         "properties": {
@@ -1159,7 +1194,7 @@
         "title": "List devices",
         "readOnlyHint": true
       },
-      "description": "The devices of the account: computers, and phones, tablets, emulators and simulators that a computer reaches for it. For each: id (pass it as device), name, host (the computer that provides it; its own id for a computer), os, form (computer, phone, tablet, emulator or simulator), access (native, adb or wda), whether online and why not (problem), whether AI may control it (off, on, or stopped at its computer) and at which level (view: screen and reading UI; basic: adds input, gestures and starting apps; full: everything), the AI sessions using its host (in_use_by, with their names and start times), whether it is the device you yourself run on (this_device: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools; calling one says unsupported). Names can repeat: then use the id.",
+      "description": "The devices of the account: computers, and phones, tablets, emulators and simulators that a computer reaches for it. For each: id (pass it as device), name, host (the computer that provides it; its own id for a computer), os, form (computer, phone, tablet, emulator or simulator), access (native, adb or wda), whether online and why not (problem), whether AI may control it (off, on, or stopped at its computer) and at which level (view: screen and reading UI; basic: adds input, gestures and starting apps; full: everything), the AI sessions using its host (in_use_by, with their names and start times), whether it is the device you yourself run on (this_device: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools; calling one says unsupported). link: the account's other entry for the same physical device, such as a phone's own app and its ADB entry. Names can repeat: then use the id. A name of two entries linked with auto means the preferred one while it is online, the other one otherwise; an id always means that entry. After a switch of entries take a new screenshot: positions and elements do not carry over.",
       "input": {
         "type": "object",
         "properties": {},

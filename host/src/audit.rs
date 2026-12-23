@@ -25,6 +25,10 @@ pub struct Record<'a> {
     #[serde(rename = "device")]
     pub credential: &'a str,
     pub session: &'a str,
+    /// The call's number in its session: its start and its end have the same. None in records
+    /// from before calls had numbers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<u64>,
     /// The device the call was for (the host's own id, or one it proxies; empty for the host's
     /// own) and how the host reached it (`native`, `adb`, `wda`).
     pub target: &'a str,
@@ -102,7 +106,7 @@ pub struct Call {
 }
 
 /// One page of calls, and what it is out of: how many calls fit the query, and every AI
-/// client and tool in the whole record, to choose from.
+/// client and tool in the record of the device asked for, to choose from.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Page {
     pub calls: Vec<Call>,
@@ -119,6 +123,7 @@ struct Line {
     #[serde(rename = "device")]
     credential: String,
     session: String,
+    call: Option<u64>,
     /// Absent in records from before devices: those were all the host's own.
     #[serde(default)]
     target: String,
@@ -145,11 +150,13 @@ impl Audit {
             }
             None => String::new(),
         };
-        let mut open: HashMap<(String, String), VecDeque<Call>> = HashMap::new();
+        // A call's start waits for its end by its session, number and tool: records without
+        // numbers join in order.
+        let mut open: HashMap<(String, Option<u64>, String), VecDeque<Call>> = HashMap::new();
         let mut all = Vec::new();
         for r in text.lines().filter_map(|l| serde_json::from_str::<Line>(l).ok()) {
             let target = if r.target.is_empty() { host.to_string() } else { r.target };
-            let key = (r.session.clone(), r.tool.clone());
+            let key = (r.session.clone(), r.call, r.tool.clone());
             if r.what == "start" {
                 open.entry(key).or_default().push_back(Call { at: r.at, client: r.client, credential: r.credential, session: r.session, target, access: r.access, tool: r.tool, args: r.detail, result: "running".into(), detail: String::new(), ms: None });
                 continue;
@@ -160,6 +167,8 @@ impl Audit {
             }
         }
         all.extend(open.into_values().flatten());
+        // One device's record says nothing of another, its clients and tools included.
+        all.retain(|c| q.target.as_deref().is_none_or(|t| c.target == t));
         // Newest first; of calls in the same second, the later one first.
         all.reverse();
         all.sort_by(|a, b| b.at.cmp(&a.at));
@@ -170,7 +179,6 @@ impl Audit {
                 && q.until.is_none_or(|u| c.at <= u)
                 && q.tool.as_deref().is_none_or(|t| c.tool == t)
                 && q.client.as_deref().is_none_or(|x| c.client.eq_ignore_ascii_case(x))
-                && q.target.as_deref().is_none_or(|t| c.target == t)
                 && (!q.failed || (c.result != "ok" && c.result != "running"))
         };
         let total = all.iter().filter(fits).count();
@@ -198,7 +206,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = Audit::new(Some(dir.clone()));
-        let r = Record { at: 1, client: "Claude Code", credential: "c1", session: "s1", target: "h1", access: "native", tool: "run", what: "start", detail: short(&"x".repeat(300), 200), ms: None };
+        let r = Record { at: 1, client: "Claude Code", credential: "c1", session: "s1", call: Some(1), target: "h1", access: "native", tool: "run", what: "start", detail: short(&"x".repeat(300), 200), ms: None };
         a.write(&r);
         a.write(&Record { what: "ok", ms: Some(5), ..r.clone() });
         let text = std::fs::read_to_string(dir.join("audit.jsonl")).unwrap();
@@ -255,7 +263,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let a = Audit::new(Some(dir.clone()));
         std::fs::write(dir.join("audit.jsonl"), "{\"at\":1,\"client\":\"Claude\",\"device\":\"c1\",\"session\":\"s1\",\"tool\":\"run\",\"what\":\"start\",\"detail\":\"\"}\n").unwrap();
-        let phone = Record { at: 2, client: "Claude", credential: "c1", session: "s1", target: "p1", access: "adb", tool: "click", what: "start", detail: String::new(), ms: None };
+        let phone = Record { at: 2, client: "Claude", credential: "c1", session: "s1", call: Some(1), target: "p1", access: "adb", tool: "click", what: "start", detail: String::new(), ms: None };
         a.write(&phone);
         a.write(&Record { what: "ok", ms: Some(3), ..phone.clone() });
         let all = a.calls(&Query { limit: 10, ..Query::default() }, "h0");
@@ -263,6 +271,16 @@ mod tests {
         assert_eq!(seen, [("p1", "adb", "c1"), ("h0", "native", "c1")]);
         let one = a.calls(&Query { limit: 10, target: Some("p1".into()), ..Query::default() }, "h0");
         assert_eq!((one.total, one.calls[0].tool.as_str()), (1, "click"));
+        assert_eq!((one.clients.len(), one.tools.as_slice()), (1, ["click".to_string()].as_slice()), "nothing of the host's own record");
+        // The same tool on two devices at once: each end joins its own start.
+        let run = |call, target| Record { call: Some(call), target, access: "adb", tool: "run", at: 3, ..phone.clone() };
+        for (call, target, what) in [(2, "h0", "start"), (3, "p1", "start"), (3, "p1", "failed"), (2, "h0", "ok")] {
+            a.write(&Record { what, ..run(call, target) });
+        }
+        for (target, result) in [("h0", "ok"), ("p1", "failed")] {
+            let page = a.calls(&Query { limit: 1, target: Some(target.into()), ..Query::default() }, "h0");
+            assert_eq!((page.calls[0].tool.as_str(), page.calls[0].result.as_str()), ("run", result), "{target}");
+        }
         let json = serde_json::to_value(&one.calls[0]).unwrap();
         assert_eq!((json["device"].as_str(), json["target"].as_str()), (Some("c1"), Some("p1")), "the credential keeps its name on the wire");
     }

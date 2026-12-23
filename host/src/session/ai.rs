@@ -9,6 +9,7 @@
 use std::collections::HashSet;
 use std::net::TcpStream;
 use std::sync::mpsc::Sender;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -16,7 +17,7 @@ use str0m::channel::{ChannelData, ChannelId};
 use str0m::Event;
 
 use super::{Cx, Role, SessionEvent};
-use crate::tools::tunnel::{self, Allowed};
+use crate::tools::tunnel::{self, Tunnels};
 use peer::outbox::Outbox;
 use peer::pipe::{PipeEvent, Pipes};
 use peer::state::{End, Signal};
@@ -73,7 +74,7 @@ pub struct Ai {
     usage: Use,
     idle: Duration,
     /// The ports the client may reach, and its connections to them.
-    allowed: Allowed,
+    tunnels: Arc<Tunnels>,
     pipes: Pipes,
     /// This session's own queue, where its connections' bytes arrive.
     own: Sender<SessionEvent>,
@@ -82,13 +83,13 @@ pub struct Ai {
 }
 
 impl Ai {
-    pub fn new(requests: crate::mcp::Requests, idle: Duration, allowed: Allowed, own: Sender<SessionEvent>) -> Ai {
-        Ai { ai: None, joiner: Joiner::default(), requests, usage: Use::new(Instant::now()), idle, allowed, pipes: Pipes::default(), own, outbox: Outbox::default() }
+    pub fn new(requests: crate::mcp::Requests, idle: Duration, tunnels: Arc<Tunnels>, own: Sender<SessionEvent>) -> Ai {
+        Ai { ai: None, joiner: Joiner::default(), requests, usage: Use::new(Instant::now()), idle, tunnels, pipes: Pipes::default(), own, outbox: Outbox::default() }
     }
 
     /// A tunnel's channel: joined to a new connection to its port, if the client may reach it.
     fn tunnel(&mut self, cx: &mut Cx, id: ChannelId, port: u16) {
-        let allowed = self.allowed.lock().unwrap().contains(&port);
+        let allowed = self.tunnels.allows(port);
         let joined = allowed && TcpStream::connect_timeout(&tunnel::place(port), Duration::from_secs(2)).ok().is_some_and(|s| self.pipes.add(id, s, self.own.clone()).is_ok());
         if !joined {
             cx.log(format_args!("tunnel to port {port}: not allowed or nothing listens"));
@@ -151,6 +152,13 @@ impl Role for Ai {
             Err(e) => cx.log(format_args!("ai channel: a message dropped ({e:?})")),
         }
         false
+    }
+
+    fn ai_access_changed(&mut self, cx: &mut Cx) {
+        if !self.tunnels.open() {
+            self.tunnels.close();
+            self.pipes.end_all(cx.rtc);
+        }
     }
 
     fn mcp_reply(&mut self, cx: &mut Cx, text: String) {
@@ -248,7 +256,7 @@ mod tests {
     #[test]
     fn an_ai_session_ends_after_its_idle_time() {
         for (idle, want) in [(Duration::from_millis(300), Some("idle")), (Duration::from_secs(60), None)] {
-            let ai = Ai::new(crate::mcp::Requests::unused(), idle, Allowed::default(), std::sync::mpsc::channel().0);
+            let ai = Ai::new(crate::mcp::Requests::unused(), idle, Arc::default(), std::sync::mpsc::channel().0);
             assert_eq!(super::super::tests::ended_by(ai, &["control", "ai"], Duration::from_secs(4)).as_deref(), want, "idle {idle:?}");
         }
     }

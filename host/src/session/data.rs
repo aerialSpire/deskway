@@ -181,7 +181,7 @@ impl Data {
         let (unlock, audit, device) = (live.unlock.clone(), live.audit.clone(), self.lease.credential().unwrap_or_default());
         live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
             let started = Instant::now();
-            let write_audit = |what, ms| audit.write(&crate::audit::Record {
+            let write_audit = |what, ms| audit.write(&crate::audit::Record { call: None,
                 at: crate::auth::unix_now(), client: &lease.name(), credential: &device,
                 // The host's own: read back under its id.
                 session: lease.id(), target: "", access: "native", tool: "workspace_unlock", what, detail: String::new(), ms,
