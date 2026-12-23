@@ -164,20 +164,22 @@ Diferencias con un equipo o un teléfono Android:
 
 ## La aplicación Deskway para Android
 
-Con la aplicación, un teléfono con Android 11 o posterior es un host por sí mismo, sin root, sin ADB y sin un equipo. La aplicación está en inglés y chino.
+Con la aplicación, un teléfono con Android 11 o posterior es un host por sí mismo, sin root, sin ADB y sin un equipo.
 
 1. Descarga `Deskway-android-unsigned.apk` de [Releases](https://github.com/aerialSpire/deskway/releases) y fírmalo con tu propia clave ([instrucciones](../../android/README.md#sign-a-release)). Android solo instala aplicaciones firmadas. Conserva la clave: las actualizaciones necesitan la misma.
 2. Instala el APK firmado en el teléfono y abre la aplicación.
 3. Inicia sesión en tu servidor de Deskway con el nombre y la contraseña de la cuenta.
-4. Activa **Remote access** y permite lo que necesites:
+4. Activa **Acceso remoto** y permite lo que necesites:
 
 | En la aplicación | Permiso de Android | Para qué sirve |
 |---|---|---|
 | **Control** | Servicio de accesibilidad de Deskway | entrada desde navegadores y clientes de IA, capturas de pantalla, leer los elementos, abrir aplicaciones |
-| **Live view** | Grabación de pantalla. Android pregunta cada vez que empieza | la imagen en directo en el navegador |
-| **Notifications** | Acceso a las notificaciones | ver las notificaciones y responderlas |
+| **Imagen en directo** | Grabación de pantalla. Android pregunta cada vez que empieza | la imagen en directo en el navegador |
+| **Notificaciones** | Acceso a las notificaciones | ver las notificaciones y responderlas |
 
-Un navegador muestra la pantalla mientras **Live view** esté permitido y puede enviar entrada mientras **Control** esté activado.
+Un navegador muestra la pantalla mientras **Imagen en directo** esté permitido y puede enviar entrada mientras **Control** esté activado.
+
+Si la aplicación estaba en ejecución con el acceso remoto activado, vuelve a conectarse sola después de reiniciar el teléfono, en cuanto lo desbloqueas una vez. Solo tienes que volver a permitir **Imagen en directo**.
 
 Android no permite a una aplicación hacer lo siguiente, así que la aplicación Deskway tampoco puede:
 
@@ -185,7 +187,7 @@ Android no permite a una aplicación hacer lo siguiente, así que la aplicación
 - Mostrar la pantalla de bloqueo ni las pantallas que una aplicación protege. En el navegador se ven negras y la captura de pantalla de la IA se rechaza.
 - Pulsar cualquier tecla en otra aplicación. Funcionan el texto, las teclas de edición y las del propio teléfono. Con las demás, la herramienta de IA devuelve un error. Android 13 y posteriores admiten más teclas.
 
-El terminal, los comandos y los archivos funcionan solo en las carpetas de la aplicación. Para darle un archivo del teléfono, pulsa **Add** en **Files** dentro de la aplicación y elígelo. Se copia en la carpeta de descargas que hay ahí.
+El terminal, los comandos y los archivos funcionan solo en las carpetas de la aplicación. Para darle un archivo del teléfono, pulsa **Agregar** en **Archivos** dentro de la aplicación y elígelo. Se copia en la carpeta de descargas que hay ahí.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 

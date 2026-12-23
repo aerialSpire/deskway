@@ -164,20 +164,22 @@ Unterschiede zu einem Computer oder Android-Smartphone:
 
 ## Die Deskway-App für Android
 
-Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB oder Computer. Ihre Oberfläche ist auf Englisch und Chinesisch.
+Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB oder Computer.
 
 1. Laden Sie `Deskway-android-unsigned.apk` unter [Releases](https://github.com/aerialSpire/deskway/releases) herunter und signieren Sie die Datei mit Ihrem eigenen Schlüssel ([Anleitung](../../android/README.md#sign-a-release)). Android installiert nur signierte Apps. Bewahren Sie den Schlüssel auf, denn Updates brauchen denselben.
 2. Installieren Sie die signierte APK auf dem Smartphone und öffnen Sie die App.
 3. Melden Sie sich mit Kontoname und Passwort bei Ihrem Deskway-Server an.
-4. Schalten Sie **Remote access** ein und erlauben Sie, was Sie brauchen:
+4. Schalten Sie **Fernzugriff** ein und erlauben Sie, was Sie brauchen:
 
 | In der App | Android-Berechtigung | Wofür |
 |---|---|---|
-| **Control** | Bedienungshilfe von Deskway | Eingaben aus Browsern und von KI-Clients, Screenshots, Auslesen der Elemente, Öffnen von Apps |
-| **Live view** | Bildschirmaufnahme. Android fragt bei jedem Start | das Livebild im Browser |
-| **Notifications** | Zugriff auf Benachrichtigungen | Benachrichtigungen auflisten und beantworten |
+| **Steuerung** | Bedienungshilfe von Deskway | Eingaben aus Browsern und von KI-Clients, Screenshots, Auslesen der Elemente, Öffnen von Apps |
+| **Livebild** | Bildschirmaufnahme. Android fragt bei jedem Start | das Livebild im Browser |
+| **Benachrichtigungen** | Zugriff auf Benachrichtigungen | Benachrichtigungen auflisten und beantworten |
 
-Ein Browser zeigt den Bildschirm, solange **Live view** erlaubt ist, und kann Eingaben machen, solange **Control** eingeschaltet ist.
+Ein Browser zeigt den Bildschirm, solange **Livebild** erlaubt ist, und kann Eingaben machen, solange **Steuerung** eingeschaltet ist.
+
+Nach einem Neustart des Smartphones ist die App wieder online, sobald Sie es einmal entsperrt haben, wenn sie vorher mit eingeschaltetem Fernzugriff lief. Nur **Livebild** müssen Sie erneut erlauben.
 
 Android erlaubt einer App Folgendes nicht, deshalb kann die Deskway-App es auch nicht:
 
@@ -185,7 +187,7 @@ Android erlaubt einer App Folgendes nicht, deshalb kann die Deskway-App es auch 
 - Den Sperrbildschirm und Bildschirme zeigen, die eine App schützt. Im Browser sind sie schwarz, und ein Screenshot der KI wird abgelehnt.
 - Jede Taste in einer anderen App drücken. Text, Bearbeitungstasten und die Tasten des Smartphones funktionieren. Bei anderen Tasten meldet das KI-Tool einen Fehler. Ab Android 13 funktionieren mehr Tasten.
 
-Terminal, Befehle und Dateien arbeiten nur in den Ordnern der App. Um ihr eine Datei des Smartphones zu geben, tippen Sie in der App unter **Files** auf **Add** und wählen sie aus. Sie wird in den Download-Ordner darin kopiert.
+Terminal, Befehle und Dateien arbeiten nur in den Ordnern der App. Um ihr eine Datei des Smartphones zu geben, tippen Sie in der App unter **Dateien** auf **Hinzufügen** und wählen sie aus. Sie wird in den Download-Ordner darin kopiert.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 

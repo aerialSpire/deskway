@@ -164,20 +164,22 @@ Diferenças em relação a um computador ou a um celular Android:
 
 ## O app Deskway para Android
 
-Com o app, um celular com Android 11 ou posterior é um host por si só, sem root, sem ADB e sem computador. O app está em inglês e chinês.
+Com o app, um celular com Android 11 ou posterior é um host por si só, sem root, sem ADB e sem computador.
 
 1. Baixe `Deskway-android-unsigned.apk` em [Releases](https://github.com/aerialSpire/deskway/releases) e assine-o com a sua própria chave ([instruções](../../android/README.md#sign-a-release)). O Android só instala apps assinados. Guarde a chave: as atualizações precisam da mesma.
 2. Instale o APK assinado no celular e abra o app.
 3. Entre no seu servidor Deskway com o nome e a senha da conta.
-4. Ative **Remote access** e permita o que você precisa:
+4. Ative **Acesso remoto** e permita o que você precisa:
 
 | No app | Permissão do Android | Para que serve |
 |---|---|---|
-| **Control** | Serviço de acessibilidade do Deskway | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
-| **Live view** | Gravação de tela. O Android pergunta a cada início | a imagem ao vivo no navegador |
-| **Notifications** | Acesso às notificações | listar as notificações e respondê-las |
+| **Controle** | Serviço de acessibilidade do Deskway | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
+| **Imagem ao vivo** | Gravação de tela. O Android pergunta a cada início | a imagem ao vivo no navegador |
+| **Notificações** | Acesso às notificações | listar as notificações e respondê-las |
 
-Um navegador mostra a tela enquanto **Live view** está permitido e aceita entrada enquanto **Control** está ativado.
+Um navegador mostra a tela enquanto **Imagem ao vivo** está permitido e aceita entrada enquanto **Controle** está ativado.
+
+Se o app estava em execução com o acesso remoto ativado, ele volta a ficar online sozinho depois que o celular é reiniciado e desbloqueado uma vez. Só é preciso permitir **Imagem ao vivo** de novo.
 
 O Android não permite que um app faça o seguinte, então o app Deskway também não pode:
 
@@ -185,7 +187,7 @@ O Android não permite que um app faça o seguinte, então o app Deskway também
 - Mostrar a tela de bloqueio e as telas que um app protege. Elas ficam pretas no navegador, e a captura de tela da IA é recusada.
 - Pressionar qualquer tecla em outro app. Texto, teclas de edição e as teclas do próprio celular funcionam. Para as demais, a ferramenta de IA retorna um erro. O Android 13 e posteriores aceitam mais teclas.
 
-O terminal, os comandos e os arquivos funcionam só nas pastas do app. Para dar a ele um arquivo do celular, toque em **Add** na seção **Files** do app e escolha o arquivo. Ele é copiado para a pasta de downloads que fica ali.
+O terminal, os comandos e os arquivos funcionam só nas pastas do app. Para dar a ele um arquivo do celular, toque em **Adicionar** na seção **Arquivos** do app e escolha o arquivo. Ele é copiado para a pasta de downloads que fica ali.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 
