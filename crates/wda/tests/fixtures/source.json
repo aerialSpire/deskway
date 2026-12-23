@@ -1,0 +1,99 @@
+{
+  "type": "Application",
+  "rawIdentifier": null,
+  "name": "Settings",
+  "value": null,
+  "label": "Settings",
+  "rect": {"x": 0, "y": 0, "width": 390, "height": 844},
+  "customActions": null,
+  "frame": "{{0, 0}, {390, 844}}",
+  "isEnabled": "1",
+  "isVisible": "1",
+  "isAccessible": "0",
+  "isFocused": "0",
+  "traits": "",
+  "children": [
+    {
+      "type": "Window",
+      "rawIdentifier": null,
+      "name": null,
+      "value": null,
+      "label": null,
+      "rect": {"x": 0, "y": 0, "width": 390, "height": 844},
+      "frame": "{{0, 0}, {390, 844}}",
+      "isEnabled": "1",
+      "isVisible": "1",
+      "isAccessible": "0",
+      "isFocused": "0",
+      "children": [
+        {
+          "type": "NavigationBar",
+          "rawIdentifier": "Settings",
+          "name": "Settings",
+          "value": null,
+          "label": "Settings",
+          "rect": {"x": 0, "y": 47, "width": 390, "height": 96},
+          "frame": "{{0, 47}, {390, 96}}",
+          "isEnabled": "1",
+          "isVisible": "1",
+          "isAccessible": "0",
+          "isFocused": "0"
+        },
+        {
+          "type": "Cell",
+          "rawIdentifier": "com.apple.settings.wifi",
+          "name": "com.apple.settings.wifi",
+          "value": "Off",
+          "label": "Wi-Fi",
+          "rect": {"x": 0, "y": 200, "width": 390, "height": 44},
+          "frame": "{{0, 200}, {390, 44}}",
+          "isEnabled": "1",
+          "isVisible": "1",
+          "isAccessible": "1",
+          "isFocused": "0",
+          "children": [
+            {
+              "type": "Switch",
+              "rawIdentifier": null,
+              "name": "Wi-Fi",
+              "value": "1",
+              "label": "Wi-Fi",
+              "rect": {"x": 321, "y": 206.5, "width": 51, "height": 31},
+              "frame": "{{321, 206.5}, {51, 31}}",
+              "isEnabled": "1",
+              "isVisible": "1",
+              "isAccessible": "1",
+              "isFocused": "0"
+            }
+          ]
+        },
+        {
+          "type": "Cell",
+          "rawIdentifier": "com.apple.settings.general",
+          "name": "com.apple.settings.general",
+          "value": "",
+          "label": "General",
+          "rect": {"x": 0, "y": 260, "width": 390, "height": 44},
+          "frame": "{{0, 260}, {390, 44}}",
+          "isEnabled": "1",
+          "isVisible": "1",
+          "isAccessible": "1",
+          "isFocused": "0"
+        }
+      ]
+    },
+    {
+      "type": "Window",
+      "rawIdentifier": null,
+      "name": null,
+      "value": null,
+      "label": null,
+      "rect": {"x": 0, "y": 0, "width": 390, "height": 844},
+      "frame": "{{0, 0}, {390, 844}}",
+      "isEnabled": "1",
+      "isVisible": "0",
+      "isAccessible": "0",
+      "isFocused": "0"
+    }
+  ]
+}

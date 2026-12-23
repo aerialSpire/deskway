@@ -1,0 +1,118 @@
+{
+  "info" : {
+    "arguments" : [ "devicectl", "list", "devices", "--json-output", "/tmp/devices.json" ],
+    "commandType" : "devicectl.list.devices",
+    "environment" : { "TERM" : "xterm-256color" },
+    "jsonVersion" : 2,
+    "outcome" : "success",
+    "version" : "397.21"
+  },
+  "result" : {
+    "devices" : [
+      {
+        "capabilities" : [
+          { "featureIdentifier" : "com.apple.coredevice.feature.launchapplication", "name" : "Launch Application" }
+        ],
+        "connectionProperties" : {
+          "authenticationType" : "manualPairing",
+          "isMobileDeviceOnly" : false,
+          "lastConnectionDate" : "2026-12-22T08:41:17.512Z",
+          "pairingState" : "paired",
+          "potentialHostnames" : [ "00008110-001A2B3C4D5E801E.coredevice.local", "2E6B1A40-7C1D-4E55-9B1F-0D3C2A1B4F6E.coredevice.local" ],
+          "transportType" : "wired",
+          "tunnelIPAddress" : "fd7b:9a3c:51e2::1",
+          "tunnelState" : "connected",
+          "tunnelTransportProtocol" : "tcp"
+        },
+        "deviceProperties" : {
+          "bootedFromSnapshot" : true,
+          "bootedSnapshotName" : "com.apple.os.update-0123456789ABCDEF",
+          "ddiServicesAvailable" : true,
+          "developerModeStatus" : "enabled",
+          "hasInternalOSBuild" : false,
+          "name" : "Test iPhone",
+          "osBuildUpdate" : "21E236",
+          "osVersionNumber" : "17.4.1",
+          "rootFileSystemIsWritable" : false
+        },
+        "hardwareProperties" : {
+          "cpuType" : { "name" : "arm64e", "subType" : 2, "type" : 16777228 },
+          "deviceType" : "iPhone",
+          "ecid" : 1234567890123456,
+          "hardwareModel" : "D63AP",
+          "internalStorageCapacity" : 128000000000,
+          "isProductionFused" : true,
+          "marketingName" : "iPhone 13 Pro",
+          "platform" : "iOS",
+          "productType" : "iPhone14,2",
+          "reality" : "physical",
+          "serialNumber" : "F2LXXXXXXXXX",
+          "supportedCPUTypes" : [ { "name" : "arm64e", "subType" : 2, "type" : 16777228 } ],
+          "supportedDeviceFamilies" : [ 1 ],
+          "thinningProductType" : "iPhone14,2",
+          "udid" : "00008110-001A2B3C4D5E801E"
+        },
+        "identifier" : "2E6B1A40-7C1D-4E55-9B1F-0D3C2A1B4F6E",
+        "tags" : [ ],
+        "visibilityClass" : "default"
+      },
+      {
+        "capabilities" : [ ],
+        "connectionProperties" : {
+          "authenticationType" : "manualPairing",
+          "isMobileDeviceOnly" : false,
+          "pairingState" : "paired",
+          "potentialHostnames" : [ "00008103-000A1B2C3D4E001E.coredevice.local" ],
+          "transportType" : "localNetwork",
+          "tunnelIPAddress" : "fd11:2233:4455::1",
+          "tunnelState" : "connected"
+        },
+        "deviceProperties" : {
+          "developerModeStatus" : "disabled",
+          "name" : "Test iPad",
+          "osVersionNumber" : "18.2"
+        },
+        "hardwareProperties" : {
+          "deviceType" : "iPad",
+          "marketingName" : "iPad Pro (11-inch) (3rd generation)",
+          "platform" : "iOS",
+          "productType" : "iPad13,4",
+          "reality" : "physical",
+          "udid" : "00008103-000A1B2C3D4E001E"
+        },
+        "identifier" : "7A8B9C0D-1E2F-4A5B-8C6D-7E8F9A0B1C2D",
+        "tags" : [ ],
+        "visibilityClass" : "default"
+      },
+      {
+        "capabilities" : [ ],
+        "connectionProperties" : {
+          "pairingState" : "unpaired",
+          "potentialHostnames" : [ ],
+          "transportType" : "wired",
+          "tunnelState" : "unavailable"
+        },
+        "deviceProperties" : {
+          "name" : "iPhone",
+          "osVersionNumber" : "18.1"
+        },
+        "hardwareProperties" : {
+          "deviceType" : "iPhone",
+          "platform" : "iOS",
+          "reality" : "physical",
+          "udid" : "00008120-0011223344556677"
+        },
+        "identifier" : "C0FFEE00-1111-2222-3333-444455556666",
+        "tags" : [ ],
+        "visibilityClass" : "default"
+      },
+      {
+        "capabilities" : [ ],
+        "connectionProperties" : { "pairingState" : "paired" },
+        "deviceProperties" : { "name" : "No identifiers" },
+        "hardwareProperties" : { "deviceType" : "Watch" },
+        "tags" : [ ]
+      }
+    ]
+  }
+}
