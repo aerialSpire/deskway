@@ -78,6 +78,11 @@ impl Session {
         self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", message, next))
     }
 
+    /// Waits for what the tool `name` needs started first (`Workspace::ready`).
+    pub fn ready(&self, name: &str) -> Result<(), ToolError> {
+        self.workspace.as_ref().map_or(Ok(()), |w| w.ready(name).map_err(work::failed))
+    }
+
     /// This session's tools on a proxied device instead: its screen and workspace, and facts of
     /// its own.
     pub fn for_device(&self, device: &crate::devices::Proxied) -> Session {

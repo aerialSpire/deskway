@@ -319,6 +319,14 @@ pub fn stop_programs(workspace: Arc<dyn Workspace>) {
 pub trait Workspace: Send + Sync {
     fn call(&self, op: Op) -> Answer;
 
+    /// Starts what the tool `name` needs first (a phone's WebDriverAgent, a virtual desktop) and
+    /// waits for it, which can take minutes. Requests do not wait for that themselves, so who
+    /// calls can ask in between whether the tool may still act.
+    fn ready(&self, name: &str) -> Result<(), WorkError> {
+        let _ = name;
+        Ok(())
+    }
+
     /// What concerns the person's desktop: windows, apps, the accessibility tree, the
     /// clipboard. A workspace without one (an Android phone's) refuses it.
     fn desktop(&self, op: DesktopOp) -> Answer {

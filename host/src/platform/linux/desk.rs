@@ -63,11 +63,17 @@ impl Workspace for DesktopWorkspace {
         self.user.call(op)
     }
 
+    fn ready(&self, name: &str) -> Result<(), WorkError> {
+        if name != "app_open" {
+            return Ok(());
+        }
+        self.desktop.open(OPEN_WAIT).map_err(|why| WorkError::new(Code::Failed, why, "Try again in a moment. If it stays so, someone has to look at deskway-host desktop diagnose on the computer."))
+    }
+
     fn desktop(&self, op: DesktopOp) -> Answer {
         match op {
             // The installed apps are known without a desktop.
             DesktopOp::AppList => {}
-            DesktopOp::AppOpen { .. } => self.desktop.open(OPEN_WAIT).map_err(|why| WorkError::new(Code::Failed, why, "Try again in a moment. If it stays so, someone has to look at deskway-host desktop diagnose on the computer."))?,
             _ if matches!(self.desktop.status(), Status::Running { .. }) => {}
             _ => return Err(WorkError::new(Code::Failed, "the virtual desktop is not running", "Open an app with app_open: that starts it.")),
         }

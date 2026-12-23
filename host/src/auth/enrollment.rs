@@ -49,7 +49,7 @@ pub struct Enrollment {
     /// The latest applied switch of each device: the host's own under its id, proxied devices
     /// under theirs (docs/devices.md, Access).
     switches: BTreeMap<String, Switch>,
-    /// The newest local AI Stop, which holds for every device until an enable signs it.
+    /// The newest local AI Stop, which holds for a device until an enable of it signs this.
     resume: Option<String>,
     #[serde(rename = "ai_stopped")]
     stopped: bool,
@@ -418,7 +418,12 @@ impl Enrollment {
         let mut next = Switch { counter: new.counter, level: new.level, browser: new.browser, admin: new.admin };
         if new.level.is_some() {
             if self.resume.is_none() || self.resume.as_deref() == new.resume {
-                self.stopped = false;
+                // It lifts the Stop for its own device alone: the others stay off until switched on.
+                if std::mem::take(&mut self.stopped) {
+                    for switch in self.switches.values_mut() {
+                        (switch.level, switch.admin) = (None, false);
+                    }
+                }
             } else {
                 // Signed without knowing of the newest local Stop: it may take from AI, not give.
                 next.level = current.level.zip(new.level).map(|(old, new)| old.min(new));
@@ -730,6 +735,11 @@ mod tests {
         enrollment.set_switch(&stale);
         assert!(!enrollment.browser_allowed(phone));
         assert_eq!((enrollment.ai_access(), enrollment.switches[phone].level), (AiAccess::Stopped, Some(Level::Basic)));
+        // Turning AI on again for one device leaves it off for the others.
+        let resume = enrollment.ai_resume().map(str::to_owned);
+        let again = host_key::Switch { counter: 1, device: &host, level: Some(Level::View), browser: true, admin: false, resume: resume.as_deref() };
+        enrollment.set_switch(&again);
+        assert_eq!((enrollment.ai_level(&host), enrollment.ai_level(phone)), (Some(Level::View), None));
     }
 
     #[test]

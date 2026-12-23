@@ -267,6 +267,7 @@ pub(crate) mod testing {
         pub fn call(&self, name: &str, args: Value) -> Result<Output, ToolError> {
             let ctx = Ctx { host: &self.session, seen: &self.shown };
             let granted = self.gate.check(name, &args, &ctx.facts(), |n| self.device.tools.contains(&n))?;
+            self.session.ready(name)?;
             crate::tools::function(name).expect("an offered tool")(&granted, &args, &ctx)
         }
 

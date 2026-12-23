@@ -25,7 +25,7 @@ pub struct Access {
     pub host: String,
     /// Each device AI clients may use, the host's own and the ones it proxies.
     pub levels: BTreeMap<String, Level>,
-    /// The AI sessions a person paused.
+    /// The AI clients a person paused, by credential: a client that connects again is still paused.
     pub paused: BTreeSet<String>,
     /// How linked devices are used through their other entry; free when absent.
     pub linked: BTreeMap<String, LinkUse>,
@@ -38,9 +38,9 @@ pub fn read(access: &SharedAccess) -> std::sync::RwLockReadGuard<'_, Access> {
 }
 
 impl Access {
-    /// Whether `session` may reach this host's programs, files and ports.
-    pub fn full(&self, session: &str) -> bool {
-        self.levels.get(&self.host) == Some(&Level::Full) && !self.paused.contains(session)
+    /// Whether `client` may reach this host's programs, files and ports.
+    pub fn full(&self, client: &str) -> bool {
+        self.levels.get(&self.host) == Some(&Level::Full) && !self.paused.contains(client)
     }
 }
 
@@ -143,7 +143,7 @@ impl Gate {
     }
 
     fn allows(&self, tool: &Tool, args: &Value, facts: &Facts) -> Result<(), ToolError> {
-        permitted(tool, args, &facts.id, &self.session, &read(&self.access))?;
+        permitted(tool, args, &facts.id, &self.client.device, &read(&self.access))?;
         rules(tool, args, facts)
     }
 
@@ -209,14 +209,14 @@ pub(super) fn outline(tool: &str, value: &Value) -> String {
     }.to_string()
 }
 
-/// Whether a person's switches and choices let this session use the tool on this device now:
-/// the session is not paused, the device's level allows the tool, and nobody uses the same
+/// Whether a person's switches and choices let this client use the tool on this device now:
+/// it is not paused, the device's level allows the tool, and nobody uses the same
 /// physical device through its other entry.
-fn permitted(tool: &Tool, args: &Value, device: &str, session: &str, access: &Access) -> Result<(), ToolError> {
+fn permitted(tool: &Tool, args: &Value, device: &str, client: &str, access: &Access) -> Result<(), ToolError> {
     let Some(level) = access.levels.get(device) else {
         return Err(ToolError::new("ai_off", "AI clients may not use this device now", "A person turns on AI control for it in My devices."));
     };
-    if access.paused.contains(session) {
+    if access.paused.contains(client) {
         return Err(ToolError::new("paused", "a person paused this AI client on this computer and its devices", "Wait: they resume it in My devices. Do not work around it."));
     }
     let name = tool.spec.name.as_str();
@@ -229,7 +229,7 @@ fn permitted(tool: &Tool, args: &Value, device: &str, session: &str, access: &Ac
         ));
     }
     // It reads a file of the host, so the host's own level counts too.
-    if name == "app_install" && !access.full(session) {
+    if name == "app_install" && !access.full(client) {
         return Err(ToolError::new("not_allowed", "app_install reads a file of the computer that provides this device, whose AI level is not full", "Ask a person to set that computer's AI level to full in My devices."));
     }
     match access.linked.get(device) {
@@ -413,7 +413,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
         let access = access([("phone", Level::View), ("tablet", Level::Basic), ("pc", Level::Full), ("spare", Level::Full)]);
-        let gate = Gate::new(Arc::new(Audit::new(Some(dir))), client, "s1".into(), access.clone());
+        let gate = Gate::new(Arc::new(Audit::new(Some(dir))), client.clone(), "s1".into(), access.clone());
         let check = |device: &str, tool: &str, args: Value| {
             let facts = Facts { id: device.into(), user_session: true, ..Facts::default() };
             gate.check(tool, &args, &facts, |_| true).map_err(|e| e.code)
@@ -449,12 +449,12 @@ mod tests {
             access.write().unwrap().linked.insert("tablet".into(), used);
             assert_eq!((refusal("tablet", "click", click()), refusal("tablet", "screenshot", json!({}))), (want, None), "{used:?}");
         }
-        // A change reaches a call that waited its turn, and only this session's pause counts.
+        // A change reaches a call that waited its turn, and only this client's pause counts.
         let waiting = check("tablet", "click", click()).unwrap();
         let facts = Facts { id: "tablet".into(), ..Facts::default() };
-        access.write().unwrap().paused.insert("s2".into());
+        access.write().unwrap().paused.insert("another".into());
         assert!(gate.still(&waiting, &click(), &facts).is_ok());
-        access.write().unwrap().paused.insert("s1".into());
+        access.write().unwrap().paused.insert(client.device.clone());
         assert_eq!(gate.still(&waiting, &click(), &facts).err().map(|e| e.code), Some("paused"));
         assert_eq!(refusal("tablet", "screenshot", json!({})), Some("paused"));
         let levels: Vec<(&str, Level)> = wire::tools::all().iter().map(|t| (t.spec.name.as_str(), t.level)).collect();

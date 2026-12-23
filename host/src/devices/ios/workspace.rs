@@ -26,7 +26,7 @@ use crate::workspace::apps::App;
 use crate::workspace::elements::{Budget, Node, UiError};
 use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op, UiAction, WorkError, Workspace};
 
-/// How long a request waits for a WebDriverAgent that is starting.
+/// How long a tool waits for a WebDriverAgent that is starting.
 const WAIT: Duration = Duration::from_secs(120);
 /// How long a tapped text field may take to get the keyboard.
 const FOCUS_WAIT: Duration = Duration::from_secs(4);
@@ -52,7 +52,7 @@ impl IosWorkspace {
     }
 
     fn on_device<T>(&self, work: impl FnOnce(&Link) -> wda::Result<T>) -> Result<T, WorkError> {
-        self.conn.with(WAIT, work).map_err(failed)
+        self.conn.with(Duration::ZERO, work).map_err(failed)
     }
 
     fn go_ios(&self) -> Result<wda::goios::GoIos, WorkError> {
@@ -105,7 +105,7 @@ impl IosWorkspace {
         if name.contains("://") {
             self.on_device(|link| link.session.open_url(name))?;
         } else {
-            self.conn.with(WAIT, |link| link.session.launch_app(name)).map_err(|f| match f {
+            self.conn.with(Duration::ZERO, |link| link.session.launch_app(name)).map_err(|f| match f {
                 Failure::Refused(_) => WorkError::new(Code::NotFound, format!("{name} could not be opened"), "Use a bundle id from app_list."),
                 f => failed(f),
             })?;
@@ -249,6 +249,12 @@ fn tool_failed(e: wda::Error) -> WorkError {
 }
 
 impl Workspace for IosWorkspace {
+    /// All but what this computer's own tools do goes through WebDriverAgent.
+    fn ready(&self, name: &str) -> Result<(), WorkError> {
+        let here = matches!(name, "device_info" | "app_list" | "app_install" | "app_uninstall" | "logs") || name.starts_with("fs_");
+        if here { Ok(()) } else { self.conn.get(WAIT).map(drop).map_err(failed) }
+    }
+
     fn call(&self, op: Op) -> Answer {
         if op == Op::StopAll {
             self.stops.stop();
@@ -334,7 +340,9 @@ mod tests {
             let fake = fake.clone();
             Connection::new(move || fake.link(), Arc::new(|| {}))
         };
-        IosWorkspace::new("00008110-001A2B3C4D5E801E".into(), Kind::GoIos { tunnel: false }, "nowhere".into(), conn)
+        let workspace = IosWorkspace::new("00008110-001A2B3C4D5E801E".into(), Kind::GoIos { tunnel: false }, "nowhere".into(), conn);
+        workspace.ready("ui_tree").unwrap();
+        workspace
     }
 
     /// Reads the tree, lets `change` change the screen, and acts on the row read before.

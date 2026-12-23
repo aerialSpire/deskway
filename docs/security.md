@@ -70,7 +70,8 @@ WebDriverAgent on that computer, so Full there can reach the phones connected to
 switches say. Basic can use anything on the screen, a terminal window included.
 
 When someone stops AI control on the computer, the host creates and saves a fresh resume nonce.
-Every signed enable must include that nonce until the next Stop replaces it. If saving
+Every signed enable must include that nonce until the next Stop replaces it. The first one turns AI on
+for its own device; the computer's other devices stay off until they are switched on. If saving
 fails, the host keeps AI stopped in memory, warns in the panel and retries on a status change.
 
 ## Limits

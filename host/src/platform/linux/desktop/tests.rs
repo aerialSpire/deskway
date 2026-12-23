@@ -367,6 +367,7 @@ fn ai_tools_work_with_the_desktops_windows_apps_and_controls() {
     assert_eq!(desk.vd.status(), Status::Stopped, "looking starts nothing");
 
     // Opening an app starts the desktop.
+    tools.ready("app_open").unwrap();
     done(tools.desktop(DesktopOp::AppOpen { name: "mousepad".into(), args: vec![] }));
     let find = |app: &str| until(app, Duration::from_secs(15), || done(tools.desktop(DesktopOp::Windows)).as_array().unwrap().iter().find(|w| w["app"] == app && w["title"] != "").cloned());
     let id = find("mousepad")["id"].as_u64().unwrap();

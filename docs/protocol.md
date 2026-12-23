@@ -762,7 +762,8 @@ design is described in [architecture.md](architecture.md), "AI control".
   Unix seconds and `paused`. `tools` holds the tool names of the device.
 - **Pausing.** A browser sends `ai-control{device, session, action}` with `pause`, `resume` or `end`.
   The server passes it to the host. A paused session stays connected and its calls are refused
-  with `paused`. After `end` the client can connect again while the switch allows it.
+  with `paused`. The pause belongs to the AI client: sessions it opens later are paused too, until
+  `resume`, `end` or a restart of the host. After `end` the client can connect again while the switch allows it.
 - **Linked entries.** When two entries of one phone are linked, the server tells each host how the
   other entry is used: `linked-use{device, use}` with `free`, `ai` or `held` (a person has its screen).
   While it is not `free`, AI input through this entry is refused with `in_use`. When a person takes
@@ -820,4 +821,5 @@ device's switch: AI on becomes `full`, and browsers may open it.
 A local Stop generates a random 16-byte base64url nonce for the new enable generation.
 The host advertises it as `ai_resume` in status, including after AI is enabled again. Every
 subsequent signed enable must include the current nonce. The host acknowledges an enable that
-fails this check without changing the switch or its counter.
+fails this check and applies only what it takes away. The enable that lifts a Stop leaves AI off for
+the host's other devices.

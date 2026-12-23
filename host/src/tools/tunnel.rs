@@ -16,19 +16,19 @@ use super::{Ctx, Output};
 /// asks when a channel opens and whenever what AI may do here changes.
 #[derive(Default)]
 pub struct Tunnels {
-    session: String,
+    client: String,
     access: SharedAccess,
     ports: Mutex<BTreeSet<u16>>,
 }
 
 impl Tunnels {
-    pub fn new(session: String, access: SharedAccess) -> Tunnels {
-        Tunnels { session, access, ports: Mutex::default() }
+    pub fn new(client: String, access: SharedAccess) -> Tunnels {
+        Tunnels { client, access, ports: Mutex::default() }
     }
 
-    /// Whether any connection may exist now: only while the session has this computer's full level.
+    /// Whether any connection may exist now: only while the client has this computer's full level.
     pub fn open(&self) -> bool {
-        gate::read(&self.access).full(&self.session)
+        gate::read(&self.access).full(&self.client)
     }
 
     pub fn allows(&self, port: u16) -> bool {

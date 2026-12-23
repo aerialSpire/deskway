@@ -156,7 +156,8 @@ impl Mcp {
                 (self.acting)(&facts.id);
                 Ok(())
             };
-            let r = caller.call(g.tool(), &ctx, turn, || call.expect("the gate lets only offered tools through")(&g, args, &ctx));
+            let ready = session.ready(name).and_then(|()| self.gate.still(&g, args, &ctx.facts()));
+            let r = ready.and_then(|()| caller.call(g.tool(), &ctx, turn, || call.expect("the gate lets only offered tools through")(&g, args, &ctx)));
             self.gate.done(&g, &r.as_ref().map(|o| summary(name, o)).map_err(Clone::clone));
             r
         })
@@ -276,13 +277,19 @@ mod tests {
     use super::*;
     use crate::audit::Audit;
     use crate::auth::ClientIdentity;
+    use crate::workspace::{Op, WorkError, Workspace};
     use std::time::Duration;
 
     fn server(features: Features) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
-        let access = gate::Access { host: "pc".into(), levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Default::default() };
-        let gate = Gate::new(Arc::new(Audit::new(None)), Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }), "s1".into(), Arc::new(RwLock::new(access)));
+        serving(features, |_| None)
+    }
+
+    /// A server with the workspace `workspace` makes of what AI clients may do there.
+    fn serving(features: Features, workspace: impl FnOnce(gate::SharedAccess) -> Option<Arc<dyn Workspace>>) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
+        let access = Arc::new(RwLock::new(gate::Access { host: "pc".into(), levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Default::default() }));
+        let gate = Gate::new(Arc::new(Audit::new(None)), Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }), "s1".into(), access.clone());
         let facts = Facts { id: "pc".into(), name: "Desk".into(), os: "windows".into(), ..Facts::default() };
-        let ctx = Session { facts: Arc::new(RwLock::new(facts)), ..Session::testing("s1") };
+        let ctx = Session { facts: Arc::new(RwLock::new(facts)), workspace: workspace(access), ..Session::testing("s1") };
         let (out, rx) = channel();
         (spawn(features, gate, ctx, Arc::default(), Box::new(|_| {}), out), rx)
     }
@@ -325,6 +332,22 @@ mod tests {
             tx.send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"run","arguments":{"command":"test"}}}"#.into());
             assert_eq!(answer(&rx)["result"]["structuredContent"]["error"], error);
         }
+    }
+
+    /// A device can take minutes to start: what a person changed meanwhile counts.
+    #[test]
+    fn a_call_that_waited_for_its_device_asks_again_before_it_acts() {
+        struct Starts(gate::SharedAccess);
+        impl Workspace for Starts {
+            fn ready(&self, _: &str) -> Result<(), WorkError> {
+                self.0.write().unwrap().paused.insert("c1".into());
+                Ok(())
+            }
+            fn call(&self, _: Op) -> crate::workspace::Answer { panic!("carried out for a paused client") }
+        }
+        let (tx, rx) = serving(Features { work: true, ..Features::default() }, |access| Some(Arc::new(Starts(access))));
+        tx.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"run","arguments":{"command":"test"}}}"#.into());
+        assert_eq!(answer(&rx)["result"]["structuredContent"]["error"], "paused");
     }
 
     #[test]

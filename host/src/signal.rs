@@ -550,7 +550,6 @@ impl Host {
         self.change_ai_access(|access| {
             access.host = self.cfg.id.clone();
             access.levels = self.ai_levels();
-            access.paused.retain(|session| self.sessions.ai.get(session).is_some());
         });
         (self.notify)(Status {
             online: self.online,
@@ -647,20 +646,22 @@ impl Host {
         }
     }
 
-    /// The AI sessions, those a person paused marked.
+    /// The AI sessions, those of a client a person paused marked.
     fn ai_holders(&self) -> Vec<types::Holder> {
         let access = gate::read(&self.access);
         self.sessions.ai.holders().map(|holder| types::Holder {
-            paused: access.paused.contains(&holder.session).then_some(true), ..holder
+            paused: holder.cred.as_ref().is_some_and(|client| access.paused.contains(client)).then_some(true), ..holder
         }).collect()
     }
 
     fn on_ai_control(&mut self, session: String, action: types::AiAction) {
-        if self.sessions.ai.get(&session).is_none() { return; }
-        match action {
-            types::AiAction::Pause => self.change_ai_access(|access| { access.paused.insert(session); }),
-            types::AiAction::Resume => self.change_ai_access(|access| { access.paused.remove(&session); }),
-            types::AiAction::End => return self.on_control(Control::DisconnectAi(session)),
+        let Some(client) = self.sessions.ai.get(&session).map(|entry| entry.controller.clone()) else { return };
+        self.change_ai_access(|access| match action {
+            types::AiAction::Pause => { access.paused.insert(client); }
+            types::AiAction::Resume | types::AiAction::End => { access.paused.remove(&client); }
+        });
+        if action == types::AiAction::End {
+            return self.on_control(Control::DisconnectAi(session));
         }
         self.status_changed();
     }
@@ -1155,7 +1156,7 @@ impl Host {
         } else {
                 let client = Arc::new(ClientIdentity { device: verified.controller.clone(), name: name.clone() });
                 let gate = gate::Gate::new(self.audit.clone(), client.clone(), session.clone(), self.access.clone());
-                let tunnels = Arc::new(crate::tools::tunnel::Tunnels::new(session.clone(), self.access.clone()));
+                let tunnels = Arc::new(crate::tools::tunnel::Tunnels::new(verified.controller.clone(), self.access.clone()));
                 let updates = self.updates_tx.clone();
                 let acting = Box::new(move |device: &str| { let _ = updates.send(SessionUpdate::AiActing(device.into())); });
                 let updates = self.updates_tx.clone();
@@ -3310,10 +3311,17 @@ mod tests {
             assert_eq!((&marks["a1"], &marks["a2"]), (&paused, &Value::Null), "{action}");
             assert!(matches!(claude.try_iter().last(), Some(SessionEvent::AiAccess)), "{action}: its tunnels hear of it");
         }
+        // A client that leaves and comes back is still paused; ended, it starts anew.
+        t.host.on_message(&json!({ "type": "ai-control", "session": "a1", "action": "pause" }).to_string());
+        t.host.on_update(SessionUpdate::Ended("a1".into()));
+        let claude = t.seated(Seat::Ai, "a3", CLAUDE);
+        assert!(gate::read(&t.host.access).paused.contains(CLAUDE));
+        assert_eq!(t.host.ai_holders().iter().find(|h| h.session == "a3").unwrap().paused, Some(true));
         cursor.try_iter().for_each(drop);
-        t.host.on_message(&json!({ "type": "ai-control", "session": "a1", "action": "end" }).to_string());
-        assert!(matches!(claude.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
-        assert!(cursor.try_recv().is_err(), "the other session goes on");
+        t.host.on_message(&json!({ "type": "ai-control", "session": "a3", "action": "end" }).to_string());
+        assert!(gate::read(&t.host.access).paused.is_empty());
+        assert!(matches!(claude.try_iter().last(), Some(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(!cursor.try_iter().any(|e| matches!(e, SessionEvent::End(_))), "the other session goes on");
 
         let watching = t.seated(Seat::Desk, "b1", PHONE);
         t.sent();

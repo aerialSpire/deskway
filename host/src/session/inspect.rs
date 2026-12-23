@@ -76,10 +76,13 @@ impl Inspect {
 }
 
 fn carry_out(workspace: &dyn Workspace, op: Value, may_act: bool) -> Answer {
+    // Requests are named as the AI tools they are of.
+    let name = op["op"].as_str().unwrap_or_default().to_string();
     let (op, acts) = Op::parse(op)?;
     if acts && !may_act {
         return Err(WorkError::new(Code::Denied, "this browser does not control the device", "Open its screen to control it."));
     }
+    workspace.ready(&name)?;
     match op {
         Op::Desktop(op) => workspace.desktop(op),
         Op::Mobile(op) => workspace.mobile(op),
