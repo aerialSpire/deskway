@@ -3,6 +3,7 @@
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How long a command that answers and ends may take unless its caller knows better.
@@ -23,15 +24,17 @@ pub(crate) enum Limit {
     Quiet,
 }
 
+/// Its clones and stoppers share one socket. A duplicate made with `TcpStream::try_clone` after a
+/// `connect_timeout` can say on Windows that it is not connected, and then ends nothing.
 pub struct Stream {
-    tcp: TcpStream,
+    tcp: Arc<TcpStream>,
     limit: Limit,
     opened: Instant,
 }
 
 impl Stream {
     pub(crate) fn new(tcp: TcpStream, limit: Limit) -> Stream {
-        Stream { tcp, limit, opened: Instant::now() }
+        Stream { tcp: Arc::new(tcp), limit, opened: Instant::now() }
     }
 
     pub(crate) fn limit(&mut self, limit: Limit) {
@@ -39,13 +42,13 @@ impl Stream {
         self.opened = Instant::now();
     }
 
-    pub(crate) fn try_clone(&self) -> io::Result<Stream> {
-        Ok(Stream { tcp: self.tcp.try_clone()?, limit: self.limit, opened: self.opened })
+    pub(crate) fn share(&self) -> Stream {
+        Stream { tcp: self.tcp.clone(), limit: self.limit, opened: self.opened }
     }
 
     /// Ends the connection from another thread.
-    pub fn stopper(&self) -> io::Result<Stopper> {
-        Ok(Stopper(self.tcp.try_clone()?))
+    pub fn stopper(&self) -> Stopper {
+        Stopper(self.tcp.clone())
     }
 
     /// The longest the next read may wait; an error once all the time is used.
@@ -75,7 +78,7 @@ pub fn timed_out(e: &anyhow::Error) -> bool {
 impl Read for Stream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.tcp.set_read_timeout(self.patience()?)?;
-        timed(self.tcp.read(buf))
+        timed((&*self.tcp).read(buf))
     }
 }
 
@@ -83,16 +86,16 @@ impl Write for Stream {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let patience = self.patience()?.unwrap_or(WRITE_STALL);
         self.tcp.set_write_timeout(Some(patience))?;
-        timed(self.tcp.write(buf))
+        timed((&*self.tcp).write(buf))
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.tcp.flush()
+        (&*self.tcp).flush()
     }
 }
 
 /// Ends a [`Stream`] from any thread; a device closes what ran behind it.
-pub struct Stopper(TcpStream);
+pub struct Stopper(Arc<TcpStream>);
 
 impl Stopper {
     pub fn stop(&self) {

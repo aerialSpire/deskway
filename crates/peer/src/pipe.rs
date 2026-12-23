@@ -32,7 +32,9 @@ pub enum PipeEvent {
 
 struct Pipe {
     to_socket: Sender<Vec<u8>>,
-    socket: TcpStream,
+    /// Shared with its threads: a duplicate made after a `connect_timeout` can say on Windows that
+    /// it is not connected, and then ends nothing.
+    socket: Arc<TcpStream>,
     paused: Arc<AtomicBool>,
     /// The connection has closed: its channel closes once what waits has gone.
     closing: bool,
@@ -48,7 +50,8 @@ pub struct Pipes {
 impl Pipes {
     /// Joins `socket` to channel `id`, which is open: its bytes go to `events`.
     pub fn add<E: From<PipeEvent> + Send + 'static>(&mut self, id: ChannelId, socket: TcpStream, events: Sender<E>) -> std::io::Result<()> {
-        let (mut reader, mut writer) = (socket.try_clone()?, socket.try_clone()?);
+        let socket = Arc::new(socket);
+        let (reader, writer) = (socket.clone(), socket.clone());
         let paused = Arc::new(AtomicBool::new(false));
         let wait = paused.clone();
         std::thread::Builder::new().name("pipe-read".into()).spawn(move || {
@@ -57,7 +60,7 @@ impl Pipes {
                 while wait.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(10));
                 }
-                match reader.read(&mut buf) {
+                match (&*reader).read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         if events.send(PipeEvent::Data(id, buf[..n].to_vec()).into()).is_err() {
@@ -71,7 +74,7 @@ impl Pipes {
         let (to_socket, from_channel) = channel::<Vec<u8>>();
         std::thread::Builder::new().name("pipe-write".into()).spawn(move || {
             for data in from_channel {
-                if writer.write_all(&data).is_err() {
+                if (&*writer).write_all(&data).is_err() {
                     break;
                 }
             }

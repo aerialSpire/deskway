@@ -109,7 +109,7 @@ impl Commands {
         let ended = self.ended.load(Ordering::SeqCst);
         let mut process = device.spawn_shell(command, Some(wait)).map_err(io)?;
         let id = self.next.fetch_add(1, Ordering::SeqCst);
-        self.running.lock().unwrap().insert(id, process.stopper().map_err(io)?);
+        self.running.lock().unwrap().insert(id, process.stopper());
         if self.ended.load(Ordering::SeqCst) != ended {
             self.stop_all();
         }

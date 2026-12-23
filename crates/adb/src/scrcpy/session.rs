@@ -132,7 +132,7 @@ impl Session {
 
         let events_out = Events::new(sink);
         let shell = device.spawn_shell(&server_command(remote, scid, options), None)?;
-        let server = shell.stopper()?;
+        let server = shell.stopper();
         let tail = Arc::new(Mutex::new(Tail::default()));
         let (exited_tx, exited) = channel();
         let mut threads = vec![spawn("scrcpy-server", {
@@ -150,10 +150,10 @@ impl Session {
                 return Err(e);
             }
         };
-        let mut connections = vec![control.stopper()?];
-        let control_reader = control.try_clone()?;
+        let mut connections = vec![control.stopper()];
+        let control_reader = control.share();
         if let Some(video) = video {
-            connections.push(video.stopper()?);
+            connections.push(video.stopper());
             let events = events_out.clone();
             threads.push(spawn("scrcpy-video", move || read_video(video, &events, &exited))?);
         }

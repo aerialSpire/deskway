@@ -79,8 +79,8 @@ impl ShellProcess {
 
     /// A handle that ends the command from another thread: closing the connection makes adbd
     /// hang up on the process.
-    pub fn stopper(&self) -> Result<Stopper> {
-        Ok(self.stream.stopper()?)
+    pub fn stopper(&self) -> Stopper {
+        self.stream.stopper()
     }
 }
 
