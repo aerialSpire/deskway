@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as proto from '../../web/static/js/core/proto.js';
+import { LANGS } from '../../web/static/js/core/language.js';
 
-const def = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/messages.json', import.meta.url)), 'utf8'));
+const json = (path) => JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8'));
+const def = json('proto/messages.json');
 // The channels the browser speaks; signaling.host and ipc are the host's and the server's.
 const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'file-transfer', 'file-manager', 'file-content', 'inspect'];
 const SHORT = { string: 's', integer: 'i', number: 'n', boolean: 'b', object: 'o', any: 'a' };
@@ -225,4 +227,12 @@ test('the validator accepts what the definition allows and refuses the rest', ()
   }
   assert.notEqual(proto.validate('control', { t: 'b', b: 1.5, d: true, x: 0, y: 0 }), null, 'integer field');
   assert.notEqual(proto.validate('control', { t: 'k', c: 'KeyA', d: 'yes' }), null, 'boolean field');
+});
+
+test('the prompt that adds an AI client names a tool there is, in every language', () => {
+  const first = json('proto/tools.json').client_tools[0].name;
+  for (const lang of LANGS) {
+    const step = json(`web/static/i18n/${lang}.json`)['aiclient.prompt'].split('\n').find((line) => line.startsWith('4. '));
+    assert.match(step, new RegExp(`\\b${first}\\b`), lang);
+  }
 });

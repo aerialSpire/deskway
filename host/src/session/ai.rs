@@ -188,9 +188,9 @@ impl Role for Ai {
         }
     }
 
-    fn after_output(&mut self, cx: &mut Cx) {
-        self.outbox.flush(cx.rtc);
-        self.pipes.drained(cx.rtc);
+    fn send_waiting(&mut self, cx: &mut Cx) -> bool {
+        let sent = self.outbox.flush(cx.rtc);
+        self.pipes.drained(cx.rtc) || sent
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _queued: usize) -> Option<Instant> {

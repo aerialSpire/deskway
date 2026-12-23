@@ -17,8 +17,8 @@
 //! | Preset | Operations |
 //! |--------|------------|
 //! | view   | `frame`, `ui_tree`, `properties`, `display`, `battery`, `storage`, `scrcpy::apps`, a scrcpy session's video |
-//! | basic  | scrcpy control messages (touch, keys, text, scroll, panels, rotate), `start_app`, `open_url`, `force_stop`, `scrcpy::set_clipboard` |
-//! | full   | `shell*`, `spawn_shell`, `push`, `read_range`, `stat`, `list`, `install`, `uninstall`, `logcat_tail`, `scrcpy::clipboard` |
+//! | basic  | scrcpy control messages (touch, keys, text, scroll, panels, rotate), `start_app`, `open_url`, `force_stop` |
+//! | full   | `shell*`, `spawn_shell`, `push`, `read_range`, `stat`, `list`, `install`, `uninstall`, `logcat_tail`, `scrcpy::clipboard`, `scrcpy::set_clipboard` |
 //!
 //! Pairing and connecting wireless devices (`Adb::pair`, `Adb::connect`, `Adb::disconnect`)
 //! change the computer's ADB setup and belong to the person, not to an AI client.

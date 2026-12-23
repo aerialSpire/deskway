@@ -135,8 +135,9 @@ impl Pipes {
 
     /// What waits goes as the channels take it; connections paused while their channel was
     /// full read again once it has drained, and closed ones close their channel once empty.
-    pub fn drained(&mut self, rtc: &mut Rtc) {
-        self.outbox.flush(rtc);
+    /// True when that gave the connection something to send.
+    pub fn drained(&mut self, rtc: &mut Rtc) -> bool {
+        let sent = self.outbox.flush(rtc);
         let mut done = Vec::new();
         for (id, p) in &self.pipes {
             if p.closing && self.outbox.waiting(*id) == 0 {
@@ -145,9 +146,11 @@ impl Pipes {
                 p.paused.store(false, Ordering::Relaxed);
             }
         }
+        let closed = !done.is_empty();
         for id in done {
             self.close(rtc, id);
         }
+        sent || closed
     }
 
     fn close(&mut self, rtc: &mut Rtc, id: ChannelId) {

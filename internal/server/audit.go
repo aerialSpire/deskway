@@ -19,7 +19,9 @@ const (
 	auditPageBytes  = 1 << 20
 )
 
-// onAuditReq asks the host of `device` for a page of the calls for that device, for browser c.
+// onAuditReq asks the host of `device` for a page of its record, for browser c: a computer's is
+// of every device it keeps the record of, or the one the query names; a proxied device's is of
+// that device alone.
 func (s *Server) onAuditReq(c *conn, device, request string, query []byte) {
 	if len(request) > 64 || len(query) == 0 || len(query) > auditQueryBytes {
 		return
@@ -32,8 +34,10 @@ func (s *Server) onAuditReq(c *conn, device, request string, query []byte) {
 	if json.Unmarshal(query, &q) != nil || q == nil {
 		return
 	}
-	q["target"], _ = json.Marshal(device)
-	query, _ = json.Marshal(q)
+	if host != device {
+		q["target"], _ = json.Marshal(device)
+		query, _ = json.Marshal(q)
+	}
 	if h := s.hostOf(host); h != nil {
 		// Only the server supplies the routing prefix. The host echoes the whole probe.
 		probe := c.probe

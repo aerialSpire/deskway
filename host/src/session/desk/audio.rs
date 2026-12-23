@@ -169,10 +169,6 @@ mod tests {
                     }
                 }
             }
-            self.session.role.after_output(&mut Cx {
-                rtc: &mut self.host,
-                peer: &mut self.session.peer,
-            });
             loop {
                 match self.browser.poll_output().unwrap() {
                     Output::Timeout(_) => break,

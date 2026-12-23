@@ -191,8 +191,10 @@ pub trait Role: Send + 'static {
     fn ai_mark(&mut self, _cx: &mut Cx, _mark: Control) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
-    /// After each pass over str0m's output.
-    fn after_output(&mut self, _cx: &mut Cx) {}
+    /// str0m has nothing more to send for now: what waited for room goes; true when any did.
+    fn send_waiting(&mut self, _cx: &mut Cx) -> bool {
+        false
+    }
     /// Before the loop waits, with the bytes waiting to leave: when the role wants to look again.
     /// What it writes goes out before the loop waits, and it is called again if str0m reports
     /// events in return, so it may run more than once between two waits.
@@ -665,7 +667,11 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
     let mut heard = false;
     loop {
         match rtc.poll_output().context("poll rtc")? {
-            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Timeout(deadline) => {
+                if !s.role.send_waiting(cx!(s, rtc)) {
+                    return Ok(Drained::Until { deadline, heard });
+                }
+            }
             Output::Transmit(t) => {
                 if !s.reported_here && net.carries_local_dtls(&t) {
                     let probe = format!("session:{}", s.id);
@@ -680,7 +686,6 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
                 }
             }
         }
-        s.role.after_output(cx!(s, rtc));
         if !rtc.is_alive() {
             s.peer.signal(rtc, Signal::TransportClosed);
             return Ok(Drained::Over);

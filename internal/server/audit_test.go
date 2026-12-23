@@ -15,13 +15,13 @@ func TestARecordedPageGoesOnlyToThePageThatAsked(t *testing.T) {
 	other := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	friend := f.browserSocket(f.srv.URL, f.signedIn("friend"))
 	pc1 := f.hostSocket(f.srv.URL, "pc1")
-	query := json.RawMessage(`{"limit":50,"tool":"run"}`)
+	query := json.RawMessage(`{"limit":50,"target":"phone","tool":"run"}`)
 
 	friend.send(proto.Msg{Type: proto.TypeAuditReq, Device: "pc1", Query: query})
 	pc1.none(proto.TypeAuditReq, "")
 	b.send(proto.Msg{Type: proto.TypeAuditReq, Probe: "attempt:2", Device: "pc1", Query: query})
 	ask := pc1.next(proto.TypeAuditReq)
-	if ask.Probe == "" || string(ask.Query) != `{"limit":50,"target":"pc1","tool":"run"}` {
+	if ask.Probe == "" || string(ask.Query) != string(query) {
 		t.Fatalf("asked: %+v", ask)
 	}
 	page := json.RawMessage(`{"calls":[],"total":0,"clients":[],"tools":[]}`)

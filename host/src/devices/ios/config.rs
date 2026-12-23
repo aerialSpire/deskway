@@ -1,7 +1,7 @@
 //! The person's iOS setup on this host (`devices-ios.json` beside the host's other files): the
 //! Apple development team and bundle id prefix WebDriverAgent is signed with for real devices,
 //! the screens of the devices it was seen to run on, and go-ios, which `deskway-host ios setup
-//! --go-ios` installs on Windows and Linux. Only that command and `status` write it; the running
+//! --go-ios` installs on Windows and Linux. Only that command, `status` and `diagnose` write it; the running
 //! host reads it. Nothing here signs, downloads or stores keys on anyone's behalf.
 
 use std::collections::BTreeMap;

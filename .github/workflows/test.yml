@@ -226,6 +226,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
       - name: Android SDK and an emulator
         shell: bash
         run: |
@@ -236,6 +239,10 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           (yes || true) | "$tools/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" platform-tools emulator "$image" >/dev/null
+          # avdmanager and the emulator do not agree on a default folder here.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | "$tools/avdmanager" create avd --name test --package "$image" --device pixel_5
       - name: Build the host and both sets of tests
         shell: bash
@@ -243,6 +250,8 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal --target x86_64-linux-android
           android/build-host.sh debug x86_64
           cargo +1.95.0 test --locked -p deskway-host --no-run
+          cargo +1.95.0 build --locked -p deskway-host -p deskway
+          go build -o "$RUNNER_TEMP/deskway-server" ./cmd/deskway-server
           cd android
           JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Start the emulator
@@ -251,6 +260,8 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          # A slow runner's "System UI isn't responding" would cover the app under test.
+          "$adb" -s emulator-5554 shell settings put global hide_error_dialogs 1
       - name: The app on the emulator
         shell: bash
         working-directory: android
@@ -262,6 +273,15 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           cargo +1.95.0 test --locked -p deskway-host devices::android::device_tests -- --ignored --test-threads=1 --nocapture
+      - name: An AI client, the server and the host with the emulator
+        shell: bash
+        env:
+          DESKWAY_TEST_HOST: target/debug/deskway-host
+          DESKWAY_TEST_CLI: target/debug/deskway
+          DESKWAY_TEST_APK: android/app/build/outputs/apk/debug/app-debug.apk
+          DESKWAY_TEST_APK_ID: com.deskway.host
+          DESKWAY_TEST_APK_TEXT: Sign in to your Deskway server
+        run: DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
       - name: Emulator log
         if: failure()
         shell: bash

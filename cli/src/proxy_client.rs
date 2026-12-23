@@ -43,7 +43,8 @@ impl Conn {
     /// from the current program file, so it replaces a proxy using a different protocol.
     fn open(newest: bool, http: bool) -> Result<Arc<Conn>> {
         let own = wire::PROTOCOL_VERSION;
-        let want = newest && ProxyPlace::load().is_ok_and(|p| p.protocol != own);
+        // Port 0: no proxy ever ran for this profile.
+        let want = newest && ProxyPlace::load().is_ok_and(|p| p.port != 0 && p.protocol != own);
         if want {
             stop_proxy();
         }
