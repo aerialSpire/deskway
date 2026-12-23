@@ -6,8 +6,10 @@
 //!   deskway logout [--forget]
 //!   deskway mcp                       the MCP server an AI client starts (stdio)
 //!   deskway devices                   the account's devices, and where AI is allowed (JSON)
-//!   deskway call DEVICE TOOL [JSON]   one tool call, as an AI client would make it (JSON;
-//!                                     exit status 1 when the call fails)
+//!   deskway call DEVICE TOOL [JSON] [--save FILE]
+//!                                     one tool call, as an AI client would make it (JSON;
+//!                                     exit status 1 when the call fails); --save writes an
+//!                                     image result (screenshot) to FILE as JPEG
 //!   deskway proxy                     the shared local proxy (started by `mcp` itself)
 //!   deskway licenses                  third-party notices and corresponding source
 
@@ -72,9 +74,13 @@ fn login(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Asks as an MCP client would, without one: one request, its answer printed.
-fn through_mcp(request: Value) -> Result<()> {
-    let answer = stdio::answer(&request)?;
+/// Asks as an MCP client would, without one: one request, its answer printed; an image in it
+/// written to `save` instead of printed when given.
+fn through_mcp(request: Value, save: Option<&str>) -> Result<()> {
+    let mut answer = stdio::answer(&request)?;
+    if let Some(path) = save {
+        save_image(&mut answer["result"], path)?;
+    }
     println!("{}", serde_json::to_string_pretty(&answer["result"])?);
     if answer["result"]["isError"] == true {
         bail!("the call failed");
@@ -82,13 +88,34 @@ fn through_mcp(request: Value) -> Result<()> {
     Ok(())
 }
 
+/// Moves the first image of a tool result to `path`: the result then says where it went.
+fn save_image(result: &mut Value, path: &str) -> Result<()> {
+    use base64::Engine;
+    let Some(content) = result["content"].as_array_mut() else { return Ok(()) };
+    let Some(image) = content.iter_mut().find(|c| c["type"] == "image") else {
+        if result["isError"] == true {
+            return Ok(());
+        }
+        bail!("the result has no image to save");
+    };
+    let data = base64::engine::general_purpose::STANDARD.decode(image["data"].as_str().unwrap_or_default()).context("the image is not base64")?;
+    std::fs::write(path, data).with_context(|| format!("write {path}"))?;
+    *image = json!({ "type": "text", "text": format!("saved to {path}") });
+    Ok(())
+}
+
 fn call(args: &[String]) -> Result<()> {
+    let (args, save) = match args.iter().position(|a| a == "--save") {
+        Some(i) if i + 1 < args.len() => ([&args[..i], &args[i + 2..]].concat(), Some(args[i + 1].as_str())),
+        Some(_) => bail!("--save needs a file"),
+        None => (args.to_vec(), None),
+    };
     let mut arguments: Value = match args.get(3) {
         Some(a) => serde_json::from_str(a).context("the arguments are not JSON")?,
         None => json!({}),
     };
     arguments["device"] = json!(args[1]);
-    through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": args[2], "arguments": arguments } }))
+    through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": args[2], "arguments": arguments } }), save)
 }
 
 fn main() {
@@ -108,7 +135,7 @@ fn main() {
                 result => result.map_err(Into::into),
             }
         }
-        Some("devices") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "devices", "arguments": {} } })),
+        Some("devices") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "devices", "arguments": {} } }), None),
         Some("call") if args.len() >= 3 => call(&args),
         _ => {
             eprintln!("{}", include_str!("main.rs").lines().skip(3).take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
@@ -122,5 +149,25 @@ fn main() {
             std::process::exit(3);
         }
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_image_result_is_saved_and_replaced_by_where_it_went() {
+        use base64::Engine;
+        let path = std::env::temp_dir().join(format!("deskway-save-{}.jpg", std::process::id()));
+        let data = base64::engine::general_purpose::STANDARD.encode([0xff, 0xd8, 0xff]);
+        let mut result = json!({ "content": [{ "type": "image", "data": data, "mimeType": "image/jpeg" }, { "type": "text", "text": "{}" }], "isError": false });
+        save_image(&mut result, path.to_str().unwrap()).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xd8, 0xff]);
+        assert!(result["content"][0]["text"].as_str().unwrap().starts_with("saved to "));
+        let _ = std::fs::remove_file(&path);
+        let mut failed = json!({ "content": [{ "type": "text", "text": "offline" }], "isError": true });
+        assert!(save_image(&mut failed, "x.jpg").is_ok(), "a failed call keeps its error");
+        assert!(save_image(&mut json!({ "content": [] , "isError": false }), "x.jpg").is_err());
     }
 }
