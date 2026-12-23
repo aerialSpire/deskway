@@ -1,0 +1,19 @@
+[package]
+name = "deskway-adb"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "adb"
+doctest = false
+
+[dependencies]
+anyhow = "1"
+getrandom = { version = "0.2", features = ["std"] }
+native-tls = "0.2"
+roxmltree = "0.21.3"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
