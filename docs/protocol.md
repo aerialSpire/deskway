@@ -19,6 +19,7 @@ which defines every signed or MACed string. The Go
 | `move` | browser and host | data channel `move`: unordered, no retransmits | `t` |
 | `file` | browser and host | data channel `file`: reliable; text = messages, binary = bytes of the one transfer active in that direction | `t` |
 | `file-transfer` | browser and host | reliable, ordered data channel `file-transfer` for regular file uploads and downloads | `t` |
+| `inspect` | browser and host | reliable, ordered requests about a device's apps, elements, log and notifications | `t` |
 | `file-manager` | browser and host | reliable, ordered file metadata and job requests | `t` |
 | `file-content` | browser and host | reliable, ordered reads from open file handles, using file-transfer framing | `t` |
 | `terminal` | browser and host, or host and local window | reliable ordered data channel `terminal` or local stream. Text carries JSON and binary carries raw PTY bytes | `t` |
@@ -66,6 +67,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
+  | `inspect` | host | no **Apps**, **Elements**, **Log** or **Notifications** beside the screen |
   | `reprobe` | host | no **Measure speed again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
@@ -503,6 +505,23 @@ A browser session with the `desk` and `input` capabilities and the current termi
 HTTP(S) URLs with a host, no credentials or control characters, and at most 4 KiB. It dispatches
 through the active workspace user and sends `open-terminal-url-result{seq, ok}`.
 The result indicates whether the operating system accepted the dispatch.
+
+## Beside the screen: inspect and AI marks
+
+A session whose hello has the `inspect` cap may open the `inspect` channel, on a computer while its
+workspace is open and on a proxied device at any time. `ask{r, op}` is one request of the
+device's workspace: `op.op` is the name of a tool in `proto/tools.json` and the other fields are its
+arguments. The session's device lists its tools, and only those listed work. Requests are carried
+out one at a time, in order. The host answers with `answer{r, part, more}` messages of at most
+48 KiB, whose parts together are the JSON text of `{result}` or `{error: {code, message, next}}`.
+Requests that change something (`app_open`, `app_quit`, `app_uninstall`, `ui_act`, and acting on a
+notification) need the session to hold the device's desktop seat and a host that is not view-only;
+others are answered `denied`. Installing an app, commands and files are not asked for here.
+
+While an AI client acts on a screen, the host sends `ai-act{display, points?, area?, ms}` to the
+session that holds that screen's seat, as the action begins. The browser draws it over the picture
+for a moment. It is not part of the picture, so no screenshot or recording has it, and a message that
+finds the control channel full is left out.
 
 ## File manager and content
 

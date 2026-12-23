@@ -25,7 +25,7 @@ pub(crate) use files::new_partial_name;
 pub use desktop::{DesktopOp, UiAction};
 #[cfg(desktop_host)]
 pub use desktop::WindowAction;
-pub use mobile::MobileOp;
+pub use mobile::{MobileOp, NotificationAction};
 
 /// How long `run` waits by default.
 const WAIT_DEFAULT: u64 = 30_000;

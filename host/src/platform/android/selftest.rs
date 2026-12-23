@@ -79,12 +79,12 @@ pub fn selftest() -> Result<()> {
         facts: Arc::new(std::sync::RwLock::new(facts)), platform: Some(device.clone()),
         client: Arc::new(ClientIdentity { device: "selftest".into(), name: "Self-test".into() }),
         session: AI.into(), replies: router.replies.clone(), workspace: Some(phone.workspace.clone()),
-        tunnels: Default::default(), admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None,
+        tunnels: Default::default(), admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None, marks: None,
     };
     let access = Access { host: PHONE.into(), levels: [(PHONE.into(), wire::types::Level::Full)].into(), ..Access::default() };
     let gate = Gate::new(session.audit.clone(), session.client.clone(), AI.into(), Arc::new(std::sync::RwLock::new(access)));
-    let shot = std::sync::Mutex::default();
-    let ctx = Ctx { host: &session, shot: &shot };
+    let seen = std::sync::Mutex::default();
+    let ctx = Ctx { host: &session, seen: &seen };
     let call = |name: &str, args: Value| -> Result<Output> {
         let tool = crate::tools::function(name).ok_or_else(|| anyhow!("no tool {name}"))?;
         let granted = gate.check(name, &args, &ctx.facts(), |n| TOOLS.contains(&n)).map_err(|e| anyhow!("{name}: {}: {}", e.code, e.message))?;

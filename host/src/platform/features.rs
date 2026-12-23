@@ -87,6 +87,9 @@ impl Features {
         if sound {
             caps.push(wire::caps::AUDIO.into());
         }
+        if self.tool("app_list").is_some() {
+            caps.push(wire::caps::INSPECT.into());
+        }
         caps
     }
 

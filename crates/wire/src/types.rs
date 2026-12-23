@@ -390,6 +390,11 @@ impl Default for Role {
 }
 
 wire_struct! {
+    /// A part of a display.
+    pub struct Area { "x" x: f64, "y" y: f64, "w" w: f64, "h" h: f64 }
+}
+
+wire_struct! {
     /// One finger on the picture.
     pub struct TouchPoint {
         "i" id: u8,

@@ -22,6 +22,7 @@
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
     { "name": "file-browser", "who": "host", "meaning": "Live control hello permits opening stamped folders and revealing stamped entries in the system file browser." },
     { "name": "vitals", "who": "host", "meaning": "The host reports load when requested in thumbs." },
+    { "name": "inspect", "who": "host", "meaning": "The browser may ask for the device's windows, apps, elements, log and notifications on the inspect channel, as far as the device's tools name them." },
     { "name": "reprobe", "who": "host", "meaning": "The host can start its bandwidth estimate afresh on request." }
   ],
   "types": {
@@ -424,6 +425,15 @@
       "fields": {
         "sig": { "type": "string", "optional": false, "meaning": "Browser HMAC-SHA256 in base64url or AI ECDSA P-256 r||s in base64" },
         "hk": { "type": "string", "optional": false, "meaning": "empty for controllers, host SPKI in base64 for AI clients" }
+      }
+    },
+    "Area": {
+      "meaning": "A part of a display.",
+      "fields": {
+        "x": { "type": "number", "optional": false, "meaning": "left edge, 0..1 across the display" },
+        "y": { "type": "number", "optional": false, "meaning": "top edge, 0..1 down the display" },
+        "w": { "type": "number", "optional": false, "meaning": "width as a part of the display's" },
+        "h": { "type": "number", "optional": false, "meaning": "height as a part of the display's" }
       }
     },
     "TouchPoint": {
@@ -1115,6 +1125,16 @@
           "fields": {"why": {"type": "string", "optional": false, "enum": ["active", "no_desktop", "permissions", "no_user_session"]}, "holder": {"type": "Holder", "optional": true}}
         },
         {
+          "type": "ai-act", "status": "current", "since": 18, "directions": ["host->browser"],
+          "meaning": "Where an AI client acts on the screen, for the person who watches it: sent as it begins, to the session that has the screen open. Shown over the picture only; it is in no screenshot or recording.",
+          "fields": {
+            "display": { "type": "string", "optional": false, "meaning": "the display it acts on" },
+            "points": { "type": "array", "items": "TouchPoint", "optional": true, "meaning": "the way of the pointer, or of each finger, in order" },
+            "area": { "type": "Area", "optional": true, "meaning": "the element it acts on" },
+            "ms": { "type": "integer", "optional": false, "meaning": "how long the way takes; 0 for a tap" }
+          }
+        },
+        {
           "type": "send-rate", "status": "new", "since": 8, "directions": ["host->browser"],
           "meaning": "How this computer sends the picture, at most once a second while it is shown and when it changes.",
           "fields": {
@@ -1481,6 +1501,29 @@
           "fields": {
             "id": {"type": "integer", "optional": false},
             "why": {"type": "string", "optional": false, "enum": ["not_found","denied","exists","invalid_name","invalid_path","busy","io","not_regular","changed","size","limit","protocol","cancelled","integrity","expired","unconfirmed"]}
+          }
+        }
+      ]
+    },
+    "inspect": {
+      "discriminator": "t",
+      "max_bytes": 49152,
+      "messages": [
+        {
+          "type": "ask", "status": "current", "since": 18, "directions": ["browser->host"],
+          "meaning": "Asks about the device of the session, or acts on it: one request of its workspace.",
+          "fields": {
+            "r": { "type": "integer", "optional": false, "meaning": "the request's number; answers come in the order asked" },
+            "op": { "type": "object", "optional": false, "meaning": "op is a tool's name (windows, app_list, app_open, app_quit, ui_tree, ui_act, logs, notifications, app_uninstall); the rest are its arguments (proto/tools.json). Those that act need the session to have the screen open and a host that is not view-only." }
+          }
+        },
+        {
+          "type": "answer", "status": "current", "since": 18, "directions": ["host->browser"],
+          "meaning": "A part of the answer. The parts together are JSON: result is what the tool answers, or error has code, message and next.",
+          "fields": {
+            "r": { "type": "integer", "optional": false },
+            "part": { "type": "string", "optional": false },
+            "more": { "type": "boolean", "optional": false, "meaning": "more parts follow" }
           }
         }
       ]

@@ -17,6 +17,7 @@ pub mod crypto;
 pub mod file;
 pub mod file_content;
 pub mod file_manager;
+pub mod inspect;
 pub mod file_transfer;
 pub mod host_key;
 pub mod mcp;
@@ -67,12 +68,14 @@ pub mod caps {
     pub const FILE_BROWSER: &str = "file-browser";
     /// The host offers the browser workspace: terminals and files.
     pub const WORKSPACE: &str = "workspace";
+    /// The browser may ask for the device's apps, elements, log and notifications (`inspect`).
+    pub const INSPECT: &str = "inspect";
     /// The host reports load when asked.
     pub const VITALS: &str = "vitals";
     /// The host starts its bandwidth estimate afresh when asked.
     pub const REPROBE: &str = "reprobe";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, TOUCH, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, REPROBE];
+    pub const ALL: &[&str] = &[INPUT, DESK, TOUCH, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, INSPECT, REPROBE];
 
 }
 

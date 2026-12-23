@@ -13,6 +13,7 @@ use wire::types::Reason;
 use super::terminal::registry::PresentationList;
 
 use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Terminal};
+use super::asked::WorkerSlot;
 use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::workspace::BrowserUser;
@@ -143,7 +144,7 @@ impl Data {
     // Idle channels and subscriptions to the terminal inventory are not remote use.
     fn active_tools(&self) -> (bool, bool) {
         let terminal = self.terminals.values().any(|term| term.id().is_some());
-        let files = (self.files_visible && self.manager.as_ref().is_some_and(|m| m.channel.is_some()))
+        let files = (self.files_visible && self.manager.as_ref().is_some_and(|m| m.asked.channel.is_some()))
             || [&self.transfers, &self.content].into_iter().flatten().any(|t| !t.idle());
         (terminal, files)
     }
@@ -161,6 +162,11 @@ impl Data {
         self.content = Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone()));
         self.transfers = Some(Transfers::new(browser.transfers.clone(), page, lease.clone(), own.clone()));
         self.browser = Some(browser);
+    }
+
+    /// Whether the person may use this computer's workspace now: signed in there, unlocked.
+    pub(super) fn open_to_person(&self) -> bool {
+        self.authenticated() && self.browser.is_some() && self.lease.is_admitted()
     }
 
     pub(super) fn authenticated(&self) -> bool {
@@ -249,7 +255,7 @@ impl Data {
     fn pause_workspace(&mut self, cx: &mut Cx) {
         self.live.published = None;
         self.live.account_retry = None;
-        let channels = [self.manager.as_ref().and_then(|manager| manager.channel),
+        let channels = [self.manager.as_ref().and_then(|manager| manager.asked.channel),
             self.transfers.as_ref().and_then(Transfers::channel), self.content.as_ref().and_then(Transfers::channel)];
         for id in channels.into_iter().flatten() { cx.rtc.direct_api().close_data_channel(id); }
         let at = Instant::now();
@@ -491,7 +497,7 @@ impl Role for Data {
             ch.config().is_some_and(|c| c.ordered && matches!(c.reliability, Reliability::Reliable))
         });
         if reliable && label == "control" && cx.control().is_none() { return true; }
-        if reliable && self.authenticated() && self.browser.is_some() && self.lease.is_admitted() {
+        if reliable && self.open_to_person() {
             match label {
                 wire::terminal::CHANNEL if self.open_terminal(id) => {
                     if let Some(mut channel) = cx.rtc.channel(id) {
@@ -508,8 +514,8 @@ impl Role for Data {
                     }
                 }
                 wire::file_manager::CHANNEL => {
-                    if let Some(manager) = self.manager.as_mut().filter(|manager| manager.channel.is_none()) {
-                        manager.channel = Some(id);
+                    if let Some(manager) = self.manager.as_mut().filter(|manager| manager.asked.channel.is_none()) {
+                        manager.asked.channel = Some(id);
                         return false;
                     }
                 }
@@ -541,11 +547,8 @@ impl Role for Data {
             return false;
         } else if let Some(terminal) = self.terminals.get_mut(&d.id) {
             terminal.message(cx.active(), d.binary, d.data);
-        } else if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(d.id)) {
-            if !manager.receive(d.binary, &d.data) {
-                cx.rtc.direct_api().close_data_channel(d.id);
-                manager.detach();
-            }
+        } else if let Some(manager) = self.manager.as_mut().filter(|m| m.asked.channel == Some(d.id)) {
+            manager.asked.receive(cx, &d);
         } else if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(d.id)) {
             if !content.receive(d.data, d.binary) {
                 cx.rtc.direct_api().close_data_channel(d.id);
@@ -571,7 +574,7 @@ impl Role for Data {
                 self.shell_read_waiting = false;
             }
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
-            if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(id)) { manager.detach(); }
+            if let Some(manager) = self.manager.as_mut().filter(|m| m.asked.channel == Some(id)) { manager.asked.detach(); }
             if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(id)) { content.ended(Reason::Left); }
             if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
                 transfer.detach();
@@ -598,9 +601,9 @@ impl Role for Data {
         }
     }
 
-    fn file_manager_reply(&mut self, channel: ChannelId, text: Vec<u8>) {
+    fn answered(&mut self, channel: ChannelId, parts: Vec<Vec<u8>>) {
         if let Some(manager) = self.manager.as_mut() {
-            manager.reply(channel, text);
+            manager.asked.answered(channel, parts);
         }
     }
 
@@ -777,29 +780,6 @@ fn status_batches(rev: u64, epoch: &str, changes: StatusChanges) -> Option<VecDe
     Some(frames)
 }
 
-const MAX_FILE_WORKERS: usize = 2;
-static FILE_WORKERS: AtomicUsize = AtomicUsize::new(0);
-
-pub(super) struct WorkerSlot(&'static AtomicUsize);
-
-impl WorkerSlot {
-    pub fn for_files() -> Option<Self> {
-        Self::take(&FILE_WORKERS)
-    }
-
-    fn take(workers: &'static AtomicUsize) -> Option<Self> {
-        workers.try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
-            (count < MAX_FILE_WORKERS).then_some(count + 1)
-        }).ok().map(|_| Self(workers))
-    }
-}
-
-impl Drop for WorkerSlot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -973,12 +953,12 @@ mod tests {
             updates: Waker::default().channel().0, established: false, machine: peer::state::Machine::new(now),
             control: None, release: Box::new(|| {}), started: now, lost_at: None };
         let id = rtc.sdp_api().add_channel(wire::file_manager::CHANNEL.into());
-        data.manager.as_mut().unwrap().channel = Some(id);
+        data.manager.as_mut().unwrap().asked.channel = Some(id);
         assert_eq!(data.active_tools(), (false, false));
         data.files_visible = true;
         assert_eq!(data.active_tools(), (false, true));
         data.rtc_event(&mut Cx { rtc: &mut rtc, peer: &mut peer }, Event::ChannelClose(id));
-        assert!(data.manager.as_ref().is_some_and(|manager| manager.channel.is_none()));
+        assert!(data.manager.as_ref().is_some_and(|manager| manager.asked.channel.is_none()));
         assert_eq!(data.active_tools(), (false, false));
     }
 

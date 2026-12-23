@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::auth::ClientIdentity;
-use crate::tools::{Ctx, Output, Shot};
+use crate::tools::{Ctx, Output, Seen};
 use super::gate::ToolError;
 use wire::tools::ToolSpec;
 
@@ -34,7 +34,8 @@ pub(super) struct Caller {
     /// When it last looked at the screen in any way, and when at a picture, which positions are pixels of.
     seen: AtomicU64,
     pictured: AtomicU64,
-    pub shot: Mutex<Option<Shot>>,
+    /// What positions and element ids of its calls are of.
+    pub shown: Mutex<Seen>,
 }
 
 impl Action {
@@ -49,7 +50,7 @@ impl Screen {
     }
 
     pub(super) fn caller(self: &Arc<Self>, id: &str) -> Caller {
-        Caller { id: id.into(), screen: self.clone(), seen: AtomicU64::new(self.moment()), pictured: AtomicU64::new(self.moment()), shot: Mutex::default() }
+        Caller { id: id.into(), screen: self.clone(), seen: AtomicU64::new(self.moment()), pictured: AtomicU64::new(self.moment()), shown: Mutex::default() }
     }
 }
 
@@ -154,9 +155,7 @@ mod tests {
         }).collect();
         Session {
             facts: Arc::new(std::sync::RwLock::new(Facts { displays, ..Facts::default() })),
-            platform: Some(desktop.clone()), client: Arc::new(ClientIdentity { device: name.into(), name: name.into() }),
-            session: name.into(), replies: desktop.replies.clone(), workspace: None, tunnels: Default::default(),
-            admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None,
+            platform: Some(desktop.clone()), replies: desktop.replies.clone(), ..Session::testing(name)
         }
     }
 
@@ -197,7 +196,7 @@ mod tests {
             (0, "key", json!({"keys":"Escape"}), Some("Cursor")),
         ] {
             let (caller, host) = actors[i];
-            let ctx = Ctx { host, shot: &caller.shot };
+            let ctx = Ctx { host, seen: &caller.shown };
             let before = desktop.calls.lock().unwrap().len();
             let result = if ["windows", "ui_tree"].contains(&name) {
                 call(&ctx, caller, name, || Ok(Output::Data(json!([]))))
@@ -227,7 +226,7 @@ mod tests {
         let host = session(&desktop, "Claude");
         let a = screen.caller("a");
         let b = screen.caller("b");
-        let (ca, cb) = (Ctx { host: &host, shot: &a.shot }, Ctx { host: &host, shot: &b.shot });
+        let (ca, cb) = (Ctx { host: &host, seen: &a.shown }, Ctx { host: &host, seen: &b.shown });
         assert!(call(&ca, &a, "screenshot", || {
             run(&cb, &b, "key", json!({"keys":"Escape"}))
         }).is_ok());
@@ -251,7 +250,7 @@ mod tests {
         let screen = Arc::new(Screen::default());
         let host = session(&desktop, "Claude");
         let a = screen.caller("a");
-        let ctx = Ctx { host: &host, shot: &a.shot };
+        let ctx = Ctx { host: &host, seen: &a.shown };
         let refused = || Err(ToolError::new("not_allowed", "", ""));
         for (name, acts) in [("key", true), ("app_open", true), ("screenshot", false), ("ui_tree", false)] {
             let mut ran = false;
@@ -267,7 +266,7 @@ mod tests {
         let screen = Arc::new(Screen::default());
         let host = session(&desktop, "Claude");
         let a = screen.caller("a");
-        let ctx = Ctx { host: &host, shot: &a.shot };
+        let ctx = Ctx { host: &host, seen: &a.shown };
         let (done, pending) = channel();
         *desktop.pending_input.lock().unwrap() = Some(done);
         std::thread::scope(|threads| {

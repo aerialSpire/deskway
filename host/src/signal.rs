@@ -675,10 +675,14 @@ impl Host {
         if self.ai_acted.len() != before { self.status_changed(); }
     }
 
+    /// The seat at this computer's screen or at one of its devices' (none before a session).
+    fn seat_of(&self, device: &str) -> Option<&Registry<Sender<SessionEvent>>> {
+        if device == self.cfg.id { Some(&self.sessions.desk) } else { self.device_desks.get(device).map(|desk| &desk.seat) }
+    }
+
     /// The physical device was taken over through its other entry.
     fn on_release(&mut self, device: &str, by: String) {
-        let seat = if device == self.cfg.id { Some(&self.sessions.desk) } else { self.device_desks.get(device).map(|desk| &desk.seat) };
-        let Some(id) = seat.and_then(|seat| seat.current()).map(|entry| entry.id.clone()) else { return };
+        let Some(id) = self.seat_of(device).and_then(|seat| seat.current()).map(|entry| entry.id.clone()) else { return };
         if self.release_desk(&id, Some((wire::control::DeskCloseReason::Taken, Some(by))), false) { self.status_changed(); }
     }
 
@@ -1140,14 +1144,21 @@ impl Host {
                     sound: self.sound, share: Some(self.share_tx.clone()),
                 }),
             };
+            // Whose apps, elements and log the browser may ask for.
+            let inspected = match &proxied {
+                Some(proxied) => Some(proxied.workspace.clone()),
+                None => self.workspace.clone().filter(|_| features.tool("app_list").is_some()),
+            };
             let id = session.clone();
-            session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, desktop))
+            session::spawn(params, |own| session::browser::Browser::new(id, workspace, own, greeting, desktop, inspected))
         } else {
                 let client = Arc::new(ClientIdentity { device: verified.controller.clone(), name: name.clone() });
                 let gate = gate::Gate::new(self.audit.clone(), client.clone(), session.clone(), self.access.clone());
                 let tunnels = Arc::new(crate::tools::tunnel::Tunnels::new(session.clone(), self.access.clone()));
                 let updates = self.updates_tx.clone();
                 let acting = Box::new(move |device: &str| { let _ = updates.send(SessionUpdate::AiActing(device.into())); });
+                let updates = self.updates_tx.clone();
+                let marks: crate::tools::Marks = Arc::new(move |device: &str, mark| { let _ = updates.send(SessionUpdate::AiMark(device.into(), mark)); });
                 let platform = self.desktop.as_ref().map(|d| d.platform.clone());
                 self.publish_ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone()).chain(std::iter::once(session.clone())).collect());
                 let ctx = crate::tools::Session {
@@ -1158,6 +1169,7 @@ impl Host {
                     admin: self.admin.clone(), audit: self.audit.clone(),
                     terminals: self.terminal.as_ref().map(Terminals::ai_handle),
                     devices: self.devices.clone(),
+                    marks: Some(marks),
                 };
                 let screen = self.screen.clone();
                 session::spawn(params, move |own| session::ai::Ai::new(crate::mcp::spawn(features, gate, ctx, screen, acting, own.clone()), session::ai::IDLE, tunnels, own))
@@ -1353,6 +1365,11 @@ impl Host {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
             }
             SessionUpdate::AiActing(device) => self.on_ai_acting(device),
+            SessionUpdate::AiMark(device, mark) => {
+                if let Some(entry) = self.seat_of(&device).and_then(|seat| seat.current()) {
+                    let _ = entry.handle.send(SessionEvent::AiMark(mark));
+                }
+            }
             SessionUpdate::DeskHeld(id) => {
                 if self.desk_seat(&id).is_some_and(|desk| desk.seat.hold(&id)) {
                     if !self.session_devices.contains_key(&id) { self.note = None; }
@@ -3272,6 +3289,11 @@ mod tests {
         assert!(matches!(claude.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
         assert!(cursor.try_recv().is_err(), "the other session goes on");
 
+        let watching = t.seated(Seat::Desk, "b1", PHONE);
+        t.sent();
+        let mark = Message::AiAct { display: "d".into(), points: None, area: None, ms: 0 };
+        for device in ["H1", "another"] { t.host.on_update(SessionUpdate::AiMark(device.into(), mark.clone())); }
+        assert_eq!(watching.try_iter().filter(|e| matches!(e, SessionEvent::AiMark(m) if *m == mark)).count(), 1, "who has its screen open is shown where");
         for _ in 0..2 { t.host.on_update(SessionUpdate::AiActing("H1".into())); }
         let sent = t.sent();
         assert_eq!((statuses(&sent).len(), &statuses(&sent)[0]["ai_input"]), (1, &json!(["H1"])));

@@ -141,7 +141,7 @@ impl Mcp {
     /// One call through the gate to its tool, on the host's own device or (`tools`: what it has)
     /// a proxied one.
     fn call(&self, name: &str, args: &Value, session: &Session, caller: &Caller, tools: Option<&[&str]>) -> Result<Output, ToolError> {
-        let ctx = Ctx { host: session, shot: &caller.shot };
+        let ctx = Ctx { host: session, seen: &caller.shown };
         let facts = ctx.facts();
         let call = match tools {
             None => self.features.tool(name),
@@ -279,11 +279,10 @@ mod tests {
     use std::time::Duration;
 
     fn server(features: Features) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
-        let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
         let access = gate::Access { host: "pc".into(), levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Default::default() };
-        let gate = Gate::new(Arc::new(Audit::new(None)), client.clone(), "s1".into(), Arc::new(RwLock::new(access)));
+        let gate = Gate::new(Arc::new(Audit::new(None)), Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }), "s1".into(), Arc::new(RwLock::new(access)));
         let facts = Facts { id: "pc".into(), name: "Desk".into(), os: "windows".into(), ..Facts::default() };
-        let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)), terminals: None, devices: None };
+        let ctx = Session { facts: Arc::new(RwLock::new(facts)), ..Session::testing("s1") };
         let (out, rx) = channel();
         (spawn(features, gate, ctx, Arc::default(), Box::new(|_| {}), out), rx)
     }

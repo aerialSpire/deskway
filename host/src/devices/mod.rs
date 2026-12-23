@@ -167,7 +167,7 @@ pub struct Proxied {
 impl Proxied {
     /// What a browser session with it may use: no input on a view-only host.
     pub fn caps(&self, view_only: bool) -> Vec<String> {
-        self.caps.iter().filter(|cap| !(view_only && [wire::caps::INPUT, wire::caps::TOUCH].contains(cap))).map(|cap| cap.to_string()).collect()
+        self.caps.iter().chain(&[wire::caps::INSPECT]).filter(|cap| !(view_only && [wire::caps::INPUT, wire::caps::TOUCH].contains(cap))).map(|cap| cap.to_string()).collect()
     }
 }
 
@@ -184,8 +184,8 @@ pub(crate) mod testing {
     use super::*;
     use crate::mcp::gate::{Access, Gate, ToolError};
     use crate::platform::{Call, Forward};
-    use crate::tools::{Ctx, Output, Session, Shot};
-    use crate::workspace::Op;
+    use crate::tools::{Ctx, Output, Session, Seen};
+    use crate::workspace::{DesktopOp, MobileOp, Op};
 
     #[derive(Default)]
     pub struct Calls(pub Mutex<Vec<Call>>, pub Mutex<Vec<Op>>);
@@ -195,6 +195,8 @@ pub(crate) mod testing {
             self.1.lock().unwrap().push(op);
             Ok(Value::Null)
         }
+        fn desktop(&self, _: DesktopOp) -> crate::workspace::Answer { Ok(Value::Null) }
+        fn mobile(&self, _: MobileOp) -> crate::workspace::Answer { Ok(Value::Null) }
     }
 
     impl Forward for Calls {
@@ -243,26 +245,21 @@ pub(crate) mod testing {
         device: Arc<Proxied>,
         session: Session,
         gate: Gate,
-        shot: Mutex<Option<Shot>>,
+        shown: Mutex<Seen>,
     }
 
     impl AiTools {
         pub fn on(devices: &Arc<Devices>, device: Arc<Proxied>) -> AiTools {
             devices.ai_sessions(vec!["ai-test".into()]);
-            let client = Arc::new(crate::auth::ClientIdentity { device: "c1".into(), name: "Test".into() });
-            let audit = Arc::new(crate::audit::Audit::new(None));
+            let host = Session { devices: Some(devices.clone()), ..Session::testing("ai-test") };
             let full = wire::types::Level::Full;
             let access = Access { host: "host".into(), levels: [("host".to_string(), full), (device.id.clone(), full)].into(), ..Default::default() };
-            let gate = Gate::new(audit.clone(), client.clone(), "ai-test".into(), Arc::new(RwLock::new(access)));
-            let host = Session {
-                facts: Arc::default(), platform: None, client, session: "ai-test".into(), replies: Arc::default(), workspace: None,
-                tunnels: Arc::default(), admin: None, audit, terminals: None, devices: Some(devices.clone()),
-            };
-            AiTools { session: host.for_device(&device), device, gate, shot: Mutex::default() }
+            let gate = Gate::new(host.audit.clone(), host.client.clone(), host.session.clone(), Arc::new(RwLock::new(access)));
+            AiTools { session: host.for_device(&device), device, gate, shown: Mutex::default() }
         }
 
         pub fn call(&self, name: &str, args: Value) -> Result<Output, ToolError> {
-            let ctx = Ctx { host: &self.session, shot: &self.shot };
+            let ctx = Ctx { host: &self.session, seen: &self.shown };
             let granted = self.gate.check(name, &args, &ctx.facts(), |n| self.device.tools.contains(&n))?;
             crate::tools::function(name).expect("an offered tool")(&granted, &args, &ctx)
         }

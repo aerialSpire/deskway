@@ -259,6 +259,20 @@ fn file_content_matches_the_definition() {
 }
 
 #[test]
+fn inspect_matches_the_definition() {
+    use super::inspect::*;
+    let def = def();
+    let channel = &def["channels"][CHANNEL];
+    assert_eq!(channel["max_bytes"], MAX_BYTES);
+    for (types, message) in [(Request::TYPES, &channel["messages"][0]), (Reply::TYPES, &channel["messages"][1])] {
+        assert_eq!(types.iter().map(|(name, _)| json!(name)).collect::<Vec<_>>(), [message["type"].clone()]);
+        let mut value = object(&def, &message["fields"], true);
+        value["t"] = message["type"].clone();
+        if types == Request::TYPES { round_trip::<Request>("ask", &value); } else { round_trip::<Reply>("answer", &value); }
+    }
+}
+
+#[test]
 fn file_manager_matches_the_definition() {
     use super::file_manager::*;
     let def = def();

@@ -9,7 +9,7 @@ import * as proto from '../../web/static/js/core/proto.js';
 
 const def = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/messages.json', import.meta.url)), 'utf8'));
 // The channels the browser speaks; signaling.host and ipc are the host's and the server's.
-const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'file-transfer', 'file-manager', 'file-content'];
+const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'file-transfer', 'file-manager', 'file-content', 'inspect'];
 const SHORT = { string: 's', integer: 'i', number: 'n', boolean: 'b', object: 'o', any: 'a' };
 
 // The definition's field, written as a proto.js spec.
@@ -56,7 +56,7 @@ test('version and capabilities', () => {
   assert.equal(proto.CLIPBOARD_INLINE, def.constants.clipboard_inline_bytes.value);
   assert.deepEqual(proto.LATENCY_BARS_MS, def.constants.latency_bars_ms.value);
   assert.deepEqual(Object.values(proto.CAPS), def.capabilities.map((c) => c.name));
-  assert.deepEqual(Object.values(proto.CHANNEL).sort(), ['file-content', 'file-manager', 'file-transfer', 'terminal']);
+  assert.deepEqual(Object.values(proto.CHANNEL).sort(), ['file-content', 'file-manager', 'file-transfer', 'inspect', 'terminal']);
   for (const name of Object.values(proto.CHANNEL)) assert.ok(def.channels[name], name);
 });
 

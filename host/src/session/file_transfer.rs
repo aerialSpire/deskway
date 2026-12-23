@@ -17,7 +17,7 @@ use wire::file_content::Message as Content;
 use wire::file_transfer::{self as frames, Error, Message as Msg, CHUNK, FRAME, WINDOW};
 use wire::types::Reason;
 
-use super::{credit::Credit, data::WorkerSlot, terminal::registry::Lease, Cx, SessionEvent};
+use super::{asked::WorkerSlot, credit::Credit, terminal::registry::Lease, Cx, SessionEvent};
 use crate::{i18n::t, workspace::{ContentResult, ContentWork, Download, FileTransfers, ReadContent, StampedFile, StampedRequest, Upload, WorkContent}};
 
 const SLOTS: usize = WINDOW / CHUNK + 2;

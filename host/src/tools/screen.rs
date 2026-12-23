@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use wire::types::TouchPoint;
 
-use crate::tools::{Ctx, Output, Shot};
+use crate::tools::{Ctx, Mark, Output, Shot};
 use crate::mcp::gate::{Granted, ToolError};
 
 impl Ctx<'_> {
@@ -49,7 +49,7 @@ fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result
 pub fn screenshot(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let display = display(ctx, args)?;
     let (jpeg, w, h) = capture(ctx, &display, args["max_width"].as_u64().unwrap_or(DEFAULT_WIDTH).clamp(160, MAX_WIDTH))?;
-    *ctx.shot.lock().unwrap() = Some(Shot { display: display.clone(), w, h });
+    ctx.seen.lock().unwrap().shot = Some(Shot { display: display.clone(), w, h });
     let about = json!({ "display": display.id, "width": w, "height": h, "scale": display.w as f64 / w.max(1) as f64 });
     Ok(Output::Image { jpeg, about })
 }
@@ -115,8 +115,8 @@ impl Watch {
 }
 
 /// A place of the latest screenshot as a display and a place on it.
-fn place(ctx: &Ctx, x: &Value, y: &Value) -> Result<(crate::display::DisplayInfo, f64, f64), ToolError> {
-    let shot = ctx.shot.lock().unwrap().clone().ok_or_else(|| ToolError::new("invalid_args", "no screenshot yet: positions are its pixels", "Take a screenshot first."))?;
+fn place(ctx: &Ctx, x: &Value, y: &Value) -> Result<Place, ToolError> {
+    let shot = ctx.seen.lock().unwrap().shot.clone().ok_or_else(|| ToolError::new("invalid_args", "no screenshot yet: positions are its pixels", "Take a screenshot first."))?;
     let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else { return Err(ToolError::new("invalid_args", "x and y are numbers", "Pass the position as pixels of the screenshot.")) };
     if !(0.0..=shot.w as f64).contains(&x) || !(0.0..=shot.h as f64).contains(&y) {
         return Err(ToolError::new("invalid_args", format!("({x}, {y}) is outside the screenshot ({}×{})", shot.w, shot.h), "Pass a position inside it."));
@@ -135,10 +135,18 @@ fn button(v: &Value) -> u8 {
 /// Moves the pointer to a place of the latest screenshot.
 fn point(ctx: &Ctx, x: &Value, y: &Value) -> Result<(), ToolError> {
     let (display, nx, ny) = place(ctx, x, y)?;
-    ctx.platform().pointer_display(&ctx.session, display);
-    ctx.platform().mouse_move(&ctx.session, nx, ny, 0);
+    ctx.mark(&display.id, Mark::Paths(vec![vec![(nx, ny)]]), Duration::ZERO);
+    point_at(ctx, &(display, nx, ny));
     Ok(())
 }
+
+fn point_at(ctx: &Ctx, (display, x, y): &Place) {
+    ctx.platform().pointer_display(&ctx.session, display.clone());
+    ctx.platform().mouse_move(&ctx.session, *x, *y, 0);
+}
+
+/// A display and a place on it, 0..1 each way.
+type Place = (crate::display::DisplayInfo, f64, f64);
 
 fn done(what: &str) -> Result<Output, ToolError> {
     Ok(Output::Data(json!({ "done": what })))
@@ -161,17 +169,21 @@ pub fn pointer_move(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, Tool
     done("moved")
 }
 
+const DRAG_STEPS: u32 = 8;
+const DRAG_STEP: Duration = Duration::from_millis(15);
+
 pub fn drag(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     // Both places are checked before anything is pressed.
     let (from, to) = (place(ctx, &args["x"], &args["y"])?, place(ctx, &args["to_x"], &args["to_y"])?);
-    point(ctx, &args["x"], &args["y"])?;
+    ctx.mark(&from.0.id, Mark::Paths(vec![vec![(from.1, from.2), (to.1, to.2)]]), DRAG_STEP * DRAG_STEPS);
+    point_at(ctx, &from);
     let b = button(&args["button"]);
     ctx.platform().mouse_button(&ctx.session, b, true);
     // A few steps on the way: some applications start a drag only once the pointer moves.
-    for i in 1..=8 {
-        let t = i as f64 / 8.0;
+    for i in 1..=DRAG_STEPS {
+        let t = f64::from(i) / f64::from(DRAG_STEPS);
         ctx.platform().mouse_move(&ctx.session, from.1 + (to.1 - from.1) * t, from.2 + (to.2 - from.2) * t, 0);
-        std::thread::sleep(Duration::from_millis(15));
+        std::thread::sleep(DRAG_STEP);
     }
     ctx.platform().mouse_button(&ctx.session, b, false);
     carried_out(ctx, Duration::ZERO)?;
@@ -187,11 +199,16 @@ const STEP: Duration = Duration::from_millis(16);
 pub fn gesture(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let paths = args["fingers"].as_array().filter(|f| (1..=FINGERS).contains(&f.len())).ok_or_else(|| ToolError::new("invalid_args", format!("fingers is 1 to {FINGERS} paths"), "Pass one list of [x, y] places for each finger."))?;
     // Every place is checked before a finger goes down.
+    let mut display = String::new();
     let paths = paths.iter().map(|path| {
         let places = path.as_array().filter(|p| (1..=PLACES).contains(&p.len())).ok_or_else(|| ToolError::new("invalid_args", format!("a finger's path is 1 to {PLACES} places"), "Pass each place as [x, y]."))?;
-        places.iter().map(|at| place(ctx, &at[0], &at[1]).map(|(_, x, y)| (x, y))).collect::<Result<Vec<_>, _>>()
+        places.iter().map(|at| place(ctx, &at[0], &at[1]).map(|(on, x, y)| {
+            display = on.id;
+            (x, y)
+        })).collect::<Result<Vec<_>, _>>()
     }).collect::<Result<Vec<_>, _>>()?;
     let duration = Duration::from_millis(args["duration_ms"].as_u64().unwrap_or(400).min(10_000));
+    ctx.mark(&display, Mark::Paths(paths.clone()), duration);
     let steps = (duration.as_millis() / STEP.as_millis()) as u32;
     for step in 0..=steps {
         let t = if steps == 0 { 1.0 } else { step as f64 / steps as f64 };

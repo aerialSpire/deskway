@@ -36,7 +36,9 @@ pub mod ai;
 pub mod browser;
 mod credit;
 pub mod data;
+mod asked;
 mod file_manager;
+mod inspect;
 pub(crate) mod file_transfer;
 pub mod terminal;
 pub mod desk;
@@ -63,7 +65,10 @@ pub enum SessionEvent {
     Mcp(String),
     /// What AI clients may do here changed (`crate::mcp::gate::Access`).
     AiAccess,
-    FileManager { channel: ChannelId, text: Vec<u8> },
+    /// What the browser asked on a channel of its own was carried out: the answer's messages.
+    Answered { channel: ChannelId, parts: Vec<Vec<u8>> },
+    /// What an AI client did on the screen, for whoever watches it (`Control::AiAct`).
+    AiMark(Control),
     /// A file transfer worker has output for the session.
     TransferReady,
     /// The interactive user's URL opener answered a terminal link action.
@@ -111,6 +116,8 @@ pub enum SessionUpdate {
     Tools { id: String, terminal: bool, files: bool },
     /// An AI client acts on this device's screen.
     AiActing(String),
+    /// Where on this device's screen it acted.
+    AiMark(String, Control),
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.
@@ -179,7 +186,9 @@ pub trait Role: Send + 'static {
     fn shell_reply(&mut self, _channel: ChannelId, _reply: terminal::registry::ShellReply) {}
     #[cfg(desktop_host)]
     fn workspace_unlock_result(&mut self, _result: Control) {}
-    fn file_manager_reply(&mut self, _channel: ChannelId, _text: Vec<u8>) {}
+    fn answered(&mut self, _channel: ChannelId, _parts: Vec<Vec<u8>>) {}
+    /// An AI client's act on the screen this session shows.
+    fn ai_mark(&mut self, _cx: &mut Cx, _mark: Control) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
     /// After each pass over str0m's output.
@@ -545,7 +554,8 @@ impl<R: Role> Session<R> {
             SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),
             #[cfg(desktop_host)]
             SessionEvent::WorkspaceUnlock(result) => self.role.workspace_unlock_result(result),
-            SessionEvent::FileManager { channel, text } => self.role.file_manager_reply(channel, text),
+            SessionEvent::Answered { channel, parts } => self.role.answered(channel, parts),
+            SessionEvent::AiMark(mark) => self.role.ai_mark(cx!(self, rtc), mark),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {

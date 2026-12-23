@@ -34,6 +34,17 @@ pub struct Shot {
     pub h: u32,
 }
 
+/// What a caller was last shown: positions and element ids are of these.
+#[derive(Default)]
+pub struct Seen {
+    pub shot: Option<Shot>,
+    /// The elements of the latest `ui_tree`, and where each was on the screen: x, y, w, h.
+    pub elements: std::collections::HashMap<String, [i32; 4]>,
+}
+
+/// Told where on a device's screen an AI client acts, by the device's id (`Control::AiAct`).
+pub type Marks = Arc<dyn Fn(&str, wire::control::Control) + Send + Sync>;
+
 /// What one AI session's tools work with.
 pub struct Session {
     pub facts: SharedFacts,
@@ -57,6 +68,8 @@ pub struct Session {
     pub terminals: Option<crate::session::terminal::registry::AiTerminals>,
     /// The devices this host proxies, which a call may name (`crate::devices`).
     pub devices: Option<Arc<crate::devices::Devices>>,
+    /// Shows whoever watches where this session acts.
+    pub marks: Option<Marks>,
 }
 
 impl Session {
@@ -85,6 +98,19 @@ impl Session {
             audit: self.audit.clone(),
             terminals: None,
             devices: None,
+            marks: self.marks.clone(),
+        }
+    }
+
+    /// The session `name`, of the client of that name, on a computer with nothing to work with
+    /// but what a test puts in.
+    #[cfg(test)]
+    pub fn testing(name: &str) -> Session {
+        Session {
+            facts: Arc::default(), platform: None, session: name.into(),
+            client: Arc::new(ClientIdentity { device: name.into(), name: name.into() }),
+            replies: Arc::default(), workspace: None, tunnels: Arc::default(), admin: None,
+            audit: Arc::new(crate::audit::Audit::new(None)), terminals: None, devices: None, marks: None,
         }
     }
 
@@ -99,7 +125,28 @@ impl Session {
 /// The caller's view and the session it uses to run a tool.
 pub struct Ctx<'a> {
     pub host: &'a Session,
-    pub shot: &'a Mutex<Option<Shot>>,
+    pub seen: &'a Mutex<Seen>,
+}
+
+/// Where an AI client acts on a display, as parts of it (0..1 each way).
+pub(crate) enum Mark {
+    /// The way of each finger, or of the pointer.
+    Paths(Vec<Vec<(f64, f64)>>),
+    /// An element.
+    Area(wire::types::Area),
+}
+
+impl Ctx<'_> {
+    /// Shows whoever watches where this acts, over `took`.
+    pub(crate) fn mark(&self, display: &str, mark: Mark, took: std::time::Duration) {
+        let Some(marks) = &self.marks else { return };
+        let (points, area) = match mark {
+            Mark::Paths(paths) => (Some(paths.into_iter().zip(0..)
+                .flat_map(|(path, i)| path.into_iter().map(move |(x, y)| wire::types::TouchPoint { id: i, x, y })).collect()), None),
+            Mark::Area(area) => (None, Some(area)),
+        };
+        marks(&self.facts().id, wire::control::Control::AiAct { display: display.into(), points, area, ms: took.as_millis() as u32 });
+    }
 }
 
 impl Deref for Ctx<'_> {

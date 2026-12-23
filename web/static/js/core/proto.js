@@ -19,6 +19,7 @@ export const CAPS = Object.freeze({
   REPLAY_GZIP: 'replay-gzip',
   FILE_BROWSER: 'file-browser',
   VITALS: 'vitals',
+  INSPECT: 'inspect',
   REPROBE: 'reprobe',
 });
 
@@ -32,6 +33,7 @@ export const CHANNEL = Object.freeze({
   FILE_MANAGER: 'file-manager',
   FILE_CONTENT: 'file-content',
   FILE_TRANSFER: 'file-transfer',
+  INSPECT: 'inspect',
 });
 
 const FORMAT = 's:text|html|image|files';
@@ -90,6 +92,7 @@ export const TYPES = Object.freeze({
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },
+  Area: { x: 'n', y: 'n', w: 'n', h: 'n' },
   TouchPoint: { i: 'i', x: 'n', y: 'n' },
   Mods: { shift: 'b', ctrl: 'b', alt: 'b', meta: 'b' },
   Locks: { caps: 'b', num: 'b', scroll: 'b' },
@@ -159,6 +162,7 @@ export const CHANNELS = Object.freeze({
       'desk-opened': msg(H2B, {}),
       'desk-closed': msg(H2B, { reason: 's:held|left|taken|ended', by: 's?' }),
       'desk-refused': msg(H2B, { why: 's:active|no_desktop|permissions|no_user_session', holder: 'Holder?' }),
+      'ai-act': msg(H2B, { display: 's', points: '[TouchPoint]?', area: 'Area?', ms: 'i' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
       'rate-strategy': msg(B2H, { strategy: 's:standard|steady|loss' }),
       reprobe: msg(B2H),
@@ -205,6 +209,13 @@ export const CHANNELS = Object.freeze({
       fin: msg(H2B, { id: 's' }),
       cancel: msg(`${B2H},${H2B}`, { id: 's' }),
       err: msg(H2B, { id: 's', why: 's:big|locked|io|gone|unsupported|timeout|size|image' }),
+    }),
+  },
+  [CHANNEL.INSPECT]: {
+    discriminator: 't',
+    messages: Object.freeze({
+      ask: msg(B2H, { r: 'i', op: 'o' }),
+      answer: msg(H2B, { r: 'i', part: 's', more: 'b' }),
     }),
   },
   [CHANNEL.FILE_MANAGER]: {
@@ -312,7 +323,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', FILES_VIEW: 'files-view', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
+  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', FILES_VIEW: 'files-view', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', AI_ACT: 'ai-act', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
   TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
