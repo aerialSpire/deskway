@@ -35,8 +35,16 @@ volume, media), or, on Android 13 and later with no field to edit, moves the foc
 control's arrows and OK do. Anything else, and input while the accessibility service is off, is
 answered as not carried out, so an AI tool reports an error instead of success.
 
+After the phone restarts and is unlocked once, the host starts again by itself if it was running
+with remote access on (`BootReceiver`); live view does not, as Android asks for screen recording
+anew. Android lets an app start a foreground service of type `specialUse` then, but not one of
+type `mediaProjection`.
+
 Protected screens (FLAG_SECURE) and the lock screen come out black in live view and refuse
 screenshots; the system's own consent dialogs are never clicked by the app.
+
+The app's texts are in `app/src/main/res/values*/strings.xml`, in every language of the product
+([docs/i18n.md](../docs/i18n.md) has the terms); lint fails when a language lacks one.
 
 ## Build
 
@@ -66,8 +74,9 @@ Keep the keystore: updates must be signed with the same key.
 ## Test
 
 - Unit tests (bridge codec against `bridge-contract.json`, H.264 access units, how fingers and
-  wheel turns become strokes, text editing, restart pauses): `./gradlew testDebugUnitTest`. The
-  host's side of the contract: `cargo +1.95.0 test -p deskway-host platform::android`.
+  wheel turns become strokes, text editing, picked files, restart pauses):
+  `./gradlew testDebugUnitTest`. The host's side of the contract:
+  `cargo +1.95.0 test -p deskway-host platform::android`.
 - On an emulator (API 30+, x86_64 host program built): `./gradlew connectedDebugAndroidTest`;
   set `ANDROID_SERIAL` when more than one device is attached. The tests turn permissions on and
   off through the shell, so run them on an emulator, not on a phone in use:

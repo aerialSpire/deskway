@@ -32,6 +32,8 @@
     <string name="cap_notifications_hint">读取和回复通知。</string>
     <string name="files_title">文件</string>
     <string name="files_hint">添加的文件会放在主机主目录的 Downloads 中。</string>
+    <string name="files_added">已添加：%1$d</string>
+    <string name="files_failed">无法添加：%1$s</string>
     <string name="action_add">添加</string>
     <string name="bg_notification">状态通知</string>
     <string name="bg_notification_hint">显示运行状态和停止按钮。</string>

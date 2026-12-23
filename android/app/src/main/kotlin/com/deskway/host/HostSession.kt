@@ -165,15 +165,17 @@ class HostSession(
         return null
     }
 
-    /** Stops video and everything queued, and lifts what is held down. */
+    /** Stops video and everything queued, and lifts what is held down, whichever of it fails to end. */
     fun close() {
         scope.cancel()
-        screenSize.close()
-        lockScreen.close()
-        video.stop()
-        input.close()
-        queries.shutdownNow()
-        stills.shutdownNow()
+        val steps = listOf<() -> Unit>(screenSize::close, lockScreen::close, video::stop, input::close, { queries.shutdownNow() }, { stills.shutdownNow() })
+        for (step in steps) {
+            try {
+                step()
+            } catch (e: Exception) {
+                Log.w(TAG, "closing", e)
+            }
+        }
     }
 
     private companion object {

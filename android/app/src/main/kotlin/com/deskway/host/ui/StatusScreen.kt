@@ -40,21 +40,29 @@ import com.deskway.host.HostService
 import com.deskway.host.Permission
 import com.deskway.host.Permissions
 import com.deskway.host.R
+import com.deskway.host.SharedFiles
 import com.deskway.host.capture.Projection
 import com.deskway.host.control.ControlService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /**
  * The running host: whether it reaches the server, what the phone allows (each line one
  * capability, with the way to allow it), adding files, the remote access switch, the licences and
  * signing out.
- * [checked] changes whenever settings may have changed (the app came back to the front).
+ * [checked] changes whenever settings may have changed (the app came back to the front); [files]
+ * is what became of the files added last.
  */
 @Composable
-fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Unit, onLicences: () -> Unit, onSignOut: () -> Unit) {
+fun StatusScreen(
+    checked: Int,
+    files: SharedFiles.Imported?,
+    onAsk: (Permission) -> Unit,
+    onAddFiles: () -> Unit,
+    onLicences: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val host by HostService.status.collectAsState()
@@ -62,11 +70,11 @@ fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Un
     val control by ControlService.instance.collectAsState()
     val projection by Projection.source.collectAsState()
     var remote by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { remote = withContext(Dispatchers.IO) { remoteAccess(context) } }
+    LaunchedEffect(Unit) { remote = withContext(Dispatchers.IO) { HostProgram.remoteAccess(context) } }
     // Settings are read again whenever [checked] changes.
-    val notifications = remember(checked) { Permissions.granted(context, Permission.NOTIFICATIONS) }
-    val posting = remember(checked) { Permissions.granted(context, Permission.POST_NOTIFICATIONS) }
-    val battery = remember(checked) { Permissions.granted(context, Permission.BATTERY) }
+    val notifications = remember(checked) { Permissions.readsNotifications(context) }
+    val posting = remember(checked) { Permissions.postsNotifications(context) }
+    val battery = remember(checked) { Permissions.unrestrictedBattery(context) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -96,7 +104,14 @@ fun StatusScreen(checked: Int, onAsk: (Permission) -> Unit, onAddFiles: () -> Un
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.files_title))
-                    Text(stringResource(R.string.files_hint), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (files == null) stringResource(R.string.files_hint) else listOfNotNull(
+                            if (files.added > 0) stringResource(R.string.files_added, files.added) else null,
+                            if (files.failed.isNotEmpty()) stringResource(R.string.files_failed, files.failed.joinToString()) else null,
+                        ).joinToString("\n"),
+                        color = if (files?.failed.isNullOrEmpty()) Color.Unspecified else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 TextButton(onAddFiles) { Text(stringResource(R.string.action_add)) }
             }
@@ -146,11 +161,4 @@ private fun Capability(
 @Composable
 private fun Dot(on: Boolean) {
     Box(Modifier.size(10.dp).background(if (on) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline, CircleShape))
-}
-
-/** The remote access switch as the host saved it. */
-private fun remoteAccess(context: android.content.Context): Boolean? = try {
-    JSONObject(java.io.File(HostProgram.dataDir(context), "host.json").readText()).optBoolean("remote_access", true)
-} catch (_: Exception) {
-    null
 }

@@ -3,7 +3,9 @@ package com.deskway.host
 import android.content.Context
 import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * The Deskway host program, built from host/ in this repository and installed as
@@ -19,8 +21,18 @@ object HostProgram {
     /** The home of the host's terminal and file tools. */
     fun home(context: Context) = File(context.filesDir, "home").apply { mkdirs() }
 
-    /** Whether this phone has signed in (the host's own config file is there). */
-    fun enrolled(context: Context) = File(dataDir(context), "host.json").isFile
+    /** The host's own config file, which signing in writes. */
+    private fun config(context: Context) = File(dataDir(context), "host.json")
+
+    /** Whether this phone has signed in. */
+    fun enrolled(context: Context) = config(context).isFile
+
+    /** The remote access switch as the host saved it; null while signed out. */
+    fun remoteAccess(context: Context): Boolean? = try {
+        JSONObject(config(context).readText()).optBoolean("remote_access")
+    } catch (_: Exception) {
+        null
+    }
 
     /** Forgets the sign-in: the host starts signed out. The account removes the phone in My devices. */
     fun forget(context: Context) {
@@ -51,7 +63,13 @@ object HostProgram {
     }
 
     private fun pump(reader: java.io.BufferedReader, priority: Int) {
-        Thread { reader.useLines { lines -> lines.forEach { Log.println(priority, TAG, it) } } }.apply {
+        Thread {
+            try {
+                reader.useLines { lines -> lines.forEach { Log.println(priority, TAG, it) } }
+            } catch (_: IOException) {
+                // Ended with destroy(), which closes its output.
+            }
+        }.apply {
             isDaemon = true
             start()
         }

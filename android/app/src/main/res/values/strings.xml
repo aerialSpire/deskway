@@ -33,6 +33,8 @@
     <string name="cap_notifications_hint">Read and reply to notifications.</string>
     <string name="files_title">Files</string>
     <string name="files_hint">Files you add go to Downloads in the host\'s home folder.</string>
+    <string name="files_added">Added: %1$d</string>
+    <string name="files_failed">Couldn’t add: %1$s</string>
     <string name="action_add">Add</string>
     <string name="bg_notification">Status notification</string>
     <string name="bg_notification_hint">Shows the status and a Stop button.</string>

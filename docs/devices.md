@@ -225,6 +225,9 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
 The browser shows the screen only while live view is allowed, and sends input only while control
 is on.
 
+After the phone restarts and is unlocked once, the app goes online again by itself if it was
+running with remote access on, but **Live view** has to be allowed again.
+
 What the app can't do, because Android lets no app do it:
 
 - Read the clipboard, quit another app, install or remove apps, or read the system log. Connect

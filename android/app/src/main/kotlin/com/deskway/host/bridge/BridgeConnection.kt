@@ -47,6 +47,8 @@ class BridgeListener : Closeable {
 }
 
 class BridgeConnection(private val socket: LocalSocket) : Closeable {
+    /** The process at the other end: the host program's. */
+    val pid: Int = socket.peerCredentials.pid
     private val out = BufferedOutputStream(socket.outputStream)
     private val input = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
 

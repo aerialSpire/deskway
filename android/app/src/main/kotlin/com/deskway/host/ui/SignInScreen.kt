@@ -21,38 +21,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.deskway.host.HostProgram
 import com.deskway.host.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/**
- * Signs this phone in to the person's own Deskway server, through the host program's `enroll`
- * (the same sign-in as every other host), with the password on its standard input.
- */
+/** Asks for what signing in needs; [busy] while it goes on, [error] says why the last one failed. */
 @Composable
-fun SignInScreen(defaultName: String, onSignedIn: () -> Unit) {
-    val context = LocalContext.current
-    val failed = stringResource(R.string.sign_in_failed)
-    val scope = rememberCoroutineScope()
+fun SignInScreen(
+    defaultName: String,
+    busy: Boolean,
+    error: String?,
+    onSignIn: (server: String, user: String, password: String, name: String, remote: Boolean) -> Unit,
+) {
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf(defaultName) }
     var remote by rememberSaveable { mutableStateOf(true) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -78,22 +69,7 @@ fun SignInScreen(defaultName: String, onSignedIn: () -> Unit) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(4.dp))
             Button(
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val args = listOf("enroll", "--server", server.trim(), "--user", user.trim(), "--name", name.trim()) +
-                            if (remote) listOf("--allow-remote") else emptyList()
-                        val result = withContext(Dispatchers.IO) { HostProgram.run(context, args, password) }
-                        busy = false
-                        if (result.code == 0) {
-                            password = ""
-                            onSignedIn()
-                        } else {
-                            error = HostProgram.reason(result).ifEmpty { failed }
-                        }
-                    }
-                },
+                onClick = { onSignIn(server, user, password, name, remote) },
                 enabled = !busy && server.isNotBlank() && user.isNotBlank() && password.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.action_sign_in)) }

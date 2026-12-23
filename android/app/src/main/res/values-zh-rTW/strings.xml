@@ -32,6 +32,8 @@
     <string name="cap_notifications_hint">讀取及回覆通知。</string>
     <string name="files_title">檔案</string>
     <string name="files_hint">加入的檔案會放在主機主目錄的 Downloads 中。</string>
+    <string name="files_added">已加入：%1$d</string>
+    <string name="files_failed">無法加入：%1$s</string>
     <string name="action_add">加入</string>
     <string name="bg_notification">狀態通知</string>
     <string name="bg_notification_hint">顯示執行狀態與停止按鈕。</string>

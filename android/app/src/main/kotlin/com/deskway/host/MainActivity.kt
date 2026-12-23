@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -27,7 +28,7 @@ import com.deskway.host.ui.SignInScreen
 import com.deskway.host.ui.StatusScreen
 
 class MainActivity : ComponentActivity() {
-    private var enrolled by mutableStateOf(false)
+    private val model by viewModels<MainModel>()
     private var licences by mutableStateOf(false)
 
     /** Bumped when the app comes back to the front: permissions are read again then. */
@@ -38,16 +39,22 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK && data != null) HostService.allowProjection(this, result.resultCode, data)
     }
 
-    private val postNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { checked++ }
+    /** Whether posting notifications had been refused once when Android was asked last. */
+    private var refusedBefore = true
+
+    private val postNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        checked++
+        // Neither before nor after: refused twice, so Android did not ask and only its settings help.
+        if (!granted && !refusedBefore && !refusedOnce()) open(Permission.POST_NOTIFICATIONS)
+    }
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { documents ->
-        if (documents.isNotEmpty()) Thread { SharedFiles.import(applicationContext, documents) }.start()
+        if (documents.isNotEmpty()) model.addFiles(documents)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        enrolled = HostProgram.enrolled(this)
         setContent {
             val context = LocalContext.current
             val dark = isSystemInDarkTheme()
@@ -57,26 +64,23 @@ class MainActivity : ComponentActivity() {
                 dark -> darkColorScheme()
                 else -> lightColorScheme()
             }
-            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checked++ }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                checked++
+                model.check()
+            }
             MaterialTheme(colorScheme = colors) {
-                if (!enrolled) {
-                    SignInScreen(defaultName = deviceName()) {
-                        enrolled = true
-                        HostService.start(this)
-                    }
+                if (!model.enrolled) {
+                    SignInScreen(deviceName(), model.signingIn, model.signInError, model::signIn)
                 } else if (licences) {
                     LicencesScreen { licences = false }
                 } else {
                     StatusScreen(
                         checked = checked,
+                        files = model.files,
                         onAsk = ::ask,
                         onAddFiles = { pickFiles.launch(arrayOf("*/*")) },
                         onLicences = { licences = true },
-                        onSignOut = {
-                            HostService.stop(this)
-                            HostProgram.forget(this)
-                            enrolled = false
-                        },
+                        onSignOut = model::signOut,
                     )
                 }
             }
@@ -91,10 +95,19 @@ class MainActivity : ComponentActivity() {
                 else projectionConsent.launch(Projection.consent(this))
             }
             Permission.POST_NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                refusedBefore = refusedOnce()
                 postNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            else -> Permissions.settings(this, permission)?.let(::startActivity)
+            else -> open(permission)
         }
+    }
+
+    /** Android has the app explain itself between the first refusal and the second. */
+    private fun refusedOnce() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun open(permission: Permission) {
+        Permissions.settings(this, permission)?.let(::startActivity)
     }
 
     private fun deviceName(): String = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL

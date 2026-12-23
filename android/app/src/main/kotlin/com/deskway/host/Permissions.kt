@@ -12,8 +12,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 
 /**
- * The permissions the person grants in system settings, each checked as it is now. The app only
- * opens the right settings page; the person decides there.
+ * What the person allows in a dialog or settings page of the system's. The app only opens the
+ * right one; the person decides there.
  */
 enum class Permission {
     /** Taps, gestures, typing, navigation, screenshots and the elements on screen. */
@@ -32,17 +32,17 @@ enum class Permission {
     BATTERY,
 }
 
+/** Permissions as the system has them now. The others are on while their service or projection runs. */
 object Permissions {
-    fun granted(context: Context, permission: Permission): Boolean = when (permission) {
-        Permission.ACCESSIBILITY -> com.deskway.host.control.ControlService.instance.value != null
-        Permission.PROJECTION -> com.deskway.host.capture.Projection.source.value != null
-        Permission.NOTIFICATIONS -> NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-        Permission.POST_NOTIFICATIONS -> Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        Permission.BATTERY -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
-    }
+    fun readsNotifications(context: Context) = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
-    /** The settings page where the person grants [permission]; projection and notification posting ask in place instead. */
+    fun postsNotifications(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun unrestrictedBattery(context: Context) =
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+    /** The settings page where the person grants [permission]; projection has none, Android asks in place. */
     fun settings(context: Context, permission: Permission): Intent? = when (permission) {
         Permission.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         Permission.NOTIFICATIONS -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
@@ -50,6 +50,7 @@ object Permissions {
             ComponentName(context, com.deskway.host.control.NotificationService::class.java).flattenToString(),
         )
         Permission.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-        Permission.PROJECTION, Permission.POST_NOTIFICATIONS -> null
+        Permission.POST_NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        Permission.PROJECTION -> null
     }
 }

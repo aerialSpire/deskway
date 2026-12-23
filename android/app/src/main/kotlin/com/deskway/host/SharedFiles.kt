@@ -3,7 +3,10 @@ package com.deskway.host
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Files the person picks with the system's file picker, copied into the Downloads folder of the
@@ -11,15 +14,40 @@ import java.io.File
  * Nothing outside what the person picked is ever read.
  */
 object SharedFiles {
+    private const val TAG = "SharedFiles"
+
+    /** How many files were copied, and the names of those that could not be. */
+    class Imported(val added: Int, val failed: List<String>)
+
     private fun folder(context: Context) = File(HostProgram.home(context), "Downloads")
 
-    /** Copies each picked document in; returns how many were copied. */
-    fun import(context: Context, documents: List<Uri>): Int {
+    /** Copies each picked document in. */
+    fun import(context: Context, documents: List<Uri>): Imported {
         val folder = folder(context).apply { mkdirs() }
-        return documents.count { uri ->
-            val name = safeName(displayName(context, uri) ?: uri.lastPathSegment ?: "file")
-            val target = File(folder, uniqueName(name) { File(folder, it).exists() })
-            context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } != null
+        val failed = mutableListOf<String>()
+        for (uri in documents) {
+            var name = safeName(uri.lastPathSegment.orEmpty())
+            try {
+                displayName(context, uri)?.let { name = safeName(it) }
+                copy(folder, name) { context.contentResolver.openInputStream(uri) }
+            } catch (e: Exception) {
+                // The app that keeps the document answers with whatever exception it likes.
+                Log.w(TAG, "copy a picked file", e)
+                failed += name
+            }
+        }
+        return Imported(documents.size - failed.size, failed)
+    }
+
+    /** Copies what [open] gives into [folder] under [name] or the next free one; a copy that fails leaves nothing. */
+    internal fun copy(folder: File, name: String, open: () -> InputStream?) {
+        val target = File(folder, uniqueName(name) { File(folder, it).exists() })
+        try {
+            val document = open() ?: throw IOException("the document has no content")
+            document.use { input -> target.outputStream().use { input.copyTo(it) } }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
     }
 
