@@ -16,10 +16,13 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::Event;
 use x11rb::wrapper::ConnectionExt as _;
 
+use super::auth;
 use super::capture::Capture;
 use super::clipboard::Clipboard;
 use super::control;
 use super::input::XTest;
+use super::processes;
+use super::session::Paths;
 use super::supervise::{self, Config, DisplayWatch, Status, VirtualDesktop};
 use super::windows::{Managed, Rect, Windows, SHELL_CLASS};
 use super::x11::{Display, Endpoint};
@@ -196,6 +199,14 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     assert!(Endpoint { display, cookie: [0; 16] }.socket().exists(), "listens on its Unix socket");
     let d = desk.connect();
     assert_eq!(d.size().unwrap(), (1920, 1080), "RandR set the default size");
+    // Another host of the same user: a display of its own, and this one stays reachable.
+    let second = Paths::new(&desk.dir.join("second"));
+    second.write().unwrap();
+    auth::write(&second.xauthority, &[7; 16]).unwrap();
+    let (other, other_display) = processes::start_xvfb(&second).unwrap();
+    assert_ne!(other_display, display);
+    assert_eq!(desk.connect().size().unwrap(), (1920, 1080));
+    processes::end(other);
 
     // A program that keeps changing the screen, and one that writes what is typed to a file.
     let typed = desk.dir.join("typed.txt");
@@ -308,7 +319,7 @@ fn the_desktop_runs_programs_streams_takes_input_and_survives_its_own_crashes() 
     assert_eq!(d.size().unwrap(), (1280, 800), "a size set by hand ends following");
 
     // Openbox and the Shell come back by themselves, the windows untouched.
-    for name in ["openbox", super::processes::SHELL] {
+    for name in ["openbox", processes::SHELL] {
         let pid = until(name, Duration::from_secs(5), || pid_of(name, &desk.dir));
         unsafe { libc::kill(pid, libc::SIGKILL) };
         until("it to start again", Duration::from_secs(10), || pid_of(name, &desk.dir).filter(|&p| p != pid));

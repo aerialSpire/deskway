@@ -4,7 +4,7 @@
 use std::io::{Error, ErrorKind, IoSlice};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -27,11 +27,37 @@ pub struct Endpoint {
     pub cookie: Cookie,
 }
 
+/// Where X servers have their sockets, `X<display>` each.
+const SOCKETS: &str = "/tmp/.X11-unix";
+
 impl Endpoint {
-    /// The server's socket. Xvfb listens on nothing else (`-nolisten tcp -nolisten local`).
     pub fn socket(&self) -> PathBuf {
-        PathBuf::from(format!("/tmp/.X11-unix/X{}", self.display))
+        socket_in(Path::new(SOCKETS), self.display)
     }
+}
+
+fn socket_in(dir: &Path, display: u32) -> PathBuf {
+    dir.join(format!("X{display}"))
+}
+
+/// The first display no server answers on. Left to choose, a server looks only at abstract
+/// sockets, which not every server has, and would take the socket of one without.
+pub fn free_display() -> u32 {
+    free_in(Path::new(SOCKETS))
+}
+
+fn free_in(dir: &Path) -> u32 {
+    let free = |display: &u32| {
+        let socket = socket_in(dir, *display);
+        match UnixStream::connect(&socket) {
+            Ok(_) => false,
+            Err(e) if e.kind() == ErrorKind::NotFound => true,
+            // Left by a server that was killed; another user's cannot be removed.
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused => std::fs::remove_file(&socket).is_ok(),
+            Err(_) => false,
+        }
+    };
+    (0..).find(free).expect("a display is free")
 }
 
 /// The desktop a program of its session runs on, from its environment (`DISPLAY`,
@@ -126,5 +152,24 @@ impl Display {
     /// are not waited for: take them with `poll_for_event` first.
     pub fn wait_readable(&self, timeout: Duration) -> std::io::Result<bool> {
         self.conn.stream().ready(libc::POLLIN, timeout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    #[test]
+    fn a_display_is_free_when_no_server_answers_on_it() {
+        let dir = std::env::temp_dir().join(format!("deskway-x11-{}", std::process::id()));
+        assert_eq!(free_in(&dir), 0, "no server ever ran");
+        std::fs::create_dir_all(&dir).unwrap();
+        let listen = |display| UnixListener::bind(socket_in(&dir, display)).unwrap();
+        let (_first, killed, _third) = (listen(0), listen(1), listen(2));
+        assert_eq!(free_in(&dir), 3);
+        drop(killed);
+        assert_eq!(free_in(&dir), 1, "its socket was left behind");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

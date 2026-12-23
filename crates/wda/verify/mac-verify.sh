@@ -68,6 +68,7 @@ DESKWAY_WDA_SIMULATORS="${created[0]},${created[1]}" \
     cargo $rust test -p deskway-wda --test simulator -- --ignored --nocapture --test-threads=1 wda_runs_on_two_simulators_at_once
 
 echo "== the host's iOS adapter on a simulator"
+xcrun simctl shutdown "${created[1]}"
 DESKWAY_TEST_SIMULATOR="${created[0]}" \
     cargo $rust test -p deskway-host devices::ios::device_tests -- --ignored --nocapture --test-threads=1
 

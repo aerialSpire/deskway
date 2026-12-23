@@ -14,6 +14,7 @@ use anyhow::{ensure, Context, Result};
 use super::resolution;
 use super::session::{self, Paths};
 use super::setup;
+use super::x11;
 
 /// How long Xvfb may take to say which display it took.
 const XVFB_READY: Duration = Duration::from_secs(10);
@@ -137,8 +138,9 @@ pub fn launch(mut c: Command) -> std::io::Result<u32> {
     Ok(pid)
 }
 
-/// Starts Xvfb on a display it picks itself (`-displayfd`), listening on its Unix socket only,
-/// at the largest size so RandR can set any size up to it. Returns once it accepts clients.
+/// Starts Xvfb on a free display, without TCP, at the largest size so RandR can set any size up
+/// to it. Returns once it accepts clients (`-displayfd`). It keeps its abstract socket, also
+/// open only with the cookie: by that it notices a server that took the display meanwhile.
 pub fn start_xvfb(paths: &Paths) -> Result<(Child, u32)> {
     let mut fds = [0; 2];
     // Both ends close on exec; the child clears that on its write end alone.
@@ -148,8 +150,8 @@ pub fn start_xvfb(paths: &Paths) -> Result<(Child, u32)> {
     let mut c = super::super::programs::prepare_child(Command::new("Xvfb"));
     watched(&mut c, &paths.dir)?;
     let (w, h) = resolution::MAX;
-    c.arg("-displayfd").arg(write_fd.to_string())
-        .args(["-screen", "0", &format!("{w}x{h}x24"), "-nolisten", "tcp", "-nolisten", "local", "-noreset", "-dpi", "96", "-auth"])
+    c.arg(format!(":{}", x11::free_display())).arg("-displayfd").arg(write_fd.to_string())
+        .args(["-screen", "0", &format!("{w}x{h}x24"), "-nolisten", "tcp", "-noreset", "-dpi", "96", "-auth"])
         .arg(&paths.xauthority);
     // Only fcntl, in the child before exec.
     unsafe {
