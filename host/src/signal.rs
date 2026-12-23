@@ -2,7 +2,7 @@
 //! AI devices and data-only browser pages use separate sets of slots. Losing signaling leaves
 //! the sessions in place, and their holders are reported again on reconnect.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -590,6 +590,10 @@ impl Host {
         self.cfg.enrollment.as_ref()?.ai_resume()
     }
 
+    fn ai_levels(&self) -> BTreeMap<String, types::Level> {
+        self.cfg.enrollment.as_ref().map(Enrollment::ai_levels).unwrap_or_default()
+    }
+
     /// The facts AI sessions read, brought up to date (`name`: the computer's, as configured).
     fn update_facts(&self, name: &str) {
         let admin = self.cfg.enrollment.as_ref().is_some_and(|enrollment| {
@@ -608,7 +612,7 @@ impl Host {
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
-            levels: self.cfg.enrollment.as_ref().map(Enrollment::ai_levels).unwrap_or_default(),
+            levels: self.ai_levels(),
         };
         let mut f = self.facts.write().unwrap_or_else(|e| e.into_inner());
         if *f != facts {
@@ -675,7 +679,7 @@ impl Host {
         let terminals = self.terminal.as_ref().map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_levels: self.ai_levels(), terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
     }
 
     /// The proxied devices as the status reports them, each with the session holding its screen.

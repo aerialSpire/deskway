@@ -27,20 +27,13 @@ func (s *Server) anyWatcherLocked(device string) bool {
 	return false
 }
 
-// mayView says whether user sees previews of device: a host of its own, or an enabled device
-// one of its hosts proxies.
-func (s *Server) mayView(user, device string) bool {
-	_, ok := s.store.HostOf(user, device)
-	return ok
-}
-
 // syncThumbs gives a browser that just opened the overview its cached previews and asks for
 // a refresh. The same request goes to a host that sends its hello while someone is watching.
 func (s *Server) syncThumbs(viewer *conn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for device, screens := range s.previews {
-		if !s.mayView(viewer.user, device) {
+		if !s.store.browserMayOpen(viewer.user, device) {
 			continue
 		}
 		for screen, p := range screens {
@@ -113,7 +106,7 @@ func (s *Server) forwardThumb(host *conn, proxied, data, screen string) {
 		if host.proxiedByID(proxied) == nil {
 			return
 		}
-		if owner, _ := s.store.HostOwner(host.deviceID); !s.mayView(owner, proxied) {
+		if owner, _ := s.store.HostOwner(host.deviceID); !s.store.browserMayOpen(owner, proxied) {
 			return
 		}
 		device = proxied
@@ -125,7 +118,7 @@ func (s *Server) forwardThumb(host *conn, proxied, data, screen string) {
 		s.previews[device][screen] = preview{data, time.Now()}
 	}
 	for c := range s.clients {
-		if c.watching && s.mayView(c.user, device) {
+		if c.watching && s.store.browserMayOpen(c.user, device) {
 			c.send(proto.Msg{Type: proto.TypeThumb, Device: device, Data: data, Screen: screen})
 		}
 	}

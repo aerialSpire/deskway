@@ -169,6 +169,8 @@ mod tests {
         rekey: KeyUpdate,
         next_key: &'a str,
         device_switches: Vec<KeyUpdate>,
+        /// Signed by protocol 17 browsers, for hosts and servers upgraded with one pending.
+        ai_switches: Vec<KeyUpdate>,
     }
 
     #[test]
@@ -202,7 +204,7 @@ mod tests {
             decode(v.next_key)
         );
         assert_eq!(v.rekey.open(&key, v.context.account, "other host"), None);
-        for switch in v.device_switches {
+        for switch in v.device_switches.iter().chain(&v.ai_switches) {
             assert!(switch.authenticated(&key, v.context.account, v.context.host));
         }
     }
@@ -288,6 +290,51 @@ pub enum KeyChange {
         resume: Option<String>,
         mac: String,
     },
+    /// The host's one switch before protocol 18, never signed any more. A host upgraded from
+    /// then may have saved one as its last update or find one waiting at the server.
+    AiSwitch {
+        counter: u64,
+        #[serde(default)]
+        allow: bool,
+        #[serde(default)]
+        admin: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<String>,
+        mac: String,
+    },
+}
+
+/// What a switch update sets for one device; `level` is None when AI may not use it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switch<'a> {
+    pub counter: u64,
+    pub device: &'a str,
+    pub level: Option<Level>,
+    pub browser: bool,
+    pub admin: bool,
+    pub resume: Option<&'a str>,
+}
+
+impl KeyChange {
+    /// The switch this update sets on `host`; None for another update and for a switch that
+    /// contradicts itself. A switch from before protocol 18 is the host's own: AI on meant
+    /// everything, and browsers could always open the host.
+    pub fn switch<'a>(&'a self, host: &'a str) -> Option<Switch<'a>> {
+        let switch = match self {
+            Self::DeviceSwitch { counter, device, allow, level, browser, admin, resume, .. } => {
+                if *allow != level.is_some() {
+                    return None;
+                }
+                Switch { counter: *counter, device, level: *level, browser: *browser, admin: *admin, resume: resume.as_deref() }
+            }
+            Self::AiSwitch { counter, allow, admin, resume, .. } => {
+                let level = allow.then_some(Level::Full);
+                Switch { counter: *counter, device: host, level, browser: true, admin: *allow && *admin, resume: resume.as_deref() }
+            }
+            _ => return None,
+        };
+        (!switch.admin || switch.level.is_some() && switch.device == host).then_some(switch)
+    }
 }
 
 impl KeyUpdate {
@@ -377,6 +424,20 @@ impl KeyUpdate {
                         bit(*allow),
                         level.map(Level::as_str).unwrap_or_default().as_bytes(),
                         bit(*browser),
+                        bit(*admin),
+                        resume.as_deref().unwrap_or_default().as_bytes(),
+                    ],
+                ),
+                mac,
+            ),
+            KeyChange::AiSwitch { counter, allow, admin, resume, mac } => (
+                self.transcript(
+                    account,
+                    host,
+                    b"ai-switch",
+                    &[
+                        counter.to_string().as_bytes(),
+                        bit(*allow),
                         bit(*admin),
                         resume.as_deref().unwrap_or_default().as_bytes(),
                     ],

@@ -38,7 +38,7 @@ func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	pc1 := f.hostSocket(f.srv.URL, "pc1")
 	// A computer coming online is asked about every page that already said where it runs. Its first status is
 	// read after that, so from here on pc1 is asked once.
-	pc1.send(proto.Msg{Type: proto.TypeStatus, AIState: "on"})
+	pc1.send(proto.Msg{Type: proto.TypeStatus, AIState: "on", AILevels: map[string]string{"pc1": "full"}})
 	for !aiAllowed(b, "pc1") {
 	}
 

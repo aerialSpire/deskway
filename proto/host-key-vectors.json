@@ -69,5 +69,26 @@
       "resume": "AAECAwQFBgcICQoLDA0ODw",
       "mac": "ld_1k1fskbODgVy1rWpvUxy-FlmBiDsmPBCkZdPbi5c"
     }
+  ],
+  "ai_switches": [
+    {
+      "kind": "ai-switch",
+      "id": "ICEiIyQlJicoKSorLC0uLw",
+      "epoch": 7,
+      "counter": 3,
+      "allow": false,
+      "admin": false,
+      "mac": "-IJ5ZwyRObEfQm_nqHHEk3dELgkONSDpjkviy_Qyj9U"
+    },
+    {
+      "kind": "ai-switch",
+      "id": "MDEyMzQ1Njc4OTo7PD0-Pw",
+      "epoch": 7,
+      "counter": 4,
+      "allow": true,
+      "admin": true,
+      "resume": "AAECAwQFBgcICQoLDA0ODw",
+      "mac": "9TBz1yv2ME6VkOX3vREEJwm3Qh_nPMZd2Gup3TIFngo"
+    }
   ]
 }

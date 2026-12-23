@@ -316,12 +316,17 @@ wire_values! {
 impl Level {
     /// Whether this level includes everything `needed` allows.
     pub fn allows(self, needed: Level) -> bool {
+        self.min(needed) == needed
+    }
+
+    /// The level that allows less.
+    pub fn min(self, other: Level) -> Level {
         let rank = |level| match level {
             Level::View => 0,
             Level::Basic => 1,
             Level::Full => 2,
         };
-        rank(self) >= rank(needed)
+        if rank(self) < rank(other) { self } else { other }
     }
 }
 

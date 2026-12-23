@@ -21,7 +21,8 @@ const format2State = `{
   "devices": {
     "aaaa": {"owner": "acct", "name": "Desk", "os": "windows", "token_hash": "th1", "key_status": "ready", "key_epoch": 3,
              "granted": {"g1": true}, "switch_counter": 9, "switch_allow": true, "switch_admin": true, "tools": ["run"], "version": 17},
-    "bbbb": {"owner": "acct", "name": "Mac", "os": "macos", "token_hash": "th2", "switch_counter": 4, "switch_allow": false},
+    "bbbb": {"owner": "acct", "name": "Mac", "os": "macos", "token_hash": "th2", "key_status": "ready", "key_epoch": 3, "switch_counter": 4, "switch_allow": false,
+             "key_updates": [{"kind": "ai-switch", "id": "u1", "epoch": 3, "counter": 4, "mac": "m"}]},
     "cccc": {"owner": "acct", "name": "Box", "os": "linux", "token_hash": "th3"}
   },
   "retired_hosts": {"dddd": true},
@@ -63,6 +64,10 @@ func TestFormat2StateMigratesKeepingIDsAndAuthority(t *testing.T) {
 	}
 	if want := (DeviceSwitch{Counter: 4, Browser: true}); saved.Hosts["bbbb"].Switch == nil || *saved.Hosts["bbbb"].Switch != want {
 		t.Fatalf("AI that was off stays off and keeps its counter: %+v", saved.Hosts["bbbb"].Switch)
+	}
+	// It was away when its switch changed: the switch as signed still waits for it.
+	if waiting := (proto.KeyUpdate{Kind: "ai-switch", ID: "u1", Epoch: 3, Counter: 4, MAC: "m"}); len(saved.Hosts["bbbb"].KeyUpdates) != 1 || saved.Hosts["bbbb"].KeyUpdates[0] != waiting {
+		t.Fatalf("a waiting switch changed: %+v", saved.Hosts["bbbb"].KeyUpdates)
 	}
 	if saved.Hosts["cccc"].Switch != nil {
 		t.Fatalf("a host never switched has no switch: %+v", saved.Hosts["cccc"].Switch)

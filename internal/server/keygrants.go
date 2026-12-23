@@ -14,6 +14,7 @@ type grantChanges struct {
 }
 
 type keySwitchPlan struct {
+	host    string             // the host that enforces the switch
 	Epoch   uint64             `json:"epoch"`
 	Counter uint64             `json:"counter"`
 	Resume  string             `json:"resume,omitempty"`
@@ -23,24 +24,19 @@ type keySwitchPlan struct {
 // switchTargetLocked finds the host that enforces a device's switch, and the switch it has now:
 // the host's own record for its own device, else the proxied device's record.
 func (s *Store) switchTargetLocked(account, device string) (string, *HostRecord, *DeviceSwitch, error) {
-	host, current := device, (*DeviceSwitch)(nil)
+	if !s.ownsDeviceLocked(account, device) || s.Users[account] == nil {
+		return "", nil, nil, errNoDevice
+	}
 	if p := s.Proxied[device]; p != nil {
-		host, current = p.Host, p.Switch
+		return p.Host, s.Hosts[p.Host], p.Switch, nil
 	}
-	d := s.Hosts[host]
-	if d == nil || d.Owner != account || s.Users[account] == nil {
-		return "", nil, nil, errNoUser
-	}
-	if host == device {
-		current = d.Switch
-	}
-	return host, d, current, nil
+	return device, s.Hosts[device], s.Hosts[device].Switch, nil
 }
 
 func (s *Store) keySwitchPlan(account, device string) (keySwitchPlan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, d, current, err := s.switchTargetLocked(account, device)
+	host, d, current, err := s.switchTargetLocked(account, device)
 	if err != nil {
 		return keySwitchPlan{}, err
 	}
@@ -48,7 +44,7 @@ func (s *Store) keySwitchPlan(account, device string) (keySwitchPlan, error) {
 	if d.KeyStatus != hostReady || queueTail(d) != u.Epoch {
 		return keySwitchPlan{}, errKeyConflict
 	}
-	plan := keySwitchPlan{Epoch: u.Epoch, Missing: []proto.AIApproval{}}
+	plan := keySwitchPlan{host: host, Epoch: u.Epoch, Missing: []proto.AIApproval{}}
 	if current != nil {
 		plan.Counter = current.Counter
 	}
@@ -205,11 +201,8 @@ func (s *Store) removeKeyClient(account, approver, id string, changes grantChang
 	return profiles, b.Approval.ID, err
 }
 
-// setKeySwitch queues a signed device switch for the host that enforces it, with the AI grants
-// that host still lacks when the switch allows AI.
-func (s *Store) setKeySwitch(account, approver, device string, grantUpdates []proto.KeyUpdate, sw proto.KeyUpdate) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// checkSwitchLocked checks a signed switch for one of the account's devices before it is queued.
+func (s *Store) checkSwitchLocked(account, approver, device string, sw proto.KeyUpdate) error {
 	host, d, current, err := s.switchTargetLocked(account, device)
 	if err != nil {
 		return err
@@ -224,10 +217,39 @@ func (s *Store) setKeySwitch(account, approver, device string, grantUpdates []pr
 		return errKeyConflict
 	}
 	if !validUpdateMAC(sw, sw.Epoch, proto.UpdateSwitch) || sw.Device != device ||
-		sw.Allow != proto.ValidLevel(sw.Level) || !sw.Allow && (sw.Admin || len(grantUpdates) != 0) ||
-		sw.Admin && host != device {
+		sw.Allow != proto.ValidLevel(sw.Level) || sw.Admin && (!sw.Allow || host != device) {
 		return errKeyUpdate
 	}
+	return nil
+}
+
+// queueSwitchLocked records a checked switch and queues it for the host that enforces it.
+func (s *Store) queueSwitchLocked(host, device string, sw proto.KeyUpdate) {
+	next := *s.Hosts[host]
+	next.KeyUpdates = append(slices.Clone(next.KeyUpdates), sw)
+	state := &DeviceSwitch{Counter: sw.Counter, AI: sw.Allow, Level: sw.Level, Browser: sw.Browser, Admin: sw.Admin}
+	if host == device {
+		next.Switch = state
+	} else {
+		proxied := *s.Proxied[device]
+		proxied.Switch = state
+		s.Proxied[device] = &proxied
+	}
+	s.Hosts[host] = &next
+}
+
+// setKeySwitch queues a signed device switch for the host that enforces it, with the AI grants
+// that host still lacks when the switch allows AI.
+func (s *Store) setKeySwitch(account, approver, device string, grantUpdates []proto.KeyUpdate, sw proto.KeyUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkSwitchLocked(account, approver, device, sw); err != nil {
+		return err
+	}
+	if !sw.Allow && len(grantUpdates) != 0 {
+		return errKeyUpdate
+	}
+	host, d, _, _ := s.switchTargetLocked(account, device)
 	active := map[string]proto.AIApproval{}
 	for _, b := range s.Browsers {
 		if b.Owner == account && b.Approved && b.Approval != nil && b.Approval.Epoch == sw.Epoch && !d.Granted[b.Approval.ID] {
@@ -245,16 +267,6 @@ func (s *Store) setKeySwitch(account, approver, device string, grantUpdates []pr
 		for _, update := range grantUpdates {
 			s.queueGrantChangesLocked(grantChanges{Updates: map[string]proto.KeyUpdate{host: update}})
 		}
-		next := *s.Hosts[host]
-		next.KeyUpdates = append(slices.Clone(next.KeyUpdates), sw)
-		state := &DeviceSwitch{Counter: sw.Counter, AI: sw.Allow, Level: sw.Level, Browser: sw.Browser, Admin: sw.Admin}
-		if host == device {
-			next.Switch = state
-		} else {
-			proxied := *s.Proxied[device]
-			proxied.Switch = state
-			s.Proxied[device] = &proxied
-		}
-		s.Hosts[host] = &next
+		s.queueSwitchLocked(host, device, sw)
 	})
 }

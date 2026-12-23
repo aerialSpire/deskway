@@ -21,7 +21,7 @@ func TestARecordedPageGoesOnlyToThePageThatAsked(t *testing.T) {
 	pc1.none(proto.TypeAuditReq, "")
 	b.send(proto.Msg{Type: proto.TypeAuditReq, Probe: "attempt:2", Device: "pc1", Query: query})
 	ask := pc1.next(proto.TypeAuditReq)
-	if ask.Probe == "" || string(ask.Query) != string(query) {
+	if ask.Probe == "" || string(ask.Query) != `{"limit":50,"target":"pc1","tool":"run"}` {
 		t.Fatalf("asked: %+v", ask)
 	}
 	page := json.RawMessage(`{"calls":[],"total":0,"clients":[],"tools":[]}`)
@@ -55,5 +55,30 @@ func TestARecordOfAProxiedDeviceComesFromItsHostForThatDeviceOnly(t *testing.T) 
 	var q map[string]any
 	if err := json.Unmarshal(ask.Query, &q); err != nil || q["target"] != phoneID || q["limit"] != float64(50) {
 		t.Fatalf("asked: %s", ask.Query)
+	}
+}
+
+// Pausing, resuming and ending an AI session reaches the host it runs at, from a browser of its
+// account and for a session that is there only.
+func TestAIControlReachesOnlyASessionOfTheAccountsHost(t *testing.T) {
+	f := signalingFixture(t)
+	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
+	friend := f.browserSocket(f.srv.URL, f.signedIn("friend"))
+	pc1 := f.hostSocket(f.srv.URL, "pc1")
+	pc1.send(proto.Msg{Type: proto.TypeStatus, AISessions: []proto.Holder{{Session: "a1", Name: "Claude", Established: true}}})
+	b.next(proto.TypeDevices)
+	control := func(p *peer, session, action string) {
+		p.send(proto.Msg{Type: proto.TypeAIControl, Device: "pc1", Session: session, Action: action})
+	}
+	control(friend, "a1", "pause")
+	control(b, "a2", "pause")
+	control(b, "a1", "grant")
+	pc1.none(proto.TypeAIControl, "")
+	control(b, "a1", "pause")
+	if got := pc1.next(proto.TypeAIControl); got.Session != "a1" || got.Action != "pause" {
+		t.Fatalf("passed on: %+v", got)
+	}
+	if aiMay(proto.Msg{Type: proto.TypeAIControl}) {
+		t.Fatal("an AI client's login controls AI sessions")
 	}
 }

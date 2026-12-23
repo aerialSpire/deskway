@@ -21,6 +21,7 @@ var (
 	errProxiedQuota = errors.New("this computer has as many devices turned on as it may have")
 	errStale        = errors.New("a newer AI switch is already set for this computer")
 	errNoBrowser    = errors.New("no such browser")
+	errNoDevice     = errors.New("no such device")
 )
 
 // ---- accounts ----
@@ -283,12 +284,12 @@ func (s *Store) DevicesFor(user string) ([]proto.Device, map[string]*ProxiedReco
 	for id, d := range s.Hosts {
 		if d.Owner == user {
 			list = append(list, proto.Device{ID: id, Host: id, Name: d.Name, OS: d.OS, Form: hostForm(d.OS), Access: proto.AccessNative,
-				Link: d.Link, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus, AI: switchView(d.Switch)})
+				Link: s.linkViewLocked(id), AutoEnable: d.AutoEnable, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus, AI: switchView(d.Switch)})
 		}
 	}
 	proxied := map[string]*ProxiedRecord{}
 	for id, p := range s.Proxied {
-		if h := s.Hosts[p.Host]; h != nil && h.Owner == user {
+		if h := s.Hosts[p.Host]; h != nil && h.Owner == user && !p.Disabled {
 			proxied[id] = p
 		}
 	}
@@ -328,13 +329,13 @@ func (s *Store) SetHostHello(device string, version int, app string, tools []str
 }
 
 // RenameDevice renames a computer the account owns; false if it owns no such computer.
-func (s *Store) RenameDevice(user, id, name string) (bool, error) {
+func (s *Store) RenameDevice(user, id, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.ownsDeviceLocked(user, id) {
-		return false, nil
+		return errNoDevice
 	}
-	err := s.commitLocked(func() {
+	return s.commitLocked(func() {
 		if d := s.Hosts[id]; d != nil {
 			next := *d
 			next.Name = name
@@ -345,7 +346,6 @@ func (s *Store) RenameDevice(user, id, name string) (bool, error) {
 			s.Proxied[id] = &next
 		}
 	})
-	return err == nil, err
 }
 
 // RemoveDevice takes a computer's record off. With a non-empty owner, only if that account

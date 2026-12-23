@@ -39,7 +39,7 @@ func (s *Server) handleLeave(w http.ResponseWriter, r *http.Request) {
 func (s *Server) forgetHostLocked(id string) {
 	if h := s.hosts[id]; h != nil {
 		for _, d := range h.proxied {
-			delete(s.previews, d.ID)
+			s.clearPreviewsLocked(d.ID)
 		}
 	}
 	delete(s.hosts, id)
@@ -51,6 +51,12 @@ func (s *Server) forgetHostLocked(id string) {
 func (s *Server) clearPreviewsLocked(id string) {
 	delete(s.previews, id)
 	delete(s.asked, id)
+}
+
+func (s *Server) forgetPreviews(device string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clearPreviewsLocked(device)
 }
 
 // dropComputer ends everything live of a computer that was removed: its socket, its state and
@@ -83,7 +89,7 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 				d.Terminals = h.terminals
 				d.WorkspaceAccess = h.workspaceAccess
 			}
-			d.AI = aiView(d.AI, h.aiState, h.aiSessions)
+			d.AI = h.aiView(d.ID, d.AI, c.ai)
 		}
 		d.Displays = s.displays[d.ID]
 		d.Here = c.here[d.ID]
@@ -119,23 +125,35 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 	return list
 }
 
-// aiView is AI clients on an online computer as its account sees it: the switch the server
-// keeps (signed), with what the computer itself says it allows now (stopped there, or a switch
-// it has not taken) and the AI devices using it alongside the desk controller.
-func aiView(sw *proto.AiView, state string, holders []proto.Holder) *proto.AiView {
-	if sw == nil && state == "" && len(holders) == 0 {
+// aiView is AI clients on one of an online host's devices as its account sees it: the switch the
+// server keeps (signed), with what the host itself allows on that device now (stopped there, or
+// a switch it has not taken), and the AI sessions using the host. An AI client sees no session ids.
+func (h *conn) aiView(device string, sw *proto.AiView, forAI bool) *proto.AiView {
+	if sw == nil && h.aiState == "" && len(h.aiSessions) == 0 {
 		return nil
 	}
 	v := proto.AiView{State: proto.AIOff}
 	if sw != nil {
 		v = *sw
 	}
-	if state != "" {
-		v.State = state
+	if h.aiState != "" {
+		level, allowed := h.aiLevels[device]
+		switch {
+		case allowed:
+			v.State, v.Level = proto.AIOn, level
+		case v.State == proto.AIOn && h.aiState == proto.AIStopped:
+			v.State = proto.AIStopped
+		default:
+			v.State, v.Level, v.Admin = proto.AIOff, "", false
+		}
 	}
-	v.Sessions = make([]proto.AiSession, 0, len(holders))
-	for _, h := range holders {
-		v.Sessions = append(v.Sessions, proto.AiSession{Name: h.Name, Since: h.Since})
+	v.Sessions = make([]proto.AiSession, 0, len(h.aiSessions))
+	for _, a := range h.aiSessions {
+		session := proto.AiSession{ID: a.Session, Name: a.Name, Since: a.Since, Paused: a.Paused}
+		if forAI {
+			session.ID = ""
+		}
+		v.Sessions = append(v.Sessions, session)
 	}
 	return &v
 }

@@ -109,6 +109,9 @@ func TestAISwitchPlanReturnsTheCurrentResumeNonce(t *testing.T) {
 	f.s.mu.Lock()
 	f.s.hosts[host.deviceID] = host
 	f.s.mu.Unlock()
+	if err := f.s.store.EnableProxied(f.id("me"), "pc1", phone(hexID(7), "Pixel")); err != nil {
+		t.Fatal(err)
+	}
 
 	resume := proto.EncodeKey([]byte("0123456789abcdef"))
 	for _, status := range []proto.Msg{
@@ -118,17 +121,12 @@ func TestAISwitchPlanReturnsTheCurrentResumeNonce(t *testing.T) {
 		{AIState: proto.AIOn, AIResume: resume},
 	} {
 		f.s.onStatus(host, status)
-		res := f.do(me, "GET", "/api/devices/pc1/switch", nil)
-		want(t, "switch plan", res.StatusCode, http.StatusOK)
-		var plan map[string]json.RawMessage
-		err := json.NewDecoder(res.Body).Decode(&plan)
-		res.Body.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if status.AIResume != "" && string(plan["resume"]) != "\""+resume+"\"" ||
-			status.AIResume == "" && plan["resume"] != nil {
-			t.Fatalf("state %q: resume = %s", status.AIState, plan["resume"])
+		// A device's switch is applied by its host, so the host's Stop holds for it too.
+		for _, device := range []string{"pc1", hexID(7)} {
+			plan := mcpJSON[keySwitchPlan](t, f.do(me, "GET", "/api/devices/"+device+"/switch", nil), http.StatusOK)
+			if plan.Resume != status.AIResume {
+				t.Fatalf("%s, state %q: resume = %q", device, status.AIState, plan.Resume)
+			}
 		}
 	}
 }
@@ -256,19 +254,28 @@ func TestAnAIClientSendsOnlyWhatASessionNeeds(t *testing.T) {
 
 func TestTheAccountSeesTheSwitchAsTheComputerHoldsItAndWhoUsesIt(t *testing.T) {
 	empty := []proto.AiSession{}
-	on := &proto.AiView{State: proto.AIOn, TS: 5, Sessions: empty}
+	signed := &proto.AiView{State: proto.AIOn, Level: proto.LevelBasic, Browser: true, TS: 5, Sessions: empty}
+	view := func(state, level string) *proto.AiView {
+		return &proto.AiView{State: state, Level: level, Browser: true, TS: 5, Sessions: empty}
+	}
+	elsewhere := map[string]string{"phone": proto.LevelFull}
 	for _, c := range []struct {
-		name  string
-		sw    *proto.AiView
-		state string
-		want  *proto.AiView
+		name   string
+		sw     *proto.AiView
+		state  string
+		levels map[string]string
+		want   *proto.AiView
 	}{
-		{"never set", nil, "", nil},
-		{"never set, the computer says off", nil, proto.AIOff, &proto.AiView{State: proto.AIOff, Sessions: empty}},
-		{"on, as signed", on, "", on},
-		{"stopped at the computer", on, proto.AIStopped, &proto.AiView{State: proto.AIStopped, TS: 5, Sessions: empty}},
+		{"never set", nil, "", nil, nil},
+		{"never set, the computer says off", nil, proto.AIOff, nil, &proto.AiView{State: proto.AIOff, Sessions: empty}},
+		{"on, as signed", signed, "", nil, signed},
+		{"on, as the computer applies it", signed, proto.AIOn, map[string]string{"pc1": proto.LevelView}, view(proto.AIOn, proto.LevelView)},
+		{"stopped at the computer", signed, proto.AIStopped, nil, view(proto.AIStopped, proto.LevelBasic)},
+		{"on for another of its devices only", signed, proto.AIOn, elsewhere, view(proto.AIOff, "")},
+		{"never set here, on for another device", nil, proto.AIOn, elsewhere, &proto.AiView{State: proto.AIOff, Sessions: empty}},
 	} {
-		if got := aiView(c.sw, c.state, nil); !reflect.DeepEqual(got, c.want) {
+		h := &conn{aiState: c.state, aiLevels: c.levels}
+		if got := h.aiView("pc1", c.sw, false); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
@@ -279,10 +286,16 @@ func TestTheAccountSeesTheSwitchAsTheComputerHoldsItAndWhoUsesIt(t *testing.T) {
 	for _, n := range []int{0, 1, 2, 4} {
 		want := make([]proto.AiSession, n)
 		for i, h := range holders[:n] {
-			want[i] = proto.AiSession{Name: h.Name, Since: h.Since}
+			want[i] = proto.AiSession{ID: h.Session, Name: h.Name, Since: h.Since}
 		}
-		if got := aiView(on, proto.AIOn, holders[:n]); !reflect.DeepEqual(got.Sessions, want) {
+		h := &conn{aiState: proto.AIOn, aiSessions: holders[:n]}
+		if got := h.aiView("pc1", signed, false); !reflect.DeepEqual(got.Sessions, want) {
 			t.Errorf("%d sessions: %+v, want %+v", n, got.Sessions, want)
+		}
+		for _, session := range h.aiView("pc1", signed, true).Sessions {
+			if session.ID != "" {
+				t.Errorf("an AI client is told the session id of %q", session.Name)
+			}
 		}
 	}
 }

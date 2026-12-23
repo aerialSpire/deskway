@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"deskway/internal/proto"
@@ -18,8 +19,7 @@ const (
 	auditPageBytes  = 1 << 20
 )
 
-// onAuditReq asks the host of `device` for a page of its calls, for browser c. The record
-// is the host's; for a device it proxies, only the calls for that device.
+// onAuditReq asks the host of `device` for a page of the calls for that device, for browser c.
 func (s *Server) onAuditReq(c *conn, device, request string, query []byte) {
 	if len(request) > 64 || len(query) == 0 || len(query) > auditQueryBytes {
 		return
@@ -28,14 +28,12 @@ func (s *Server) onAuditReq(c *conn, device, request string, query []byte) {
 	if !ok {
 		return
 	}
-	if host != device {
-		var q map[string]json.RawMessage
-		if json.Unmarshal(query, &q) != nil {
-			return
-		}
-		q["target"], _ = json.Marshal(device)
-		query, _ = json.Marshal(q)
+	var q map[string]json.RawMessage
+	if json.Unmarshal(query, &q) != nil || q == nil {
+		return
 	}
+	q["target"], _ = json.Marshal(device)
+	query, _ = json.Marshal(q)
 	if h := s.hostOf(host); h != nil {
 		// Only the server supplies the routing prefix. The host echoes the whole probe.
 		probe := c.probe
@@ -64,4 +62,19 @@ func (s *Server) onAudit(h *conn, m proto.Msg) {
 		return
 	}
 	asked.send(proto.Msg{Type: proto.TypeAudit, Device: h.deviceID, Probe: request, Page: m.Page})
+}
+
+// onAIControl passes a browser's request to pause, resume or end one AI session to the host it
+// runs at. The host decides nothing by it: the signed switch still says what AI may do.
+func (s *Server) onAIControl(c *conn, m proto.Msg) {
+	if m.Action != "pause" && m.Action != "resume" && m.Action != "end" || !s.store.CanAccess(c.user, m.Device) {
+		return
+	}
+	s.mu.Lock()
+	h := s.hosts[m.Device]
+	known := h != nil && slices.ContainsFunc(h.aiSessions, func(a proto.Holder) bool { return a.Session == m.Session })
+	s.mu.Unlock()
+	if known {
+		h.send(proto.Msg{Type: proto.TypeAIControl, Session: m.Session, Action: m.Action})
+	}
 }

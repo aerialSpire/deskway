@@ -1,8 +1,8 @@
 //! `signaling.host`: the host's WebSocket to the server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
+use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Level, Machine, OfferAuth, ProxiedDevice, Reason, TerminalStatus, Usage};
 use super::wire_enum;
 
 wire_enum! {
@@ -29,6 +29,7 @@ wire_enum! {
             "ai_state" ai_state: Option<AiState>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "ai_resume" ai_resume: Option<String>,
+            "ai_levels" ai_levels: BTreeMap<String, Level>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "terminals" terminals: Option<Vec<TerminalStatus>>,
             #[serde(skip_serializing_if = "Option::is_none")]

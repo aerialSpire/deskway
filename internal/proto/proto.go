@@ -55,6 +55,10 @@ const (
 	TypeAuditReq        = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
 	TypeAudit           = "audit"     // host -> server -> browser: that record
 
+	TypeAIControl = "ai-control" // browser -> server -> host: pause, resume or end one AI session
+	TypeLinkedUse = "linked-use" // server -> host: how the other entry of a linked device is used
+	TypeRelease   = "release"    // server -> host: a linked device was taken over through its other entry
+
 	TypeRelayList = "relay-list" // server -> host: relays to measure
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times
 )
@@ -115,7 +119,7 @@ type Device struct {
 	// Enabled: a proxied device the account turned on; only those may be opened.
 	Enabled    bool        `json:"enabled,omitempty"`
 	Problem    string      `json:"problem,omitempty"` // why a proxied device cannot be used now
-	Link       string      `json:"link,omitempty"`    // the account's other entry for the same physical device
+	Link       *DeviceLink `json:"link,omitempty"`    // the account's other entry for the same physical device
 	Online     bool        `json:"online"`
 	LastSeen   int64       `json:"last_seen,omitempty"`
 	Controller *Controller `json:"controller,omitempty"` // who holds the desk seat; absent: nobody
@@ -133,11 +137,27 @@ type Device struct {
 	Caps []string `json:"caps,omitempty"`
 	// AI clients on this computer: the switch, and who uses it now; nil: never switched.
 	AI *AiView `json:"ai,omitempty"`
+	// AutoEnable: the forms of newly discovered proxied devices the account turns on by itself.
+	AutoEnable []string `json:"auto_enable,omitempty"`
 	// The browser or AI client this list is for runs on this computer (locate).
 	Here bool `json:"here,omitempty"`
 	// The AI tools the computer last reported; nil: it did not say.
 	Tools []string `json:"tools,omitempty"`
 }
+
+// DeviceLink is the other entry of one physical device, as seen from one of the two.
+type DeviceLink struct {
+	Device    string `json:"device"`
+	Preferred bool   `json:"preferred"` // the entry this belongs to is the preferred one
+	Auto      bool   `json:"auto"`
+}
+
+// How the other entry of a linked device is used (TypeLinkedUse).
+const (
+	UseFree = "free"
+	UseAI   = "ai"
+	UseHeld = "held"
+)
 
 // Forms of a Device.
 const (
@@ -234,8 +254,10 @@ type AiView struct {
 }
 
 type AiSession struct {
-	Name  string `json:"name"`
-	Since int64  `json:"since"`
+	ID     string `json:"id,omitempty"` // for ai-control; browsers only
+	Name   string `json:"name"`
+	Since  int64  `json:"since"`
+	Paused bool   `json:"paused,omitempty"`
 }
 
 // Holder is the session holding a computer (established or still connecting), as its host
@@ -247,6 +269,7 @@ type Holder struct {
 	User        string `json:"user"`           // the controller's account id
 	Established bool   `json:"established"`
 	Since       int64  `json:"since,omitempty"` // unix seconds: since when it holds the computer
+	Paused      bool   `json:"paused,omitempty"`
 }
 
 // TerminalStatus describes a running terminal and its last attachment.
@@ -351,4 +374,10 @@ type Msg struct {
 
 	Relays    *map[string]string `json:"relays,omitempty"` // relay-list: STUN addresses by ID; send even when empty
 	RelayRTTs map[string]int     `json:"rtts,omitempty"`   // relay-rtts: milliseconds by relay ID
+
+	// status: the level of each device AI clients may use now, by device id.
+	AILevels map[string]string `json:"ai_levels,omitempty"`
+	AIInput  []string          `json:"ai_input,omitempty"` // status: devices an AI client acted on just now
+	Action   string            `json:"action,omitempty"`   // ai-control: pause, resume or end
+	Use      string            `json:"use,omitempty"`      // linked-use
 }

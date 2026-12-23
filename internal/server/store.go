@@ -49,8 +49,9 @@ type HostRecord struct {
 	Granted         map[string]bool   `json:"granted,omitempty"`
 	// Switch is the latest signed switch of the host's own device; nil: never switched.
 	Switch *DeviceSwitch `json:"switch,omitempty"`
-	// Link is the account's other entry for the same physical device; set by the account only.
-	Link string `json:"link,omitempty"`
+	// AutoEnable lists the forms of newly discovered proxied devices the account turns on by
+	// itself; empty: a person turns each one on.
+	AutoEnable []string `json:"auto_enable,omitempty"`
 	// Tools are the AI tools it carried out when it last connected: whether it takes AI
 	// control shows while it is offline too.
 	Tools []string `json:"tools,omitempty"`
@@ -70,6 +71,9 @@ type DeviceSwitch struct {
 	Admin   bool   `json:"admin,omitempty"`
 }
 
+// open says whether the switch lets anyone in.
+func (sw *DeviceSwitch) open() bool { return sw != nil && (sw.AI || sw.Browser) }
+
 // ProxiedRecord is a device a host proxies that the account turned on (docs/devices.md). A
 // discovered device that was never turned on has no record: only its host's status names it.
 type ProxiedRecord struct {
@@ -79,9 +83,10 @@ type ProxiedRecord struct {
 	Form    string `json:"form"`
 	Access  string `json:"access"`
 	Created int64  `json:"created"`
-	// Link is the account's other entry for the same physical device; set by the account only.
-	Link   string        `json:"link,omitempty"`
-	Switch *DeviceSwitch `json:"switch,omitempty"`
+	// Disabled: turned off again. Only its switch counter still matters: a later switch must be
+	// newer than the last one its host applied.
+	Disabled bool          `json:"disabled,omitempty"`
+	Switch   *DeviceSwitch `json:"switch,omitempty"`
 }
 
 // BrowserRecord is one browser an account signs in from. Its key is the hash of the
@@ -132,6 +137,7 @@ type Store struct {
 	Users        map[string]*User           `json:"users"` // by account id
 	Hosts        map[string]*HostRecord     `json:"hosts"`
 	Proxied      map[string]*ProxiedRecord  `json:"proxied,omitempty"` // by device id
+	Links        []LinkRecord               `json:"links,omitempty"`
 	RetiredHosts map[string]bool            `json:"retired_hosts,omitempty"`
 	Browsers     map[string]*BrowserRecord  `json:"browsers"`
 	Relays       []RelayRecord              `json:"relays,omitempty"` // in join order
@@ -266,12 +272,12 @@ func (s *Store) saveLocked() error {
 func (s *Store) commitLocked(change func()) error {
 	users, hosts, proxied, browsers := maps.Clone(s.Users), maps.Clone(s.Hosts), maps.Clone(s.Proxied), maps.Clone(s.Browsers)
 	grants, clients, pending := maps.Clone(s.MCPGrants), maps.Clone(s.MCPClients), maps.Clone(s.mcpPending)
-	retired, relays := maps.Clone(s.RetiredHosts), s.Relays
+	retired, relays, links := maps.Clone(s.RetiredHosts), s.Relays, s.Links
 	change()
 	if err := s.saveLocked(); err != nil {
 		s.Users, s.Hosts, s.Proxied, s.Browsers = users, hosts, proxied, browsers
 		s.MCPGrants, s.MCPClients, s.mcpPending = grants, clients, pending
-		s.RetiredHosts, s.Relays = retired, relays
+		s.RetiredHosts, s.Relays, s.Links = retired, relays, links
 		return err
 	}
 	return nil

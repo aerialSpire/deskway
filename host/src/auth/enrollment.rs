@@ -59,7 +59,7 @@ pub struct Enrollment {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 struct Switch {
     counter: u64,
-    allow: bool,
+    /// None: AI may not use the device.
     level: Option<Level>,
     browser: bool,
     admin: bool,
@@ -104,7 +104,7 @@ impl From<Stored> for Enrollment {
         if let Some(old) = s.switch {
             if old.counter > 0 {
                 let level = old.allow.then_some(Level::Full);
-                switches.insert(s.host.clone(), Switch { counter: old.counter, allow: old.allow, level, browser: true, admin: old.allow && old.admin });
+                switches.insert(s.host.clone(), Switch { counter: old.counter, level, browser: true, admin: old.allow && old.admin });
             }
             (resume, stopped) = (old.resume, old.stopped);
         }
@@ -156,9 +156,9 @@ impl Enrollment {
     /// What AI clients may do on this host now: on while any of its devices allows AI and no
     /// local Stop holds; administrator rights come from the host's own device only.
     pub fn ai_access(&self) -> AiAccess {
-        let admin = self.switches.get(&self.host).is_some_and(|s| s.allow && s.admin);
+        let admin = self.switches.get(&self.host).is_some_and(|s| s.admin);
         super::ai::state(
-            self.status() == Status::Ready && self.switches.values().any(|s| s.allow),
+            self.status() == Status::Ready && self.switches.values().any(|s| s.level.is_some()),
             admin,
             self.stopped,
         )
@@ -169,7 +169,7 @@ impl Enrollment {
         if !matches!(self.ai_access(), AiAccess::On { .. }) {
             return None;
         }
-        self.switches.get(device).filter(|s| s.allow).and_then(|s| s.level)
+        self.switches.get(device)?.level
     }
 
     /// The level AI clients have on each device they may use now.
@@ -189,7 +189,7 @@ impl Enrollment {
     /// The browser half of a device's switch, as an applied update leaves it.
     #[cfg(test)]
     pub fn set_browser(&mut self, device: &str, counter: u64, browser: bool) {
-        self.switches.insert(device.into(), Switch { counter, allow: false, level: None, browser, admin: false });
+        self.switches.insert(device.into(), Switch { counter, level: None, browser, admin: false });
     }
 
     pub fn stop_ai(&mut self) -> bool {
@@ -266,21 +266,17 @@ impl Enrollment {
             return LiveAuthority::default();
         };
         let mut grants = snapshot.grants.clone();
-        let mut allowing: BTreeMap<&str, bool> = self.switches.iter().map(|(id, s)| (id.as_str(), s.allow)).collect();
+        let mut allowing: BTreeMap<&str, bool> = self.switches.iter().map(|(id, s)| (id.as_str(), s.level.is_some())).collect();
         for entry in &snapshot.queue {
             if entry.epoch != self.epoch || !entry.authenticated(&key, &self.account, &self.host) {
                 continue;
             }
-            match &entry.change {
-                KeyChange::AiRemoval { grant, .. } => {
-                    grants.remove(grant);
-                }
-                KeyChange::DeviceSwitch { counter, device, allow: false, .. }
-                    if *counter > self.switches.get(device).map_or(0, |s| s.counter) =>
-                {
-                    allowing.insert(device, false);
-                }
-                _ => {}
+            if let KeyChange::AiRemoval { grant, .. } = &entry.change {
+                grants.remove(grant);
+            }
+            let switch = entry.change.switch(&self.host);
+            if let Some(off) = switch.filter(|s| s.level.is_none() && s.counter > self.counter(s.device)) {
+                allowing.insert(off.device, false);
             }
         }
         // AI switched off on every device holds before the queue drains.
@@ -398,35 +394,38 @@ impl Enrollment {
                 self.grants.remove(grant);
                 self.removed.insert(grant.clone());
             }
-            KeyChange::DeviceSwitch {
-                counter,
-                device,
-                allow,
-                level,
-                browser,
-                admin,
-                resume,
-                ..
-            } => {
-                let current = self.switches.get(device).map_or(0, |s| s.counter);
-                if *counter > current {
-                    if *allow != level.is_some() || *admin && device != &self.host {
-                        return Some(UpdateEffect::Ignored);
-                    }
-                    if *allow {
-                        if self.resume.is_some() && self.resume != *resume {
-                            return Some(UpdateEffect::Ignored);
-                        }
-                        self.stopped = false;
-                    }
-                    self.switches.insert(device.clone(), Switch {
-                        counter: *counter, allow: *allow, level: *level, browser: *browser, admin: *allow && *admin,
-                    });
-                }
+            KeyChange::DeviceSwitch { .. } | KeyChange::AiSwitch { .. } => {
+                let host = self.host.clone();
+                let Some(switch) = entry.change.switch(&host) else {
+                    return Some(UpdateEffect::Ignored);
+                };
+                self.set_switch(&switch);
             }
             KeyChange::Rekey { .. } => return None,
         }
         Some(UpdateEffect::Accepted)
+    }
+
+    fn counter(&self, device: &str) -> u64 {
+        self.switches.get(device).map_or(0, |s| s.counter)
+    }
+
+    fn set_switch(&mut self, new: &host_key::Switch<'_>) {
+        let current = self.switches.get(new.device).cloned().unwrap_or_default();
+        if new.counter <= current.counter {
+            return;
+        }
+        let mut next = Switch { counter: new.counter, level: new.level, browser: new.browser, admin: new.admin };
+        if new.level.is_some() {
+            if self.resume.is_none() || self.resume.as_deref() == new.resume {
+                self.stopped = false;
+            } else {
+                // Signed without knowing of the newest local Stop: it may take from AI, not give.
+                next.level = current.level.zip(new.level).map(|(old, new)| old.min(new));
+                next.admin = current.admin && new.admin;
+            }
+        }
+        self.switches.insert(new.device.to_owned(), next);
     }
 }
 
@@ -606,7 +605,7 @@ mod tests {
         );
         assert!(enrollment.grant("ai", "grant").is_none());
         let host = enrollment.host.clone();
-        enrollment.switches.insert(host, Switch { counter: 1, allow: true, level: Some(Level::Full), ..Switch::default() });
+        enrollment.switches.insert(host, Switch { counter: 1, level: Some(Level::Full), ..Switch::default() });
         assert!(enrollment.grant("ai", "grant").is_some());
         assert!(enrollment.stop_ai());
         assert_eq!(enrollment.ai_access(), AiAccess::Stopped);
@@ -631,15 +630,15 @@ mod tests {
         let on = On { admin: false };
         let elevated = On { admin: true };
         let mut generation = None;
-        for (counter, stop, allow, admin, resume, expected, state, stopped) in [
-            (1, false, true, false, None, 1, &on, false),
-            (2, true, true, true, None, 1, &Stopped, true),
-            (3, false, true, true, Some(false), 1, &Stopped, true),
-            (4, false, true, false, Some(true), 4, &on, false),
-            (5, false, true, true, None, 4, &on, false),
-            (6, true, false, false, None, 6, &Off, true),
-            (7, false, true, true, None, 6, &Off, true),
-            (8, false, true, true, Some(true), 8, &elevated, false),
+        for (counter, stop, allow, admin, resume, state, stopped) in [
+            (1, false, true, false, None, &on, false),
+            (2, true, true, true, None, &Stopped, true),
+            (3, false, true, true, Some(false), &Stopped, true),
+            (4, false, true, false, Some(true), &on, false),
+            (5, false, true, true, None, &on, false),
+            (6, true, false, false, None, &Off, true),
+            (7, false, true, true, None, &Off, true),
+            (8, false, true, true, Some(true), &elevated, false),
         ] {
             if stop {
                 assert!(enrollment.stop_ai());
@@ -673,8 +672,8 @@ mod tests {
                 .unwrap();
             assert_eq!(status, Status::Ready, "switch {counter}");
             assert!(acked.get(), "switch {counter}");
-            assert_eq!(saved.get(), counter == expected, "switch {counter}");
-            assert_eq!(enrollment.switches[&enrollment.host].counter, expected, "switch {counter}");
+            assert!(saved.get(), "switch {counter}");
+            assert_eq!(enrollment.counter(&enrollment.host), counter, "switch {counter}");
             assert_eq!(&enrollment.ai_access(), state, "switch {counter}");
             assert_eq!(enrollment.stopped, stopped, "switch {counter}");
             assert_eq!(
@@ -726,6 +725,32 @@ mod tests {
         // A local Stop holds for every device.
         assert!(enrollment.stop_ai());
         assert_eq!(enrollment.ai_level(phone), None);
+        // A switch signed before that Stop was known still closes the device to browsers.
+        let stale = host_key::Switch { counter: 3, device: phone, level: Some(Level::Basic), browser: false, admin: false, resume: None };
+        enrollment.set_switch(&stale);
+        assert!(!enrollment.browser_allowed(phone));
+        assert_eq!((enrollment.ai_access(), enrollment.switches[phone].level), (AiAccess::Stopped, Some(Level::Basic)));
+    }
+
+    #[test]
+    fn a_switch_from_before_device_switches_applies_to_the_host_and_stays_applied() {
+        let (mut enrollment, mut snapshot, vectors) = fixture();
+        snapshot.epoch = enrollment.epoch;
+        let host = enrollment.host.clone();
+        let old: Vec<KeyUpdate> = serde_json::from_value(vectors["ai_switches"].clone()).unwrap();
+        enrollment.switches.insert(host.clone(), Switch { counter: 2, level: Some(Level::Full), browser: true, admin: true });
+        snapshot.grants = BTreeSet::from(["grant".into()]);
+        snapshot.queue = vec![old[0].clone()];
+        assert!(enrollment.live_authority(&snapshot).grants.is_empty(), "off ends AI before the queue drains");
+        for (update, access) in [(&old[0], AiAccess::Off), (&old[1], AiAccess::On { admin: true })] {
+            snapshot.queue = vec![update.clone()];
+            enrollment.synchronize(&snapshot, |_| Ok(()), |_, _| Ok(())).unwrap();
+            assert_eq!(enrollment.ai_access(), access);
+            assert!(enrollment.browser_allowed(&host));
+            let loaded: Enrollment = serde_json::from_value(serde_json::to_value(&enrollment).unwrap()).unwrap();
+            assert_eq!(loaded.applied.as_ref(), Some(update), "a saved one loads");
+        }
+        assert_eq!(enrollment.ai_level(&host), Some(Level::Full));
     }
 
     #[test]

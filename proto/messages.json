@@ -66,7 +66,8 @@
         "access": { "type": "string", "enum": ["native", "adb", "wda"], "optional": false, "status": "new", "since": 18, "meaning": "how its host provides it: native for a host's own device" },
         "enabled": { "type": "boolean", "optional": true, "status": "new", "since": 18, "meaning": "a proxied device the account turned on; absent or false: only discovered, nobody may open it" },
         "problem": { "type": "string", "enum": ["unauthorized", "offline", "needs_setup", "failed"], "optional": true, "status": "new", "since": 18, "meaning": "why a proxied device cannot be used now, as its host sees it" },
-        "link": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "id of the account's other entry for the same physical device, such as a phone's own app and its ADB entry; set only by the account" },
+        "link": { "type": "DeviceLink", "optional": true, "status": "new", "since": 18, "meaning": "the account's other entry for the same physical device, such as a phone's own app and its ADB entry; set only by the account" },
+        "auto_enable": { "type": "array", "items": "string", "optional": true, "status": "new", "since": 18, "meaning": "host's own device only: the forms (phone, tablet, emulator, simulator) of newly discovered proxied devices the account turns on by itself; absent: none" },
         "online": { "type": "boolean", "optional": false, "meaning": "reachable now: its host is connected and, for a proxied device, reports it" },
         "last_seen": { "type": "integer", "optional": true, "meaning": "unix seconds" },
         "controller": { "type": "Controller", "optional": true, "meaning": "who holds it now (established or still connecting), as this browser sees it; absent: nobody" },
@@ -81,6 +82,14 @@
         "ai": { "type": "AiView", "optional": true, "meaning": "browser and AI access to this device; absent: the switch was never set" },
         "here": { "type": "boolean", "optional": true, "status": "current", "since": 4, "meaning": "this computer said it is the one this browser or AI client runs on (locate); absent: it did not" },
         "tools": { "type": "array", "items": "string", "optional": true, "status": "current", "since": 4, "meaning": "the AI tools the computer last reported in its hello; absent when none were reported" }
+      }
+    },
+    "DeviceLink": {
+      "meaning": "The other entry of one physical device, as seen from this one (docs/devices.md, Linking).",
+      "fields": {
+        "device": { "type": "string", "optional": false, "meaning": "id of the other entry" },
+        "preferred": { "type": "boolean", "optional": false, "meaning": "this entry is the preferred one of the two" },
+        "auto": { "type": "boolean", "optional": false, "meaning": "the preferred entry is used while it is available and the other one stands in for it otherwise; false: a person switches" }
       }
     },
     "ProxiedDevice": {
@@ -145,6 +154,8 @@
     },
     "AiSession": {
       "fields": {
+        "id": { "type": "string", "optional": true, "status": "new", "since": 18, "meaning": "session id, for ai-control; only to browsers" },
+        "paused": { "type": "boolean", "optional": true, "status": "new", "since": 18, "meaning": "a person paused it: its calls are refused until it is resumed" },
         "name": { "type": "string", "optional": false, "meaning": "the AI device name" },
         "since": { "type": "integer", "optional": false, "meaning": "when the session was admitted, in unix seconds" }
       }
@@ -203,7 +214,8 @@
         "name": { "type": "string", "optional": false, "meaning": "the controller's device name, as the host knows it" },
         "user": { "type": "string", "optional": false, "meaning": "the controller's account id, as the server gave it in the offer" },
         "established": { "type": "boolean", "optional": false, "meaning": "the control channel opened; false: still connecting" },
-        "since": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "unix seconds: since when it holds the computer" }
+        "since": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "unix seconds: since when it holds the computer" },
+        "paused": { "type": "boolean", "optional": true, "status": "new", "since": 18, "meaning": "an AI session a person paused (ai-control)" }
       }
     },
     "FileDir": {
@@ -541,6 +553,15 @@
           }
         },
         {
+          "type": "ai-control", "status": "new", "since": 18, "directions": ["browser->server"],
+          "meaning": "Pauses, resumes or ends one AI session at a computer of this account. Not from an AI client's login.",
+          "fields": {
+            "device": { "type": "string", "optional": false, "meaning": "the computer" },
+            "session": { "type": "string", "optional": false, "meaning": "the AI session's id" },
+            "action": { "type": "string", "enum": ["pause", "resume", "end"], "optional": false, "meaning": "pause: refuse its calls until resumed; end: close it, and it may connect again while the switch allows AI" }
+          }
+        },
+        {
           "type": "audit", "status": "current", "since": 4, "directions": ["server->browser"],
           "meaning": "A computer's answer to auditreq.",
           "fields": {
@@ -677,6 +698,8 @@
             "workspaces": { "type": "array", "items": "Holder", "optional": true, "status": "current", "since": 14, "meaning": "the admitted browser sessions, at most max_workspaces; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
             "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
+            "ai_levels": { "type": "map", "values": "string", "optional": false, "status": "new", "since": 18, "meaning": "device id -> level (view, basic or full) of each device AI clients may use now: the host's own and the ones it proxies" },
+            "ai_input": { "type": "array", "items": "string", "optional": true, "status": "new", "since": 18, "meaning": "ids of the devices whose screen an AI client acted on within the last 30 seconds; absent: none" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
             "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "all running browser terminals, sent to a server with terminals" },
             "proxied": { "type": "array", "items": "ProxiedDevice", "optional": true, "status": "new", "since": 18, "meaning": "the devices it proxies besides itself, at most 64; absent: none" }
@@ -738,6 +761,30 @@
           "fields": {
             "probe": { "type": "string", "optional": false, "meaning": "the server's id for that socket, for the answer" },
             "query": { "type": "AuditQuery", "optional": false, "meaning": "which calls" }
+          }
+        },
+        {
+          "type": "ai-control", "status": "new", "since": 18, "directions": ["server->host"],
+          "meaning": "A browser of the account pauses, resumes or ends one AI session here.",
+          "fields": {
+            "session": { "type": "string", "optional": false, "meaning": "the AI session's id" },
+            "action": { "type": "string", "enum": ["pause", "resume", "end"], "optional": false, "meaning": "pause: refuse its calls until resumed; end: close it, and it may connect again while the switch allows AI" }
+          }
+        },
+        {
+          "type": "linked-use", "status": "new", "since": 18, "directions": ["server->host"],
+          "meaning": "How the other entry of a linked device is used now, sent on every change (docs/devices.md, Linking). Until the first one, it is free.",
+          "fields": {
+            "device": { "type": "string", "optional": false, "meaning": "this host's entry" },
+            "use": { "type": "string", "enum": ["free", "ai", "held"], "optional": false, "meaning": "free; ai: an AI client acts on its screen; held: a person's session holds it. While not free, AI input here is refused; while held, a session here must take it over" }
+          }
+        },
+        {
+          "type": "release", "status": "new", "since": 18, "directions": ["server->host"],
+          "meaning": "The physical device was taken over through its other entry: the session holding this host's entry ends as on any takeover.",
+          "fields": {
+            "device": { "type": "string", "optional": false, "meaning": "this host's entry" },
+            "by": { "type": "string", "optional": false, "meaning": "the taker's device name" }
           }
         },
         {

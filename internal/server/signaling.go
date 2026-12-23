@@ -99,6 +99,9 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		s.sessions.HostDown(id)
 		s.touch(id)
 		log.Printf("server: host offline: %.8s", id)
+		if owner, _ := s.store.HostOwner(id); owner != "" {
+			s.syncLinkedUse(owner)
+		}
 		s.broadcastDevices()
 	}
 }
@@ -346,6 +349,9 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	case proto.TypeAuditReq:
 		s.onAuditReq(c, m.Device, m.Probe, m.Query)
 		return
+	case proto.TypeAIControl:
+		s.onAIControl(c, m)
+		return
 	}
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {
 		return
@@ -461,6 +467,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if _, err := proto.DecodeKey(resume, 16); err != nil {
 		resume = ""
 	}
+	levels := map[string]string{}
+	for device, level := range m.AILevels {
+		if len(levels) <= maxProxiedReport && len(device) <= 64 && proto.ValidLevel(level) {
+			levels[device] = level
+		}
+	}
 	s.mu.Lock()
 	if s.hosts[c.deviceID] != c {
 		s.mu.Unlock()
@@ -470,6 +482,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		s.displays[c.deviceID] = m.Displays
 	}
 	c.holder, c.aiSessions, c.aiState, c.aiResume = holder, ai, state, resume
+	c.aiLevels, c.aiInput = levels, m.AIInput[:min(len(m.AIInput), maxProxiedReport)]
 	takeover := proto.Takeover(c.caps)
 	for i := range terminals {
 		terminal := &terminals[i]
@@ -480,6 +493,11 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	}
 	s.onAttentionLocked(c.deviceID, terminals)
 	c.terminals, c.proxied = terminals, proxied
+	for device := range s.previews {
+		if live := c.proxiedByID(device); live != nil && !live.Online {
+			s.clearPreviewsLocked(device)
+		}
+	}
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":
 		c.workspaceAccess = m.WorkspaceAccess
@@ -488,6 +506,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	}
 	s.mu.Unlock()
 	s.sessions.Status(c, holders...)
+	if err := s.autoEnable(c.deviceID); err != nil {
+		log.Printf("server: turn on new devices of %.8s: %v", c.deviceID, err)
+	}
+	if owner, _ := s.store.HostOwner(c.deviceID); owner != "" {
+		s.syncLinkedUse(owner)
+	}
 	s.broadcastDevices()
 }
 

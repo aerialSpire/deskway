@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -10,8 +11,9 @@ import (
 // Proxied devices (docs/devices.md): a host reports the devices it reaches besides itself in
 // status; the server keeps that list per connection only. The account turns a discovered device
 // on (EnableProxied), which records it and counts it against its host's quota; discovery alone
-// lets nobody open it. Turning it off deletes the record. A record outlives its host's
-// connection, so a device keeps its id, name, link and switch while it is away.
+// lets nobody open it. Turning it off closes its switch at the host and leaves only the counter
+// of that switch behind. A record outlives its host's connection, so a device keeps its id,
+// name, link and switch while it is away.
 
 // Limits are the account-wide quotas the server enforces. Lowering one never deletes records:
 // what exceeds it stays, and only new hosts or devices are refused.
@@ -33,6 +35,14 @@ func (s *Store) SetLimits(l Limits) {
 	s.limits = l
 }
 
+func validProxiedForm(form string) bool {
+	switch form {
+	case proto.FormPhone, proto.FormTablet, proto.FormEmulator, proto.FormSimulator:
+		return true
+	}
+	return false
+}
+
 // validProxied keeps what a host may report about one proxied device: a well-formed id, known
 // enumerations and bounded text. Anything else drops the entry.
 func validProxied(d proto.ProxiedDevice) bool {
@@ -44,9 +54,7 @@ func validProxied(d proto.ProxiedDevice) bool {
 	default:
 		return false
 	}
-	switch d.Form {
-	case proto.FormPhone, proto.FormTablet, proto.FormEmulator, proto.FormSimulator:
-	default:
+	if !validProxiedForm(d.Form) {
 		return false
 	}
 	if d.Access != proto.AccessADB && d.Access != proto.AccessWDA {
@@ -75,67 +83,109 @@ func proxiedReport(list []proto.ProxiedDevice) []proto.ProxiedDevice {
 	})
 }
 
-// EnableProxied records a device its host reported, for the host's account, within the host's
-// quota. Enabling it again is a no-op that keeps its record.
+// EnableProxied turns on a device its host reported, for the host's account, within the host's
+// quota. Enabling it again changes nothing.
 func (s *Store) EnableProxied(account, host string, d proto.ProxiedDevice) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := s.Hosts[host]
-	if h == nil || h.Owner != account || s.Hosts[d.ID] != nil {
-		return errNoUser
+	if h := s.Hosts[host]; h == nil || h.Owner != account {
+		return errNoDevice
 	}
-	if p := s.Proxied[d.ID]; p != nil {
-		if p.Host != host {
-			return errNoUser
-		}
-		return nil
+	_, err := s.enableLocked(host, d)
+	return err
+}
+
+// enableLocked turns a host's device on unless it is on already, and says whether it did.
+func (s *Store) enableLocked(host string, d proto.ProxiedDevice) (bool, error) {
+	known := s.Proxied[d.ID]
+	if s.Hosts[d.ID] != nil || known != nil && known.Host != host {
+		return false, errNoDevice
+	}
+	if known != nil && !known.Disabled {
+		return false, nil
 	}
 	count := 0
 	for _, p := range s.Proxied {
-		if p.Host == host {
+		if p.Host == host && !p.Disabled {
 			count++
 		}
 	}
 	if count >= s.limits.ProxiedPerHost {
-		return errProxiedQuota
+		return false, errProxiedQuota
 	}
-	return s.commitLocked(func() {
-		s.Proxied[d.ID] = &ProxiedRecord{Host: host, Name: d.Name, OS: d.OS, Form: d.Form, Access: d.Access, Created: time.Now().Unix()}
-	})
+	record := ProxiedRecord{Host: host, Name: d.Name, OS: d.OS, Form: d.Form, Access: d.Access, Created: time.Now().Unix()}
+	if known != nil {
+		record.Name, record.Switch = known.Name, known.Switch
+	}
+	err := s.commitLocked(func() { s.Proxied[d.ID] = &record })
+	return err == nil, err
 }
 
-// DisableProxied deletes an account's proxied device record and any link to it. Its host learns
-// from the next device list that sessions to it are no longer allowed.
-func (s *Store) DisableProxied(account, device string) (string, error) {
+// autoEnable turns on the devices in a host's report that its account's rule names, up to the
+// quota. One that was turned off by hand stays off.
+func (s *Store) autoEnable(host string, report []proto.ProxiedDevice) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := s.Proxied[device]
-	if p == nil || s.Hosts[p.Host] == nil || s.Hosts[p.Host].Owner != account {
-		return "", errNoUser
+	h := s.Hosts[host]
+	if h == nil {
+		return nil
 	}
-	return p.Host, s.commitLocked(func() {
-		delete(s.Proxied, device)
-		s.unlinkLocked(device)
-	})
-}
-
-// LinkDevices marks two of an account's devices as the same physical device (a phone's own app
-// and its ADB entry), or unlinks a device when other is empty. Each keeps its own id, switch and
-// record; linking only lets people find and switch between them.
-func (s *Store) LinkDevices(account, device, other string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.ownsDeviceLocked(account, device) || other != "" && (other == device || !s.ownsDeviceLocked(account, other)) {
-		return errNoUser
-	}
-	return s.commitLocked(func() {
-		s.unlinkLocked(device)
-		if other == "" {
-			return
+	for _, d := range report {
+		if s.Proxied[d.ID] != nil || !slices.Contains(h.AutoEnable, d.Form) {
+			continue
 		}
-		s.unlinkLocked(other)
-		s.setLinkLocked(device, other)
-		s.setLinkLocked(other, device)
+		if _, err := s.enableLocked(host, d); err != nil && !errors.Is(err, errProxiedQuota) && !errors.Is(err, errNoDevice) {
+			return err
+		}
+	}
+	return nil
+}
+
+// SetAutoEnable replaces a host's rule for newly discovered devices.
+func (s *Store) SetAutoEnable(account, host string, forms []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.Hosts[host]
+	if h == nil || h.Owner != account {
+		return errNoDevice
+	}
+	next := *h
+	next.AutoEnable = forms
+	return s.commitLocked(func() { s.Hosts[host] = &next })
+}
+
+// DisableProxied turns an account's proxied device off. While its switch lets anyone in, sw must
+// be a signed switch that lets nobody in: its host ends what is open with it. A host that must
+// sign in again needs none; it lets nobody in until it enrolls anew.
+func (s *Store) DisableProxied(account, approver, device string, sw *proto.KeyUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	host, d, current, err := s.switchTargetLocked(account, device)
+	if err != nil {
+		return err
+	}
+	if host == device {
+		return errNoDevice
+	}
+	if sw == nil && current.open() && d.KeyStatus == hostReady {
+		return errKeyConflict
+	}
+	if sw != nil {
+		if sw.Allow || sw.Browser {
+			return errKeyUpdate
+		}
+		if err := s.checkSwitchLocked(account, approver, device, *sw); err != nil {
+			return err
+		}
+	}
+	return s.commitLocked(func() {
+		if sw != nil {
+			s.queueSwitchLocked(host, device, *sw)
+		}
+		next := *s.Proxied[device]
+		next.Disabled = true
+		s.Proxied[device] = &next
+		s.unlinkLocked(device)
 	})
 }
 
@@ -144,37 +194,7 @@ func (s *Store) ownsDeviceLocked(account, device string) bool {
 		return h.Owner == account
 	}
 	p := s.Proxied[device]
-	return p != nil && s.Hosts[p.Host] != nil && s.Hosts[p.Host].Owner == account
-}
-
-// setLinkLocked and unlinkLocked replace records before changing them (commitLocked).
-func (s *Store) setLinkLocked(device, other string) {
-	if h := s.Hosts[device]; h != nil {
-		next := *h
-		next.Link = other
-		s.Hosts[device] = &next
-	} else if p := s.Proxied[device]; p != nil {
-		next := *p
-		next.Link = other
-		s.Proxied[device] = &next
-	}
-}
-
-func (s *Store) unlinkLocked(device string) {
-	for id, h := range s.Hosts {
-		if h.Link == device || id == device && h.Link != "" {
-			next := *h
-			next.Link = ""
-			s.Hosts[id] = &next
-		}
-	}
-	for id, p := range s.Proxied {
-		if p.Link == device || id == device && p.Link != "" {
-			next := *p
-			next.Link = ""
-			s.Proxied[id] = &next
-		}
-	}
+	return p != nil && !p.Disabled && s.Hosts[p.Host] != nil && s.Hosts[p.Host].Owner == account
 }
 
 // removeHostDevicesLocked deletes the proxied records of a host that goes, and links to them.
@@ -193,13 +213,28 @@ func (s *Store) removeHostDevicesLocked(host string) {
 func (s *Store) HostOf(account, device string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if h := s.Hosts[device]; h != nil {
-		return device, h.Owner == account
+	if !s.ownsDeviceLocked(account, device) {
+		return "", false
 	}
-	if p := s.Proxied[device]; p != nil && s.Hosts[p.Host] != nil && s.Hosts[p.Host].Owner == account {
+	if p := s.Proxied[device]; p != nil {
 		return p.Host, true
 	}
-	return "", false
+	return device, true
+}
+
+// browserMayOpen says whether the account's browsers may see a device: a host's own device until
+// a switch says otherwise, a proxied one once a switch lets them. Its host enforces the same.
+func (s *Store) browserMayOpen(account, device string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.ownsDeviceLocked(account, device) {
+		return false
+	}
+	if p := s.Proxied[device]; p != nil {
+		return p.Switch != nil && p.Switch.Browser
+	}
+	sw := s.Hosts[device].Switch
+	return sw == nil || sw.Browser
 }
 
 // switchView is a device switch as its account sees it, before the live host adds its state.
@@ -222,14 +257,14 @@ func (s *Server) proxiedDevicesLocked(c *conn, records map[string]*ProxiedRecord
 	var list []proto.Device
 	var holders []*proto.Holder
 	for id, p := range records {
-		d := proto.Device{ID: id, Host: p.Host, Name: p.Name, OS: p.OS, Form: p.Form, Access: p.Access, Enabled: true, Link: p.Link, AI: switchView(p.Switch)}
+		d := proto.Device{ID: id, Host: p.Host, Name: p.Name, OS: p.OS, Form: p.Form, Access: p.Access, Enabled: true, Link: s.store.linkView(id), AI: switchView(p.Switch)}
 		var holder *proto.Holder
 		if h := s.hosts[p.Host]; h != nil {
 			if live := h.proxiedByID(id); live != nil {
 				d.Online, d.Problem, d.Caps, d.Tools, d.Displays = live.Online, live.Problem, live.Caps, live.Tools, live.Displays
 				holder = live.Holder
 			}
-			d.AI = aiView(d.AI, h.aiState, nil)
+			d.AI = h.aiView(id, d.AI, c.ai)
 		}
 		list = append(list, d)
 		holders = append(holders, holder)

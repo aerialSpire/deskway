@@ -181,8 +181,8 @@ func TestVitalsAcceptOneValidReportPerRequest(t *testing.T) {
 	one(t, viewer)
 }
 
-// A host's preview of a device it proxies reaches the account's watchers once the device is
-// turned on, and never for a device the host does not report.
+// A host's preview of a device it proxies reaches the account's watchers once a switch lets its
+// browsers in, and never for a device the host does not report.
 func TestAProxiedDevicePreviewNeedsItsHostAndItsAccount(t *testing.T) {
 	f := signalingFixture(t)
 	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
@@ -203,6 +203,10 @@ func TestAProxiedDevicePreviewNeedsItsHostAndItsAccount(t *testing.T) {
 	if err := f.s.store.EnableProxied(f.id("me"), "pc1", phone(phoneID, "Pixel")); err != nil {
 		t.Fatal(err)
 	}
+	f.s.forwardThumb(host, phoneID, "early", "0")
+	f.s.store.mu.Lock()
+	f.s.store.Proxied[phoneID].Switch = &DeviceSwitch{Counter: 1, Browser: true}
+	f.s.store.mu.Unlock()
 	f.s.forwardThumb(host, hexID(10), "unknown", "0")
 	f.s.forwardThumb(host, phoneID, "phone", "0")
 	for {
