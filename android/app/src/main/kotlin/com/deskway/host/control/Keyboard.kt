@@ -96,37 +96,37 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private fun AccessibilityNodeInfo.edit(edit: TextEdit): Boolean {
-        if (!replaceText(edit.text)) return false
-        shows { text?.toString().orEmpty() == edit.text }
+        if (!change(edit.text, { text?.toString().orEmpty() }) { replaceText(edit.text) }) return false
         select(edit.cursor, edit.cursor)
         return true
     }
 
     private fun AccessibilityNodeInfo.select(start: Int, end: Int): Boolean {
-        val selected: AccessibilityNodeInfo.() -> Boolean = { textSelectionStart == start && textSelectionEnd == end }
+        val selection: AccessibilityNodeInfo.() -> Pair<Int, Int> = { textSelectionStart to textSelectionEnd }
         // A field refuses the selection it has.
-        if (selected()) return true
+        if (selection() == start to end) return true
         val arguments = Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         }
-        if (!performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments)) return false
-        shows(selected)
-        return true
+        return change(start to end, selection) { performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments) }
     }
 
     /**
-     * Waits a moment until the field is as it was set: the next key edits what it reads, and some
-     * apps take a change in only with their next frame. A field may put its own form on what is
-     * typed, so it may never be.
+     * Has the field change what [read] gives to [wanted], and waits until it shows: the next key
+     * edits what it reads, and some apps take a change in only with their next frame. A field may
+     * put its own form on what is typed, or keep what it had. False when it refused.
      */
-    private fun AccessibilityNodeInfo.shows(set: AccessibilityNodeInfo.() -> Boolean) {
+    private fun <T> AccessibilityNodeInfo.change(wanted: T, read: AccessibilityNodeInfo.() -> T, act: () -> Boolean): Boolean {
+        val before = read()
+        if (!act()) return false
         val deadline = SystemClock.uptimeMillis() + FIELD_WAIT_MS
-        while (refresh() && !set() && SystemClock.uptimeMillis() < deadline) Thread.sleep(FIELD_POLL_MS)
+        while (refresh() && read().let { it == before && it != wanted } && SystemClock.uptimeMillis() < deadline) Thread.sleep(FIELD_POLL_MS)
+        return true
     }
 
     private companion object {
-        const val FIELD_WAIT_MS = 300L
+        const val FIELD_WAIT_MS = 1000L
         const val FIELD_POLL_MS = 10L
 
         /** The phone's own keys as global actions. Escape is Back, as Android has it for keyboards. */
