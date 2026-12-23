@@ -3,7 +3,9 @@
 English · [简体中文](zh-Hans/session-lifecycle.md) · [繁體中文](zh-Hant/session-lifecycle.md)
 
 A session is one controller (a browser page, or an AI client's `deskway`) connected to one
-computer. This document is the complete design of the session lifecycle. Every side implements
+computer. A browser's session is for one [device](devices.md) of that computer: its own, or a phone,
+tablet, emulator or simulator it provides. An AI client's is for the computer and all its devices, and
+each call names the device. This document is the complete design of the session lifecycle. Every side implements
 it, and every case below has a test (see "Cases").
 
 ## Principles
@@ -13,7 +15,7 @@ it, and every case below has a test (see "Cases").
    access ends the affected connections.
 2. The peer reports connecting, active, recovering or ended. Losing signaling alone preserves it.
 3. The host admits up to sixteen browser sessions and eight AI sessions, counting attempts in progress.
-4. One established browser session can hold the desktop seat. Terminal attachments have their own holders.
+4. One established browser session can hold the desktop seat. Each device a computer provides has a seat of its own. Terminal attachments have their own holders.
 5. The desktop role releases held keys and buttons on leaving or losing its network path.
 
 ## Owners
@@ -31,7 +33,7 @@ out a session.
 
 ## Authority
 
-Signaling associates each session with its authenticated login. A controller proves its authority by MACing the offer for the computer's current key and password epoch. AI clients prove possession of their own signing key and an active grant, and the computer checks its local AI switch. The local remote-access switch and enrollment status apply before admission.
+Signaling associates each session with its authenticated login. A controller proves its authority by MACing the offer for the computer's current key and password epoch. AI clients prove possession of their own signing key and an active grant, and the computer checks the switch of the device on admission of a browser and on every call of an AI client. The local remote-access switch and enrollment status apply before admission.
 
 ## States
 
@@ -121,6 +123,11 @@ or if the other holder has sent no input in the last ten seconds and is not reco
 Otherwise it returns the holder's name and the browser asks **Use it here**. Confirmation
 sends a forced desk request on the same connection. The displaced page receives
 `desk-closed` with reason `taken` and keeps its workspace link, terminals and files.
+
+Two linked entries of one phone share its screen. While a person holds it through one entry, asking for
+the desk through the other gets the same question. After **Use it here** the server tells the first
+entry's host to release its seat (`release`), and that page is told as in any takeover. If both were held
+when they were linked, the preferred entry keeps its session.
 
 Video can arrive before the browser receives `desk-opened`. Input stays disabled until
 that reply arrives. If the control channel is full, the host keeps the latest seat reply
@@ -279,7 +286,7 @@ The mark never grants access or changes who can connect.
   the mark. Adding names preserves a direct session match. The page shows **This computer** next to the computer's name in the list and
   on the computer's page. Opening its desktop first asks **This is the computer you are using** in the
   desktop's place, once while the desktop tool shows that computer; a desktop already shown is
-  not interrupted when the mark arrives. The AI client's `computers` lists the computer with `this_computer: true`.
+  not interrupted when the mark arrives. The AI client's `devices` lists the computer with `this_device: true`.
 - **Tests.** The e2e browser runs on the computer it is testing, so its page reports where it
   runs only when a test asks for it (`d.locating(true)`). All other areas therefore connect
   without the question.

@@ -345,7 +345,7 @@
       "screen": "none",
       "needs_user": true,
       "level": "full",
-      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the device clears all records and output.",
+      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. On an Android device reached over ADB the command runs as the device's shell user and is stopped when wait_ms is over, because there is no proc_read. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the device clears all records and output.",
       "input": {
         "type": "object",
         "properties": {
@@ -967,7 +967,7 @@
       "screen": "act",
       "needs_user": false,
       "level": "full",
-      "description": "Installs or updates an app on a phone, tablet, emulator or simulator from a file on the computer that provides it (an .apk for Android; an .app or .ipa for iOS): copy the file there first with copy_to to that computer. Needs the full level on that computer too, whose file it reads. Says the app's id.",
+      "description": "Installs or updates an app on a phone, tablet, emulator or simulator from a file on the computer that provides it (an .apk for Android; an .app or .ipa for iOS): copy the file there first with copy_to to that computer. Needs the full level on that computer too, whose file it reads. Answers with that path; app_list then has the app's id.",
       "input": {
         "type": "object",
         "properties": {

@@ -2,7 +2,7 @@
 
 [English](../overview.md) · [简体中文](../zh-Hans/overview.md) · 繁體中文 · [日本語](../ja/overview.md) · [Deutsch](../de/overview.md) · [Español](../es/overview.md) · [Português (Brasil)](../pt-BR/overview.md)
 
-Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 AI 助理可以用同一批電腦工作。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
+Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 AI 助理可以用同一批電腦工作，也能使用這些電腦帶入的[手機、平板和模擬器](devices.md)。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
 
 <a name="parts"></a>
 
@@ -12,7 +12,8 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 A
 |---|---|---|
 | 伺服器（`deskway-server`） | 你管理的 Linux 伺服器或區域網路內的電腦 | 一個 Go 二進位程式，負責帳號、電腦註冊、訊號、TURN 中繼和網頁端 |
 | 網頁端 | 受支援的瀏覽器 | 登入、管理裝置和控制電腦。可安裝為網頁應用程式（PWA） |
-| Deskway Host | Windows、macOS 和 Linux 電腦 | Windows 和 macOS 支援桌面存取，三個平台均支援終端機、檔案及 AI 工具 |
+| Deskway Host | Windows、macOS 和 Linux 電腦 | Windows 和 macOS 支援桌面存取，三個平台均支援終端機、檔案及 AI 工具。Linux 可選裝虛擬桌面 |
+| Deskway Android App | Android 11 以上的手機 | 不需要電腦，手機本身就是帳號裡的一台裝置。請參閱 [App 說明](devices.md#the-deskway-app-for-android) |
 | `deskway` | 執行 AI 用戶端的電腦 | 讓 Claude Code 等 MCP 用戶端連到你的電腦，支援 Windows、macOS 和 Linux |
 
 網路條件允許時，瀏覽器透過 WebRTC 直接與電腦傳輸畫面和輸入。否則，經由你架設的 TURN 中繼轉發加密流量。伺服器內建中繼，公開網路模式下還可設定[其他中繼節點](self-hosting.md#relay-nodes)。連線或重新連線時，瀏覽器在驗證電腦回應的同時保留電腦回報的連線路徑，採用回應後即可嘗試這些路徑。
@@ -28,6 +29,8 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 A
 - Windows 與 macOS 桌面可在瀏覽器中開啟。觸控裝置提供指標模式和觸控板。桌面、終端機和檔案共用同一條連線。離開桌面後，畫面停止，控制權保留 30 秒。桌面控制權移交後，原有的終端機和檔案仍可使用。
 - 主機在線上且設定允許遠端存取時，已登入的瀏覽器可在無人值守時連線。Deskway Host 會在 Windows 通知區域或 macOS 選單列執行。
 - Windows 開機後須先在本機登入。該使用者的 Deskway Host 面板保持連線時，即使電腦鎖定或出現使用者帳戶控制（UAC）提示，仍可存取桌面。面板中斷連線時會結束遠端工作階段。macOS 需允許螢幕錄製。Mac 即使未接螢幕，只要系統有提供可擷取的畫面，仍可遠端控制。請參閱 [Windows](install-host-windows.md) 與 [macOS](install-host-macos.md) 安裝指南。
+- Linux 電腦可以執行獨立的[虛擬桌面](install-host-linux.md#virtual-desktop-optional)，在瀏覽器中的開啟方式和其他桌面相同。
+- 電腦可以帶入 Android 裝置、iPhone、iPad 和模擬器。在「我的裝置」逐台啟用後，就能像開啟電腦一樣開啟它們的螢幕。詳見[裝置](devices.md)。
 - 「設定」（頂端列的齒輪，或帳號選單）和其他頁面一樣是一般頁面：「一般」（語言、外觀、版面配置）、「桌面」（畫面、聲音、接管時全螢幕、橫向版面下每個遠端桌面都在獨立視窗開啟）、終端機的 Shell、文字和側邊欄，以及快速鍵。按返回會回到開啟它的地方。
 - 在「設定」的「畫面」中，「更清晰」讓文字易讀，「更流暢」在網路良好時最高可達每秒 30 格。也可用桌面頂端列的畫面圖示切換。
 - 開啟語言按鈕旁的「主題模式」，可以選擇「跟隨系統」、「白天」或「夜晚」。這項設定儲存在目前的瀏覽器中，適用於在其中開啟的所有 Deskway 視窗。
@@ -162,8 +165,8 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 A
 ### AI 控制
 
 - 本機 AI 用戶端透過 `deskway mcp` 連線，不需要帳號密碼。在瀏覽器輸入用戶端顯示的 16 字元確認碼後核准。伺服器[開啟遠端 MCP](self-hosting.md#remote-mcp)後，遠端應用可以使用伺服器的 HTTPS 端點。
-- 每台電腦預設關閉 AI 控制。最多八個 AI 裝置可與你同時使用一台電腦，瀏覽器和桌面主機會顯示它們的名稱。可在主機面板中中斷個別 AI 工作階段，也可停止所有 AI 控制。主機會記錄每次 AI 工具呼叫及其結果。
-- 工具涵蓋螢幕、滑鼠和鍵盤、指令和程式、檔案、剪貼簿、視窗和應用、輔助使用樹及連接埠隧道。詳見 [AI 用戶端](ai-clients.md)。
+- 每台裝置預設關閉 AI 控制，開啟時選擇「檢視」、「基本」或「完整」權限（[存取權限](devices.md#access)）。最多八個 AI 裝置可與你同時使用一台電腦，瀏覽器和桌面主機會顯示它們的名稱。可在瀏覽器暫停或結束某個工作階段，在主機面板中斷個別 AI 工作階段或停止所有 AI 控制。主機會記錄每次 AI 工具呼叫及其結果。
+- 工具涵蓋螢幕、滑鼠和鍵盤、指令和程式、檔案、剪貼簿、視窗和應用、輔助使用樹及連接埠隧道，手機還支援手勢、安裝 App、日誌和通知。詳見 [AI 用戶端](ai-clients.md)。
 
 <a name="operation"></a>
 
@@ -190,10 +193,12 @@ Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 A
 |---|---|
 | 伺服器 | 採用 systemd 的 Linux（x86-64 或 ARM64）。支援 Go 1.26+ 的平台均可建置 |
 | 網頁端 | 桌面和行動裝置上的新版 Chrome、Edge 和 Safari。其他支援 WebRTC 和 H.264 的瀏覽器也可能可用，自動化測試使用 Chrome |
-| Deskway Host | Windows 10 和 11（x64）、macOS 15 或更新版本（Apple 晶片和 Intel）、Debian 12 或 Ubuntu 22.04 及更新版本（x86-64 和 ARM64，終端機、檔案和 AI 工作環境） |
+| Deskway Host | Windows 10 和 11（x64）、macOS 15 或更新版本（Apple 晶片和 Intel）、Debian 12 或 Ubuntu 22.04 及更新版本（x86-64 和 ARM64：終端機、檔案和 AI 工具，可選裝虛擬桌面） |
+| Deskway Android App | Android 11 以上 |
+| 由電腦帶入的裝置 | 透過 ADB 的 Android、透過 USB 的 iPhone 和 iPad、Android 模擬器。iOS 模擬器需要裝有 Xcode 的 Mac |
 | `deskway`（AI 用戶端） | Windows（x64、ARM64）、macOS（Apple 晶片、Intel）、Linux（x86-64、ARM64） |
 
-Linux 支援終端機、檔案和 AI 工具。遠端查看和控制桌面需要 Windows 或 macOS 主機。Deskway 用於無人值守地存取自己已註冊的電腦。若要控制 Android 裝置，或臨時協助操作別人的電腦，請使用其他工具。公開網路架設需要 Linux 伺服器和網域。本機模式在你自己的網路內執行。
+Deskway 不會顯示 Linux 電腦原有的桌面，虛擬桌面與它各自獨立。Deskway 用於無人值守地存取自己的裝置。若要臨時協助操作別人的電腦，請使用其他工具。公開網路架設需要 Linux 伺服器和網域。本機模式在你自己的網路內執行。
 
 <a name="where-to-go-next"></a>
 
@@ -201,6 +206,7 @@ Linux 支援終端機、檔案和 AI 工具。遠端查看和控制桌面需要 
 
 - [自行架設](self-hosting.md)介紹如何架設伺服器。
 - 按系統安裝 Deskway Host：[Windows](install-host-windows.md)、[macOS](install-host-macos.md) 或 [Linux](install-host-linux.md)。
+- [裝置](devices.md)介紹如何加入手機和模擬器。
 - [AI 用戶端](ai-clients.md)介紹如何連線 AI 用戶端。
 - [帳號](accounts.md)說明帳號登入與裝置管理。
 - [架構](architecture.md)、[協議](protocol.md)和[工作階段生命週期](session-lifecycle.md)說明 Deskway 的實現。

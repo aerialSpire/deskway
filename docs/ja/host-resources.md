@@ -2,7 +2,7 @@
 
 [English](../host-resources.md) · [简体中文](../zh-Hans/host-resources.md) · [繁體中文](../zh-Hant/host-resources.md) · 日本語 · [Deutsch](../de/host-resources.md) · [Español](../es/host-resources.md) · [Português (Brasil)](../pt-BR/host-resources.md)
 
-各システムで Host が消費するリソースを、2026-11-27 にコミット `c3c6867`（リリースビルド）で測定した結果です。測定対象は Host のみです。サーバーとブラウザーは同じ環境で動作させましたが、数値には含めていません。
+各システムで Host が消費するリソースを、2026-11-27 にコミット `c3c6867`（リリースビルド）で測定した結果です。測定対象は Host のみです。サーバーとブラウザーは同じ環境で動作させましたが、数値には含めていません。Linux の仮想デスクトップと[コンピューターにつながるデバイス](devices.md)は当時まだなく、この数値には含まれません。
 
 <a name="how-it-was-measured"></a>
 

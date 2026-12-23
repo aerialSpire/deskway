@@ -9,14 +9,14 @@ desatualizado ou incorreto, abra uma issue com um link para a fonte.
 | | Deskway | RustDesk | Área de Trabalho Remota do Chrome |
 |---|---|---|---|
 | Controle por IA via MCP | Integrado | Projetos da comunidade; suporte integrado proposto em um pull request upstream ainda não incorporado [1](#source-1) [2](#source-2) | Não [6](#source-6) |
-| Controle de acesso da IA | Cada cliente de IA é aprovado e depois autorizado por computador | Proposto no mesmo pull request não incorporado; os projetos da comunidade oferecem, no máximo, entrada por token ou confirmação por ferramenta [2](#source-2) [3](#source-3) | Não [6](#source-6) |
+| Controle de acesso da IA | Cada cliente de IA é aprovado e depois autorizado por dispositivo, em um de três níveis | Proposto no mesmo pull request não incorporado; os projetos da comunidade oferecem, no máximo, entrada por token ou confirmação por ferramenta [2](#source-2) [3](#source-3) | Não [6](#source-6) |
 | Pessoa e IA no mesmo computador | Sessões separadas ao mesmo tempo | Proposto no pull request não incorporado: uma pessoa acompanha e pode assumir o controle [2](#source-2) | Não [6](#source-6) |
 | Registro das ações da IA | Cada chamada de ferramenta é registrada no computador | Não; os logs de auditoria do Server Pro cobrem as conexões [4](#source-4) | Não [6](#source-6) |
 | Sinalização e relay | O seu servidor: conexão direta ou o relay TURN integrado | Servidores públicos por padrão, ou servidores de ID e relay auto-hospedados [5](#source-5) | Serviço do Google [7](#source-7) |
 | Cliente web | Fornecido pelo seu servidor | Cliente web auto-hospedado nos planos do Server Pro acima de determinado porte [4](#source-4) | Fornecido pelo Google em remotedesktop.google.com [6](#source-6) |
 | Contas | Gerenciadas no seu servidor | ID e senha do dispositivo; contas de usuário, logon único via OIDC e LDAP no Server Pro [4](#source-4) | Conta do Google [7](#source-7) |
 | Dispositivo de controle | Navegadores de desktop e de dispositivos móveis | Clientes de desktop, móveis e web [5](#source-5) | Navegador da web em um computador, apps para dispositivos móveis [6](#source-6) |
-| Computadores controlados | Windows, macOS, Linux (terminal, arquivos e ferramentas de IA) | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Dispositivos controlados | Windows, macOS, Linux (terminal, arquivos e ferramentas de IA, com uma área de trabalho virtual opcional); Android, iPhone, iPad e seus emuladores e simuladores por meio de um computador; Android com o app Deskway | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 “Não” nas linhas sobre IA da Área de Trabalho Remota do Chrome significa que a documentação dela não descreve esse recurso.
 

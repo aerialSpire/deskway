@@ -4,7 +4,8 @@
 
 Quanto o host consome em cada sistema, medido em 27/11/2026 no commit `c3c6867` (builds de
 versão). Apenas o host foi medido: o servidor e o navegador rodaram ao lado dele e não entram
-na conta.
+na conta. A área de trabalho virtual do Linux e os [dispositivos conectados a um computador](devices.md) ainda não existiam
+e não estão nesses números.
 
 <a name="how-it-was-measured"></a>
 

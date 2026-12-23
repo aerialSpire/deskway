@@ -108,6 +108,8 @@ strip's document with a transfer flag.
 | The five ways of waiting | `waiting.js` |
 | Toast | `toast(text, ms)` in `ui/toast.js` shows one transient message near the bottom of the visible work area, above the safe area, keyboard and active input line. Duplicate messages do not restart the timer. Short feedback cannot replace an error. | Browser | `components/toast.css` |
 | Page bar and title area | `page-bar.js` |
+| Search field: the sidebar's, and the filters of a device's apps and log | `search-field.js` |
+| AI clients using a device: their names, and Pause, Resume and End session | `ai-sessions.js` |
 | Menu item, dropdown and point menu, press-and-hold trigger | `menu.js`, `hold-menu.js` |
 | Clipped text tip | `tip.js` |
 | Overlay dialog, form and name prompt | `dialogs.js` |
@@ -207,7 +209,7 @@ List spacing follows the nesting. A heading sits 8 px from its contents (`--list
 A row with built-in vertical padding counts that space toward the gap.
 
 The frame sets portrait or landscape (`html[data-layout]`, `frames/app/layout.js`) before drawing the bar. The account
-menu holds the layout switch and Scan to open. Both layouts show Language, Appearance and Settings at the end of the
+menu holds the layout switch, the saved layouts of landscape and Scan to open. Both layouts show Language, Appearance and Settings at the end of the
 bar when space permits. Portrait uses the tools menu from the first page. Within a layout,
 components adapt to their own width (container queries). The on-screen keyboard keeps its own sizes (Exceptions). Host
 windows have fixed sizes.
@@ -281,6 +283,32 @@ or start a new one. Restoration never starts a shell. Portrait uses its own sing
 navigation and floating layer, leaving the saved landscape layout intact.
 
 My devices holds AI permissions and client setup. A computer's detail page holds its activity record.
+
+### Devices besides computers
+
+`models/device-kind.js` decides once what a device is, and every place that shows a device asks it.
+Phones, tablets, emulators and simulators use the computers' rows, cards, menus and pages. What differs:
+
+- **My devices** lists them under **Phones and tablets**, each row naming its state and the computer it is
+  reached through. A device its computer only found has **Turn on** in place of its page. It stands in no
+  other list until it is turned on.
+- The picture keeps the shape of the device's screen, an upright phone included. The icon is its form's.
+- The device's page has one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
+  devices** for a computer that found some. Both open a menu of choices.
+- The desktop's toolbar has the phone's Back, Home and Recents keys. Touch goes straight to the device by
+  default, and the mouse panel is not offered.
+
+A device's own tools (**Apps**, **Elements**, **Log**, **Notifications**) are declared once in
+`models/device-tools.js` and drawn by one view, `tools/device/view.js`, which waits, fails and says why there is
+nothing to show the same way for all of them. The view stands in three places: a pane in landscape, a page over
+the tool in use in portrait, and the panel beside a phone's screen (`tools/device/panel.js`). The panel is 340px
+wide at the end side where the desktop is at least 640px wide and wider than high, and takes the lower 45% otherwise.
+Whether it is open and its tab are remembered for each kind of device. These tools are no place of the
+workspace: the three buttons and Back do not know them.
+
+`tools/desktop/marks.js` draws over the picture what is pointed out there: an AI client's presses and drags, the
+element it acts on, and the element chosen in **Elements**. The marks take no input and fade a second after the action. With reduced
+motion the finger does not travel.
 
 ### Back
 

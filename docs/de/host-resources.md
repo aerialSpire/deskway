@@ -4,7 +4,8 @@
 
 So viel CPU und Arbeitsspeicher beansprucht der Host auf jedem System – gemessen am 27.11.2026 mit Commit `c3c6867` (Release-Builds).
 Gemessen wurde nur der Host: Server und Browser liefen daneben und sind nicht
-eingerechnet.
+eingerechnet. Den virtuellen Linux-Desktop und die [Geräte an einem Computer](devices.md) gab es damals noch nicht.
+Sie sind in den Werten nicht enthalten.
 
 <a name="how-it-was-measured"></a>
 

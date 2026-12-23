@@ -10,11 +10,12 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 | `web/static` | Web client (plain JavaScript), embedded into the server at build time |
 | `host/` | Deskway Host (Rust) for Windows, macOS and Linux |
 | `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |
-| `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway` |
+| `android/` | Deskway for Android (Kotlin), which runs the Host built for Android. Build, sign and test it as [its README](../android/README.md) says |
+| `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway`; ADB, WebDriverAgent and pinned downloads for the Host |
 | `proto/` | Protocol definition, tool list and test vectors that every side is tested against |
-| `tests/` | Documentation links, browser component, unit, contract and end-to-end tests |
+| `tests/` | Documentation links, browser component, unit, contract, process and end-to-end tests |
 | `deploy/systemd` | systemd unit templates for the server and Linux host |
-| `scripts/` | Build scripts for the macOS app and the AI client programs, and a local trial script |
+| `scripts/` | Build scripts for the macOS app and the AI client programs, the Linux virtual desktop's test, and a local trial script |
 
 ## Build from source
 
@@ -47,12 +48,23 @@ node --test tests/docs/*.test.mjs
 ```
 
 The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and web unit and contract tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
+Four more jobs cover the devices:
+
+| Job | What it does |
+|---|---|
+| `linux-desktop` | Installs the virtual desktop's packages and runs [`scripts/test-linux-desktop.sh`](../scripts/test-linux-desktop.sh) |
+| `android` | Builds the Host for both Android ABIs, runs its bridge tests, the app's unit tests and lint, and builds the unsigned release APK |
+| `android-emulator` | On an Android 15 (API 35) emulator, runs the app's tests, the Host's tests that reach the emulator over ADB, and a [process test](../tests/process/proxied-device.test.mjs) of the server, Host and AI client with it |
+| `webdriveragent` | Builds WebDriverAgent for a simulator from its pinned source on macOS 15 |
+
 The `docs` job checks that every relative link and image in the Markdown files resolves, including `#anchors` into other guides. A pull request that changes only `docs/` and Markdown files at the root runs the `docs` job alone. The `tests` job passes when no other job failed or was cancelled; it is the check `main` requires.
 The `browser` job runs the terminal component suite with Node.js 22 and headless Google Chrome on Ubuntu 24.04 and prints the Chrome version before testing. Each test file starts its own Chrome, so the command limits how many files run at once. The suite serves the client assets locally and needs Node.js 22 or later and Google Chrome. It uses `google-chrome` on Linux and the standard Chrome installation path on Windows and macOS. Set `CHROME` to a different executable path if needed.
 
 Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
 dense style, and a whole-tree reformat would bury the history of every line. Match the style of
 the file you edit.
+The process tests in `tests/process/` run the built server, Host and AI client against each other on
+loopback; each file says which programs and variables it needs.
 The [end-to-end tests](../tests/e2e/run.mjs) drive a real browser against a running server and host.
 
 The client uses native ES modules and the server prepares its asset graph and gzip responses
@@ -89,7 +101,8 @@ Each release contains the following files.
 | `deskway-server-linux-amd64.tar.gz`, `deskway-server-linux-arm64.tar.gz` | The server for Linux on x86-64 and ARM64, with the bundled AI clients, license and systemd unit template |
 | `DeskwayHost-Setup-windows-x64.exe` | Deskway Host installer for Windows (x64) |
 | `DeskwayHost-macos-universal.dmg` | Deskway Host for macOS (Apple silicon and Intel) |
-| `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deskway Host for Linux on x86-64 and ARM64, with the license and the systemd unit template |
+| `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deskway Host for Linux on x86-64 and ARM64, with the license, the systemd unit template and `install-linux-desktop.sh` |
+| `Deskway-android-unsigned.apk` | Deskway for Android, unsigned. [Sign it](../android/README.md#sign-a-release) before installing it |
 | `deskway-windows-x64.exe` | AI client program for Windows |
 | `deskway-macos-arm64`, `deskway-macos-x64` | AI client programs for macOS |
 | `deskway-linux-x64`, `deskway-linux-arm64` | AI client programs for Linux |

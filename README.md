@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway is open-source, self-hosted remote control with built-in MCP. A supported browser can open a remote desktop on Windows or macOS, and use terminal and file access on Windows, macOS and Linux. AI clients such as Claude Code, Codex and ChatGPT connect through MCP.
+Deskway is open-source, self-hosted remote control with built-in MCP. A supported browser can open a remote desktop on Windows or macOS, and use terminal and file access on Windows, macOS and Linux. Phones, tablets, emulators and simulators connected to a computer open the same way. AI clients such as Claude Code, Codex and ChatGPT connect through MCP.
 
 <p align="center"><img src="docs/images/workspace-en.png" width="860" alt="Remote desktop on the left, terminal and project files stacked on the right"></p>
 
@@ -56,8 +56,9 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
 - **Remote control for AI.** Connect AI clients through MCP. Up to eight AI devices can work on a computer alongside you.
 - **Remote work.** Open a desktop, terminal or files in a browser on a phone, tablet or computer.
-- **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools. Signed-in browsers can connect to online hosts when remote access is enabled.
-- **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Computers and browsers sign in with the account password. AI access is granted per computer and AI activity is logged.
+- **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools, with an optional virtual desktop. Signed-in browsers can connect to online hosts when remote access is enabled.
+- **Phones and simulators.** A computer adds the Android devices, iPhones, iPads, emulators and simulators it can reach. An Android phone can also run the Deskway app. [Devices](docs/devices.md)
+- **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Computers and browsers sign in with the account password. AI access is granted per device at one of three levels, and AI activity is logged.
 
 ## Quick start
 
@@ -85,6 +86,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 | [Host on Windows](docs/install-host-windows.md) | Install the system service and sign in on the computer. |
 | [Host on macOS](docs/install-host-macos.md) | Install the app and grant macOS permissions. |
 | [Host on Linux](docs/install-host-linux.md) | Enroll a headless host and run it with systemd. |
+| [Devices](docs/devices.md) | Phones, tablets, emulators and simulators: turn them on, set access and link two entries. |
 | [AI clients](docs/ai-clients.md) | Connect a local MCP client or a remote application. |
 | [Terminal status rules](docs/terminal-status-rules.md) | How Deskway detects terminal states and sends Web Push and webhook alerts. |
 | [Accounts](docs/accounts.md) | Invite members, manage sign-ins and recover access. |

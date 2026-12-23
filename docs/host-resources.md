@@ -4,7 +4,8 @@ English · [简体中文](zh-Hans/host-resources.md) · [繁體中文](zh-Hant/h
 
 What the host costs on each system, measured on 2026-11-27 at commit `c3c6867` (release
 builds). Only the host is measured: the server and the browser ran beside it and are not
-counted.
+counted. The Linux virtual desktop and the [devices a computer provides](devices.md) did not exist
+then and are not in these figures.
 
 ## How it was measured
 

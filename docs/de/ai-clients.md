@@ -3,7 +3,8 @@
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · [繁體中文](../zh-Hant/ai-clients.md) · [日本語](../ja/ai-clients.md) · Deutsch · [Español](../es/ai-clients.md) · [Português (Brasil)](../pt-BR/ai-clients.md)
 
 Mit Deskway nutzen KI-Clients, die das [Model Context Protocol](https://modelcontextprotocol.io)
-sprechen, Ihre Computer als Tools: Sie sehen den Bildschirm, bedienen Maus und Tastatur,
+sprechen, Ihre [Geräte](devices.md) als Tools: Computer, Smartphones, Tablets, Emulatoren und Simulatoren.
+Sie sehen den Bildschirm, bedienen Maus, Tastatur und Touchscreen,
 führen Befehle aus, lesen und schreiben Dateien und öffnen und beenden Apps. Funktioniert mit Claude Code, Codex,
 ChatGPT und anderen MCP-Clients.
 
@@ -20,20 +21,23 @@ Codex unterstützt beide Optionen.
 
 ## Schutzmechanismen
 
-Eine Passwortänderung entzieht lokalen und Remote-KI-Clients den Zugriff. Genehmigen Sie die Clients erneut, nachdem Sie sich mit dem neuen Passwort angemeldet haben. Jeder Computer prüft die Freigabe des Clients und seinen lokalen Schalter **KI-Steuerung zulassen**.
+Eine Passwortänderung entzieht lokalen und Remote-KI-Clients den Zugriff. Genehmigen Sie die Clients erneut, nachdem Sie sich mit dem neuen Passwort angemeldet haben. Jeder Computer prüft die Freigabe des Clients und den Zugriff auf das Gerät, dem ein Aufruf gilt.
 
 Ein lokaler KI-Client meldet sich mit seinem eigenen Geräteschlüssel an. Sie genehmigen ihn in einem angemeldeten Browser,
 indem Sie den angezeigten 16-stelligen Code eingeben. Neue lokale KI-Anmeldungen akzeptiert der Server nur
 innerhalb von 10 Minuten, nachdem Sie auf **Installations-Prompt kopieren** geklickt haben. Remote-Anwendungen verwenden die unten beschriebene
 Genehmigung im Browser.
 
-Die Genehmigung allein gewährt noch keinen Zugriff auf einen Computer. Die KI-Steuerung bleibt für jeden Computer deaktiviert,
+Die Genehmigung allein gewährt noch keinen Zugriff auf ein Gerät. Die KI-Steuerung bleibt für jedes Gerät deaktiviert,
 bis Sie dafür **KI-Steuerung zulassen** aktivieren – unter **Meine Geräte** im Bereich **Berechtigungen** oder auf der
-Detailseite des Computers in der Karte „KI“. Bis zu acht KI-Geräte können einen Computer gleichzeitig nutzen,
+Detailseite des Geräts in der Karte „KI“. Die **KI-Stufe** an derselben Stelle legt fest, was KI-Clients dürfen:
+**Ansehen**, **Standard** oder **Voll** ([was jede Stufe erlaubt](devices.md#access)). Jeder Aufruf wird damit
+abgeglichen, auch in bereits offenen Sitzungen. Bis zu acht KI-Geräte können einen Computer gleichzeitig nutzen,
 parallel zu einer Person. Browser und Host zeigen an, wer verbunden ist.
 Im Host-Panel beendet **Verbindung trennen** eine einzelne KI-Sitzung, **KI-Steuerung beenden** beendet alle.
 Um die Steuerung wieder zu ermöglichen, aktivieren Sie **KI-Steuerung zulassen** an derselben Stelle erneut.
-Jeder Computer zeichnet seine KI-Aktivität selbst auf. Sie finden sie auf der Detailseite des Computers
+Jeder Computer zeichnet seine KI-Aktivität selbst auf, auch die Aufrufe an die Smartphones und Simulatoren, die er
+bereitstellt. Sie finden sie auf der Detailseite des Geräts
 oder rufen sie mit dem Tool `audit_read` ab.
 
 Administratorrechte sind eine separate Einstellung: **Administratorrechte zulassen**. Unter Windows
@@ -69,7 +73,8 @@ PATH zurücksetzt – wie das von Debian –, verwirft sie.
    anzeigt. Anschließend fügt er `deskway mcp` als MCP-Server hinzu.
 4. Sobald die Anfrage im Browser erscheint, fügen Sie den Code in **Vom KI-Client angezeigter Code** ein oder tippen ihn ab,
    um **Genehmigen** zu aktivieren.
-5. Aktivieren Sie unter **Meine Geräte** im Bereich **Berechtigungen** die Option **KI-Steuerung zulassen** für jeden Computer, den die KI nutzen darf.
+5. Aktivieren Sie unter **Meine Geräte** im Bereich **Berechtigungen** die Option **KI-Steuerung zulassen** für jedes Gerät, das die KI nutzen darf,
+   und wählen Sie seine **KI-Stufe**.
 
 Der verbundene Client erscheint unter **Meine Geräte** als **Lokaler KI-Client**. Für die manuelle Einrichtung wählen Sie
 **Lokale Installation** und öffnen **Manuell verbinden, ohne Prompt**. Dort finden Sie den Download für jedes
@@ -161,8 +166,8 @@ Fügen Sie anschließend
 { "command": "/full/path/to/deskway", "args": ["mcp"] }
 ```
 
-Zur Überprüfung der Einrichtung führen Sie `deskway computers` aus. Der Befehl listet die Computer des Kontos und zeigt, welche
-davon die KI-Steuerung zulassen.
+Zur Überprüfung der Einrichtung führen Sie `deskway devices` aus. Der Befehl listet die Geräte des Kontos und zeigt zu jedem,
+ob die KI-Steuerung zugelassen ist und auf welcher Stufe.
 
 <a name="commands"></a>
 
@@ -175,8 +180,18 @@ davon die KI-Steuerung zulassen.
 | `deskway mcp` | Der MCP-Server, den ein KI-Client startet (stdio) |
 | `deskway gateway --listen IP:PORT` | Stellt MCP über HTTP auf Loopback für Remote-KI-Clients bereit |
 | `deskway gateway --listen unix:PATH` | Stellt MCP über HTTP auf einem privaten Unix-Socket unter Linux und macOS bereit |
-| `deskway computers` | Listet die Computer des Kontos und zeigt, wo die KI-Steuerung zugelassen ist |
-| `deskway call COMPUTER TOOL [JSON]` | Führt einen einzelnen Tool-Aufruf aus, so wie ein KI-Client es tun würde |
+| `deskway devices` | Listet die Geräte des Kontos als JSON: Art, Host, Zugriff, KI-Stufe und welche Tools jedem fehlen |
+| `deskway call DEVICE TOOL [JSON] [--save FILE]` | Führt einen einzelnen Tool-Aufruf aus, so wie ein KI-Client es tun würde. `--save` schreibt das Bild eines Screenshots in eine Datei |
+| `deskway screenshot DEVICE FILE` | Speichert einen Screenshot |
+| `deskway run DEVICE COMMAND` | Führt einen Befehl aus |
+| `deskway open DEVICE APP` | Öffnet eine App |
+| `deskway install DEVICE PATH` | Installiert eine App auf einem Smartphone, Emulator oder Simulator |
+| `deskway type DEVICE TEXT`, `deskway key DEVICE KEYS` | Gibt Text ein oder drückt Tasten |
+| `deskway copy-to DEVICE FROM TO`, `deskway copy-from DEVICE FROM TO` | Kopiert eine Datei auf ein Gerät oder von einem Gerät |
+
+Die Gerätebefehle sind Kurzformen von `deskway call` und enden mit Status 1, wenn der Aufruf fehlschlägt.
+Ein Beispiel mit einem Smartphone, auch dazu, auf welchem Rechner welcher Pfad liegt, steht unter
+[Geräte](devices.md#from-the-command-line).
 
 Standardmäßig teilen sich KI-Clients mit demselben Deskway-Profil einen Proxy und eine Verbindung zu jedem
 verwendeten Computer. Ein mit `--own-proxy` gestartetes Gateway hat einen eigenen Proxy und eigene Verbindungen.
@@ -276,13 +291,14 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 
 | Tools | Dauer und Ergebnisgröße |
 |---|---|
-| `computers`, `computer_info` | Verzeichnis- und Computerinformationen werden ohne angeforderte Wartezeit zurückgegeben. Das Ergebnis wächst mit der Anzahl der Computer bzw. Displays. |
+| `devices`, `device_info` | Verzeichnis- und Geräteinformationen werden ohne angeforderte Wartezeit zurückgegeben. Das Ergebnis wächst mit der Anzahl der Geräte bzw. Displays. |
 | `release` | Der Proxy gibt die Verbindung frei und sendet eine kurze Bestätigung. |
 | `audit_read` | Liest das begrenzte Audit-Protokoll. Eine Seite kann das Ergebnislimit überschreiten. Verringern Sie `limit` und lesen Sie mit `offset` weiter. |
 | `screenshot` | Die Aufnahme kann bis zu 15 Sekunden dauern. Base64 vergrößert das JPEG vor seinen JSON-Feldern um etwa ein Drittel. Ein detaillierter Screenshot kann das Limit überschreiten. Fordern Sie eine kleinere `max_width` an. |
 | `wait_for` | Kann bis zu 60 Sekunden plus eine weitere Abfrage und Aufnahme warten. Gibt ein kleines Status- und Zeitergebnis zurück. |
 | `click`, `move`, `drag`, `scroll`, `key`, `type` | Senden Eingaben und geben kurze Bestätigungen zurück. |
-| `run`, `proc_read`, `proc_start` | `run` kann bis zu 600 Sekunden warten, `proc_read` bis zu 30 Sekunden. Verwenden Sie ein kürzeres `wait_ms`. `proc_start` wartet kurz auf erste Ausgaben. Jedes dieser Tools kann umfangreiche Ausgaben liefern. Leiten Sie große Ausgaben in eine Datei um und lesen Sie sie mit `fs_read` abschnittsweise. |
+| `gesture` | Bis zu 10 Finger mit je 1 bis 100 Punkten. Läuft über `duration_ms`, standardmäßig 400 ms und höchstens 10 Sekunden. |
+| `run`, `proc_read`, `proc_start` | `run` kann bis zu 600 Sekunden warten, `proc_read` bis zu 30 Sekunden. Verwenden Sie ein kürzeres `wait_ms`. `proc_start` wartet kurz auf erste Ausgaben. Jedes dieser Tools kann umfangreiche Ausgaben liefern. Leiten Sie große Ausgaben in eine Datei um und lesen Sie sie mit `fs_read` abschnittsweise. Auf einem Android-Gerät über ADB gibt es kein `proc_read`. Dort stoppt `run` den Befehl, sobald `wait_ms` abgelaufen ist. |
 | `proc_write`, `proc_kill` | Senden Eingaben an ein Programm bzw. beenden es. Das Schreiben kann warten, bis das Programm Eingaben annimmt. Das Beenden wartet bis zu fünf Sekunden auf das Programmende. Beide geben kleine Ergebnisse zurück. |
 | `proc_list`, `fs_list` | Programmeinträge und Verzeichniseinträge können das Ergebnislimit überschreiten. Listen Sie nach Möglichkeit einen kleineren Ordner auf. |
 | `fs_read` | Liest bis zu 256 KiB pro Aufruf. Text oder Base64 können das Ergebnislimit überschreiten. Verwenden Sie eine kleinere `length` und setzen Sie bei `next` fort. |
@@ -290,6 +306,10 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 | `clipboard_get`, `clipboard_set` | Das Lesen gibt den Text der Zwischenablage zurück, der das Ergebnislimit überschreiten kann. Das Schreiben gibt eine kurze Bestätigung zurück. |
 | `windows`, `app_list`, `ui_tree` | Fenster-, Anwendungs- und Bedienungshilfen-Listen können das Limit überschreiten. Fordern Sie bei `ui_tree` weniger Ebenen oder Knoten an. |
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten. |
+| `app_install`, `app_uninstall` | Geben ein kleines Ergebnis zurück, sobald das Gerät fertig ist. Bei einer großen App dauert es so lange, wie das Gerät braucht. |
+| `logs` | Standardmäßig die letzten 200 Zeilen, höchstens 5.000. Verwenden Sie `filter` und weniger `lines`, wenn das Ergebnis das Limit überschreitet. |
+| `notifications` | Die Liste wächst mit den angezeigten Benachrichtigungen. Eine Antwort gibt ein kleines Ergebnis zurück. |
+| `virtual_devices` | Einen Simulator anzulegen, zu starten oder zurückzusetzen kann eine Minute oder länger dauern. |
 | `copy_to`, `copy_from`, `tunnel` | Über stdio verfügbar. |
 
 <a name="updates"></a>
@@ -313,28 +333,54 @@ Sie können Ihren KI-Client zum Beispiel bitten:
 - Öffne auf der Workstation im Büro die Bild-App und erstelle eine blaue Berglandschaft.
 - Unterstützt Ihr KI-Client geplante Aufgaben, bitten Sie ihn, jeden Morgen um 9 Uhr die Arbeitsnotizen von gestern auf Ihrem MacBook aufzuräumen.
 
-Die Tools sind in [`proto/tools.json`](../../proto/tools.json) definiert. Jeder Computer meldet, welche
-davon er unterstützt. Linux-Hosts bieten aus der folgenden Tabelle die Gruppen Computer, Befehle und Programme, Dateien sowie
-Netzwerk. Unter Linux meldet `computer_info` `os: "linux"`, eine leere Display-Liste
-und `signed_in: true` für den Benutzer, unter dem der Host läuft. Der KI-Client kann `copy_to`
-und `copy_from` auch mit einem Linux-Host verwenden.
+Die Tools sind in [`proto/tools.json`](../../proto/tools.json) definiert. `devices` listet die Geräte
+des Kontos und nennt in `missing_tools` die Tools, die ein Gerät dieser Art haben kann und die diesem fehlen.
+`copy_to` und `copy_from` funktionieren mit jedem Gerät, das die Datei-Tools hat.
 
-| Gruppe | Tools |
-|---|---|
-| Computer | `computer_info`, `audit_read` |
-| Bildschirm | `screenshot`, `wait_for` |
-| Maus und Tastatur | `click`, `move`, `drag`, `scroll`, `key`, `type` |
-| Befehle und Programme | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
-| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write` |
-| Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
-| Zwischenablage | `clipboard_get`, `clipboard_set` |
-| Fenster und Apps | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
-| Bedienungshilfen-Baum | `ui_tree`, `ui_act` |
-| Netzwerk | `tunnel` (erreicht vom Rechner der KI aus einen Port auf dem Loopback des Computers) |
+| Gruppe | Tools | Stufe | Geräte |
+|---|---|---|---|
+| Gerät | `device_info` | Ansehen | alle |
+| Protokoll | `audit_read` | Ansehen | Hosts |
+| Bildschirm | `screenshot`, `wait_for` | Ansehen | alle mit Bildschirm |
+| Maus und Tastatur | `click`, `move`, `drag`, `scroll`, `key`, `type` | Standard | alle mit Bildschirm |
+| Touch | `gesture` (bis zu 10 Finger) | Standard | Smartphones |
+| Fenster und Apps | `windows`, `app_list` | Ansehen | alle mit Bildschirm |
+| | `app_open`, `app_quit` | Standard | alle mit Bildschirm |
+| | `window_act` | Standard | Computer |
+| Bedienungshilfen-Baum | `ui_tree` | Ansehen | alle mit Bildschirm |
+| | `ui_act` | Standard | alle mit Bildschirm |
+| Befehle | `run` | Voll | alle außer iOS |
+| Programme | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Voll | Hosts |
+| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write` | Voll | Hosts |
+| Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Voll | alle |
+| Zwischenablage | `clipboard_get`, `clipboard_set` | Voll | alle mit Bildschirm |
+| Apps installieren | `app_install`, `app_uninstall` | Voll | Smartphones |
+| Systemprotokoll | `logs` | Voll | Smartphones |
+| Benachrichtigungen | `notifications` (auflisten, antworten) | Voll | Smartphones mit der Deskway-App |
+| Simulatoren | `virtual_devices` (auflisten, anlegen, starten, stoppen, zurücksetzen, löschen) | Voll | ein Mac mit Xcode |
+| Netzwerk | `tunnel` (erreicht vom Rechner der KI aus einen Port auf dem Loopback des Geräts) | Voll | Hosts |
 
-`computers` meldet in `in_use_by` die KI-Geräte, die den jeweiligen Computer nutzen. Dateien und die Zwischenablage
+Hosts sind Computer und Smartphones, auf denen Deskway selbst läuft. „Smartphones“ steht hier auch für Tablets, Emulatoren
+und Simulatoren. Einigen Geräten fehlen Tools aus ihrer Gruppe:
+
+- **Ein Linux-Computer** hat die Tools für einen Bildschirm erst mit dem
+  [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional). Ohne ihn meldet `device_info` eine leere
+  Display-Liste. `signed_in` ist `true` für den Benutzer, unter dem der Host läuft.
+- **Die Deskway-App für Android** kann die Zwischenablage und das Systemprotokoll nicht lesen und keine Apps beenden oder
+  installieren. Ihre Befehle und Dateien bleiben in den Ordnern der App.
+- **Ein echtes iPhone oder iPad** hat weder `run` noch Tools für Dateien, Zwischenablage oder Systemprotokoll.
+  Simulatoren fehlt nur `run`.
+
+Auf der Stufe **Standard** nimmt `app_open` den Namen einer App oder eine Adresse mit `http` oder `https`. Pfade und Argumente
+erfordern **Voll**. `app_install` liest eine Datei des Computers, der das Gerät bereitstellt, und erfordert deshalb auch dort
+**Voll**. Kopieren Sie die Datei zuerst mit `copy_to` dorthin. Wird ein Aufruf abgelehnt, steht der Grund in der
+Fehlermeldung und im Protokoll: `ai_off`, `not_allowed` (die Stufe reicht nicht), `paused` (jemand hat die Sitzung angehalten) oder
+`in_use` (jemand nutzt das Smartphone über seinen
+[anderen Eintrag](devices.md#two-entries-of-one-phone)).
+
+`devices` meldet in `in_use_by` die KI-Geräte, die das jeweilige Gerät nutzen. Dateien und die Zwischenablage
 werden gemeinsam genutzt. Jeder Aufrufer hat seinen eigenen letzten Screenshot. Handelt ein anderer Aufrufer, nachdem Ihr letzter
-Aufruf von `screenshot`, `ui_tree` oder `windows` begonnen hat, geben Zeiger- und Tastatur-Tools
+Aufruf von `screenshot`, `ui_tree` oder `windows` begonnen hat, geben Zeiger-, Touch- und Tastatur-Tools
 `screen_changed` zurück. Erstellen Sie dann einen neuen Screenshot und entscheiden Sie neu. Zeiger-Tools benötigen immer einen neueren
 `screenshot`, da ihre Positionen dessen Pixeln entsprechen. `window_act`, `ui_act`, `app_open`
 und `app_quit` können weiterhin auf ihre benannten Ziele wirken.
@@ -371,7 +417,9 @@ Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 | `invalid_client` mit Verweis auf das Client-Metadatendokument | Die App weist sich mit einem Client-Metadatendokument (CIMD) aus. Deskway konnte es nicht abrufen, oder es enthält keinen Callback, den Deskway akzeptiert: `https`, `http://127.0.0.1` oder `http://[::1]`. Callbacks auf `localhost` werden nicht berücksichtigt. Bietet die App dynamische Client-Registrierung (DCR) an, verwenden Sie stattdessen diese. |
 | `invalid_request` mit wiederholtem `resource` | Prüfen Sie `error_description`. Die Autorisierungsanfrage muss `resource` genau einmal senden, und zwar mit der exakten, auf `/mcp` endenden MCP-Adresse. Entfernen Sie eine doppelte Ressourceneinstellung, falls die App sie automatisch hinzugefügt hat. |
 | Der SHA-256-Wert stimmt nicht überein | Führen Sie die Datei nicht aus. Laden Sie sie erneut vom Server herunter; weicht der Wert weiterhin ab, informieren Sie den Administrator des Servers |
-| `computers` listet einen Computer, aber Aufrufe werden abgelehnt | Aktivieren Sie **KI-Steuerung zulassen** für den Computer unter **Meine Geräte** im Bereich **Berechtigungen**. Hat jemand die KI-Steuerung am Computer beendet, schalten Sie die Option an derselben Stelle wieder ein |
+| `devices` listet ein Gerät, aber Aufrufe werden mit `ai_off` abgelehnt | Aktivieren Sie **KI-Steuerung zulassen** für das Gerät unter **Meine Geräte** im Bereich **Berechtigungen**. Hat jemand die KI-Steuerung am Computer beendet, schalten Sie die Option an derselben Stelle wieder ein |
+| `not_allowed` | Das Tool braucht eine höhere **KI-Stufe**, als das Gerät hat. Wählen Sie sie an derselben Stelle. |
+| `offline` | Das Gerät oder sein Computer ist nicht erreichbar. Gibt es einen verknüpften Eintrag desselben Smartphones, nennt ihn die Fehlermeldung. |
 | `full` | Auf dem Computer laufen bereits acht KI-Sitzungen. Warten Sie, bis eine Sitzung endet, oder bitten Sie jemanden am Computer, eine zu trennen. |
-| Ein Tool wird als nicht unterstützt gemeldet | Dieser Computer bietet das Tool nicht an. Rufen Sie `computers` auf, um zu sehen, welche Tools ihm fehlen. |
+| Ein Tool wird als nicht unterstützt gemeldet | Dieses Gerät bietet das Tool nicht an. Rufen Sie `devices` auf, um zu sehen, welche Tools ihm fehlen. |
 | Ein Dateivorgang wird verweigert | Prüfen Sie die Berechtigungen des Arbeitsbereich-Benutzers für den Pfad. |

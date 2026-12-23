@@ -2,7 +2,7 @@
 
 [English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · [繁體中文](../zh-Hant/install-host-linux.md) · [日本語](../ja/install-host-linux.md) · [Deutsch](../de/install-host-linux.md) · Español · [Português (Brasil)](../pt-BR/install-host-linux.md)
 
-En Linux, Deskway Host se ejecuta como servicio sin interfaz gráfica. Usa el navegador para acceder al terminal y a los archivos, o un cliente de IA aprobado para ejecutar comandos, trabajar con archivos y abrir túneles.
+En Linux, Deskway Host se ejecuta como servicio sin interfaz gráfica. Usa el navegador para acceder al terminal y a los archivos, o un cliente de IA aprobado para ejecutar comandos, trabajar con archivos y abrir túneles. También puede ejecutar un [escritorio virtual](#virtual-desktop-optional) propio, que es opcional.
 
 <a name="what-you-need"></a>
 
@@ -155,6 +155,103 @@ el equipo y administras su acceso de IA en el navegador.
 Los comandos de IA usan `$SHELL -lc`, o `/bin/sh -lc` si `SHELL` no está definido. Deskway agrega los
 directorios que el shell interactivo del usuario del host agrega a PATH. Un perfil de inicio de sesión que restablece PATH,
 como el de Debian, los descarta.
+
+<a name="virtual-desktop-optional"></a>
+
+## Escritorio virtual (opcional)
+
+El host puede ejecutar un escritorio gráfico propio para los programas que necesitan una pantalla. No muestra ni toma el
+control de un escritorio que el equipo ya tenga. Una vez instalados sus paquetes, la página del equipo muestra una pantalla
+como la de cualquier equipo de escritorio, y los clientes de IA aprobados obtienen las herramientas para la pantalla, las
+ventanas, las aplicaciones y sus elementos. El escritorio se inicia cuando un dispositivo abre su pantalla o un cliente de IA
+abre una aplicación o envía entrada. Sigue en ejecución cuando nadie está conectado, así que los programas permanecen
+abiertos. Una vista previa o una captura de pantalla de la IA nunca lo inicia. Mientras nadie mira, no se captura ni se
+codifica nada.
+
+El host no necesita paquetes gráficos. El escritorio necesita un servidor de pantalla, un administrador de ventanas y algunos
+programas. El archivo de la versión incluye un script que los instala con apt. Ejecútalo una vez como administrador:
+
+```sh
+sudo sh install-linux-desktop.sh
+```
+
+El script enumera los paquetes que instala y omite los que ya están. Instala Xvfb, Openbox, un terminal (LXTerminal), un
+administrador de archivos (PCManFM), un editor de texto (Mousepad), Firefox ESR, fuentes que incluyen chino, japonés y
+coreano, fcitx5 con entrada Pinyin y AT-SPI, con el que los programas describen sus controles a las herramientas de IA. En
+Debian, Firefox ESR viene de Debian. Ubuntu solo distribuye Firefox como snap, que no funciona dentro de un servicio del
+sistema, así que ahí el script agrega el repositorio de paquetes de Mozilla
+(`/etc/apt/sources.list.d/deskway-mozilla.sources`) con su clave de firma. Después reinicia el servicio para que el host
+ofrezca el escritorio:
+
+```sh
+sudo systemctl restart deskway-host.service
+```
+
+Sin estos paquetes, el host solo ofrece terminal y archivos.
+
+La imagen del escritorio se codifica con la biblioteca OpenH264 de Cisco. Deskway no la incluye: la primera vez que se inicia
+el escritorio, el host descarga de `ciscobinary.openh264.org` la compilación de Cisco para el procesador del equipo (unos
+0,7 MB), la compara con la suma de verificación guardada en Deskway y la conserva en la carpeta del escritorio. En los inicios
+siguientes se vuelve a comprobar la copia guardada. Si no se puede descargar, por ejemplo sin acceso a Internet, el escritorio
+no se inicia y el host informa el motivo. La descarga sigue la configuración de proxy del host (`HTTPS_PROXY`). El binario de
+Cisco solo se usa mientras el escritorio virtual está en ejecución. Detén el escritorio para dejar de usarlo y borra la carpeta
+`openh264` para eliminarlo. Su licencia está en `third_party/openh264/BINARY_LICENSE.txt`, en el código fuente.
+
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+En el escritorio:
+
+- El Dock, abajo en el centro, contiene el terminal, el administrador de archivos, el navegador y el editor, y después las
+  demás aplicaciones con ventanas abiertas. Haz clic en un icono para iniciar la aplicación, ir a su ventana o minimizarla.
+  Si hay varias ventanas, el clic las enumera. Haz clic con el botón derecho para abrir una ventana nueva, o para minimizar o
+  cerrar las ventanas de la aplicación.
+- **Super+Espacio**, o el primer botón del Dock, busca entre las ventanas abiertas y las aplicaciones instaladas. Escribe
+  parte de un nombre en cualquiera de los idiomas que tenga la aplicación y pulsa **Enter**.
+- **Alt+Tab** cambia de ventana. Arrastra la barra de título para mover una ventana y los bordes para cambiar su tamaño.
+- **Ctrl+Espacio** alterna entre la distribución del teclado y Pinyin cuando fcitx5 está instalado.
+
+La pantalla mide 1920×1080 si no se define otro tamaño, hasta 3840×2160 en pasos de 8 píxeles. También puede seguir el tamaño
+de la ventana del navegador que controla el escritorio, cuando ese tamaño se estabiliza. Las ventanas abiertas se conservan al
+cambiar de tamaño.
+
+El portapapeles del escritorio se comparte como texto con el navegador que lo controla. Los archivos enviados al escritorio van
+a la carpeta de descargas del usuario del host (`XDG_DOWNLOAD_DIR` si está definida). El escritorio no tiene sonido ni pantalla
+de bloqueo.
+
+<a name="the-desktop-command"></a>
+
+### El comando desktop
+
+Ejecútalo como el usuario del host, con el mismo directorio de estado que el servicio:
+
+```sh
+sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
+```
+
+| Comando | Qué hace |
+|---|---|
+| `desktop status` | Indica si el escritorio está detenido, iniciándose o en ejecución, y con qué tamaño. |
+| `desktop start` | Inicia el escritorio de inmediato, sin esperar a un dispositivo ni a un cliente de IA. |
+| `desktop stop` | Detiene el escritorio y cierra sus programas. Vuelve a iniciarse cuando se abre su pantalla o un cliente de IA abre una aplicación o envía entrada. |
+| `desktop restart` | Detiene el escritorio y lo vuelve a iniciar. |
+| `desktop resolution 1600x900` | Define el tamaño de la pantalla, ahora y para los próximos inicios. |
+| `desktop adaptive on` u `off` | Activa o desactiva que la pantalla siga el tamaño de la ventana del navegador que la controla. |
+| `desktop diagnose` | Enumera los paquetes que faltan y muestra la entrada en chino, la descarga del codificador y el final del registro del escritorio. Funciona con el servicio detenido. |
+
+`start`, `stop` y `restart` necesitan que el servicio esté en ejecución. `resolution` y `adaptive` se guardan aunque esté
+detenido y se aplican al iniciarlo.
+
+Si el servidor de pantalla se detiene de forma inesperada, el host vuelve a iniciar el escritorio tras una pausa que crece de
+un segundo a un minuto, y los programas que estaban abiertos se cierran. Si se detiene el administrador de ventanas, el Dock o
+el método de entrada, solo se reinicia ese programa y las ventanas siguen abiertas. Al detener o reiniciar el servicio del
+host terminan el escritorio y sus programas.
+
+El servidor de pantalla escucha solo en un socket local, nunca en la red, y solo acepta programas que presentan la clave del
+escritorio. El host crea una clave nueva en cada inicio, que solo puede leer el usuario del host. La configuración, la clave y
+el registro del escritorio se guardan en la carpeta `desktop` del directorio de estado del host, por ejemplo
+`~/.local/state/deskway/desktop`. Los programas del escritorio escriben ahí en `desktop.log`, y la biblioteca de Cisco está en
+la carpeta `openh264`. Los programas del escritorio se ejecutan como el usuario del host, igual que los terminales y los
+comandos de IA.
 
 <a name="stop-ai-control-locally"></a>
 

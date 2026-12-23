@@ -3,9 +3,9 @@
 English · [简体中文](zh-Hans/ai-clients.md) · [繁體中文](zh-Hant/ai-clients.md) · [日本語](ja/ai-clients.md) · [Deutsch](de/ai-clients.md) · [Español](es/ai-clients.md) · [Português (Brasil)](pt-BR/ai-clients.md)
 
 Deskway lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
-use your computers as tools. They can look at the screen, use the mouse and keyboard,
-run commands, read and write files, and open and quit apps. Works with Claude Code, Codex,
-ChatGPT and other MCP clients.
+use your [devices](devices.md) as tools: computers, phones, tablets, emulators and simulators.
+They can look at the screen, use the mouse, keyboard and touch, run commands, read and write
+files, and open and quit apps. Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
 Open **My devices → Add an AI client** and choose how the AI app connects.
 
@@ -18,21 +18,23 @@ Codex supports both choices.
 
 ## Safeguards
 
-A password change withdraws local and remote AI clients. After signing in with the new password, approve the clients again. Each computer checks the client grant and its local **Allow AI control** switch.
+A password change withdraws local and remote AI clients. After signing in with the new password, approve the clients again. Each computer checks the client grant and the access of the device a call is for.
 
 A local AI client signs in with its own device key. You approve it from a signed-in browser
 by entering the 16-character code it displays. The server accepts new local AI sign-ins only
 within 10 minutes after you click **Copy install prompt**. Remote applications use the browser
 approval described below.
 
-Approval alone does not give access to any computer. AI control is off for every computer until
+Approval alone does not give access to any device. AI control is off for every device until
 you turn on **Allow AI control** for it in **My devices**, under **Permissions**, or in the AI card
-of the computer's details page. Up to eight AI devices
+of the device's page. **AI level** there says what AI clients may do: **View**, **Basic** or
+**Full** ([what each allows](devices.md#access)). Every call is checked against it, also in
+sessions that are already open. Up to eight AI devices
 can use a computer at once, alongside a person. The browser and host show who is connected.
 In the host panel, **Disconnect** ends one AI session and **Stop AI control** ends all of them.
 To enable control again, turn **Allow AI control** back on in the same place.
-Each computer keeps its own record of AI activity. Read it on the computer's details page or
-with the `audit_read` tool.
+Each computer keeps its own record of AI activity, with the calls to the phones and simulators it
+provides. Read it on the device's page or with the `audit_read` tool.
 
 Administrator rights are a separate setting, **Allow administrator rights**. On Windows it
 requires the signed-in user to be an administrator. On a Mac, each use has to be confirmed at the
@@ -63,7 +65,8 @@ resets PATH, as Debian's does, drops them.
    code. It then adds `deskway mcp` as an MCP server.
 4. When the request appears in the browser, paste or type the code into **Code shown by the AI
    client** to enable **Approve**.
-5. In **My devices**, under **Permissions**, turn on **Allow AI control** for each computer the AI may use.
+5. In **My devices**, under **Permissions**, turn on **Allow AI control** for each device the AI may use
+   and choose its **AI level**.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
 **Local install** and open **Connect by hand, without the prompt**. It lists the download for each
@@ -148,8 +151,8 @@ Then add
 { "command": "/full/path/to/deskway", "args": ["mcp"] }
 ```
 
-To confirm the setup, run `deskway computers`. It lists the account's computers and shows which
-of them allow AI control.
+To confirm the setup, run `deskway devices`. It lists the account's devices, and for each one
+whether AI control is on and at which level.
 
 ## Commands
 
@@ -160,8 +163,18 @@ of them allow AI control.
 | `deskway mcp` | The MCP server an AI client starts (stdio) |
 | `deskway gateway --listen IP:PORT` | Serves MCP over HTTP on loopback for remote AI clients |
 | `deskway gateway --listen unix:PATH` | Serves MCP over HTTP on a private Unix socket on Linux and macOS |
-| `deskway computers` | Lists the account's computers and where AI control is allowed |
-| `deskway call COMPUTER TOOL [JSON]` | Makes one tool call, as an AI client would |
+| `deskway devices` | Lists the account's devices as JSON: kind, host, access, AI level, and the tools each lacks |
+| `deskway call DEVICE TOOL [JSON] [--save FILE]` | Makes one tool call, as an AI client would. `--save` writes the picture of a screenshot to a file |
+| `deskway screenshot DEVICE FILE` | Saves a screenshot |
+| `deskway run DEVICE COMMAND` | Runs a command |
+| `deskway open DEVICE APP` | Opens an app |
+| `deskway install DEVICE PATH` | Installs an app on a phone, emulator or simulator |
+| `deskway type DEVICE TEXT`, `deskway key DEVICE KEYS` | Types text or presses keys |
+| `deskway copy-to DEVICE FROM TO`, `deskway copy-from DEVICE FROM TO` | Copies a file to or from a device |
+
+The device commands are short forms of `deskway call` and exit with status 1 when the call fails.
+An example with a phone, and whose path each path is, is in
+[Devices](devices.md#from-the-command-line).
 
 By default, AI clients using the same Deskway profile share one proxy and one link to each
 computer in use. A gateway started with `--own-proxy` has its own proxy and its own links.
@@ -257,13 +270,14 @@ tools' own waits and outputs after that connection is ready.
 
 | Tools | Time and result size |
 |---|---|
-| `computers`, `computer_info` | Directory and computer information return without a requested wait. The result grows with the number of computers or displays. |
+| `devices`, `device_info` | Directory and device information return without a requested wait. The result grows with the number of devices or displays. |
 | `release` | The proxy releases the link and returns a small acknowledgment. |
 | `audit_read` | Reads the bounded audit log. A page can exceed the result limit. Lower `limit` and use `offset` to read on. |
 | `screenshot` | Capture can wait up to 15 seconds. Base64 adds about one third to the JPEG size before its JSON fields. A detailed screenshot can exceed the limit. Ask for a smaller `max_width`. |
 | `wait_for` | Can wait up to 60 seconds plus one more poll and capture. Returns a small status and timing result. |
 | `click`, `move`, `drag`, `scroll`, `key`, `type` | Send input and return small acknowledgments. |
-| `run`, `proc_read`, `proc_start` | `run` can wait up to 600 seconds and `proc_read` up to 30 seconds. Use a shorter `wait_ms`. `proc_start` waits briefly for initial output. Any of these can return large output. Redirect large output to a file and use `fs_read` in pieces. |
+| `gesture` | Up to 10 fingers with 1 to 100 points each. Plays for `duration_ms`, 400 ms by default and 10 seconds at most. |
+| `run`, `proc_read`, `proc_start` | `run` can wait up to 600 seconds and `proc_read` up to 30 seconds. Use a shorter `wait_ms`. `proc_start` waits briefly for initial output. Any of these can return large output. Redirect large output to a file and use `fs_read` in pieces. On an Android device over ADB, `run` stops the command when `wait_ms` is over, because there is no `proc_read` to come back to. |
 | `proc_write`, `proc_kill` | Send input to or stop a program. Writing can wait for the program to take input. Stopping waits up to five seconds for exit. Both return small results. |
 | `proc_list`, `fs_list` | Program records and directory entries can exceed the result limit. List a smaller folder where possible. |
 | `fs_read` | Reads up to 256 KiB per call. Text or base64 can exceed the result limit. Use a smaller `length` and continue from `next`. |
@@ -271,6 +285,10 @@ tools' own waits and outputs after that connection is ready.
 | `clipboard_get`, `clipboard_set` | Reading returns the clipboard text, which can exceed the result limit. Writing returns a small acknowledgment. |
 | `windows`, `app_list`, `ui_tree` | Window, application and accessibility lists can exceed the limit. For `ui_tree`, ask for fewer levels or nodes. |
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds. |
+| `app_install`, `app_uninstall` | Return a small result once the device is done. A large app takes as long as the device needs. |
+| `logs` | The last 200 lines by default, 5,000 at most. Use `filter` and fewer `lines` when the result exceeds the limit. |
+| `notifications` | The list grows with the notifications shown. Answering one returns a small result. |
+| `virtual_devices` | Creating, starting and erasing a simulator can take a minute or more. |
 | `copy_to`, `copy_from`, `tunnel` | Available through stdio. |
 
 ## Reinstalling
@@ -290,28 +308,53 @@ For example, you can ask your AI client to:
 - Open the image app on the office workstation and generate a blue mountain landscape.
 - If your AI client supports scheduled tasks, ask it to tidy up yesterday's work notes on your MacBook every morning at 9.
 
-The tools are defined in [`proto/tools.json`](../proto/tools.json). Each computer reports which
-of them it supports. Linux hosts offer Computer, Commands and programs, Files, and Network
-from the table below. On Linux, `computer_info` reports `os: "linux"`, an empty display list
-and `signed_in: true` for the user running the host. The AI client can also use `copy_to`
-and `copy_from` with a Linux host.
+The tools are defined in [`proto/tools.json`](../proto/tools.json). `devices` lists the account's
+devices, and in `missing_tools` the tools a device of its kind can have and this one lacks.
+`copy_to` and `copy_from` work with every device that has the file tools.
 
-| Group | Tools |
-|---|---|
-| Computer | `computer_info`, `audit_read` |
-| Screen | `screenshot`, `wait_for` |
-| Mouse and keyboard | `click`, `move`, `drag`, `scroll`, `key`, `type` |
-| Commands and programs | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
-| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write` |
-| Files | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
-| Clipboard | `clipboard_get`, `clipboard_set` |
-| Windows and apps | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
-| Accessibility tree | `ui_tree`, `ui_act` |
-| Network | `tunnel` (reach a port on the computer's loopback from the AI's machine) |
+| Group | Tools | Level | Devices |
+|---|---|---|---|
+| Device | `device_info` | View | all |
+| Record | `audit_read` | View | hosts |
+| Screen | `screenshot`, `wait_for` | View | all with a screen |
+| Mouse and keyboard | `click`, `move`, `drag`, `scroll`, `key`, `type` | Basic | all with a screen |
+| Touch | `gesture` (up to 10 fingers) | Basic | phones |
+| Windows and apps | `windows`, `app_list` | View | all with a screen |
+| | `app_open`, `app_quit` | Basic | all with a screen |
+| | `window_act` | Basic | computers |
+| Accessibility tree | `ui_tree` | View | all with a screen |
+| | `ui_act` | Basic | all with a screen |
+| Commands | `run` | Full | all but iOS |
+| Programs | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Full | hosts |
+| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write` | Full | hosts |
+| Files | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Full | all |
+| Clipboard | `clipboard_get`, `clipboard_set` | Full | all with a screen |
+| Install apps | `app_install`, `app_uninstall` | Full | phones |
+| Log | `logs` | Full | phones |
+| Notifications | `notifications` (list, reply) | Full | phones running the Deskway app |
+| Simulators | `virtual_devices` (list, create, start, stop, erase, delete) | Full | a Mac with Xcode |
+| Network | `tunnel` (reach a port on the device's loopback from the AI's machine) | Full | hosts |
 
-`computers` reports the AI devices using each computer in `in_use_by`. Files and the clipboard
+Hosts are computers and phones that run Deskway themselves. Phones are phones, tablets, emulators
+and simulators. Some devices lack a tool of their group:
+
+- **A Linux computer** has the tools for a screen once its
+  [virtual desktop](install-host-linux.md#virtual-desktop-optional) is installed. Before that,
+  `device_info` reports an empty display list. `signed_in` is `true` for the user running the host.
+- **The Deskway app for Android** can't read the clipboard, quit apps, install apps or read the
+  log. Its commands and files stay in the app's own folders.
+- **A real iPhone or iPad** has no `run`, file, clipboard or log tools. Simulators lack only `run`.
+
+`app_open` at Basic takes the name of an app or an `http` or `https` address. A path or arguments
+need Full. `app_install` reads a file of the computer that provides the device, so it needs Full on
+that computer too: copy the file there with `copy_to` first. A refused
+call says why, in its error and in the record: `ai_off`, `not_allowed` (the level is too low), `paused`
+(a person paused the session) or `in_use` (someone uses the phone through its
+[other entry](devices.md#two-entries-of-one-phone)).
+
+`devices` reports the AI devices using each device in `in_use_by`. Files and the clipboard
 are shared. Each caller has its own latest screenshot. If another caller acts after your last
-`screenshot`, `ui_tree` or `windows` call began, pointer and keyboard tools return
+`screenshot`, `ui_tree` or `windows` call began, pointer, touch and keyboard tools return
 `screen_changed`. Take a new screenshot and decide again. Pointer tools always need a newer
 `screenshot`, because their positions are its pixels. `window_act`, `ui_act`, `app_open`
 and `app_quit` can still act on their named targets.
@@ -346,7 +389,9 @@ with Access while locked on.
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for the computer in **My devices**, under **Permissions**. If someone stopped AI control at the computer, turn it on there again |
+| `devices` lists a device but calls are refused with `ai_off` | Turn on **Allow AI control** for the device in **My devices**, under **Permissions**. If someone stopped AI control at the computer, turn it on there again |
+| `not_allowed` | The tool needs a higher **AI level** than the device has. Choose it in the same place. |
+| `offline` | The device or its computer can't be reached. The error names the linked entry of the same phone when there is one. |
 | `full` | The computer has eight AI sessions. Wait for one to finish or ask someone at the computer to disconnect one. |
-| A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
+| A tool is reported as unsupported | That device does not offer the tool. Call `devices` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |

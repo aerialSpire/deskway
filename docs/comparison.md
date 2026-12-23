@@ -9,14 +9,14 @@ out of date or wrong, please open an issue with a link to the source.
 | | Deskway | RustDesk | Chrome Remote Desktop |
 |---|---|---|---|
 | AI control through MCP | Built in | Community projects; built-in support proposed in an upstream pull request that is not merged [1](#source-1) [2](#source-2) | No [6](#source-6) |
-| AI access control | Approve each AI client, then allow it per computer | Proposed in the same unmerged pull request; community projects offer token sign-in or per-tool confirmation at most [2](#source-2) [3](#source-3) | No [6](#source-6) |
+| AI access control | Approve each AI client, then allow it per device at one of three levels | Proposed in the same unmerged pull request; community projects offer token sign-in or per-tool confirmation at most [2](#source-2) [3](#source-3) | No [6](#source-6) |
 | Person and AI on one computer | Separate sessions at the same time | Proposed in the unmerged pull request: a person watches and can take over [2](#source-2) | No [6](#source-6) |
 | Record of AI actions | Every tool call recorded on the computer | No; Server Pro audit logs cover connections [4](#source-4) | No [6](#source-6) |
 | Signaling and relay | Your server: direct connection, or its built-in TURN relay | Public servers by default, or self-hosted ID and relay servers [5](#source-5) | Google's service [7](#source-7) |
 | Web client | Served by your server | Self-hosted web client on Server Pro plans above a size threshold [4](#source-4) | Provided by Google at remotedesktop.google.com [6](#source-6) |
 | Accounts | Managed on your server | Device ID and password; user accounts, OIDC single sign-on and LDAP in Server Pro [4](#source-4) | Google account [7](#source-7) |
 | Controlling device | Desktop and mobile browsers | Desktop, mobile and web clients [5](#source-5) | Web browser on a computer, mobile apps [6](#source-6) |
-| Controlled computers | Windows, macOS, Linux (terminal, files and AI tools) | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Controlled devices | Windows, macOS, Linux (terminal, files and AI tools, with an optional virtual desktop); Android, iPhone, iPad and their emulators and simulators through a computer; Android with the Deskway app | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 "No" for Chrome Remote Desktop's AI rows means its documentation describes no such feature.
 

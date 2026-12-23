@@ -17,6 +17,7 @@
 ## Verwendung
 
 - [KI-Clients](ai-clients.md)
+- [Geräte](devices.md)
 - [Konten](accounts.md)
 - [Ressourcenbedarf des Hosts](host-resources.md)
 - [Häufige Fragen](faq.md)

@@ -2,7 +2,7 @@
 
 [English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · [繁體中文](../zh-Hant/install-host-linux.md) · [日本語](../ja/install-host-linux.md) · [Deutsch](../de/install-host-linux.md) · [Español](../es/install-host-linux.md) · Português (Brasil)
 
-No Linux, o Deskway Host roda como um serviço sem interface gráfica (headless). Use o navegador para acessar o terminal e os arquivos, ou um cliente de IA aprovado para executar comandos, trabalhar com arquivos e abrir túneis.
+No Linux, o Deskway Host roda como um serviço sem interface gráfica (headless). Use o navegador para acessar o terminal e os arquivos, ou um cliente de IA aprovado para executar comandos, trabalhar com arquivos e abrir túneis. Ele também pode executar uma [área de trabalho virtual](#virtual-desktop-optional) própria, que é opcional.
 
 <a name="what-you-need"></a>
 
@@ -159,6 +159,100 @@ aprova o computador e gerencia o acesso de IA dele no navegador.
 Os comandos de IA usam `$SHELL -lc`, ou `/bin/sh -lc` se `SHELL` não estiver definido. O Deskway
 acrescenta ao PATH os diretórios que o shell interativo do usuário do host adiciona. Um perfil de login
 que redefine o PATH, como o do Debian, os descarta.
+
+<a name="virtual-desktop-optional"></a>
+
+## Área de trabalho virtual (opcional)
+
+O host pode executar uma área de trabalho gráfica própria, para programas que precisam de uma tela. Ele não mostra nem assume
+uma área de trabalho que o computador já tenha. Com os pacotes instalados, a página do computador mostra uma tela como a de
+qualquer computador de mesa, e os clientes de IA aprovados recebem as ferramentas para a tela, as janelas, os apps e os
+elementos deles. A área de trabalho inicia quando um dispositivo abre a tela ou um cliente de IA abre um app ou envia entrada.
+Ela continua em execução quando ninguém está conectado, então os programas ficam abertos. Uma prévia ou uma captura de tela da
+IA nunca a inicia. Enquanto ninguém assiste, nada é capturado nem codificado.
+
+O host em si não precisa de pacotes gráficos. A área de trabalho precisa de um servidor de exibição, um gerenciador de janelas e
+alguns programas. O arquivo da versão inclui um script que os instala com o apt. Execute-o uma vez como administrador:
+
+```sh
+sudo sh install-linux-desktop.sh
+```
+
+O script lista os pacotes que instala e pula os que já existem. Ele instala Xvfb, Openbox, um terminal (LXTerminal), um
+gerenciador de arquivos (PCManFM), um editor de texto (Mousepad), Firefox ESR, fontes que incluem chinês, japonês e coreano,
+fcitx5 com entrada Pinyin e AT-SPI, com o qual os programas descrevem os próprios controles às ferramentas de IA. No Debian, o
+Firefox ESR vem do Debian. O Ubuntu distribui o Firefox só como snap, que não funciona dentro de um serviço do sistema. Por
+isso, nele o script adiciona o repositório de pacotes da Mozilla (`/etc/apt/sources.list.d/deskway-mozilla.sources`) com a chave
+de assinatura. Depois, reinicie o serviço para que o host ofereça a área de trabalho:
+
+```sh
+sudo systemctl restart deskway-host.service
+```
+
+Sem esses pacotes, o host oferece só terminal e arquivos.
+
+A imagem da área de trabalho é codificada com a biblioteca OpenH264 da Cisco. O Deskway não a inclui: na primeira vez que a área
+de trabalho inicia, o host baixa de `ciscobinary.openh264.org` a versão da Cisco para o processador do computador (cerca de
+0,7 MB), compara-a com a soma de verificação registrada no Deskway e a guarda na pasta da área de trabalho. Nos próximos inícios,
+a cópia salva é verificada de novo. Se não for possível baixá-la, por exemplo sem acesso à internet, a área de trabalho não
+inicia e o host informa o motivo. O download segue as configurações de proxy do host (`HTTPS_PROXY`). O binário da Cisco só é
+usado enquanto a área de trabalho virtual está em execução. Pare a área de trabalho para deixar de usá-lo e exclua a pasta
+`openh264` para removê-lo. A licença dele está em `third_party/openh264/BINARY_LICENSE.txt`, no código-fonte.
+
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+Na área de trabalho:
+
+- O Dock, no centro da parte inferior, tem o terminal, o gerenciador de arquivos, o navegador e o editor, seguidos pelos outros
+  apps com janelas abertas. Clique em um ícone para iniciar o app, ir para a janela dele ou minimizá-la. Com várias janelas
+  abertas, o clique mostra uma lista. Clique com o botão direito para abrir uma nova janela, ou para minimizar ou fechar as
+  janelas do app.
+- **Super+Espaço**, ou o primeiro botão do Dock, busca janelas abertas e apps instalados. Digite parte do nome em qualquer
+  idioma que o app tenha e pressione **Enter**.
+- **Alt+Tab** alterna entre as janelas. Arraste a barra de título para mover uma janela e as bordas para redimensioná-la.
+- **Ctrl+Espaço** alterna entre o layout do teclado e o Pinyin quando o fcitx5 está instalado.
+
+A tela tem 1920×1080, a menos que outro tamanho seja definido, até 3840×2160 em passos de 8 pixels. Ela também pode acompanhar o
+tamanho da janela do navegador que controla a área de trabalho, depois que esse tamanho se estabiliza. As janelas abertas
+permanecem quando o tamanho muda.
+
+A área de transferência é compartilhada como texto com o navegador que controla a área de trabalho. Os arquivos enviados para
+a área de trabalho vão para a pasta de downloads do usuário do host (`XDG_DOWNLOAD_DIR`, quando definida). A área de trabalho
+não tem som nem tela de bloqueio.
+
+<a name="the-desktop-command"></a>
+
+### O comando desktop
+
+Execute-o como o usuário do host, com o mesmo diretório de estado do serviço:
+
+```sh
+sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
+```
+
+| Comando | O que faz |
+|---|---|
+| `desktop status` | Informa se a área de trabalho está parada, iniciando ou em execução, e em qual tamanho. |
+| `desktop start` | Inicia a área de trabalho agora, sem esperar um dispositivo ou um cliente de IA. |
+| `desktop stop` | Para a área de trabalho e fecha os programas dela. Ela inicia de novo quando a tela é aberta ou um cliente de IA abre um app ou envia entrada. |
+| `desktop restart` | Para a área de trabalho e a inicia de novo. |
+| `desktop resolution 1600x900` | Define o tamanho da tela, agora e para os próximos inícios. |
+| `desktop adaptive on` ou `off` | Ativa ou desativa o ajuste da tela ao tamanho da janela do navegador que a controla. |
+| `desktop diagnose` | Lista os pacotes que faltam e mostra a entrada em chinês, o download do codificador e o fim do log da área de trabalho. Funciona com o serviço parado. |
+
+`start`, `stop` e `restart` precisam do serviço em execução. `resolution` e `adaptive` são salvos mesmo com ele parado e valem
+quando ele inicia.
+
+Se o servidor de exibição parar inesperadamente, o host inicia a área de trabalho de novo depois de uma pausa que cresce de um
+segundo a um minuto, e os programas que estavam abertos se fecham. Se o gerenciador de janelas, o Dock ou o método de entrada
+parar, só esse programa inicia de novo, e as janelas continuam abertas. Parar ou reiniciar o serviço do host encerra a área de
+trabalho e os programas dela.
+
+O servidor de exibição escuta só em um socket local, nunca na rede, e aceita apenas programas que apresentam a chave da área
+de trabalho. O host cria uma chave nova a cada início, que só o usuário do host pode ler. A configuração, a chave e o log da
+área de trabalho ficam na pasta `desktop` do diretório de estado do host, por exemplo `~/.local/state/deskway/desktop`. Os
+programas dela gravam em `desktop.log` nessa pasta, e a biblioteca da Cisco fica na pasta `openh264`. Os programas da área de
+trabalho são executados como o usuário do host, como os terminais e os comandos de IA.
 
 <a name="stop-ai-control-locally"></a>
 

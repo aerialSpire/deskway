@@ -3,7 +3,8 @@
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · [繁體中文](../zh-Hant/ai-clients.md) · [日本語](../ja/ai-clients.md) · [Deutsch](../de/ai-clients.md) · Español · [Português (Brasil)](../pt-BR/ai-clients.md)
 
 Deskway permite que los clientes de IA compatibles con el [Model Context Protocol](https://modelcontextprotocol.io)
-usen tus equipos como herramientas: pueden ver la pantalla, usar el mouse y el teclado,
+usen tus [dispositivos](devices.md) como herramientas: equipos, teléfonos, tabletas, emuladores y simuladores.
+Pueden ver la pantalla, usar el mouse, el teclado y la pantalla táctil,
 ejecutar comandos, leer y escribir archivos, y abrir y cerrar aplicaciones. Funciona con Claude Code, Codex,
 ChatGPT y otros clientes MCP.
 
@@ -20,20 +21,23 @@ Codex admite ambas opciones.
 
 ## Medidas de protección
 
-Al cambiar la contraseña se revoca el acceso de los clientes de IA locales y remotos. Después de iniciar sesión con la nueva contraseña, vuelve a aprobar los clientes. Cada equipo comprueba la autorización del cliente y su interruptor local **Permitir control por IA**.
+Al cambiar la contraseña se revoca el acceso de los clientes de IA locales y remotos. Después de iniciar sesión con la nueva contraseña, vuelve a aprobar los clientes. Cada equipo comprueba la autorización del cliente y el acceso del dispositivo al que va dirigida la llamada.
 
 Un cliente de IA local inicia sesión con su propia clave de dispositivo. Lo apruebas desde un navegador con la sesión iniciada
 escribiendo el código de 16 caracteres que muestra. El servidor solo acepta nuevos inicios de sesión de IA locales
 durante los 10 minutos posteriores a hacer clic en **Copiar prompt de instalación**. Las aplicaciones remotas usan la aprobación
 en el navegador que se describe más abajo.
 
-La aprobación por sí sola no da acceso a ningún equipo. El control por IA está desactivado en todos los equipos hasta que
+La aprobación por sí sola no da acceso a ningún dispositivo. El control por IA está desactivado en todos los dispositivos hasta que
 activas **Permitir control por IA** para cada uno en **Mis dispositivos**, dentro de **Permisos**, o en la tarjeta de IA
-de la página de detalles del equipo. Hasta ocho dispositivos de IA
+de la página de detalles del dispositivo. El **Nivel de IA**, en el mismo lugar, define qué pueden hacer los clientes
+de IA: **Ver**, **Básico** o **Completo** ([qué permite cada nivel](devices.md#access)). Cada llamada se comprueba con él,
+también en las sesiones que ya están abiertas. Hasta ocho dispositivos de IA
 pueden usar un equipo a la vez, junto a una persona. El navegador y el host muestran quién está conectado.
 En el panel del host, **Desconectar** finaliza una sesión de IA y **Detener el control por IA** las finaliza todas.
 Para volver a habilitar el control, activa de nuevo **Permitir control por IA** en el mismo lugar.
-Cada equipo guarda su propio registro de la actividad de IA. Consúltalo en la página de detalles del equipo o
+Cada equipo guarda su propio registro de la actividad de IA, con las llamadas a los teléfonos y simuladores que
+ofrece. Consúltalo en la página de detalles del dispositivo o
 con la herramienta `audit_read`.
 
 Los derechos de administrador son una opción independiente: **Permitir derechos de administrador**. En Windows,
@@ -69,7 +73,8 @@ restablece PATH, como el de Debian, los descarta.
    aprobación. Después agrega `deskway mcp` como servidor MCP.
 4. Cuando aparezca la solicitud en el navegador, pega o escribe el código en **Código que muestra el cliente
    de IA** para habilitar **Aprobar**.
-5. En **Mis dispositivos**, dentro de **Permisos**, activa **Permitir control por IA** en cada equipo que pueda usar la IA.
+5. En **Mis dispositivos**, dentro de **Permisos**, activa **Permitir control por IA** en cada dispositivo que pueda usar la IA
+   y elige su **Nivel de IA**.
 
 El cliente conectado aparece en **Mis dispositivos** como **Cliente de IA local**. Para configurarlo manualmente, elige
 **Instalación local** y abre **Conectar manualmente, sin el prompt**. Ahí encontrarás la descarga para cada
@@ -162,8 +167,8 @@ A continuación, agrega
 { "command": "/full/path/to/deskway", "args": ["mcp"] }
 ```
 
-Para confirmar la configuración, ejecuta `deskway computers`. Enumera los equipos de la cuenta e indica cuáles
-permiten el control por IA.
+Para confirmar la configuración, ejecuta `deskway devices`. Enumera los dispositivos de la cuenta e indica, para cada uno,
+si el control por IA está activado y en qué nivel.
 
 <a name="commands"></a>
 
@@ -176,8 +181,18 @@ permiten el control por IA.
 | `deskway mcp` | El servidor MCP que inicia un cliente de IA (stdio) |
 | `deskway gateway --listen IP:PORT` | Sirve MCP por HTTP en la interfaz de bucle invertido para clientes de IA remotos |
 | `deskway gateway --listen unix:PATH` | Sirve MCP por HTTP en un socket Unix privado en Linux y macOS |
-| `deskway computers` | Enumera los equipos de la cuenta e indica dónde está permitido el control por IA |
-| `deskway call COMPUTER TOOL [JSON]` | Realiza una llamada a una herramienta, como lo haría un cliente de IA |
+| `deskway devices` | Enumera en JSON los dispositivos de la cuenta: tipo, host, acceso, nivel de IA y las herramientas que le faltan a cada uno |
+| `deskway call DEVICE TOOL [JSON] [--save FILE]` | Realiza una llamada a una herramienta, como lo haría un cliente de IA. `--save` guarda la imagen de una captura de pantalla en un archivo |
+| `deskway screenshot DEVICE FILE` | Guarda una captura de pantalla |
+| `deskway run DEVICE COMMAND` | Ejecuta un comando |
+| `deskway open DEVICE APP` | Abre una aplicación |
+| `deskway install DEVICE PATH` | Instala una aplicación en un teléfono, emulador o simulador |
+| `deskway type DEVICE TEXT`, `deskway key DEVICE KEYS` | Escribe texto o pulsa teclas |
+| `deskway copy-to DEVICE FROM TO`, `deskway copy-from DEVICE FROM TO` | Copia un archivo a un dispositivo o desde él |
+
+Los comandos de dispositivo son formas cortas de `deskway call` y terminan con el estado 1 cuando la llamada falla.
+En [Dispositivos](devices.md#from-the-command-line) hay un ejemplo con un teléfono, que explica de qué máquina es
+cada ruta.
 
 De forma predeterminada, los clientes de IA que usan el mismo perfil de Deskway comparten un proxy y un vínculo con cada
 equipo en uso. Una pasarela iniciada con `--own-proxy` tiene su propio proxy y sus propios vínculos.
@@ -277,13 +292,14 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 
 | Herramientas | Tiempo y tamaño del resultado |
 |---|---|
-| `computers`, `computer_info` | La información del directorio y del equipo se devuelve sin espera solicitada. El resultado crece con el número de equipos o pantallas. |
+| `devices`, `device_info` | La información del directorio y del dispositivo se devuelve sin espera solicitada. El resultado crece con el número de dispositivos o pantallas. |
 | `release` | El proxy libera el vínculo y devuelve una confirmación breve. |
 | `audit_read` | Lee el registro de auditoría, de tamaño acotado. Una página puede superar el límite de resultado. Reduce `limit` y usa `offset` para seguir leyendo. |
 | `screenshot` | La captura puede esperar hasta 15 segundos. Base64 aumenta en torno a un tercio el tamaño del JPEG, antes de sus campos JSON. Una captura de pantalla detallada puede superar el límite. Pide un `max_width` menor. |
 | `wait_for` | Puede esperar hasta 60 segundos más un sondeo y una captura adicionales. Devuelve un resultado breve con el estado y los tiempos. |
 | `click`, `move`, `drag`, `scroll`, `key`, `type` | Envían entrada y devuelven confirmaciones breves. |
-| `run`, `proc_read`, `proc_start` | `run` puede esperar hasta 600 segundos y `proc_read` hasta 30 segundos. Usa un `wait_ms` más corto. `proc_start` espera brevemente la salida inicial. Cualquiera de ellas puede devolver una salida grande. Redirige la salida grande a un archivo y léela por partes con `fs_read`. |
+| `gesture` | Hasta 10 dedos con 1 a 100 puntos cada uno. Se reproduce durante `duration_ms`, 400 ms de forma predeterminada y 10 segundos como máximo. |
+| `run`, `proc_read`, `proc_start` | `run` puede esperar hasta 600 segundos y `proc_read` hasta 30 segundos. Usa un `wait_ms` más corto. `proc_start` espera brevemente la salida inicial. Cualquiera de ellas puede devolver una salida grande. Redirige la salida grande a un archivo y léela por partes con `fs_read`. En un dispositivo Android por ADB no existe `proc_read`, así que `run` detiene el comando cuando termina `wait_ms`. |
 | `proc_write`, `proc_kill` | Envían entrada a un programa o lo detienen. La escritura puede esperar a que el programa acepte entrada. La detención espera hasta cinco segundos a que el programa termine. Ambas devuelven resultados breves. |
 | `proc_list`, `fs_list` | Los registros de programas y las entradas de directorio pueden superar el límite de resultado. Si es posible, enumera una carpeta más pequeña. |
 | `fs_read` | Lee hasta 256 KiB por llamada. El texto o el Base64 pueden superar el límite de resultado. Usa un `length` menor y continúa desde `next`. |
@@ -291,6 +307,10 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 | `clipboard_get`, `clipboard_set` | La lectura devuelve el texto del portapapeles, que puede superar el límite de resultado. La escritura devuelve una confirmación breve. |
 | `windows`, `app_list`, `ui_tree` | Las listas de ventanas, aplicaciones y accesibilidad pueden superar el límite. Para `ui_tree`, pide menos niveles o nodos. |
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos. |
+| `app_install`, `app_uninstall` | Devuelven un resultado breve cuando el dispositivo termina. Una aplicación grande tarda lo que necesite el dispositivo. |
+| `logs` | Las últimas 200 líneas de forma predeterminada, 5.000 como máximo. Usa `filter` y menos `lines` si el resultado supera el límite. |
+| `notifications` | La lista crece con las notificaciones que se muestran. Responder a una devuelve un resultado breve. |
+| `virtual_devices` | Crear, iniciar y borrar el contenido de un simulador puede tardar un minuto o más. |
 | `copy_to`, `copy_from`, `tunnel` | Disponibles a través de stdio. |
 
 <a name="updates"></a>
@@ -314,28 +334,53 @@ Por ejemplo, puedes pedirle a tu cliente de IA que:
 - Abra la aplicación de imágenes en el equipo de oficina y genere un paisaje de montañas azules.
 - Si tu cliente de IA admite tareas programadas, ordene cada mañana a las 9 las notas de trabajo del día anterior en tu MacBook.
 
-Las herramientas se definen en [`proto/tools.json`](../../proto/tools.json). Cada equipo informa de cuáles
-admite. Los hosts Linux ofrecen los grupos Equipo, Comandos y programas, Archivos y Red
-de la tabla siguiente. En Linux, `computer_info` informa `os: "linux"`, una lista de pantallas vacía
-y `signed_in: true` para el usuario que ejecuta el host. El cliente de IA también puede usar `copy_to`
-y `copy_from` con un host Linux.
+Las herramientas se definen en [`proto/tools.json`](../../proto/tools.json). `devices` enumera los
+dispositivos de la cuenta y, en `missing_tools`, las herramientas que un dispositivo de ese tipo puede tener y a este le faltan.
+`copy_to` y `copy_from` funcionan con todos los dispositivos que tienen las herramientas de archivos.
 
-| Grupo | Herramientas |
-|---|---|
-| Equipo | `computer_info`, `audit_read` |
-| Pantalla | `screenshot`, `wait_for` |
-| Mouse y teclado | `click`, `move`, `drag`, `scroll`, `key`, `type` |
-| Comandos y programas | `run`, `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` |
-| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write` |
-| Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` |
-| Portapapeles | `clipboard_get`, `clipboard_set` |
-| Ventanas y aplicaciones | `windows`, `window_act`, `app_list`, `app_open`, `app_quit` |
-| Árbol de accesibilidad | `ui_tree`, `ui_act` |
-| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del equipo) |
+| Grupo | Herramientas | Nivel | Dispositivos |
+|---|---|---|---|
+| Dispositivo | `device_info` | Ver | todos |
+| Registro de actividad | `audit_read` | Ver | hosts |
+| Pantalla | `screenshot`, `wait_for` | Ver | todos los que tienen pantalla |
+| Mouse y teclado | `click`, `move`, `drag`, `scroll`, `key`, `type` | Básico | todos los que tienen pantalla |
+| Táctil | `gesture` (hasta 10 dedos) | Básico | teléfonos |
+| Ventanas y aplicaciones | `windows`, `app_list` | Ver | todos los que tienen pantalla |
+| | `app_open`, `app_quit` | Básico | todos los que tienen pantalla |
+| | `window_act` | Básico | equipos |
+| Árbol de accesibilidad | `ui_tree` | Ver | todos los que tienen pantalla |
+| | `ui_act` | Básico | todos los que tienen pantalla |
+| Comandos | `run` | Completo | todos menos iOS |
+| Programas | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Completo | hosts |
+| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write` | Completo | hosts |
+| Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Completo | todos |
+| Portapapeles | `clipboard_get`, `clipboard_set` | Completo | todos los que tienen pantalla |
+| Instalar aplicaciones | `app_install`, `app_uninstall` | Completo | teléfonos |
+| Registro del sistema | `logs` | Completo | teléfonos |
+| Notificaciones | `notifications` (enumerar, responder) | Completo | teléfonos con la aplicación Deskway |
+| Simuladores | `virtual_devices` (enumerar, crear, iniciar, detener, borrar el contenido, eliminar) | Completo | un Mac con Xcode |
+| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo) | Completo | hosts |
 
-`computers` indica en `in_use_by` los dispositivos de IA que usan cada equipo. Los archivos y el portapapeles
+Los hosts son los equipos y teléfonos que ejecutan Deskway por sí mismos. «Teléfonos» incluye aquí tabletas, emuladores
+y simuladores. A algunos dispositivos les falta alguna herramienta de su grupo:
+
+- **Un equipo Linux** tiene las herramientas de pantalla cuando se instala su
+  [escritorio virtual](install-host-linux.md#virtual-desktop-optional). Hasta entonces, `device_info` informa una lista de
+  pantallas vacía. `signed_in` es `true` para el usuario que ejecuta el host.
+- **La aplicación Deskway para Android** no puede leer el portapapeles, cerrar aplicaciones, instalarlas ni leer el
+  registro. Sus comandos y archivos se limitan a las carpetas de la aplicación.
+- **Un iPhone o iPad real** no tiene `run` ni herramientas de archivos, portapapeles o registro. A los simuladores solo
+  les falta `run`.
+
+Con el nivel **Básico**, `app_open` acepta el nombre de una aplicación o una dirección `http` o `https`. Las rutas y los
+argumentos necesitan **Completo**. `app_install` lee un archivo del equipo que ofrece el dispositivo, así que también
+necesita **Completo** en ese equipo: copia antes el archivo allí con `copy_to`. Cuando una llamada se rechaza, el error y el registro
+dicen por qué: `ai_off`, `not_allowed` (el nivel no alcanza), `paused` (alguien pausó la sesión) o `in_use` (alguien usa el
+teléfono por su [otra entrada](devices.md#two-entries-of-one-phone)).
+
+`devices` indica en `in_use_by` los dispositivos de IA que usan cada dispositivo. Los archivos y el portapapeles
 son compartidos. Cada llamador tiene su propia captura de pantalla más reciente. Si otro llamador actúa después de que haya empezado tu última
-llamada a `screenshot`, `ui_tree` o `windows`, las herramientas de puntero y teclado devuelven
+llamada a `screenshot`, `ui_tree` o `windows`, las herramientas de puntero, táctiles y de teclado devuelven
 `screen_changed`. Toma una nueva captura de pantalla y vuelve a decidir. Las herramientas de puntero siempre necesitan un
 `screenshot` más reciente, porque sus posiciones son los píxeles de esa captura. `window_act`, `ui_act`, `app_open`
 y `app_quit` pueden seguir actuando sobre sus destinos con nombre.
@@ -372,7 +417,9 @@ disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 | `invalid_client` que menciona el documento de metadatos de cliente | La aplicación se identifica con un documento de metadatos de cliente (CIMD). Deskway no pudo obtenerlo, o no incluye ninguna dirección de devolución de llamada que Deskway acepte: `https`, `http://127.0.0.1` o `http://[::1]`. Las direcciones de devolución de llamada en `localhost` no se admiten. Si la aplicación ofrece el registro dinámico de clientes (DCR), úsalo en su lugar. |
 | `invalid_request` con un `resource` repetido | Revisa `error_description`. La solicitud de autorización debe enviar `resource` una sola vez, con la dirección MCP exacta que termina en `/mcp`. Quita la configuración de recurso duplicada si la aplicación la agregó automáticamente. |
 | El SHA-256 no coincide | No ejecutes el archivo. Vuelve a descargarlo del servidor; si sigue sin coincidir, avisa al administrador del servidor |
-| `computers` muestra un equipo, pero las llamadas se rechazan | Activa **Permitir control por IA** para el equipo en **Mis dispositivos**, dentro de **Permisos**. Si alguien detuvo el control por IA en el equipo, vuelve a activarlo allí |
+| `devices` muestra un dispositivo, pero las llamadas se rechazan con `ai_off` | Activa **Permitir control por IA** para el dispositivo en **Mis dispositivos**, dentro de **Permisos**. Si alguien detuvo el control por IA en el equipo, vuelve a activarlo allí |
+| `not_allowed` | La herramienta necesita un **Nivel de IA** más alto que el del dispositivo. Elígelo en el mismo lugar. |
+| `offline` | No se puede acceder al dispositivo o a su equipo. Si hay una entrada vinculada del mismo teléfono, el error indica cuál es. |
 | `full` | El equipo tiene ocho sesiones de IA. Espera a que termine una o pide a alguien que esté frente al equipo que desconecte una. |
-| Se informa que una herramienta no es compatible | Ese equipo no ofrece la herramienta. Llama a `computers` para ver qué herramientas le faltan. |
+| Se informa que una herramienta no es compatible | Ese dispositivo no ofrece la herramienta. Llama a `devices` para ver qué herramientas le faltan. |
 | Se deniega una operación de archivos | Revisa los permisos del usuario del espacio de trabajo sobre la ruta. |

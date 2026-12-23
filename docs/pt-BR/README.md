@@ -17,6 +17,7 @@
 ## Uso
 
 - [Clientes de IA](ai-clients.md)
+- [Dispositivos](devices.md)
 - [Contas](accounts.md)
 - [Uso de recursos do host](host-resources.md)
 - [Perguntas frequentes](faq.md)

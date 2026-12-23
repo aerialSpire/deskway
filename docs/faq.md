@@ -10,7 +10,7 @@ Yes. Deskway is open source under AGPL-3.0 and free to use.
 
 ## Can Claude Code or Codex control a computer other than the one it runs on?
 
-Yes. Connected to Deskway over MCP, it can use every computer on the account where AI control is on. [AI clients](ai-clients.md)
+Yes. Connected to Deskway over MCP, it can use every computer on the account where AI control is on, and the [phones, tablets, emulators and simulators](devices.md) connected to one. [AI clients](ai-clients.md)
 
 ## Which AI clients are supported?
 
@@ -18,11 +18,11 @@ Claude Code, Codex, ChatGPT and other MCP clients. A client on a computer connec
 
 ## What can the AI do on a computer?
 
-On Windows and macOS it can view the screen, use the mouse and keyboard, run commands, read and write files, and open or quit apps. A Linux host supports commands, files and port tunnels.
+It can view the screen, use the mouse and keyboard, run commands, read and write files, and open or quit apps. On Linux the screen and apps come with the optional [virtual desktop](install-host-linux.md#virtual-desktop-optional). How much of this is allowed depends on the device's AI level. [Access](devices.md#access)
 
 ## How is the AI kept under control?
 
-AI control is off on every computer until it is turned on. Each AI client needs approval in a signed-in browser. Up to eight AI devices can use a computer at once. The host panel can disconnect one AI session or stop all AI control. Each computer records the tools the AI clients call and their results.
+AI control is off on every device until it is turned on, at the level you choose. Each AI client needs approval in a signed-in browser. Up to eight AI devices can use a computer at once. In the browser you can pause or end one AI session. The host panel can disconnect one or stop all AI control. Each computer records the tools the AI clients call and their results.
 
 ## Do I need a domain or a public server?
 
@@ -32,11 +32,15 @@ If the devices share a [virtual LAN](self-hosting.md#virtual-lan), the computer 
 
 ## Can I connect when nobody is at the computer?
 
-An enrolled computer can be reached unattended while it is online and remote access is enabled. On Windows, desktop access works at the lock screen with the user’s panel connected. On macOS, the Host starts at login if enabled and can be reached at the lock screen after login. A Linux systemd service offers terminal and file access.
+An enrolled computer can be reached unattended while it is online and remote access is enabled. On Windows, desktop access works at the lock screen with the user’s panel connected. On macOS, the Host starts at login if enabled and can be reached at the lock screen after login. A Linux systemd service offers terminal and file access, and its own [virtual desktop](install-host-linux.md#virtual-desktop-optional) when that is installed.
 
 ## Do I need to install an app to connect?
 
 No. Open the server address in a browser on a phone, tablet or computer. Installing it as an app (PWA) is optional. Only the computers to be controlled need Deskway Host.
+
+## Can I control a phone, an emulator or a simulator?
+
+Yes. Connect it to a computer running Deskway Host, then turn it on in **My devices**. An Android phone can also run the Deskway app and needs no computer then. [Devices](devices.md)
 
 ## Where does the data go?
 
@@ -44,7 +48,7 @@ Screen, desktop sound and input are encrypted end to end. They go directly betwe
 
 ## How does Deskway differ from RustDesk?
 
-Deskway and RustDesk can be self-hosted; Chrome Remote Desktop runs on Google's service. Deskway has MCP built in, with AI access control and an activity log. RustDesk covers more host platforms, including Linux desktops and Android. [Full comparison](comparison.md)
+Deskway and RustDesk can be self-hosted; Chrome Remote Desktop runs on Google's service. Deskway has MCP built in, with AI access control and an activity log. RustDesk also shows the desktop a Linux computer already has. On Linux, Deskway runs a virtual desktop of its own. [Full comparison](comparison.md)
 
 ## Does closing a tab stop a command?
 

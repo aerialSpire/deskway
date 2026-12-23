@@ -139,7 +139,8 @@ recent folds per list, including groups absent from the current snapshot.
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Files, AI programs, files, clipboard text, apps and windows). The separate `DeskwayTerminals` service launches a `terminal-worker` as the same console user for browser and panel terminals. Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. An installed virtual desktop adds a supervisor process with Xvfb, Openbox, the input method and the Deskway Shell under it. |
+| Android | The app (`android/`, Kotlin) and the host program it starts from its native library folder, joined by a local socket. The program does the sign-in, sessions, terminals and files, the app what needs Android: screen capture, input, notifications and the permission screens. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
@@ -197,6 +198,12 @@ peer/              what a WebRTC peer needs whatever it is for: net.rs, the netw
                    session's state machine, the same on both ends
 server/            the Host and CLI's server address, pinned root bootstrap and native TLS
                    for HTTP and WebSockets
+artifact/          third-party files Deskway does not ship: each pinned by version, URL and SHA-256,
+                   downloaded when first needed and checked before use
+adb/               Android devices through the ADB server on loopback: its protocol, shell, files, apps,
+                   UI tree and log, and a scrcpy-server client for the screen and input
+wda/               iPhones, iPads and simulators through WebDriverAgent: its client, touch actions, UI
+                   tree and pictures, and Apple's and go-ios's tools (simctl, devicectl, xcodebuild)
 ```
 
 ## Host modules (`host/src`)
@@ -215,10 +222,21 @@ discovery.rs       on-demand mDNS browsing with mdns-sd and mapping advertisemen
                    server addresses. The Host panel and signaling own their browse lifetimes.
 settings.rs        what the panel asks (PanelRequest) and the settings the host carries out:
                    saved first, then applied (keep-awake, language, the signaling host)
-i18n.rs            the host and shared catalogs (en, zh-Hans, zh-Hant) and the language in use
+i18n.rs            the host and shared catalogs (docs/i18n.md) and the language in use
 display.rs         the displays attached (the wire's Display), the one to capture
-auth/              computer key and update queue (enrollment.rs), AI switch and local Stop
-                   (ai.rs), page admission (offers.rs), and the MCP transport key (mod.rs).
+auth/              computer key, the devices' switches and the update queue (enrollment.rs), AI
+                   grants and local Stop (ai.rs), page admission (offers.rs), and the MCP transport
+                   key (mod.rs).
+devices/           the devices this host provides besides itself (Devices this host provides)
+  mod.rs           trait Provider (one way of reaching devices), Proxied (one device: its Platform,
+                   Workspace, tools and caps) and the registry of all of them
+  ids.rs           their opaque ids, derived with a secret only this host has
+  workspace.rs     what phones' workspaces share: the one window, element tree and log shapes
+  android/         over ADB: registry.rs (which connections are which phone), screen.rs and capture.rs
+                   (scrcpy-server's H.264, passed on as is), input.rs, clipboard.rs, workspace.rs, cli.rs
+  ios/             over WebDriverAgent: discover.rs, link.rs (its life while it is used), screen.rs,
+                   capture.rs and pictures.rs (through the host's video pipeline), input.rs and queue.rs,
+                   workspace.rs, files.rs, simulators.rs (virtual_devices), config.rs, cli.rs
 platform/
   features.rs      the host's feature set selects seats, capabilities and tools
   linux.rs         host commands, operating-system signals, and per-user state directory
@@ -230,6 +248,8 @@ platform/
   linux/desktop/    the optional virtual desktop: Xvfb, Openbox, the input method and the Deskway
                     Shell under one supervisor (`supervise`), capture, input and clipboard over X11
   linux/desktop/shell/  the Shell (`deskway-host desktop shell`): Dock, app and window search
+  android/         this phone when the Deskway app runs the host: bridge.rs and link.rs (messages to
+                   and from the app), device.rs (its Platform), workspace.rs, selftest.rs
   unix/programs.rs  login shell, process groups and pseudo-terminals on Linux and macOS
   unix/file_metadata.rs Unix ownership, mode, modification time and partial files
   macos/file_metadata.rs Darwin file handles, stored names and no-replace rename
@@ -257,6 +277,8 @@ session/
                    mid, keyframes); audio.rs: the sound track (payload, mid, sample clock)
                    and the capture decision
   data.rs          workspace dispatch for the browser peer
+  asked.rs         a channel that answers one request after another, on a worker
+  inspect.rs       a browser's requests about a device beside its screen, on asked.rs
   file_manager.rs  bounded request dispatch for indexed listings and jobs
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
@@ -269,8 +291,9 @@ session/
                    frames, wire::mcp), no media. Decides when the AI session is idle
 mcp/               an AI session's MCP requests, answered off the session thread: mod.rs
                    (JSON-RPC, Facts: what the AI side knows of this computer, kept by the
-                   host), screen.rs (AI actions and what each caller has seen), gate.rs (the one checkpoint: Granted, the rules, the audit records)
-tools/             the tools of proto/tools.json: mod.rs registers base, work and desktop tools
+                   host), screen.rs (AI actions and what each caller has seen), gate.rs (the one checkpoint: Access, Granted, the rules, the audit records)
+tools/             the tools of proto/tools.json: mod.rs registers them by group (base, work, terminal,
+                   screen, apps, mobile, simulators), one module per area
 workspace/         commands and files as the workspace user: mod.rs (Op, Workspace and errors),
                    local.rs (in this process), procs.rs (programs and retained output), files.rs
                    (the AI file tools), files/engine.rs (native name encoding, entry metadata and
@@ -286,9 +309,10 @@ input/             injector, key state, lock/modifier sync, key maps (full USB H
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
-signal.rs          server connection and host status. signal/registry.rs owns the desk seat.
-                   signal/workspaces.rs provides the bounded registries for AI devices and
-                   browser pages.
+signal.rs          server connection and host status. signal/registry.rs owns a desk seat, one for this
+                   computer and one for each device it provides. signal/seats.rs and
+                   signal/workspaces.rs provide the bounded registries for AI devices and browser
+                   pages. signal/alive.rs notices a server that went silent.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user,
@@ -309,11 +333,25 @@ Opening the panel creates its WebView and renders the current state. Closing the
 host and tray running and releases the WebView after five minutes. The in-session indicator follows
 the host's status independently.
 
+### Devices this host provides
+
+A provider watches for devices on its own threads and reports each as a `Proxied`: an opaque id, the
+name and form, whether it can be used, and, while it can, its `Platform` and `Workspace`. Everything
+above those two traits is the computer's own code: a phone's session, desk seat, gate, tools, clipboard
+state and audit are the ones a computer has. A provider adds no message, rule or tool of its own.
+
+The registry (`devices::Devices`) joins the providers' lists for `status.proxied` and starts nothing.
+Who may open a device is decided outside it: the server lists only devices turned on, and the host
+enforces each device's signed switch (docs/devices.md, Access). What identifies a device physically
+stays in the host. The third-party programs and files a provider uses come through `crates/artifact`.
+
 The platform selects the host feature set once at startup. It defines the signaling hello's
 capabilities and AI tool names, which seats can be admitted, and the tool table consulted by the
 MCP gate. Every host offers the base tools. A workspace adds work tools, including loopback
 tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and the picture role.
-`host/build.rs` sets `desktop_host` for Windows and macOS. The browser offers desktop control
+`host/build.rs` sets `desktop_host` for Windows and macOS, whose own desktop the host shows and which
+have its panel and tray, and `desktop_tools` for those and Linux, where windows, apps and controls
+come with the virtual desktop. The browser offers desktop control
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
 (terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
 `desk` and `workspace`, terminals can be handed between the browser and the computer. The host status reports why a browser workspace is
@@ -481,7 +519,8 @@ through a second admitted session. Destination backpressure controls the relay r
 ## The AI client (`cli/src`)
 
 ```
-main.rs            the commands: login, logout, mcp, gateway, computers, call, proxy, update
+main.rs            the commands: login, logout, mcp, gateway, proxy, devices, call and its short
+                   forms (screenshot, run, open, install, type, key, copy-to, copy-from)
 account.rs         new clients: a browser opens the sign-in window and approves after
                    the operator enters the key-bound code (code-v3); approved clients sign in with their key
 keys/              the device key (the system's key store where there is one)
@@ -491,12 +530,13 @@ stdio.rs           line-delimited MCP for `deskway mcp`
 gateway.rs         Streamable HTTP for `deskway gateway`: loopback with Host and Origin checks,
                    private Unix sockets, version handling, and remote call limits
 proxy_client.rs    a persistent connection to the profile's proxy, reused across MCP requests
-proxy.rs           the shared or gateway-owned proxy: the signaling socket, the account's
-                   computers, where this machine is (peer::here), one link per computer in use
+proxy.rs           the shared or gateway-owned proxy: the signaling socket, the account's devices
+                   and which one a name means, where this machine is (peer::here), one link per
+                   computer in use (its devices' calls go over it)
 link.rs            one connection to one computer: offer signed with the device key, the
                    computer's signed answer checked against its pinned key, MCP in frames
 os.rs              per-platform state files, detaching the shared proxy, gateway sockets and shutdown
-copy.rs            copy_to and copy_from, done on this side
+copy.rs            copy_to and copy_from, done on this side for any device with the file tools
 ```
 
 ## AI control
@@ -515,8 +555,8 @@ The design follows these principles:
 - The computer is the authority on tools: it implements and checks them, and it reports which
   ones it has. `deskway` does only what belongs on the AI client's machine (choosing the
   computer, sharing one connection, `copy_to`/`copy_from`). The server contains no tool code.
-- An AI client cannot widen its own rights. Allowing AI, allowing administrator rights and
-  approving devices all require a browser's signature. Narrowing rights (Stop, switching AI off,
+- An AI client cannot widen its own rights. Allowing AI on a device, raising its level, allowing
+  administrator rights and approving clients all require a browser's signature. Narrowing rights (Stop, switching AI off,
   removing a client) requires no proof.
 - Safety comes from visibility (the indicator and the page), the ability to stop the AI (Stop),
   auditing (the computer's audit log) and removal. There is no per-call confirmation and no
@@ -636,22 +676,25 @@ or AI session ends.
 ### MCP and tools
 
 `proto/tools.json` is the single definition of the tools (name, `screen`: `none | read | act`,
-`needs_user`, arguments and MCP annotations). `crates/wire` reads it at build time, and the
+`needs_user`, `level`: `view | basic | full`, `devices`: `computers | phones | hosts` where a tool is
+only for those, arguments and MCP annotations). `crates/wire` reads it at build time, and the
 shared MCP server answers `tools/list` before any request reaches a computer. The host implements its tools in
 `host/src/tools` and reports its list in its hello (`tools`, which the server keeps in
-`Device.tools`). The proxy answers `unsupported` for a tool that a computer lacks, and
-`computers` lists the `missing_tools`. The client catalog adds `computers`, `release`,
+`Device.tools`). The proxy answers `unsupported` for a tool that a device lacks, and
+`devices` lists the `missing_tools` that fit its kind. The client catalog adds `devices`, `release`,
 `copy_to` and `copy_from` (which transfer 256 KiB pieces through `fs_write`/`fs_read`, then run
 `fs_hash` on both ends). The shared MCP server uses the catalog's `local_only` flag to
 exclude `copy_to`, `copy_from`, and `tunnel` from HTTP discovery and dispatch.
 
-The tools are `computer_info`, `audit_read`, `screenshot`, `wait_for`; input (`click`, `move`,
-`drag`, `scroll`, `key`, `type`, with coordinates in the pixels of the last screenshot);
+The tools are `device_info`, `audit_read`, `screenshot`, `wait_for`; input (`click`, `move`,
+`drag`, `gesture`, `scroll`, `key`, `type`, with coordinates in the pixels of the last screenshot);
 programs (`run`, `proc_start` in a terminal, `proc_write`, `proc_read`, `proc_kill`,
 `proc_list`); Deskway terminals (`terminal_list`, `terminal_read`, `terminal_write`); files
 (`fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete`); clipboard text
 (`clipboard_get`, `clipboard_set`); `tunnel`; apps and windows (`windows`, `window_act`,
-`app_list`, `app_open`, `app_quit`); and controls (`ui_tree`, `ui_act`). On Windows the session
+`app_list`, `app_open`, `app_quit`); controls (`ui_tree`, `ui_act`); for phones `app_install`,
+`app_uninstall`, `logs` and `notifications`; and `virtual_devices` for a Mac's simulators. The table
+in [AI clients](ai-clients.md#tools) says which devices have which. On Windows the session
 requires a user signed in at the console and their panel connected.
 
 The terminal tools reach the terminal registry through `AiTerminals` (`tools/terminal.rs`).
@@ -666,11 +709,23 @@ of the AI session releases its terminals.
 ### The gate
 
 Every call passes through `mcp::gate` (`host/src/mcp/gate.rs`), the only place that creates a
-`Granted`. The gate checks that AI is on, the computer offers the requested tool, and the
-arguments are valid. Tools marked `needs_user` require an available workspace user. The gate
-blocks input on view-only computers and checks both availability and consent for administrator
-rights. For `act` tools it reports `secure_desktop` early. It writes an audit record at the start
-and at the end of each call.
+`Granted`. The signaling host keeps one `Access` for all sessions: the level of each device AI may
+use, the sessions a person paused, and how the linked entry of a device is used. The gate reads it at
+every call, so a change applies to open sessions at once. For the device a call names, it checks in
+this order:
+
+1. The device offers the tool (`unsupported`).
+2. AI may use the device (`ai_off`), the session is not paused (`paused`), the level includes the call
+   (`not_allowed`), and for `act` tools nobody uses the phone through its linked entry (`in_use`).
+   Some calls need more than their tool: `app_open` with a path or arguments needs Full, and
+   `app_install` needs Full on the computer whose file it reads.
+3. The arguments are valid and the device's state allows the call: tools marked `needs_user` require
+   an available workspace user, view-only computers take no input, administrator rights need both
+   availability and consent, and `act` tools report `secure_desktop` early.
+
+A call that waited its turn at the screen is checked against `Access` again before it acts. The gate
+writes an audit record at the start and at the end of each call, with the target device and how the
+host reached it.
 
 ### Workspace and process lifetime
 
@@ -949,7 +1004,11 @@ The source of truth is the viewer's constraints.
   | `mcp_gateways_linux.go` | private gateway processes for approved profiles, idle and shutdown handling, bounded HTTP forwarding |
   | `release.go` | release repository, checksum parsing and verified downloads for explicit server upgrades |
   | `selfupgrade.go` | atomic replacement of the server executable from a verified release archive |
-  | `computers.go` | enroll, leave, rename, remove, the device list and who holds each computer as each browser sees it; at most `maxComputersPerUser` per account |
+  | `computers.go` | enroll, leave, rename, remove, the device list and who holds each computer as each browser sees it |
+  | `proxied.go` | the devices turned on that hosts provide, the rule that turns them on by kind, and `Limits` (computers per account, devices per computer) |
+  | `devicelinks.go` | two entries of one phone: which is preferred, and one user at a time across both |
+  | `devices_http.go` | the browser's routes for turning devices on, linking and their switches |
+  | `migrate.go` | the saved state of the format before, read once and kept as a copy beside the new one |
   | `previews.go` | preview refresh requests, cached previews and live vitals |
   | `signaling.go` | the sockets, routed through `sessions.go` |
   | `turn.go` | the relay and the ICE servers, whose TURN credentials name the account |
@@ -958,7 +1017,7 @@ The source of truth is the viewer's constraints.
   | `tlssplit.go` | the shared HTTPS listener that sends decrypted connections to HTTP or TURN |
   | `relaylimit.go` | each account's share of the relay |
   | `hostkeys.go`, `hostkey_http.go` | password sign-in, login bindings, computer enrollment, key sync and the key-update queue |
-  | `keygrants.go`, `keygrants_http.go` | AI approvals, grants and the signed AI switch plan |
+  | `keygrants.go`, `keygrants_http.go` | AI approvals, grants and the signed device switch plan |
   | `keylinks.go` | redeeming setup and reset links for the password-derived keys |
   | `here.go` | which computer a browser or AI client runs on (`locate` and `here`) |
   | `audit.go` | a computer's record of AI clients' calls, read by its account's browsers |
@@ -1061,7 +1120,7 @@ The web client uses native ES modules, with no build step:
 
 | Layer | Modules | Dependencies |
 |---|---|---|
-| App | `js/frames/app/` (the app bar, its frame, the page state and routing, windows), `js/frames/workspace/` (the workspace, its layer, sidebar and connection), `js/tools/{terminal,desktop,files,ai}/`, `js/pages/`, and the entry modules (`client.js`, `main.js`, `page-head.js`) | Every layer below |
+| App | `js/frames/app/` (the app bar, its frame, the page state and routing, windows), `js/frames/workspace/` (the workspace, its layer, sidebar and connection), `js/tools/{terminal,desktop,files,ai}/`, the device's own tools (`js/tools/device/` with `apps`, `elements`, `log` and `notifications`), `js/pages/`, and the entry modules (`client.js`, `main.js`, `page-head.js`) | Every layer below |
 | Terminal interface | `js/ui/terminal/`: Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access, buffer previews and the computer picker | The interface, transport, models and foundation |
 | Interface | `js/ui/`: controls, fields, menus, dialogs, tips, the toast, seams, the floating bar and child updates; `js/ui/input/`: the on-screen and physical keyboards, the text box, image sending and transfers | Transport, models and foundation |
 | Transport | `js/core/` (the server's HTTP API and signaling, sign-in and keys, the client cache) and `js/session/` (peer connections, workspace admission and channels, terminal streams, file requests, content and transfers, the computer registry) | Models and foundation |
@@ -1125,6 +1184,8 @@ and terminal cards through the interface library.
 On the technical side, `connections.js` routes signaling and socket updates by connection.
 `connection.js` owns the peer, negotiation, deadlines and ICE restart.
 `WorkspaceLink` owns the browser's desktop state, remembered connection method, stall watch and published computer status.
+`session/inspect.js` asks a device about its apps, elements, log and notifications on the link's
+`inspect` channel, one request at a time.
 `Computers` keeps one link per computer for the signed-in page. The default keeps the five most
 recently used computers connected. The other links open when used and close after two idle
 minutes. `Computers` checks running links concurrently after a network change, foreground return or wake.
