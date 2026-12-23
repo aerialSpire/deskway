@@ -57,11 +57,21 @@ fn a_simulator_answers_the_host_tools() {
     // The first call starts (and on the first run builds) WebDriverAgent.
     let opened = data("app_open", json!({ "name": "com.apple.Preferences" }));
     assert_eq!(opened["opened"], "com.apple.Preferences");
-    let front = Instant::now() + Duration::from_secs(20);
-    while data("windows", json!({}))[0]["app"] != "com.apple.Preferences" {
-        assert!(Instant::now() < front, "Settings did not come to the front");
-        std::thread::sleep(Duration::from_millis(500));
+    // A new simulator's first app takes a while to come up and draw itself.
+    fn soon<T>(what: &str, mut look: impl FnMut() -> Result<T, Value>) -> T {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            match look() {
+                Ok(found) => return found,
+                Err(seen) => assert!(Instant::now() < end, "{what}: {seen}"),
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
     }
+    soon("Settings did not come to the front", || match data("windows", json!({})) {
+        front if front[0]["app"] == "com.apple.Preferences" => Ok(()),
+        other => Err(other),
+    });
     let Output::Image { jpeg, about } = call("screenshot", json!({ "max_width": 400 })).unwrap() else { panic!("no picture") };
     assert!(jpeg.starts_with(&[0xff, 0xd8]) && about["width"] == 400, "{about}");
     let tree = data("ui_tree", json!({ "window": 1 }));
@@ -76,8 +86,10 @@ fn a_simulator_answers_the_host_tools() {
         node["children"].as_array().into_iter().flatten().find_map(|n| find(n, wanted))
     }
     let field = |tree: &Value| find(&tree["root"], &|n| n["role"] == "SearchField").cloned();
-    let tree = data("ui_tree", json!({ "window": 1 }));
-    let search = field(&tree).expect("Settings has a search field");
+    let search = soon("Settings shows no search field", || {
+        let tree = data("ui_tree", json!({ "window": 1 }));
+        field(&tree).ok_or(tree)
+    });
     data("ui_act", json!({ "window": 1, "element": search["id"], "action": "set_value", "value": "General" }));
     data("key", json!({ "keys": "Left" }));
     data("type", json!({ "text": "x" }));

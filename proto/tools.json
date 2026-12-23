@@ -1096,7 +1096,7 @@
           },
           "device_type": {
             "type": "string",
-            "description": "A device type identifier from list (create)."
+            "description": "A device type identifier list gives for the runtime (create)."
           },
           "runtime": {
             "type": "string",

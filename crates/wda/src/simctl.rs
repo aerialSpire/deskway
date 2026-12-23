@@ -26,6 +26,9 @@ pub struct Runtime {
     pub platform: Option<String>,
     #[serde(rename = "isAvailable", default)]
     pub available: bool,
+    /// What a simulator with this runtime can be; Xcode knows other types too, which it refuses.
+    #[serde(rename = "supportedDeviceTypes", default)]
+    pub device_types: Vec<DeviceType>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -95,14 +98,6 @@ pub fn parse_runtimes(json: &[u8]) -> Result<Vec<Runtime>> {
     Ok(parse::<List>(json)?.runtimes)
 }
 
-pub fn parse_device_types(json: &[u8]) -> Result<Vec<DeviceType>> {
-    #[derive(Deserialize)]
-    struct List {
-        devicetypes: Vec<DeviceType>,
-    }
-    Ok(parse::<List>(json)?.devicetypes)
-}
-
 pub fn parse_devices(json: &[u8]) -> Result<Vec<Simulator>> {
     #[derive(Deserialize)]
     struct List {
@@ -133,10 +128,6 @@ fn simctl_text(args: &[&str]) -> Result<String> {
 
 pub fn runtimes() -> Result<Vec<Runtime>> {
     parse_runtimes(&simctl(&["list", "runtimes", "-j"], TIMEOUT)?)
-}
-
-pub fn device_types() -> Result<Vec<DeviceType>> {
-    parse_device_types(&simctl(&["list", "devicetypes", "-j"], TIMEOUT)?)
 }
 
 pub fn devices() -> Result<Vec<Simulator>> {
@@ -238,12 +229,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtimes_and_device_types_parse() {
+    fn runtimes_carry_the_device_types_they_support() {
         let r = parse_runtimes(include_bytes!("../tests/fixtures/simctl-runtimes.json")).unwrap();
         assert_eq!(r.len(), 2);
         assert_eq!((r[0].identifier.as_str(), r[0].version.as_str(), r[0].platform.as_deref(), r[0].available), ("com.apple.CoreSimulator.SimRuntime.iOS-17-5", "17.5", Some("iOS"), true));
-        let t = parse_device_types(include_bytes!("../tests/fixtures/simctl-devicetypes.json")).unwrap();
-        assert_eq!(t.iter().map(|t| (t.name.as_str(), t.product_family.as_deref())).collect::<Vec<_>>(), [("iPhone 15", Some("iPhone")), ("iPad Pro 11-inch (M4)", Some("iPad"))]);
+        assert_eq!(r[0].device_types.iter().map(|t| (t.name.as_str(), t.product_family.as_deref())).collect::<Vec<_>>(), [("iPhone 15", Some("iPhone"))]);
+        assert!(r[1].device_types.is_empty());
     }
 
     #[test]

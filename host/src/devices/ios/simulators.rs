@@ -55,11 +55,12 @@ pub fn run(ids: &Ids, args: &Value) -> Result<Value, ToolError> {
     match text(args, "action")? {
         "list" => {
             let runtimes = simctl::runtimes().map_err(failed)?;
-            let types = simctl::device_types().map_err(failed)?;
             let sims = simctl::devices().map_err(failed)?;
             Ok(json!({
-                "runtimes": runtimes.iter().map(|r| json!({ "runtime": r.identifier, "name": r.name, "version": r.version, "available": r.available })).collect::<Vec<_>>(),
-                "device_types": types.iter().map(|t| json!({ "device_type": t.identifier, "name": t.name, "family": t.product_family })).collect::<Vec<_>>(),
+                "runtimes": runtimes.iter().map(|r| json!({
+                    "runtime": r.identifier, "name": r.name, "version": r.version, "available": r.available,
+                    "device_types": r.device_types.iter().map(|t| json!({ "device_type": t.identifier, "name": t.name, "family": t.product_family })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
                 "simulators": sims.iter().map(|s| json!({ "id": ids.of("wda", &s.udid), "name": s.name, "state": state(&s.state), "runtime": s.runtime, "device_type": s.device_type, "available": s.available })).collect::<Vec<_>>(),
             }))
         }

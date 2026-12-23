@@ -81,7 +81,7 @@ fn a_simulator_is_created_booted_erased_and_deleted() {
         return;
     }
     let runtime = simctl::runtimes().expect("runtimes").into_iter().rfind(|r| r.available && r.platform.as_deref() == Some("iOS")).expect("an iOS runtime");
-    let device_type = simctl::device_types().expect("device types").into_iter().rfind(|t| t.product_family.as_deref() == Some("iPhone")).expect("an iPhone type");
+    let device_type = runtime.device_types.iter().find(|t| t.product_family.as_deref() == Some("iPhone")).expect("an iPhone type");
     let udid = simctl::create("deskway-wda-lifecycle", &device_type.identifier, &runtime.identifier).expect("create");
     // Deletes the simulator this test made, whatever happens below.
     struct Created(String);

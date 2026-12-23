@@ -10,6 +10,30 @@
   "result" : {
     "devices" : [
       {
+        "capabilities" : [ ],
+        "connectionProperties" : {
+          "authenticationType" : "implicit",
+          "isMobileDeviceOnly" : false,
+          "pairingState" : "paired",
+          "potentialHostnames" : [ ],
+          "transportType" : "sameMachine",
+          "tunnelState" : "connected"
+        },
+        "deviceProperties" : {
+          "name" : "iPhone 15"
+        },
+        "hardwareProperties" : {
+          "deviceType" : "iPhone",
+          "platform" : "iOS",
+          "productType" : "iPhone15,4",
+          "reality" : "simulated",
+          "udid" : "6F3A9E1C-1B2D-4C5E-8F70-112233445566"
+        },
+        "identifier" : "6F3A9E1C-1B2D-4C5E-8F70-112233445566",
+        "tags" : [ ],
+        "visibilityClass" : "default"
+      },
+      {
         "capabilities" : [
           { "featureIdentifier" : "com.apple.coredevice.feature.launchapplication", "name" : "Launch Application" }
         ],

@@ -76,6 +76,10 @@ pub fn parse_devices(json: &[u8]) -> Result<Vec<AppleDevice>> {
 
 fn device(d: &Value) -> Option<AppleDevice> {
     let s = |p: &str| d.pointer(p).and_then(Value::as_str).map(str::to_string);
+    // Xcode 27 lists simulators here too; `simctl` is what knows and drives them.
+    if s("/hardwareProperties/reality").as_deref() == Some("simulated") {
+        return None;
+    }
     Some(AppleDevice {
         udid: s("/hardwareProperties/udid")?,
         identifier: s("/identifier")?,
@@ -150,7 +154,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn devices_parse_with_pairing_mode_and_connection() {
+    fn real_devices_parse_with_pairing_mode_and_connection() {
         let d = parse_devices(include_bytes!("../tests/fixtures/devicectl-devices.json")).unwrap();
         assert_eq!(d.len(), 3);
         let phone = &d[0];
