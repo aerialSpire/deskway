@@ -217,7 +217,7 @@ tamanho da janela do navegador que controla a área de trabalho, depois que esse
 permanecem quando o tamanho muda.
 
 A área de transferência é compartilhada como texto com o navegador que controla a área de trabalho. Os arquivos enviados para
-a área de trabalho vão para a pasta de downloads do usuário do host (`XDG_DOWNLOAD_DIR`, quando definida). A área de trabalho
+a área de trabalho vão para a pasta de downloads do usuário do host (`XDG_DOWNLOAD_DIR`, quando definida no ambiente ou em `~/.config/user-dirs.dirs`). A área de trabalho
 não tem som nem tela de bloqueio.
 
 <a name="the-desktop-command"></a>

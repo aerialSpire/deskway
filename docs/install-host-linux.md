@@ -207,8 +207,8 @@ also follow the size of the browser window that controls the desktop, after that
 settled. Open windows stay when the size changes.
 
 The desktop's clipboard is shared with the controlling browser as text. Files sent to the
-desktop go to the host user's Downloads folder (`XDG_DOWNLOAD_DIR` when set). The desktop has no
-sound and no lock screen.
+desktop go to the host user's Downloads folder (`XDG_DOWNLOAD_DIR` when set, in the environment or
+in `~/.config/user-dirs.dirs`). The desktop has no sound and no lock screen.
 
 ### The desktop command
 

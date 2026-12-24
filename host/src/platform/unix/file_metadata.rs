@@ -31,10 +31,14 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
 pub fn places() -> Vec<(PlaceKind, PathBuf)> {
     let mut places = vec![(PlaceKind::Drive, PathBuf::from("/"))];
     if let Some(home) = std::env::home_dir() {
+        let downloads = home.join("Downloads");
+        // Where received files go.
+        #[cfg(target_os = "linux")]
+        let downloads = crate::platform::linux::download_folder().unwrap_or(downloads);
         places.splice(0..0, [
             (PlaceKind::Home, home.clone()),
             (PlaceKind::Desktop, home.join("Desktop")),
-            (PlaceKind::Downloads, home.join("Downloads")),
+            (PlaceKind::Downloads, downloads),
             (PlaceKind::Documents, home.join("Documents")),
         ]);
     }

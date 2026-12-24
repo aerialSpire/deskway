@@ -120,6 +120,11 @@ impl Files {
     }
 }
 
+/// The host user's Downloads folder.
+pub(crate) fn download_folder() -> Option<PathBuf> {
+    downloads(|k| std::env::var(k).ok())
+}
+
 /// `XDG_DOWNLOAD_DIR` when set, in the environment or the user's `user-dirs.dirs` (where a
 /// desktop names it in the user's language), else `~/Downloads`.
 fn downloads(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
@@ -145,7 +150,7 @@ impl crate::transfer::Host for Files {
     }
 
     fn downloads(&mut self) -> Option<PathBuf> {
-        let dir = downloads(|k| std::env::var(k).ok())?;
+        let dir = download_folder()?;
         // An account no one has used a desktop with has none yet. Without it, saving says why.
         let _ = std::fs::create_dir_all(&dir);
         Some(dir)

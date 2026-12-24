@@ -215,7 +215,7 @@ de la ventana del navegador que controla el escritorio, cuando ese tamaño se es
 cambiar de tamaño.
 
 El portapapeles del escritorio se comparte como texto con el navegador que lo controla. Los archivos enviados al escritorio van
-a la carpeta de descargas del usuario del host (`XDG_DOWNLOAD_DIR` si está definida). El escritorio no tiene sonido ni pantalla
+a la carpeta de descargas del usuario del host (`XDG_DOWNLOAD_DIR` si está definida en el entorno o en `~/.config/user-dirs.dirs`). El escritorio no tiene sonido ni pantalla
 de bloqueo.
 
 <a name="the-desktop-command"></a>

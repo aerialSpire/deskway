@@ -231,7 +231,7 @@ Der Bildschirm hat 1920×1080 Pixel, sofern Sie keine andere Größe einstellen.
 Offene Fenster bleiben dabei erhalten.
 
 Die Zwischenablage des Desktops wird als Text mit dem steuernden Browser geteilt. An den Desktop gesendete Dateien landen
-im Download-Ordner des Host-Benutzers (oder in `XDG_DOWNLOAD_DIR`, falls gesetzt). Ton und Sperrbildschirm hat der Desktop nicht.
+im Download-Ordner des Host-Benutzers (oder in `XDG_DOWNLOAD_DIR`, falls in der Umgebung oder in `~/.config/user-dirs.dirs` gesetzt). Ton und Sperrbildschirm hat der Desktop nicht.
 
 <a name="the-desktop-command"></a>
 
