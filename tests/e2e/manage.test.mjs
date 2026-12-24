@@ -126,8 +126,9 @@ export const area = {
     // A press whose lift never came (a session ended under the finger) does not freeze the page:
     // the computer goes offline and back, and its picture can be pressed again within moments.
     await b.eval(`document.body.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, bubbles: true }))`);
-    await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, online: false })) })`);
-    await b.until(`!document.querySelector('.preview.clickable, .display-tile')`, 'shown offline');
+    // Said again on every look: the server's own list, sent with a new preview while the page is held, says online.
+    await b.until(`(d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, online: false })) }),
+      !document.querySelector('.preview.clickable, .display-tile'))`, 'shown offline');
     await b.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, online: true })) })`);
     await b.until(`!!document.querySelector('.preview.clickable, .display-tile')`, 'its picture can be pressed again', 4000);
     h.check('a lift that never came holds the page at most a moment: back online, the picture can be pressed', true);
