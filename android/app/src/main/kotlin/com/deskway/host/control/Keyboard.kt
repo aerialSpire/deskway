@@ -99,9 +99,10 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private fun AccessibilityNodeInfo.edit(edit: TextEdit): Boolean {
-        val before = text?.toString().orEmpty()
-        // A field may put its own form on what is typed, or keep what it had.
-        if (!change({ text?.toString().orEmpty().let { it != before || it == edit.text } }) { replaceText(edit.text) }) return false
+        val before = TextEdit.of(this).text
+        // Backspace at the start changes nothing: there is nothing to wait for. A field may put its own form on
+        // what is typed, or keep what it had.
+        if (edit.text != before && !change({ TextEdit.of(this).text != before }) { replaceText(edit.text) }) return false
         select(edit.cursor, edit.cursor)
         return true
     }
@@ -135,7 +136,8 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private companion object {
-        const val FIELD_WAIT_MS = 1000L
+        /** A field that refuses a letter (digits only, or full) holds up what comes after this long. */
+        const val FIELD_WAIT_MS = 500L
         const val FIELD_POLL_MS = 10L
 
         /** The phone's own keys as global actions. Escape is Back, as Android has it for keyboards. */
