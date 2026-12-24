@@ -206,6 +206,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Maven's servers refuse a runner now and then, so what the build once downloaded is kept.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ github.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**') }}
       - name: Android SDK platform, build tools and NDK
         shell: bash
         # yes ends with SIGPIPE once the licences are answered, which pipefail would count.
@@ -244,6 +252,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ github.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**') }}
       - name: Android SDK and an emulator
         shell: bash
         run: |
@@ -272,6 +287,7 @@ jobs:
           cd android
           JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Start the emulator
+        id: emulator
         shell: bash
         run: |
           # A small screen: the runner draws and encodes it without a graphics card.
@@ -284,8 +300,9 @@ jobs:
         shell: bash
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon connectedDebugAndroidTest
+      # Each of these runs whatever became of the one before, so that one run shows every failure.
       - name: The host reaching the emulator over ADB
-        if: matrix.api == 35
+        if: matrix.api == 35 && !cancelled() && steps.emulator.outcome == 'success'
         shell: bash
         env:
           DESKWAY_TEST_ADB_SERIAL: emulator-5554
@@ -293,7 +310,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           cargo +1.95.0 test --locked -p deskway-host devices::android::device_tests -- --ignored --test-threads=1 --nocapture
       - name: An AI client, the server and the host with the emulator
-        if: matrix.api == 35
+        if: matrix.api == 35 && !cancelled() && steps.emulator.outcome == 'success'
         shell: bash
         env:
           DESKWAY_TEST_HOST: target/debug/deskway-host
