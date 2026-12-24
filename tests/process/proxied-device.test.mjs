@@ -29,7 +29,7 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
 
   // The AI client signs in once, and every call is its own run, as a script on another machine makes it.
   const env = { ...process.env, DESKWAY_CLI_HOME: join(r.dir, 'ai') };
-  const deskway = async (...args) => {
+  const call = async (...args) => {
     const run = r.start('CLI', args, env);
     run.proc.stdin.end();
     const code = await run.closed;
@@ -38,6 +38,11 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
       // A list comes as text alone.
       get value() { return structuredContent ?? JSON.parse(content[0].text); } };
   };
+  // A call may come before the host has a switch just made: tried again, as its answer says.
+  const deskway = (...args) => until(async () => {
+    const answer = await call(...args);
+    return answer.error !== 'sync_pending' && answer;
+  }, 'the host to have the switch');
   const works = async (...args) => {
     const answer = await deskway(...args);
     assert.equal(answer.code, 0, `${args.join(' ')}: ${answer.text}`);
