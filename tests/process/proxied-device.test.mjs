@@ -91,11 +91,14 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
   for (const wrong of [join(r.dir, 'missing.apk'), join(r.dir, 'other.apk')]) assert.notEqual((await deskway('install', phone.id, wrong)).code, 0, wrong);
   await works('install', phone.id, there);
   r.undo(() => deskway('call', phone.id, 'app_uninstall', JSON.stringify({ app })));
+  // Upright: on its side, the keyboard leaves the app a strip of the screen.
+  const adb = (...args) => execFileSync('adb', [...(serial ? ['-s', serial] : []), ...args]);
+  adb('shell', 'wm user-rotation lock 0');
+  r.undo(() => adb('shell', 'wm user-rotation free'));
   await works('open', phone.id, app);
 
   // As a person does it: the server, the account and the password typed into the app, and its button pressed.
   // The phone reaches the server under the address the account was made for.
-  const adb = (...args) => execFileSync('adb', [...(serial ? ['-s', serial] : []), ...args]);
   adb('reverse', 'tcp:' + r.port, 'tcp:' + r.port);
   const elements = (node) => [node, ...(node.children ?? []).flatMap(elements)];
   // Words are an element of their own inside what they name. The keyboard may lie over it: then the page is moved up.
@@ -105,9 +108,10 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
       const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
       const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
       const all = tree.code === 0 ? elements(tree.value.root) : [];
-      seen = `${window.app} shows ${all.map((e) => `${e.role} "${e.name}"`).join(', ') || tree.text}`;
+      const { w, h } = window;
+      seen = `${window.app}, ${w}x${h}, shows ${all.map((e) => `${e.role} "${e.name ?? ''}" at ${e.x},${e.y} ${e.w}x${e.h}`).join('; ') || tree.text}`;
       const element = all.find((e) => e.role === role && elements(e).some((inner) => inner.name === name));
-      if (!element && window.app === app) adb('shell', 'input swipe 360 800 360 400 300');
+      if (!element && window.app === app) adb('shell', `input swipe ${w >> 1} ${h >> 2} ${w >> 1} ${h >> 3} 300`);
       return element && { window: window.id, element: element.id };
     }, name + ' in the app', 60).catch((error) => { throw new Error(`${error.message}: ${seen}`); });
     return works('call', phone.id, 'ui_act', JSON.stringify({ ...found, ...change }));
