@@ -59,7 +59,7 @@ struct Rig {
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        let _ = device().shell("wm user-rotation free");
+        let _ = device().shell("wm user-rotation free; wm fixed-to-user-rotation default");
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -82,15 +82,24 @@ impl Rig {
         Rig { dir, devices, id, phone, ai }
     }
 
-    /// The element whose name or role is `wanted`, once the screen shows it.
-    fn element(&self, wanted: &str) -> Value {
-        fn find<'a>(node: &'a Value, wanted: &str) -> Option<&'a Value> {
-            if node["name"] == wanted || node["role"] == wanted {
+    /// The element called `name`, once the screen shows it.
+    fn element(&self, name: &str) -> Value {
+        self.shown(name, &|node| node["name"] == name)
+    }
+
+    /// The text field on the screen, once it shows one. Some makers' search completes what is typed.
+    fn field(&self) -> Value {
+        self.shown("a text field", &|node| node["role"] == "EditText" || node["role"] == "AutoCompleteTextView")
+    }
+
+    fn shown(&self, what: &str, wanted: &dyn Fn(&Value) -> bool) -> Value {
+        fn find<'a>(node: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+            if wanted(node) {
                 return Some(node);
             }
             node["children"].as_array()?.iter().find_map(|c| find(c, wanted))
         }
-        until(wanted, || match self.ai.call("ui_tree", json!({ "window": 1, "depth": 30, "max_nodes": 2000 })) {
+        until(what, || match self.ai.call("ui_tree", json!({ "window": 1, "depth": 30, "max_nodes": 2000 })) {
             Ok(Output::Data(tree)) => find(&tree["root"], wanted).cloned(),
             _ => None,
         })
@@ -99,7 +108,7 @@ impl Rig {
     /// Opens the search of Settings, whose field has the focus and is empty.
     fn search(&self) -> Value {
         device().shell("am start -a android.settings.APP_SEARCH_SETTINGS").unwrap();
-        self.element("EditText")
+        self.field()
     }
 
     /// A viewer of the device, and what it is sent.
@@ -153,7 +162,9 @@ fn an_android_device_answers_the_host_tools() {
     let window = until("Settings in front", || Some(rig.ai.data("windows", json!({}))[0].clone()).filter(|w| w["app"] == "com.android.settings"));
     assert_eq!((window["w"].as_i64(), window["h"].as_i64()), (Some(reported.displays[0].w.into()), Some(reported.displays[0].h.into())));
     let apps = rig.ai.data("app_list", json!({}));
-    assert!(apps.as_array().unwrap().iter().any(|a| a["path"] == "com.android.settings" && a["name"] == "Settings"), "{apps}");
+    // By its name in the device's language. What else is installed stays out of the test's output.
+    let settings = apps.as_array().unwrap().iter().find(|a| a["path"] == "com.android.settings").expect("Settings is listed");
+    assert!(settings["name"].as_str().is_some_and(|name| !name.is_empty() && name != "com.android.settings"), "{settings}");
     assert_eq!(rig.ai.call("app_open", json!({ "name": "deskway-no-such-scheme://x" })).err().map(|e| e.code), Some("not_found"));
 
     // Text beyond ASCII, which the device's own text input cannot type.
@@ -205,10 +216,10 @@ fn commands_and_files_of_any_size() {
 
 #[test]
 #[ignore = "needs one Android device on a running ADB server"]
-fn text_reaches_the_focused_field_and_elements_are_what_they_were() {
+fn text_reaches_the_focused_field() {
     let rig = Rig::new();
     rig.search();
-    let named = |text: &str| until(text, || Some(rig.element("EditText")).filter(|e| e["name"] == text));
+    let named = |text: &str| until(text, || Some(rig.field()).filter(|e| e["name"] == text));
     rig.ai.data("type", json!({ "text": "wifi" }));
     named("wifi");
     rig.ai.data("type", json!({ "text": " \u{4f60}\u{597d} é \u{1f44b}" }));
@@ -217,8 +228,14 @@ fn text_reaches_the_focused_field_and_elements_are_what_they_were() {
         rig.ai.data("ui_act", json!({ "window": 1, "element": field["id"], "action": "set_value", "value": value }));
         field = named(value);
     }
-    // An entry opens its page, and then names nothing there. Not one about the network, which
-    // fails with an emulator's telephony.
+}
+
+/// On a device in English, whose Settings has these entries.
+#[test]
+#[ignore = "needs one Android device on a running ADB server"]
+fn an_element_is_gone_with_its_page() {
+    let rig = Rig::new();
+    // Not an entry about the network, which fails with an emulator's telephony.
     rig.ai.data("app_open", json!({ "name": "com.android.settings" }));
     let open = json!({ "window": 1, "element": rig.element("Apps")["id"], "action": "invoke" });
     rig.ai.data("ui_act", open.clone());
@@ -247,13 +264,15 @@ fn several_fingers_reach_the_device_at_once() {
     touch(&[]);
     until("two fingers in one event", || {
         let dump = device.shell("dumpsys input").unwrap().stdout_text();
+        // A phone as sold leaves out where: `MotionEvent(action=POINTER_UP(1)), age=66ms`, one finger of several lifted.
+        let of_several = |event: &str| event.contains("MotionEvent(action=POINTER_UP") && !event.contains("pointers=[");
         // `pointers=[0: (360.0, 448.0), 1: (360.0, 1232.0)]`
         let both_here = |event: &str| {
             let (_, points) = event.split_once("pointers=[")?;
             let across: Vec<f64> = points.split_once(']')?.0.split('(').skip(1).filter_map(|p| p.split_once(',')?.0.parse().ok()).collect();
             Some(across.len() == 2 && across.iter().all(|at| (at - x * f64::from(display.w)).abs() < 2.0))
         };
-        dump.lines().any(|l| both_here(l) == Some(true)).then_some(())
+        dump.lines().any(|l| both_here(l) == Some(true) || of_several(l)).then_some(())
     });
 }
 
@@ -262,8 +281,8 @@ fn several_fingers_reach_the_device_at_once() {
 fn a_viewer_keeps_its_picture_through_turns_rates_and_a_dead_server() {
     let rig = Rig::new();
     let device = device();
-    // The home screen of a phone does not turn; Settings does.
-    device.shell("am start -W -a android.settings.SETTINGS").unwrap();
+    // Whatever is in front: a home screen, and some makers' Settings, stay upright.
+    device.shell("wm fixed-to-user-rotation enabled").unwrap();
     let events = rig.watch(50_000_000);
     let upright = next(&events, "size", size);
     assert!(upright.0 < upright.1 && upright.1 <= 1920, "{upright:?}");
