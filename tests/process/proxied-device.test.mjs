@@ -98,21 +98,23 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
   const adb = (...args) => execFileSync('adb', [...(serial ? ['-s', serial] : []), ...args]);
   adb('reverse', 'tcp:' + r.port, 'tcp:' + r.port);
   const elements = (node) => [node, ...(node.children ?? []).flatMap(elements)];
-  const onScreen = (what, pick) => until(async () => {
-    const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
-    const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
-    const element = tree.code === 0 && pick(elements(tree.value.root));
-    return element && { window: window.id, element: element.id };
-  }, what + ' in the app', 60);
-  const act = (element, change) => works('call', phone.id, 'ui_act', JSON.stringify({ ...element, ...change }));
-  // The words of a button may be an element of their own inside it, and the keyboard may lie over it: then the page is moved up.
-  const press = async (name) => act(await onScreen(name, (all) => {
-    const button = all.find((e) => e.role === 'Button' && elements(e).some((inner) => inner.name === name));
-    if (!button) adb('shell', 'input swipe 360 800 360 400 300');
-    return button;
-  }), { action: 'invoke' });
-  for (const [place, value] of [origin, user, password].entries()) {
-    await act(await onScreen('field ' + place, (all) => all.filter((e) => e.role === 'EditText')[place]), { action: 'set_value', value });
+  // Words are an element of their own inside what they name. The keyboard may lie over it: then the page is moved up.
+  const act = async (role, name, change) => {
+    let seen;
+    const found = await until(async () => {
+      const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
+      const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
+      const all = tree.code === 0 ? elements(tree.value.root) : [];
+      seen = `${window.app} shows ${all.map((e) => `${e.role} "${e.name}"`).join(', ') || tree.text}`;
+      const element = all.find((e) => e.role === role && elements(e).some((inner) => inner.name === name));
+      if (!element && window.app === app) adb('shell', 'input swipe 360 800 360 400 300');
+      return element && { window: window.id, element: element.id };
+    }, name + ' in the app', 60).catch((error) => { throw new Error(`${error.message}: ${seen}`); });
+    return works('call', phone.id, 'ui_act', JSON.stringify({ ...found, ...change }));
+  };
+  const press = (name) => act('Button', name, { action: 'invoke' });
+  for (const [name, value] of [['Server address', origin], ['Account', user], ['Password', password]]) {
+    await act('EditText', name, { action: 'set_value', value });
   }
   await press('Sign in');
   const itself = (test) => (d) => d.form === 'phone' && d.id !== found.id && test(d);

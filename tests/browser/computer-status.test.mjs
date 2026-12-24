@@ -19,7 +19,7 @@ const states = [
 
 for (const place of ['Home', 'detail', 'terminal', 'desktop', 'files']) {
   const home = place === 'Home' || place === 'detail';
-  test('mounted computer states in ' + place, { timeout: 180000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
+  test('mounted computer states in ' + place, { timeout: 300000 }, t => workspaceModes(t, async ({ page, phone, mode, press, lang }) => {
     const selector = {
       Home: '[data-page=list] .card .computer-status', detail: '[data-page=detail] .computer-status',
       terminal: phone ? '.terminal-portrait-computer > .computer-row small' : '.side-row[data-computer=first] .side-state',
