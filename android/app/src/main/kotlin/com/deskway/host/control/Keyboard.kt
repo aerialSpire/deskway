@@ -136,8 +136,8 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private companion object {
-        /** A field that refuses a letter (digits only, or full) holds up what comes after this long. */
-        const val FIELD_WAIT_MS = 500L
+        /** A busy phone's app takes this long to show a change. A field that refuses a letter holds up what comes after as long. */
+        const val FIELD_WAIT_MS = 1000L
         const val FIELD_POLL_MS = 10L
 
         /** The phone's own keys as global actions. Escape is Back, as Android has it for keyboards. */
