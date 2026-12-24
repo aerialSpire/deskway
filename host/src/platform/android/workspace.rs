@@ -21,6 +21,10 @@ use crate::workspace::{unsupported, Answer, Code, DesktopOp, Local, MobileOp, Op
 /// How long a request waits for the app: an element tree of a busy screen takes a while.
 const ANSWER_WAIT: Duration = Duration::from_secs(15);
 
+/// An app that starts cold on a slow phone takes seconds to come to the front.
+const OPEN_LOOKS: u32 = 50;
+const OPEN_POLL: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 100 });
+
 /// Requests to the app under ids, each answered to the one that asked.
 pub struct Requests {
     out: Sender<HostMessage>,
@@ -93,11 +97,30 @@ impl AppWorkspace {
         }
     }
 
+    /// The package of the app in front.
+    fn front(&self) -> Result<String, WorkError> {
+        match self.requests.ask(|id| HostMessage::Front { id })? {
+            AppMessage::Front { package, .. } => Ok(package.unwrap_or_default()),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    /// Opens an app and sees it come to the front: some phones (Xiaomi's) refuse without a word.
+    fn open(&self, package: &str) -> Answer {
+        self.done(|id| HostMessage::Launch { id, package: package.into() }, json!(null))
+            .map_err(|e| if e.code == Code::Failed { WorkError::new(Code::NotFound, format!("cannot open {package}"), "Use a package id from app_list.") } else { e })?;
+        for _ in 0..OPEN_LOOKS {
+            if self.front()? == package {
+                return Ok(json!({ "opened": package }));
+            }
+            std::thread::sleep(OPEN_POLL);
+        }
+        Err(WorkError::new(Code::Failed, format!("{package} did not come to the front"),
+            "Take a screenshot to see what is there. If nothing changed, the phone may keep Deskway from opening apps: Xiaomi, Redmi and POCO phones do until the person allows it to open new windows while running in the background, in the phone's app settings."))
+    }
+
     fn windows(&self) -> Answer {
-        let app = match self.requests.ask(|id| HostMessage::Front { id })? {
-            AppMessage::Front { package, .. } => package.unwrap_or_default(),
-            other => return Err(unexpected(other)),
-        };
+        let app = self.front()?;
         let (w, h) = *self.screen.lock().unwrap();
         phone::windows(app.clone(), app, 0, (w as i32, h as i32))
     }
@@ -157,8 +180,7 @@ impl Workspace for AppWorkspace {
                 AppMessage::Apps { apps, .. } => Ok(json!(apps.into_iter().map(|a| App { name: a.label, path: a.package }).collect::<Vec<_>>())),
                 other => Err(unexpected(other)),
             },
-            DesktopOp::AppOpen { name, .. } => self.done(|id| HostMessage::Launch { id, package: name.clone() }, json!({ "opened": name }))
-                .map_err(|e| if e.code == Code::Failed { WorkError::new(Code::NotFound, format!("cannot open {name}"), "Use a package id from app_list.") } else { e }),
+            DesktopOp::AppOpen { name, .. } => self.open(&name),
             DesktopOp::UiTree { depth, max_nodes, .. } => self.ui_tree(depth, max_nodes),
             DesktopOp::UiAct { element, action, value, .. } => self.ui_act(&element, action, value),
             // Android lets only the app in front read the clipboard, and no app quit another or
@@ -232,16 +254,21 @@ mod tests {
         let requests = std::sync::Arc::new(Requests::new(out));
         let app = requests.clone();
         std::thread::spawn(move || {
+            let mut front = "com.android.settings".to_string();
             for message in sent {
                 let answer = match message {
-                    HostMessage::Front { id } => AppMessage::Front { id, package: Some("com.android.settings".into()) },
+                    HostMessage::Front { id } => AppMessage::Front { id, package: Some(front.clone()) },
                     HostMessage::Tree { id } => AppMessage::Tree { id, tree: 5, nodes: vec![n(0, "a.Frame", ""), n(1, "a.Button", "OK")] },
                     HostMessage::Act { id, tree: 5, node: 1, .. } => AppMessage::Done { id },
                     HostMessage::Act { id, tree: 5, node: 0, .. } => AppMessage::Failed { id, why: Failure::Failed },
                     HostMessage::Act { id, .. } => AppMessage::Failed { id, why: Failure::Gone },
                     HostMessage::Device { id } => AppMessage::Device { id, status: DeviceStatus { android: "16".into(), battery: None, plugged_in: true, storage_free: 1, storage_total: 2 } },
                     HostMessage::Notifications { id } => AppMessage::Failed { id, why: Failure::Unavailable },
-                    HostMessage::Launch { id, package } if package == "a.b" => AppMessage::Done { id },
+                    HostMessage::Launch { id, package } if package == "a.b" => {
+                        front = package;
+                        AppMessage::Done { id }
+                    }
+                    HostMessage::Launch { id, package } if package == "kept.back" => AppMessage::Done { id },
                     HostMessage::Launch { id, .. } => AppMessage::Failed { id, why: Failure::Failed },
                     other => panic!("not asked here: {other:?}"),
                 };
@@ -260,8 +287,10 @@ mod tests {
             assert_eq!(act(gone).unwrap_err().code, Code::NotFound, "{gone}: an element the app no longer has, of an earlier tree, or none");
         }
         assert_eq!(serde_json::Value::Object(ws.facts()), json!({ "system_version": "16", "storage": { "total_bytes": 2, "free_bytes": 1 } }), "no battery");
-        assert_eq!(ws.desktop(DesktopOp::AppOpen { name: "a.b".into(), args: Vec::new() }).unwrap()["opened"], "a.b");
-        assert_eq!(ws.desktop(DesktopOp::AppOpen { name: "x.y".into(), args: Vec::new() }).unwrap_err().code, Code::NotFound);
+        let open = |name: &str| ws.desktop(DesktopOp::AppOpen { name: name.into(), args: Vec::new() });
+        assert_eq!(open("a.b").unwrap()["opened"], "a.b");
+        assert_eq!(open("x.y").unwrap_err().code, Code::NotFound);
+        assert_eq!(open("kept.back").unwrap_err().code, Code::Failed, "the phone said yes and opened nothing");
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::List, key: None, text: None }).unwrap_err().code, Code::Denied, "notification access off");
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::Reply, key: Some("k".into()), text: None }).unwrap_err().code, Code::InvalidArgs);
         assert!(ws.desktop(DesktopOp::ClipboardGet).is_err() && ws.mobile(MobileOp::Logs { lines: 1, filter: None }).is_err(), "not offered here");

@@ -181,6 +181,8 @@ Ein Browser zeigt den Bildschirm, solange **Livebild** erlaubt ist, und kann Ein
 
 Nach einem Neustart des Smartphones ist die App wieder online, sobald Sie es einmal entsperrt haben, wenn sie vorher mit eingeschaltetem Fernzugriff lief. Nur **Livebild** müssen Sie erneut erlauben.
 
+Smartphones von Xiaomi, Redmi und POCO hindern eine App außerdem ohne Hinweis daran, eine andere zu öffnen. Damit `app_open` funktioniert, erlauben Sie Deskway in den Einstellungen des Smartphones bei den App-Berechtigungen, im Hintergrund neue Fenster zu öffnen.
+
 Android erlaubt einer App Folgendes nicht, deshalb kann die Deskway-App es auch nicht:
 
 - Die Zwischenablage lesen, andere Apps beenden, Apps installieren oder entfernen und das Systemprotokoll lesen. Schließen Sie das Smartphone dafür über ADB an einen Computer an.

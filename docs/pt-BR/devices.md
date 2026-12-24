@@ -181,6 +181,8 @@ Um navegador mostra a tela enquanto **Imagem ao vivo** está permitido e aceita 
 
 Se o app estava em execução com o acesso remoto ativado, ele volta a ficar online sozinho depois que o celular é reiniciado e desbloqueado uma vez. Só é preciso permitir **Imagem ao vivo** de novo.
 
+Celulares Xiaomi, Redmi e POCO também impedem, sem avisar, que um app abra outro. Para o `app_open` funcionar, permita que o Deskway abra novas janelas enquanto é executado em segundo plano, nas permissões do app nas configurações do celular.
+
 O Android não permite que um app faça o seguinte, então o app Deskway também não pode:
 
 - Ler a área de transferência, encerrar outros apps, instalar ou remover apps e ler o log do sistema. Para isso, conecte o celular a um computador por ADB.

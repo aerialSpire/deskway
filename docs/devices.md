@@ -228,6 +228,10 @@ is on.
 After the phone restarts and is unlocked once, the app goes online again by itself if it was
 running with remote access on, but **Live view** has to be allowed again.
 
+Xiaomi, Redmi and POCO phones also keep an app from opening another one, and say nothing. For
+`app_open`, allow Deskway to open new windows while it runs in the background, among its
+permissions in the phone's settings.
+
 What the app can't do, because Android lets no app do it:
 
 - Read the clipboard, quit another app, install or remove apps, or read the system log. Connect

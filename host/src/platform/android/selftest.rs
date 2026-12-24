@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use wire::types::TouchPoint;
 
@@ -111,7 +111,7 @@ pub fn selftest() -> Result<()> {
     println!("tool screenshot: {}x{}, {} bytes", about["width"], about["height"], jpeg.len());
     data("key", json!({ "keys": "Escape" }))?;
     data("app_open", json!({ "name": "com.android.settings" }))?;
-    until("Settings in front", || Ok((data("windows", json!({}))?[0]["app"] == "com.android.settings").then_some(())))?;
+    ensure!(data("windows", json!({}))?[0]["app"] == "com.android.settings", "windows: Settings is not in front");
     println!("tool windows: com.android.settings");
     match call("key", json!({ "keys": "F5" })) {
         Err(e) => println!("tool key: nothing takes F5: {e}"),

@@ -181,6 +181,8 @@ Un navegador muestra la pantalla mientras **Imagen en directo** esté permitido 
 
 Si la aplicación estaba en ejecución con el acceso remoto activado, vuelve a conectarse sola después de reiniciar el teléfono, en cuanto lo desbloqueas una vez. Solo tienes que volver a permitir **Imagen en directo**.
 
+Los teléfonos Xiaomi, Redmi y POCO impiden además, sin avisar, que una aplicación abra otra. Para que funcione `app_open`, permita que Deskway abra ventanas nuevas mientras se ejecuta en segundo plano, entre los permisos de la aplicación en los ajustes del teléfono.
+
 Android no permite a una aplicación hacer lo siguiente, así que la aplicación Deskway tampoco puede:
 
 - Leer el portapapeles, cerrar otras aplicaciones, instalar o quitar aplicaciones ni leer el registro del sistema. Para eso, conecta el teléfono a un equipo por ADB.

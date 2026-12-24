@@ -64,7 +64,9 @@ class AccessibilityOn(private val notifications: Boolean = false) : ExternalReso
 /** Polls [get] for up to ten seconds. */
 fun <T> waitFor(what: String, get: () -> T?): T {
     val deadline = System.currentTimeMillis() + 10_000
-    while (System.currentTimeMillis() < deadline) {
+    var looks = 0
+    // One look at a busy emulator's app can take seconds: a few at least, whatever the time.
+    while (looks++ < 10 || System.currentTimeMillis() < deadline) {
         get()?.let { return it }
         Thread.sleep(100)
     }
