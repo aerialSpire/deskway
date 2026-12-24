@@ -65,9 +65,10 @@ impl Drop for Rig {
 }
 
 impl Rig {
-    /// The device awake, unlocked and upright, with Settings closed, whatever ran on it before.
+    /// The device awake, unlocked and upright, with Settings and its search (an app of its own)
+    /// closed, whatever ran on it before.
     fn new() -> Rig {
-        device().shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am force-stop com.android.settings; wm user-rotation lock 0").unwrap();
+        device().shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am force-stop com.android.settings; am force-stop com.google.android.settings.intelligence; wm user-rotation lock 0").unwrap();
         until("an upright screen", || device().shell("dumpsys window displays").unwrap().stdout_text().contains("mDisplayRotation=ROTATION_0").then_some(()));
         // One after another: a fixed name keeps scrcpy-server from being fetched for each.
         let dir = std::env::temp_dir().join(format!("deskway-android-{}", std::process::id()));
@@ -97,9 +98,7 @@ impl Rig {
 
     /// Opens the search of Settings, whose field has the focus and is empty.
     fn search(&self) -> Value {
-        let device = device();
-        device.force_stop("com.google.android.settings.intelligence").unwrap();
-        device.shell("am start -a android.settings.APP_SEARCH_SETTINGS").unwrap();
+        device().shell("am start -a android.settings.APP_SEARCH_SETTINGS").unwrap();
         self.element("EditText")
     }
 
