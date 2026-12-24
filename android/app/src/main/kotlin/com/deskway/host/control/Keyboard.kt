@@ -116,11 +116,12 @@ class Keyboard(private val service: AccessibilityService) {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         }
+        val ask = { performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments) }
+        if (!change(selected, ask) || selected()) return selected()
         // An app may lose it to what its on-screen keyboard still says of the last edit: then once more.
-        repeat(2) {
-            if (!change(selected) { performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments) } || selected()) return selected()
-        }
-        return false
+        // Refused now, the field has it and is yet to show it.
+        ask()
+        return await(selected)
     }
 
     /**
@@ -130,14 +131,23 @@ class Keyboard(private val service: AccessibilityService) {
      */
     private fun AccessibilityNodeInfo.change(taken: () -> Boolean, act: () -> Boolean): Boolean {
         if (!act()) return false
-        val deadline = SystemClock.uptimeMillis() + FIELD_WAIT_MS
-        while (refresh() && !taken() && SystemClock.uptimeMillis() < deadline) Thread.sleep(FIELD_POLL_MS)
+        await(taken)
         return true
     }
 
+    /** Reads the field until it is as [wanted]; whether it came to be. An app too busy to answer is given its time. */
+    private fun AccessibilityNodeInfo.await(wanted: () -> Boolean): Boolean {
+        repeat(FIELD_LOOKS) {
+            if (!refresh()) return false
+            if (wanted()) return true
+            Thread.sleep(FIELD_POLL_MS)
+        }
+        return false
+    }
+
     private companion object {
-        /** A busy phone's app takes this long to show a change. A field that refuses a letter holds up what comes after as long. */
-        const val FIELD_WAIT_MS = 1000L
+        /** For about a second: as long, a field that refuses a letter holds up what comes after. */
+        const val FIELD_LOOKS = 100
         const val FIELD_POLL_MS = 10L
 
         /** The phone's own keys as global actions. Escape is Back, as Android has it for keyboards. */
