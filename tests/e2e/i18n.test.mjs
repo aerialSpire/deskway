@@ -124,7 +124,7 @@ const AUDIT = `(() => {
 
 // checked on the computers' cards, where the name is the test computer's.
 
-const DATA = '.menu-item[lang], .list-name > .name, .list-end .more, .card-open, .tool-name-text, .menu-head, .app-bar-account, [data-page="detail"] .heading h1';
+const DATA = '.menu-item[lang], .list-name > .name, .entry-open, .list-end .more, .card-open, .tool-name-text, .menu-head, .app-bar-account, [data-page="detail"] .heading h1';
 const pageWords = `(() => {
 
   const skip = ${JSON.stringify(DATA)};

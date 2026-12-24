@@ -618,7 +618,8 @@ impl Host {
             displays: self.displays.clone(),
             desk: self.desk,
             person: self.sessions.desk.controller(),
-            admin: self.desktop.as_ref().map(|_| admin),
+            // Linux has none to give, with a desktop or without (`platform::linux::programs`).
+            admin: (!cfg!(target_os = "linux")).then_some(admin),
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
