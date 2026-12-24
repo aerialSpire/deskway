@@ -234,9 +234,12 @@ test('the screen wall shows the phone upright and its desktop has its own keys',
   // A phone is tapped where the finger is, until the person chooses otherwise for phones.
   assert.match(await page.eval("document.querySelector('.pane.focused .toolbar .seg').dataset.tip"), new RegExp(words('tb.direct')));
   await capture(page, 'desktop-phone');
-  // Its clipboard follows its computer's switch, and it takes no files.
-  await page.eval("import('/js/frames/app/state.js').then(({ liveDesktop }) => liveDesktop().clip.ui.button.click())");
-  await page.until(visible('.panel.clip'), 'the clipboard');
+  // Its clipboard follows its computer's switch, and it takes no files. A desktop just shown may close its panels once more.
+  await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => {
+    if (${visible('.panel.clip')}) return true;
+    liveDesktop().clip.ui.button.click();
+    return false;
+  })`, 'the clipboard');
   assert.equal(await page.eval("document.querySelector('.panel.clip').textContent"), words('clip.offOnComputer'));
   await settle(page);
   await capture(page, 'phone-clipboard');

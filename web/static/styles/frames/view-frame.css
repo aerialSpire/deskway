@@ -8,7 +8,7 @@
 .view-set { position: absolute; inset: 0; overflow: auto; padding: 0 var(--s5) var(--s6); }
 :is(.view-set, .terminal-portrait-scroll) { display: flow-root; }
 :is(.view-set, .terminal-portrait-scroll) > :first-child { margin-block-start: var(--title-gap); }
-:is(.screen-wall, .drives, .terminal-portrait-scroll) > section + section,
+:is(.screen-wall, .drives, .terminal-portrait-scroll) > section + section { margin-block-start: var(--list-group); }
 .view-set > [data-off] { opacity: .6; }
 /* Carved in an installed window: its well is the theme's, the terminals' stays dark for their panes (tools/terminal/panes.css). */
 [data-window="caption"] .terminal-tool[data-layout="landscape"] .view-frame { background: var(--level-well); }
