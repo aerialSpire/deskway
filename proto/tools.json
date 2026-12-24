@@ -363,7 +363,7 @@
           },
           "elevated": {
             "type": "boolean",
-            "description": "Requires Allow administrator rights. Windows uses the signed-in user's administrator rights. macOS prompts for each elevated run. Linux refuses elevation."
+            "description": "Requires administrator rights, which AI control at Full includes. Windows uses the signed-in user's administrator rights. macOS prompts for each elevated run. Linux refuses elevation."
           }
         },
         "additionalProperties": false,
@@ -401,7 +401,7 @@
           },
           "elevated": {
             "type": "boolean",
-            "description": "Windows only, with Allow administrator rights and the signed-in user's administrator rights. macOS and Linux refuse elevated terminals."
+            "description": "Windows only, with AI control at Full and the signed-in user's administrator rights. macOS and Linux refuse elevated terminals."
           }
         },
         "additionalProperties": false

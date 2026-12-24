@@ -54,7 +54,7 @@ Alterar a senha revoga os logins de navegador e retira os clientes de IA. Um com
 
 ## Clientes de IA
 
-Uma pessoa digita o código de 16 caracteres exibido por um cliente de IA local ou aprova um aplicativo MCP remoto via OAuth em um navegador conectado. O navegador autentica a aprovação e cria autorizações por computador. Uma sessão de IA exige uma autorização ativa, uma assinatura da chave P-256 do cliente e **Permitir controle por IA** ativado em pelo menos um dispositivo do computador. Depois, cada chamada é conferida com a permissão e o nível do dispositivo indicado: Ver, Básico ou Completo. O acesso de administrador é uma permissão separada, só para computadores. Os clientes MCP verificam a chave de transporte do computador com fixação no primeiro contato.
+Uma pessoa digita o código de 16 caracteres exibido por um cliente de IA local ou aprova um aplicativo MCP remoto via OAuth em um navegador conectado. O navegador autentica a aprovação e cria autorizações por computador. Uma sessão de IA exige uma autorização ativa, uma assinatura da chave P-256 do cliente e **Permitir controle por IA** ativado em pelo menos um dispositivo do computador. Depois, cada chamada é conferida com a permissão e o nível do dispositivo indicado: Ver, Básico ou Completo. Em um computador, Completo inclui privilégios de administrador. Os clientes MCP verificam a chave de transporte do computador com fixação no primeiro contato.
 
 Para um cliente local, o navegador vincula a aprovação à chave que recebeu primeiro e compara o
 código digitado com os primeiros 80 bits do hash SHA-256 com separação de domínio dessa chave. Se a chave mudar,
@@ -73,8 +73,7 @@ Quando alguém interrompe o controle por IA no computador, o host cria e salva u
 Toda ativação assinada precisa incluir esse nonce até que a próxima interrupção o substitua. Se não for possível
 salvá-lo, o host mantém a IA interrompida na memória, exibe um aviso no painel e tenta novamente quando o status mudar.
 
-Cada dispositivo tem as próprias permissões: acesso pelo navegador, nível de IA e, em um computador, privilégios de
-administrador. Um navegador as assina com a chave do computador, e o computador as confere. Assim, o servidor não pode ativar
+Cada dispositivo tem as próprias permissões: acesso pelo navegador e nível de IA. Um navegador as assina com a chave do computador, e o computador as confere. Assim, o servidor não pode ativar
 nada. Um dispositivo que um computador oferece não aceita ninguém até essa permissão chegar. Encontrar e ativar um dispositivo
 não concede nada. O computador dá a esses dispositivos IDs de aparência aleatória e nunca envia ao servidor um número de
 série, UDID ou endereço.

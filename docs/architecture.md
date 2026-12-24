@@ -555,8 +555,8 @@ The design follows these principles:
 - The computer is the authority on tools: it implements and checks them, and it reports which
   ones it has. `deskway` does only what belongs on the AI client's machine (choosing the
   computer, sharing one connection, `copy_to`/`copy_from`). The server contains no tool code.
-- An AI client cannot widen its own rights. Allowing AI on a device, raising its level, allowing
-  administrator rights and approving clients all require a browser's signature. Narrowing rights (Stop, switching AI off,
+- An AI client cannot widen its own rights. Allowing AI on a device, raising its level (a computer's
+  Full carries administrator rights, a field of its own in the switch) and approving clients all require a browser's signature. Narrowing rights (Stop, switching AI off,
   removing a client) requires no proof.
 - Safety comes from visibility (the indicator and the page), the ability to stop the AI (Stop),
   auditing (the computer's audit log) and removal. There is no per-call confirmation and no

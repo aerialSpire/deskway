@@ -29,15 +29,14 @@ Standardmäßig erlaubt der Server 10 Computer pro Konto und 32 eingeschaltete G
 
 ## Zugriff
 
-Jedes Gerät hat eigene Schalter. Ein Browser des Kontos signiert sie, und der Computer, der das Gerät bereitstellt, prüft sie. Sie finden sie unter **Meine Geräte** im Bereich **Berechtigungen** und auf der Detailseite des Geräts:
+Jedes Gerät hat eigene Schalter. Ein Browser des Kontos signiert sie, und der Computer, der das Gerät bereitstellt, prüft sie. Beide Einstellungen finden Sie auf der Detailseite des Geräts, die KI-Steuerung auch unter **Meine Geräte** neben dem Namen. Darf die KI mehr als bisher, bestätigen Sie das vorher:
 
 | Einstellung | Erlaubt |
 |---|---|
 | **Browserzugriff zulassen** | Browser des Kontos öffnen den Bildschirm des Geräts, bei einem Computer auch Terminal und Dateien |
-| **KI-Steuerung zulassen**, KI-Stufe **Ansehen** | Screenshots, Warten auf Änderungen am Bildschirm, Auslesen der Elemente, Listen der Fenster und Apps |
-| KI-Stufe **Standard** | alles aus **Ansehen**, dazu Tippen, Klicken, Gesten, Tasten, Texteingabe, Öffnen und Schließen von Apps |
-| KI-Stufe **Voll** | alles aus **Standard**, dazu Befehle, Dateien, Zwischenablage, Installieren und Entfernen von Apps, Protokoll, Benachrichtigungen und Entwicklerwerkzeuge |
-| **Administratorrechte zulassen** | die KI führt Befehle als Administrator aus (nur Computer) |
+| **KI-Steuerung zulassen**: **Ansehen** | Screenshots, Warten auf Änderungen am Bildschirm, Auslesen der Elemente, Listen der Fenster und Apps |
+| **Standard** | alles aus **Ansehen**, dazu Tippen, Klicken, Gesten, Tasten, Texteingabe, Öffnen und Schließen von Apps |
+| **Voll** | alles aus **Standard**, dazu Befehle, Dateien, Zwischenablage, Installieren und Entfernen von Apps, Protokoll, Benachrichtigungen und Entwicklerwerkzeuge; auf Windows-Computern und Macs auch Befehle als Administrator |
 
 Ein Computer und ein Smartphone mit der Deskway-App lassen die Browser des Kontos zunächst zu. Das können Sie ausschalten. Ein Gerät an einem Computer lässt niemanden zu, bis Sie es erlauben.
 

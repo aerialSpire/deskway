@@ -29,15 +29,14 @@ De forma predeterminada, el servidor permite 10 equipos por cuenta y 32 disposit
 
 ## Acceso
 
-Cada dispositivo tiene sus propios interruptores. Un navegador de la cuenta los firma y el equipo que ofrece el dispositivo los comprueba. Están en **Mis dispositivos**, dentro de **Permisos**, y en la página de detalles del dispositivo:
+Cada dispositivo tiene sus propios interruptores. Un navegador de la cuenta los firma y el equipo que ofrece el dispositivo los comprueba. Los dos ajustes están en la página de detalles del dispositivo; el control por IA también está junto a su nombre en **Mis dispositivos**. Dar más permisos a la IA pide confirmación:
 
 | Opción | Qué permite |
 |---|---|
 | **Permitir acceso desde el navegador** | los navegadores de la cuenta abren la pantalla del dispositivo y, en un equipo, también el terminal y los archivos |
-| **Permitir control por IA** con el nivel de IA **Ver** | capturas de pantalla, esperar cambios en la pantalla, leer los elementos y las listas de ventanas y aplicaciones |
-| Nivel de IA **Básico** | todo lo de **Ver**, además de tocar, hacer clic, gestos, teclas, escribir, y abrir y cerrar aplicaciones |
-| Nivel de IA **Completo** | todo lo de **Básico**, además de comandos, archivos, portapapeles, instalar y quitar aplicaciones, registro, notificaciones y herramientas de desarrollo |
-| **Permitir derechos de administrador** | la IA ejecuta comandos como administrador (solo en equipos) |
+| **Permitir control por IA**: **Ver** | capturas de pantalla, esperar cambios en la pantalla, leer los elementos y las listas de ventanas y aplicaciones |
+| **Básico** | todo lo de **Ver**, además de tocar, hacer clic, gestos, teclas, escribir, y abrir y cerrar aplicaciones |
+| **Completo** | todo lo de **Básico**, además de comandos, archivos, portapapeles, instalar y quitar aplicaciones, registro, notificaciones y herramientas de desarrollo; en equipos Windows y Mac, también comandos como administrador |
 
 Un equipo y un teléfono con la aplicación Deskway admiten desde el principio los navegadores de la cuenta. Puedes desactivarlo. Un dispositivo conectado a un equipo no admite a nadie hasta que lo permitas.
 

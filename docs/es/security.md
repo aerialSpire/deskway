@@ -52,7 +52,7 @@ Un cambio de contraseña revoca los inicios de sesión en navegadores y retira l
 
 ## Clientes de IA
 
-Una persona escribe el código de 16 caracteres que muestra un cliente de IA local, o aprueba una aplicación MCP remota mediante OAuth, en un navegador con la sesión iniciada. El navegador autentica la aprobación y crea autorizaciones por equipo. Una sesión de IA necesita una autorización activa, una firma de la clave P-256 del cliente y **Permitir control por IA** activado en al menos un dispositivo del equipo. Después, cada llamada se comprueba con el interruptor y el nivel del dispositivo al que se dirige: Ver, Básico o Completo. El acceso de administrador es un permiso independiente y solo existe en los equipos. Los clientes MCP verifican la clave de transporte del equipo mediante fijación en el primer contacto.
+Una persona escribe el código de 16 caracteres que muestra un cliente de IA local, o aprueba una aplicación MCP remota mediante OAuth, en un navegador con la sesión iniciada. El navegador autentica la aprobación y crea autorizaciones por equipo. Una sesión de IA necesita una autorización activa, una firma de la clave P-256 del cliente y **Permitir control por IA** activado en al menos un dispositivo del equipo. Después, cada llamada se comprueba con el interruptor y el nivel del dispositivo al que se dirige: Ver, Básico o Completo. En un equipo, Completo incluye derechos de administrador. Los clientes MCP verifican la clave de transporte del equipo mediante fijación en el primer contacto.
 
 En un cliente local, el navegador vincula la aprobación a la clave que recibió en primer lugar y compara el
 código escrito con los primeros 80 bits del hash SHA-256 con separación de dominio de esa clave. Si la clave cambia,
@@ -71,8 +71,7 @@ Cuando alguien detiene el control por IA en el equipo, el host crea y guarda un 
 Toda habilitación firmada debe incluir ese nonce hasta que la siguiente detención lo reemplace. Si no se puede
 guardar, el host mantiene la IA detenida en memoria, muestra una advertencia en el panel y vuelve a intentarlo cuando cambia el estado.
 
-Cada dispositivo tiene sus propios interruptores: el acceso desde el navegador, el nivel de IA y, en un equipo, los derechos de
-administrador. Un navegador los firma con la clave del equipo y el equipo los comprueba, así que el servidor no puede
+Cada dispositivo tiene sus propios interruptores: el acceso desde el navegador y el nivel de IA. Un navegador los firma con la clave del equipo y el equipo los comprueba, así que el servidor no puede
 activar nada. Un dispositivo que ofrece un equipo no admite a nadie hasta que llega ese permiso. Encontrar y activar un
 dispositivo no concede nada. El equipo da a estos dispositivos ID de apariencia aleatoria y nunca envía al servidor un
 número de serie, un UDID ni una dirección.

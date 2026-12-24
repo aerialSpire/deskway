@@ -83,8 +83,8 @@ sudo journalctl -u deskway-host.service -f
 
 El equipo aparece después de que inicies sesión. Para volver a iniciar sesión localmente, detén el servicio, ejecuta el comando de registro como usuario del servicio con el mismo directorio de estado y reinicia el servicio.
 
-Para que un [cliente de IA](ai-clients.md) aprobado pueda usar el equipo, activa **Permitir control por IA** para él
-en el navegador, en **Mis dispositivos**, dentro de **Permisos**.
+Para que un [cliente de IA](ai-clients.md) aprobado pueda usar el equipo, elige un nivel junto a su nombre
+en el navegador, en **Mis dispositivos**.
 
 <a name="terminal-and-files"></a>
 

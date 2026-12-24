@@ -505,11 +505,11 @@ export const area = {
 
       await L.until(`!!document.querySelector('[data-page=devices] [data-page-focus^="computer-"]')`, `${lang}: my devices`);
 
-      // A computer with a long name and AI enabled keeps its name on one line and its tag in bounds.
+      // A computer with a long name and AI stopped there keeps its name on one line and its tag in bounds.
 
-      await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'on', admin: true, ts: 1 } })) })`);
+      await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'stopped', ts: 1 } })) })`);
 
-      await L.until(`document.querySelector('section button.list-row .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiTag'))}`, `${lang}: AI tag`);
+      await L.until(`document.querySelector('section .list-row:has(.entry-open) .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiStopped'))}`, `${lang}: AI tag`);
 
       for (const [w, hgt] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
 

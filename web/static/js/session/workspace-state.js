@@ -31,9 +31,10 @@ export const busy = ({ state }) => state === 'connecting' || state === 'reconnec
 export function workspaceStatus({ device, running, connection, end, ended, access, retrying, health, kept }) {
   const { online, key_status, version } = device;
   const refusal = (reason, account) => ({ state: reason === 'locked' ? 'locked' : 'blocked', reason, ...(account && { account }) });
+  // The server refuses a computer that is too old: it stays offline until it is updated, so that comes first.
+  if (version && version < PROTOCOL_VERSION) return Object.freeze(refusal('old'));
   if (!online || end === 'offline') return Object.freeze({ state: 'offline' });
   if (key_status === 'sign_in_again') return Object.freeze(refusal('auth'));
-  if (version && version < PROTOCOL_VERSION) return Object.freeze(refusal('old'));
   if (!running || (!connection && !end && !retrying)) return Object.freeze({ state: 'idle' });
   if (blocked.has(end) || end === 'locked') return Object.freeze(refusal(end));
   if (end && !retrying) return Object.freeze({ state: 'failed', reason: end, ...(ended && { ended }) });

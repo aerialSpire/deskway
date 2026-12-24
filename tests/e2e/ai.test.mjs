@@ -3,7 +3,7 @@
 // client" has copied its prompt (the program to download, with its SHA-256, as the server has it);
 // then it waits, and the page asks for the code shown by the named client. Signed out,
 // it signs in again with its key alone; "My devices" tags it AI, and the computer's page
-// has an "Allow AI control" switch, off until the person turns it on. A call
+// has an "Allow AI control" choice, off until the person allows more. A call
 // before that is refused (ai_off) and after it is answered, as far as the level goes, which the
 // person raises to Full; the page says the AI client is working, and pauses it; turning the switch
 // off ends it again. What each side decides is tested where it
@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
+import { sleep, clipboardStub, t, q, lit, fixed, waitFor, aiChoice, aiPicker, aiSays } from './harness.mjs';
 import { keyCode } from '../../web/static/js/core/auth-messages.js';
 import { listen } from '../ports.mjs';
 
@@ -169,9 +169,17 @@ export const area = {
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.list-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
-    const sw = `document.querySelector('[data-ai=${lit(h.hostId)}]')`;
-    await a.until(`!!${sw}`, 'AI control in the computer detail page');
-    h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
+    // A choice that lets AI do more is asked about first.
+    const allowAI = async (level, picture) => {
+      await a.eval(`${aiPicker(h.hostId)}.click()`);
+      await a.eval(`${aiChoice(level)}.click()`);
+      await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.aiOnTitle'))})`, 'the confirmation');
+      await a.shot(picture, 1440, 900);
+      await a.clickText('.dialog button', t('devices.allow'));
+      await a.until(aiSays(h.hostId, level), `AI control at ${level}`);
+    };
+    await a.until(`!!${aiPicker(h.hostId)}`, 'AI control in the computer detail page');
+    h.check('the computer has an Allow AI control choice, off', await a.eval(aiSays(h.hostId, 'off')));
     await a.shot('web-detail-ai-off', 1440, 900);
 
     // This AI client runs on the test computer, and its list of computers says which one that is.
@@ -188,12 +196,8 @@ export const area = {
     h.check('before it is turned on, a call is refused as ai_off', r.code !== 0 && r.text.includes('ai_off'), r.text.slice(0, 120));
 
     // Turned on (asked first), the same call is answered by the computer.
-    await a.eval(`${sw}.click()`);
-    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.aiOnTitle'))})`, 'the confirmation');
-    await a.shot('web-ai-on-confirm', 1440, 900);
-    await a.clickText('.dialog button', t('devices.allow'));
-    await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch on');
-    h.check('the switch turns on once confirmed, and browsers may still open the computer',
+    await allowAI('basic', 'web-ai-on-confirm');
+    h.check('AI control is on once confirmed, and browsers may still open the computer',
       await a.eval(`document.querySelector('[data-access-browser=${lit(h.hostId)}]')?.getAttribute('aria-checked') === 'true'`));
     await a.shot('web-detail-ai-on', 1440, 900);
     await a.shot('web-detail-ai-on-phone', 390, 844);
@@ -218,27 +222,15 @@ export const area = {
         return { ok: o.code === 0, v: JSON.parse(answer.content[0].text), text: o.text };
       } catch { return { ok: false, v: {}, text: o.text }; }
     };
-    // The level AI starts at takes the screen, not commands; Full does.
+    // Basic takes the screen, not commands. Full does, with administrator rights: then a run as an administrator runs
+    // with them, or says there are none to use here (a host not elevated).
     r = await deskway(h, home, ['run', computer, 'echo x']).done;
-    h.check('at the level AI starts with, a command is refused as not_allowed', r.code !== 0 && r.text.includes('not_allowed'), r.text.slice(0, 160));
-    const level = `document.querySelector('[data-ai-level=${lit(h.hostId)}]')`;
-    await a.eval(`${level}.click()`);
-    await a.clickText('.menu:popover-open [role=menuitemradio]', t('access.level.full'), { exact: true });
+    h.check('at Basic a command is refused as not_allowed', r.code !== 0 && r.text.includes('not_allowed'), r.text.slice(0, 160));
+    await allowAI('full', 'web-ai-full-confirm');
     await a.until(`d.devices().find((c) => c.id === ${lit(h.hostId)}).ai.level === 'full'`, 'the computer at level Full');
-    h.check('the level chosen is shown', await a.eval(`${level}.textContent === ${q('access.level.full')}`));
-    // Administrator rights: refused until a person allows them (asked first); then a run as an
-    // administrator runs with them, or says there are none to use here (a host not elevated).
+    await a.shot('web-detail-ai-full', 1440, 900);
     const elevatedRun = { command: win ? 'Write-Output x' : 'echo x', elevated: true };
-    let res = await tool('run', elevatedRun);
-    h.check('elevated is refused until administrator rights are allowed', res.error === 'elevation_off', res.text.slice(0, 160));
-    const adm = `document.querySelector('[data-ai-admin=${lit(h.hostId)}]')`;
-    await a.until(`!!${adm} && !${adm}.disabled`, 'the administrator rights switch, usable once AI is allowed');
-    await a.eval(`${adm}.click()`);
-    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.adminOnTitle'))})`, 'asked first');
-    await a.shot('web-admin-confirm', 1440, 900);
-    await a.clickText('.dialog button', t('devices.allow'));
-    await a.until(`${adm}?.getAttribute('aria-checked') === 'true'`, 'administrator rights on');
-    await a.shot('web-detail-admin-on', 1440, 900);
+    let res;
     const allowedRun = 'allowed, a run as an administrator runs, or says there are no administrator rights here';
     if (host.os === 'macos') {
       h.skip(allowedRun, 'macOS waits for a password in a system prompt');
@@ -341,7 +333,7 @@ export const area = {
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
     await a.until(`${rows}.length > 3`, 'the AI record in the computer detail page', 20000);
     h.check('the computer detail page lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
-    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && [...document.querySelectorAll('.detail-ai button.list-row')].some((b) => b.textContent.includes(${q('devices.addAI')}))`));
+    h.check('the permissions show the level chosen and the way to add an AI client', await a.eval(`${aiSays(h.hostId, 'full')} && [...document.querySelectorAll('.detail-ai button.list-row')].some((b) => b.textContent.includes(${q('devices.addAI')}))`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);
@@ -404,12 +396,13 @@ export const area = {
 
     // Off again: the AI client's session ends and the next call is refused.
     await a.v(`d.show('detail', ${lit(h.hostId)})`);
-    await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch shown on');
+    await a.until(aiSays(h.hostId, 'full'), 'AI control shown on');
     // The list may be drawn again under the press (the computer was just given up), which then
     // reaches a switch no longer shown: pressed once more if nothing came of it.
     for (let tries = 1; ; tries++) {
-      await a.eval(`${sw}.click()`);
-      const off = await a.until(`${sw}?.getAttribute('aria-checked') === 'false'`, 'the switch off', 3000).then(() => true, () => false);
+      await a.eval(`${aiPicker(h.hostId)}.click()`);
+      await a.eval(`${aiChoice('off')}.click()`);
+      const off = await a.until(aiSays(h.hostId, 'off'), 'AI control off', 3000).then(() => true, () => false);
       if (off) break;
       if (tries === 3) throw new Error(`the switch did not turn off: ${await a.eval(`document.querySelector('.dialog')?.textContent || 'no dialog'`)}`);
     }

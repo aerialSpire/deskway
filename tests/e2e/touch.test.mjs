@@ -3,7 +3,7 @@
 // "Input method", gestures, the lock note, full screen, and every control on every page tapped with
 // a real finger.
 import { clickSteady } from '../browser-input.mjs';
-import { COMPUTER_MORE, hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
+import { COMPUTER_MORE, hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel, aiChoice } from './harness.mjs';
 
 export const area = {
   name: 'touch',
@@ -473,14 +473,16 @@ async function phoneTaps(h, p) {
       if (opened) await cancelDialog(`${kind} ${text}`);
     }
   }
-  const aiSwitch = `document.querySelector('[data-page=detail] [data-ai]')`;
-  await p.until(`${aiSwitch}?.getAttribute('aria-checked') === 'false'`, 'phone: AI control starts off');
+  const ai = `document.querySelector('[data-page=detail] [data-ai-level]')`;
+  const off = `${ai}?.textContent === ${q('access.level.off')}`;
+  await p.until(off, 'phone: AI control starts off');
   for (const during of [null, push]) {
     const how = during ? ' while the server sends an update' : '';
-    await tapOn(`Allow AI control${how}`, aiSwitch, during);
+    await tapOn(`Allow AI control${how}`, ai);
+    await tapOn(`Allow AI control, Basic${how}`, aiChoice('basic'), during);
     h.check(`phone computer page: Allow AI control asks before turning on${how}`, (await dialogTitle()).includes(fixed('devices.aiOnTitle')), await dialogTitle());
     if (await p.eval(`!!document.querySelector('.overlay .dialog')`)) await cancelDialog('Allow AI control');
-    h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(`${aiSwitch}.getAttribute('aria-checked') === 'false'`));
+    h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(off));
   }
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(myDevices, 'phone: returned to My devices');

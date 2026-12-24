@@ -29,19 +29,20 @@ durante los 10 minutos posteriores a hacer clic en **Copiar prompt de instalaci�
 en el navegador que se describe más abajo.
 
 La aprobación por sí sola no da acceso a ningún dispositivo. El control por IA está desactivado en todos los dispositivos hasta que
-activas **Permitir control por IA** para cada uno en **Mis dispositivos**, dentro de **Permisos**, o en la tarjeta de IA
-de la página de detalles del dispositivo. El **Nivel de IA**, en el mismo lugar, define qué pueden hacer los clientes
+eliges un nivel para cada uno en **Permitir control por IA**, junto a su nombre en **Mis dispositivos** o en la tarjeta de IA
+de la página de detalles del dispositivo. El nivel define qué pueden hacer los clientes
 de IA: **Ver**, **Básico** o **Completo** ([qué permite cada nivel](devices.md#access)). Cada llamada se comprueba con él,
 también en las sesiones que ya están abiertas. Hasta ocho dispositivos de IA
 pueden usar un equipo a la vez, junto a una persona. El navegador y el host muestran quién está conectado.
 En el panel del host, **Desconectar** finaliza una sesión de IA y **Detener el control por IA** las finaliza todas.
-Para volver a habilitar el control, activa de nuevo **Permitir control por IA** en el mismo lugar.
+Para volver a habilitar el control, vuelve a elegir un nivel en el mismo lugar.
 Cada equipo guarda su propio registro de la actividad de IA, con las llamadas a los teléfonos y simuladores que
 ofrece. Consúltalo en la página de detalles del dispositivo o
 con la herramienta `audit_read`.
 
-Los derechos de administrador son una opción independiente: **Permitir derechos de administrador**. En Windows,
-requiere que el usuario con la sesión iniciada sea administrador. En un Mac, cada uso debe confirmarse en el propio
+En un equipo, **Completo** incluye derechos de administrador y pide confirmación al elegirlo. Un equipo que ya estaba en
+**Completo** sin ellos los obtiene al elegir **Completo** de nuevo. En Windows,
+el usuario con la sesión iniciada debe ser administrador. En un Mac, cada uso debe confirmarse en el propio
 Mac. Los hosts Linux ejecutan los comandos y las operaciones de archivos como el usuario del host y rechazan la elevación de privilegios.
 En Linux, `run` y `proc_start` con un comando usan `$SHELL -lc`. Un `proc_start` interactivo
 usa `$SHELL -l`. El shell predeterminado es `/bin/sh` cuando `SHELL` no está definido. Para los comandos, Deskway
@@ -73,8 +74,7 @@ restablece PATH, como el de Debian, los descarta.
    aprobación. Después agrega `deskway mcp` como servidor MCP.
 4. Cuando aparezca la solicitud en el navegador, pega o escribe el código en **Código que muestra el cliente
    de IA** para habilitar **Aprobar**.
-5. En **Mis dispositivos**, dentro de **Permisos**, activa **Permitir control por IA** en cada dispositivo que pueda usar la IA
-   y elige su **Nivel de IA**.
+5. En **Mis dispositivos**, elige un nivel junto al nombre de cada dispositivo que pueda usar la IA.
 
 El cliente conectado aparece en **Mis dispositivos** como **Cliente de IA local**. Para configurarlo manualmente, elige
 **Instalación local** y abre **Conectar manualmente, sin el prompt**. Ahí encontrarás la descarga para cada
@@ -417,8 +417,8 @@ disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 | `invalid_client` que menciona el documento de metadatos de cliente | La aplicación se identifica con un documento de metadatos de cliente (CIMD). Deskway no pudo obtenerlo, o no incluye ninguna dirección de devolución de llamada que Deskway acepte: `https`, `http://127.0.0.1` o `http://[::1]`. Las direcciones de devolución de llamada en `localhost` no se admiten. Si la aplicación ofrece el registro dinámico de clientes (DCR), úsalo en su lugar. |
 | `invalid_request` con un `resource` repetido | Revisa `error_description`. La solicitud de autorización debe enviar `resource` una sola vez, con la dirección MCP exacta que termina en `/mcp`. Quita la configuración de recurso duplicada si la aplicación la agregó automáticamente. |
 | El SHA-256 no coincide | No ejecutes el archivo. Vuelve a descargarlo del servidor; si sigue sin coincidir, avisa al administrador del servidor |
-| `devices` muestra un dispositivo, pero las llamadas se rechazan con `ai_off` | Activa **Permitir control por IA** para el dispositivo en **Mis dispositivos**, dentro de **Permisos**. Si alguien detuvo el control por IA en el equipo, vuelve a activarlo allí |
-| `not_allowed` | La herramienta necesita un **Nivel de IA** más alto que el del dispositivo. Elígelo en el mismo lugar. |
+| `devices` muestra un dispositivo, pero las llamadas se rechazan con `ai_off` | Elige un nivel junto al nombre del dispositivo en **Mis dispositivos**. Si alguien detuvo el control por IA en el equipo, vuelve a elegirlo allí |
+| `not_allowed` | La herramienta necesita un nivel más alto que el del dispositivo. Elígelo en el mismo lugar. |
 | `offline` | No se puede acceder al dispositivo o a su equipo. Si hay una entrada vinculada del mismo teléfono, el error indica cuál es. |
 | `full` | El equipo tiene ocho sesiones de IA. Espera a que termine una o pide a alguien que esté frente al equipo que desconecte una. |
 | Se informa que una herramienta no es compatible | Ese dispositivo no ofrece la herramienta. Llama a `devices` para ver qué herramientas le faltan. |

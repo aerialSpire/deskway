@@ -1,8 +1,7 @@
-// A device's access settings: in My devices, and with what AI does there on the device's own page (aiCard). Browser
-// access, AI control at one of three levels, and for a computer administrator rights, all in one signed switch
-// (core/ai-grants.js, setSwitch); each change signs it once.
+// A device's access settings: AI control, one choice among four, beside its name in My devices, and with browser access
+// and what AI does there on the device's own page (aiCard). All of it is one signed switch (core/ai-grants.js,
+// setSwitch); each change signs it once.
 import { h, svg } from '../core/dom.js';
-import { computerRows } from '../ui/computer-row.js';
 import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
 import { signedOut } from '../core/net.js';
@@ -16,25 +15,12 @@ import { dropdown } from '../ui/menu.js';
 import { addAiClientRow } from './ai-client.js';
 import { isComputer, isProxied } from '../models/device-kind.js';
 
-// The three presets (docs/architecture.md, AI control): what AI clients may do there, narrowest first.
-const LEVELS = ['view', 'basic', 'full'];
-const DEFAULT_LEVEL = 'basic';
+// What AI clients may do there (docs/architecture.md, AI control), narrowest first.
+const LEVELS = ['off', 'view', 'basic', 'full'];
 
-// The level to turn AI on at, chosen while it is off: this page's, until AI is on and the device says its own.
-const chosen = new Map();
-
-// Stopped at the computer: said beside its name, so the card keeps its size.
-const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
+// Stopped at the computer: said beside its name or state, so the row keeps its size.
+export const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
 const permissions = (d) => aiSupported(d) ? accessSettings(d) : note(t('devices.aiOld'));
-
-export function aiControls(parent) {
-  const render = computerRows(parent, d => [h('div', { class: 'list' }, permissions(d))],
-    { className: 'ai-control', level: 4, tag: stoppedTag });
-  return (devices, before, after) => render(devices.map(computer => ({
-    computer, fields: [computer.name, computer.form, aiSupported(computer), computer.ai?.state, computer.ai?.level,
-      computer.ai?.browser, computer.ai?.admin],
-  })), before, after);
-}
 
 // AI on a device's page: who works there now, the access settings, the way to connect a client, and the record of what
 // AI did there (tools/ai/record.js, kept by the page).
@@ -57,52 +43,47 @@ const note = (text) => h('div', { class: 'setting-row dense' }, h('p', { class: 
 
 // The switch as the device holds it; without one yet, a device running Deskway lets browsers in and a proxied one nobody.
 function accessOf(d) {
-  const ai = d.ai;
-  const allow = ai?.state === 'on';
-  return { allow, level: (allow && ai.level) || chosen.get(d.id) || DEFAULT_LEVEL, browser: ai ? !!ai.browser : !isProxied(d),
-    admin: isComputer(d) && allow && !!ai.admin };
+  const { ai } = d, allow = ai?.state === 'on';
+  return { allow, level: allow ? ai.level : undefined, browser: ai ? !!ai.browser : !isProxied(d), admin: isComputer(d) && allow && !!ai.admin };
 }
 
-// Every row stays whatever the state, so the card keeps its size: the level can be chosen before AI is on, and
-// administrator rights are pressable only while AI is allowed. Turning AI on asks first; turning a right off never does.
+async function sign(d, change) {
+  try {
+    await setSwitch(d, { ...accessOf(d), ...change });
+  } catch (e) {
+    if (!signedOut(e)) gotIt(t('devices.notChanged'), t(e instanceof AiSignInRequired ? 'session.signInAgain' : 'common.tryAgain'));
+  }
+}
+
 function accessSettings(d) {
-  const now = accessOf(d);
-  const sign = async (change) => {
-    try {
-      await setSwitch(d, { ...now, ...change });
-    } catch (e) {
-      if (!signedOut(e)) {
-        gotIt(t('devices.notChanged'), t(e instanceof AiSignInRequired ? 'session.signInAgain' : 'common.tryAgain'));
-      }
-    }
-  };
-  const ask = (title, text, run) => dialog(title, text, [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run }]);
-  const toggle = (label, sub, checked, data, press, disabled = false) => {
-    const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(checked), 'aria-label': `${label}: ${d.name}`, disabled, ...data }, h('span'));
-    button.addEventListener('click', press);
-    return settingRow(label, sub, button);
-  };
-  const browser = toggle(t('access.browser'), null, now.browser, { 'data-access-browser': d.id }, () => sign({ browser: !now.browser }));
-  const ai = toggle(t('devices.allowAI'), null, now.allow, { 'data-ai': d.id }, () => now.allow ? sign({ allow: false })
-    : ask(t('devices.aiOnTitle', { name: d.name }), t('access.aiOnText'), () => sign({ allow: true })));
-  const level = settingRow(t('access.level'), t(isComputer(d) ? 'access.levelSubComputer' : 'access.levelSub'), levelPicker(d, now, sign));
-  const rights = isComputer(d) && toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), now.admin, { 'data-ai-admin': d.id },
-    () => now.admin ? sign({ admin: false }) : ask(t('devices.adminOnTitle', { name: d.name }), t('devices.adminOnText'), () => sign({ admin: true })),
-    !now.allow);
-  return [browser, ai, level, rights].filter(Boolean);
+  const { browser } = accessOf(d);
+  const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(browser),
+    'aria-label': `${t('access.browser')}: ${d.name}`, 'data-access-browser': d.id, onclick: () => sign(d, { browser: !browser }) }, h('span'));
+  return [settingRow(t('access.browser'), null, button), settingRow(t('devices.allowAI'), null, aiPicker(d))];
 }
 
-// The level as a choice among three (docs/design.md, Input: a menu of radio items). While AI is on a choice signs the
-// switch, and shows once the device has it; while it is off it is the level AI will be turned on at.
-function levelPicker(d, now, sign) {
-  const label = h('span', {}, t(`access.level.${now.level}`));
-  const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id,
-    'aria-label': `${t('access.level')}: ${d.name}` }, label, svg(ICONS.chevron));
-  return dropdown(`ai-level:${d.id}`, button, (item) => LEVELS.map((level) => item(t(`access.level.${level}`), () => {
-    if (level === now.level) return;
-    if (now.allow) return void sign({ level });
-    chosen.set(d.id, level);
-    now.level = level;
-    label.textContent = t(`access.level.${level}`);
-  }, { checked: level === now.level }))).el;
+// Administrator rights belong to Full, though the switch carries them apart: phones and Linux have none to give.
+const adminOffered = (d) => isComputer(d) && d.os !== 'linux';
+const levelText = (d, level) => level === 'full' && adminOffered(d) ? 'access.level.fullSubAdmin'
+  : level === 'basic' && isComputer(d) ? 'access.level.basicSubComputer' : `access.level.${level}Sub`;
+
+// AI control as one choice (docs/design.md, Input: a menu of radio items), each with what it allows. Letting AI do more
+// asks first, less never does; the choice shows once the device has it. `named`: the button says that it is about AI,
+// where no label stands beside it.
+export function aiPicker(d, { named = false } = {}) {
+  if (!aiSupported(d)) return null;
+  const { allow, level, admin } = accessOf(d), now = allow ? level : 'off';
+  const text = t(`access.level.${now}`);
+  const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id, 'aria-label': `${t('devices.allowAI')}: ${d.name}, ${text}` },
+    h('span', {}, named ? t('access.aiIs', { level: text }) : text), svg(ICONS.chevron));
+  const choose = (next) => {
+    const change = { allow: next !== 'off', level: next, admin: next === 'full' && adminOffered(d) };
+    // Full chosen again gives the administrator rights it was turned on without.
+    if (next === now && change.admin === admin) return;
+    if (LEVELS.indexOf(next) < LEVELS.indexOf(now)) return void sign(d, change);
+    dialog(t('devices.aiOnTitle', { name: d.name }), t(change.admin ? 'devices.adminOnText' : 'access.aiOnText'),
+      [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run: () => sign(d, change) }]);
+  };
+  return dropdown(`ai-level:${d.id}`, button, (item) => LEVELS.map((next) => item(
+    t(`access.level.${next}`), () => choose(next), { key: next, sub: next === 'off' ? null : t(levelText(d, next)), checked: next === now, attrs: { 'data-level': next } }))).el;
 }
