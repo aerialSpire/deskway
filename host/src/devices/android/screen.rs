@@ -25,7 +25,7 @@ use super::clipboard::Shared;
 use super::input::{delete, select_all, typed, Input, Sent};
 use super::ScrcpyServer;
 use crate::display::DisplayInfo;
-use crate::platform::{obeyed, take, Bytes, Call, Constraints, Forward, Hand, PlatformEvent};
+use crate::platform::{obeyed, take, AiHand, Bytes, Call, Constraints, Forward, Hand, PlatformEvent};
 use crate::video::{jpeg, Still, SNAPSHOT_QUALITY};
 
 /// A capture session no viewer and no input used for this long stops.
@@ -127,7 +127,7 @@ struct Worker {
     work: Sender<Work>,
 
     owner: Option<String>,
-    ai: Vec<String>,
+    ai: AiHand,
     /// The viewer's session and capture generation while it watches: its events carry them.
     watching: Option<(String, u32)>,
     /// What the viewer was told last: the encoded size and ceiling, and whether there is a picture.
@@ -158,7 +158,7 @@ impl Worker {
         Worker {
             capture: Capture::new((display.w.max(1) as u32, display.h.max(1) as u32)),
             device, scrcpy, display, events, work,
-            owner: None, ai: Vec::new(), watching: None, told_size: None, told_available: true,
+            owner: None, ai: AiHand::default(), watching: None, told_size: None, told_available: true,
             session: None, starting: None, sessions: 0, last_used: Instant::now(),
             person: Input::new(Hand::Person), ai_hand: Input::new(Hand::Ai),
             queue: VecDeque::new(), pause: None, failed: Vec::new(), settling: Vec::new(),
@@ -197,8 +197,13 @@ impl Worker {
         let now = Instant::now();
         match work {
             Work::Call(call) => {
-                if let Some(hand) = obeyed(self.owner.as_deref(), &self.ai, &call) {
-                    self.call(call, hand, now);
+                match (obeyed(self.owner.as_deref(), &mut self.ai, &call), call) {
+                    (Some(hand), call) => self.call(call, hand, now),
+                    // The session ended or was paused part-way.
+                    (None, Call::InputDone { id, .. }) => {
+                        let _ = self.events.send(PlatformEvent::InputFailed { id });
+                    }
+                    (None, _) => {}
                 }
             }
             Work::Replace(text, told) => self.enqueue(Hand::Ai, Item::Replace(text, told), now),
@@ -413,12 +418,11 @@ impl Worker {
                 }
             }
             Call::AiSessions { sessions } => {
-                // Nothing an ended session asked for is still carried out or held.
-                if self.ai.iter().any(|id| !sessions.contains(id)) {
+                // Nothing it asked for is still carried out or held.
+                if self.ai.allow(sessions).is_some() {
                     self.forget(Hand::Ai);
                     self.release(Hand::Ai, now);
                 }
-                self.ai = sessions;
             }
             Call::VideoStart { session, generation, view, bitrate, behind, .. } if self.owner.as_deref() == Some(session.as_str()) => {
                 self.watch(session, generation, view, bitrate, behind, now);

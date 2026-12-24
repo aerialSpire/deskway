@@ -8,7 +8,7 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use super::{obeyed, take, Call, Forward, Hand, Platform, PlatformEvent};
+use super::{obeyed, take, AiHand, Call, Forward, Hand, Platform, PlatformEvent};
 use crate::clipboard::{self, Data, Native};
 use crate::{input, transfer, video};
 
@@ -36,9 +36,7 @@ struct State {
     /// The session that holds the desk, including while its capture is paused.
     owner: Option<String>,
     capture_generation: Option<u32>,
-    ai: Vec<String>,
-    /// The session whose input would need releasing if it left during an action.
-    ai_input: Option<String>,
+    ai: AiHand,
     /// Lock the computer when a session ends without its controlling side (`Drop`).
     auto_lock: bool,
 }
@@ -138,18 +136,15 @@ impl Forward for Local {
     /// Carries out a call. The state stays locked throughout, so a session that takes the
     /// computer is in place before anything after it is weighed.
     fn forward(&self, call: Call) {
-        let mut s = self.state.lock().unwrap();
-        let Some(hand) = obeyed(s.owner.as_deref(), &s.ai, &call) else {
+        let mut state = self.state.lock().unwrap();
+        let s = &mut *state;
+        let Some(hand) = obeyed(s.owner.as_deref(), &mut s.ai, &call) else {
             if let Call::InputDone { id, .. } = call {
-                // An ended session can still wait for the release already in the input queue.
-                let _ = self.input.send((Hand::Ai, input::Command::Done(id)));
+                // The session ended or was paused part-way.
+                let _ = self.events.send(PlatformEvent::InputFailed { id });
             }
             return;
         };
-        if hand == Hand::Ai {
-            s.ai_input = if matches!(call, Call::ReleaseAll { .. } | Call::InputDone { .. }) { None }
-                else { call.held_by().map(str::to_owned) };
-        }
         #[cfg(target_os = "linux")]
         self.desktop.follow(&call, s.owner.as_deref());
         let input = |c: input::Command| {
@@ -213,11 +208,9 @@ impl Forward for Local {
                 let _ = self.video.send(video::Command::Thumbs(on));
             }
             Call::AiSessions { sessions } => {
-                if s.ai_input.as_ref().is_some_and(|id| !sessions.contains(id)) {
-                    s.ai_input = None;
+                if s.ai.allow(sessions).is_some() {
                     let _ = self.input.send((Hand::Ai, input::Command::ReleaseAll));
                 }
-                s.ai = sessions;
             }
             Call::Snapshot { id, display, max } => {
                 let _ = self.video.send(video::Command::Snapshot { id, display, max: max as usize });
@@ -293,28 +286,34 @@ mod tests {
         assert_eq!(owner.as_deref(), Some("new"));
     }
 
+    fn ai_hand(sessions: &[&str]) -> AiHand {
+        let mut ai = AiHand::default();
+        ai.allow(sessions.iter().map(|id| id.to_string()).collect());
+        ai
+    }
+
     #[test]
     fn acts_of_a_session_not_holding_the_computer_are_ignored() {
         let act = |session: &str| [Call::ReleaseAll { session: session.into() }, Call::NetworkBehind { session: session.into(), behind: true }, Call::Key { session: session.into(), code: "KeyA".into(), down: true }, Call::VideoStop { session: session.into() }];
         // A replaced session's late acts (its network backed up) never reach its successor.
         for c in act("old") {
-            assert_eq!(obeyed(Some("new"), &["ai".into()], &c), None, "{c:?}");
-            assert_eq!(obeyed(None, &[], &c), None, "nobody holds it: {c:?}");
+            assert_eq!(obeyed(Some("new"), &mut ai_hand(&["ai"]), &c), None, "{c:?}");
+            assert_eq!(obeyed(None, &mut ai_hand(&[]), &c), None, "nobody holds it: {c:?}");
         }
         for c in act("new") {
-            assert_eq!(obeyed(Some("new"), &["ai".into()], &c), Some(Hand::Person), "{c:?}");
+            assert_eq!(obeyed(Some("new"), &mut ai_hand(&["ai"]), &c), Some(Hand::Person), "{c:?}");
         }
         // What concerns the whole computer is not a session's.
-        assert!(obeyed(Some("new"), &[], &Call::VideoStart { session: "next".into(), generation: 1, view: Default::default(), display: None, bitrate: 1, behind: false }).is_some());
-        assert!(obeyed(Some("new"), &[], &Call::AutoLock { on: true }).is_some());
-        assert!(obeyed(None, &[], &Call::Thumbnails { on: true }).is_some());
+        assert!(obeyed(Some("new"), &mut ai_hand(&[]), &Call::VideoStart { session: "next".into(), generation: 1, view: Default::default(), display: None, bitrate: 1, behind: false }).is_some());
+        assert!(obeyed(Some("new"), &mut ai_hand(&[]), &Call::AutoLock { on: true }).is_some());
+        assert!(obeyed(None, &mut ai_hand(&[]), &Call::Thumbnails { on: true }).is_some());
     }
 
     /// The AI client's session beside the person's: its input is carried out as the AI client's
     /// hand, nothing else of it (it never stops the person's picture or touches the clipboard).
     #[test]
     fn the_ai_clients_session_makes_input_and_nothing_else() {
-        let ai = |c: Call| obeyed(Some("person"), &["ai".into(), "other".into()], &c);
+        let ai = |c: Call| obeyed(Some("person"), &mut ai_hand(&["ai", "other"]), &c);
         for c in [
             Call::Key { session: "ai".into(), code: "KeyA".into(), down: true },
             Call::MouseMove { session: "ai".into(), x: 0.5, y: 0.5, seq: 0 },
@@ -327,6 +326,21 @@ mod tests {
         for c in [Call::VideoStop { session: "ai".into() }, Call::Keyframe { session: "ai".into() }, Call::ClipboardShare { session: "ai".into(), on: true }, Call::Audio { session: "ai".into(), on: true }, Call::SyncKeys { session: "ai".into(), locks: wire::types::Locks { caps: false, num: false, scroll: false }, mods: crate::input::no_mods() }] {
             assert_eq!(ai(c.clone()), None, "{c:?}");
         }
-        assert_eq!(obeyed(Some("person"), &["other".into()], &Call::Key { session: "ai".into(), code: "KeyA".into(), down: true }), None, "an AI client that left");
+        assert_eq!(obeyed(Some("person"), &mut ai_hand(&["other"]), &Call::Key { session: "ai".into(), code: "KeyA".into(), down: true }), None, "an AI client that left");
+    }
+
+    /// AI sessions share one hand: only the one that used it last takes what it does along.
+    #[test]
+    fn the_ai_hand_lets_go_only_for_the_session_that_used_it() {
+        let mut ai = ai_hand(&["a1", "a2"]);
+        let mut left = |acts: &str, stay: &[&str]| {
+            ai.allow(vec!["a1".into(), "a2".into()]);
+            assert_eq!(obeyed(None, &mut ai, &Call::Key { session: acts.into(), code: "KeyA".into(), down: true }), Some(Hand::Ai));
+            ai.allow(stay.iter().map(|id| id.to_string()).collect())
+        };
+        assert_eq!(left("a2", &["a2"]), None);
+        assert_eq!(left("a2", &["a1"]), Some("a2".into()));
+        assert_eq!(left("a1", &[]), Some("a1".into()));
+        assert_eq!(ai.allow(Vec::new()), None, "once");
     }
 }

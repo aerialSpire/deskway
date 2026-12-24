@@ -309,14 +309,35 @@ pub(crate) fn take(owner: &mut Option<String>, session: String) -> bool {
     replaced
 }
 
+/// The AI sessions whose input a platform carries out now, and which of them the hand they share
+/// works for: MCP lets one act at a time.
+#[derive(Default)]
+pub(crate) struct AiHand {
+    sessions: Vec<String>,
+    /// The session whose input came last: what the hand holds, and still has to do, is its.
+    acting: Option<String>,
+}
+
+impl AiHand {
+    /// From now on only `sessions` may act. Answers the one whose input ends by that, if any: the
+    /// platform lets go of what the hand holds and drops what it still has to do.
+    pub fn allow(&mut self, sessions: Vec<String>) -> Option<String> {
+        self.sessions = sessions;
+        self.acting.take_if(|id| !self.sessions.contains(id))
+    }
+}
+
 /// Whose `call` it is (for every platform in this process: `Local`, proxied devices), when it is carried out: a session's act only from the session holding the
 /// computer, or input from the AI client's; what concerns the whole computer always (as the
 /// person's, which has no effect for calls that are no one's).
-pub(crate) fn obeyed(owner: Option<&str>, ai: &[String], call: &Call) -> Option<Hand> {
+pub(crate) fn obeyed(owner: Option<&str>, ai: &mut AiHand, call: &Call) -> Option<Hand> {
     match call.held_by() {
         None => Some(Hand::Person),
         Some(s) if owner == Some(s) => Some(Hand::Person),
-        Some(s) if call.is_input() && ai.iter().any(|id| id == s) => Some(Hand::Ai),
+        Some(s) if call.is_input() && ai.sessions.iter().any(|id| id == s) => {
+            ai.acting = Some(s.to_owned());
+            Some(Hand::Ai)
+        }
         Some(_) => None,
     }
 }

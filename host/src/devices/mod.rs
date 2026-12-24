@@ -36,13 +36,16 @@ pub(crate) trait Provider: Send + Sync {
     fn thumbnail(&self, id: &str) -> Option<Vec<u8>>;
 }
 
+/// The AI sessions that may act on the device with this id now.
+pub type MayAct = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
+
 /// The proxied devices of this host.
 pub struct Devices {
     providers: Vec<Arc<dyn Provider>>,
     #[cfg(not(target_os = "android"))]
     ios: Arc<ios::Ios>,
-    /// The host's admitted AI sessions: their input is carried out on a device too.
-    ai: Mutex<Vec<String>>,
+    /// The host's AI sessions that may act on a device now: their input is carried out there too.
+    ai: Mutex<MayAct>,
     /// The devices whose preview is being taken: a slow one is not asked again meanwhile.
     previewing: Mutex<HashSet<String>>,
 }
@@ -59,7 +62,7 @@ impl Devices {
             providers: vec![android, #[cfg(not(target_os = "android"))] ios.clone()],
             #[cfg(not(target_os = "android"))]
             ios,
-            ai: Mutex::default(),
+            ai: Mutex::new(Arc::new(|_| Vec::new())),
             previewing: Mutex::default(),
         })
     }
@@ -75,7 +78,9 @@ impl Devices {
     pub fn open(&self, id: &str) -> Option<Arc<Proxied>> {
         let (device, new) = self.providers.iter().find_map(|p| p.open(id))?;
         if new {
-            device.platform.ai_sessions(self.ai.lock().unwrap().clone());
+            // Held meanwhile: a change of who may act comes after.
+            let may_act = self.ai.lock().unwrap();
+            device.platform.ai_sessions(may_act(id));
         }
         Some(device)
     }
@@ -110,19 +115,13 @@ impl Devices {
         }
     }
 
-    /// The AI sessions the host admitted now, for every device in use and every one opened later.
-    pub fn ai_sessions(&self, sessions: Vec<String>) {
+    /// The AI sessions that may act now, for every device in use and every one opened later. What
+    /// one no longer among them still does on a device ends.
+    pub fn ai_sessions(&self, may_act: MayAct) {
+        let mut ai = self.ai.lock().unwrap();
+        *ai = may_act;
         for device in self.providers.iter().flat_map(|p| p.live()) {
-            device.platform.ai_sessions(sessions.clone());
-        }
-        *self.ai.lock().unwrap() = sessions;
-    }
-
-    /// Ends the input of an AI session still under way on the devices in use that `which` picks:
-    /// typing on an iPhone takes its time.
-    pub fn release_input(&self, session: &str, which: impl Fn(&str) -> bool) {
-        for device in self.providers.iter().flat_map(|p| p.live()).filter(|d| which(&d.id)) {
-            device.platform.release_all(session);
+            device.platform.ai_sessions(ai(&device.id));
         }
     }
 
@@ -264,7 +263,7 @@ pub(crate) mod testing {
 
     impl AiTools {
         pub fn on(devices: &Arc<Devices>, device: Arc<Proxied>) -> AiTools {
-            devices.ai_sessions(vec!["ai-test".into()]);
+            devices.ai_sessions(Arc::new(|_| vec!["ai-test".into()]));
             let host = Session { devices: Some(devices.clone()), ..Session::testing("ai-test") };
             let full = wire::types::Level::Full;
             let access = Access { host: "host".into(), levels: [("host".to_string(), full), (device.id.clone(), full)].into(), ..Default::default() };
@@ -296,7 +295,7 @@ pub(crate) mod testing {
                 providers: vec![port],
                 #[cfg(not(target_os = "android"))]
                 ios: ios::Ios::testing(),
-                ai: Mutex::default(),
+                ai: Mutex::new(Arc::new(|_| Vec::new())),
                 previewing: Mutex::default(),
             })
         }

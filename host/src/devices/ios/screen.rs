@@ -15,7 +15,7 @@ use super::input::{placed, scrolling, Action, Input};
 use super::link::{Connection, Failure, Link};
 use super::pictures::Video;
 use super::queue::{Queue, Work};
-use crate::platform::{obeyed, take, Bytes, Call, Forward, Hand, PlatformEvent};
+use crate::platform::{obeyed, take, AiHand, Bytes, Call, Forward, Hand, PlatformEvent};
 use crate::video::{self, jpeg, SNAPSHOT_QUALITY};
 
 /// How long input waits for a WebDriverAgent that is starting. Later than that it would surprise
@@ -31,7 +31,7 @@ const TYPED_AT_ONCE: usize = 2 * TYPING_RATE as usize;
 #[derive(Default)]
 struct State {
     owner: Option<String>,
-    ai: Vec<String>,
+    ai: AiHand,
     person: Input,
     /// The AI sessions act one at a time (the MCP layer sees to it).
     agent: Input,
@@ -129,8 +129,15 @@ fn perform(link: &Link, action: &Action, queue: &Queue) -> wda::Result<()> {
 
 impl Forward for Screen {
     fn forward(&self, call: Call) {
-        let mut state = self.state.lock().unwrap();
-        let Some(hand) = obeyed(state.owner.as_deref(), &state.ai, &call) else { return };
+        let mut locked = self.state.lock().unwrap();
+        let state = &mut *locked;
+        let Some(hand) = obeyed(state.owner.as_deref(), &mut state.ai, &call) else {
+            if let Call::InputDone { id, .. } = call {
+                // The session ended or was paused part-way.
+                let _ = self.events.send(PlatformEvent::InputFailed { id });
+            }
+            return;
+        };
         let by = call.held_by().map(str::to_string).unwrap_or_default();
         let now = Instant::now();
         let input = match hand {
@@ -170,13 +177,10 @@ impl Forward for Screen {
                 None
             }
             Call::AiSessions { sessions } => {
-                for gone in state.ai.iter().filter(|s| !sessions.contains(s)) {
-                    self.queue.clear(gone);
-                }
-                if sessions.is_empty() {
+                if let Some(gone) = state.ai.allow(sessions) {
+                    self.queue.clear(&gone);
                     state.agent.release_all();
                 }
-                state.ai = sessions;
                 None
             }
             Call::VideoStart { session, generation, view, bitrate, behind, .. } if state.owner.as_deref() == Some(session.as_str()) => {

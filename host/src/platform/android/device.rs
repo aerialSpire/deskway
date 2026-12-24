@@ -17,7 +17,7 @@ use super::bridge::{AppMessage, Failure, Finger, HostMessage};
 use crate::devices::android::input::{meta_state, modifier, shortcut_key};
 use crate::display::DisplayInfo;
 use crate::input::keys;
-use crate::platform::{obeyed, take, Bytes, Call, Constraints, Desk, Forward, Hand, PlatformEvent};
+use crate::platform::{obeyed, take, AiHand, Bytes, Call, Constraints, Desk, Forward, Hand, PlatformEvent};
 use crate::video::annexb;
 use crate::video::size::{self, Level};
 
@@ -53,7 +53,7 @@ struct State {
     screen: (u32, u32),
     locked: Option<bool>,
     owner: Option<String>,
-    ai: Vec<String>,
+    ai: AiHand,
     /// The session and generation frames go to, while video runs.
     capture: Option<(String, u32)>,
     view: Constraints,
@@ -234,11 +234,12 @@ fn take_id(ids: &mut Vec<String>, id: &str) -> bool {
 
 impl Forward for Device {
     fn forward(&self, call: Call) {
-        let mut s = self.state.lock().unwrap();
-        let Some(hand) = obeyed(s.owner.as_deref(), &s.ai, &call) else {
+        let mut state = self.state.lock().unwrap();
+        let s = &mut *state;
+        let Some(hand) = obeyed(s.owner.as_deref(), &mut s.ai, &call) else {
             if let Call::InputDone { id, .. } = call {
-                // An ended AI session can still wait for what it sent before.
-                self.send(HostMessage::Done { ai: true, id });
+                // The session ended or was paused part-way.
+                let _ = self.events.send(PlatformEvent::InputFailed { id });
             }
             return;
         };
@@ -246,8 +247,8 @@ impl Forward for Device {
         match call {
             Call::DeskClaim { session } => {
                 if take(&mut s.owner, session) {
-                    self.release(&mut s, Hand::Person);
-                    self.stop_video(&mut s);
+                    self.release(s, Hand::Person);
+                    self.stop_video(s);
                 }
             }
             Call::VideoStart { session, generation, view, bitrate, behind, .. } => {
@@ -257,14 +258,14 @@ impl Forward for Device {
                     s.bitrate = bitrate;
                     s.behind = behind;
                     s.awaiting_key = true;
-                    self.send(self.encoding(&s));
+                    self.send(self.encoding(s));
                 }
             }
-            Call::VideoPause { .. } => self.stop_video(&mut s),
+            Call::VideoPause { .. } => self.stop_video(s),
             Call::VideoStop { .. } => {
                 s.owner = None;
-                self.release(&mut s, Hand::Person);
-                self.stop_video(&mut s);
+                self.release(s, Hand::Person);
+                self.stop_video(s);
             }
             Call::Keyframe { .. } => {
                 s.awaiting_key = true;
@@ -282,7 +283,7 @@ impl Forward for Device {
                 s.view = Constraints { w, h, max_w, max_h, fps, level };
                 if s.capture.is_some() {
                     s.awaiting_key = true;
-                    self.send(self.encoding(&s));
+                    self.send(self.encoding(s));
                 }
             }
             Call::Thumbnails { on } => {
@@ -298,23 +299,22 @@ impl Forward for Device {
                 self.send(HostMessage::Snapshot { id, max });
             }
             Call::AiSessions { sessions } => {
-                if s.ai.iter().any(|id| !sessions.contains(id)) {
-                    self.release(&mut s, Hand::Ai);
+                if s.ai.allow(sessions).is_some() {
+                    self.release(s, Hand::Ai);
                 }
-                s.ai = sessions;
             }
 
             Call::MouseMove { x, y, .. } => {
                 let held = s.held(hand);
                 (held.x, held.y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
                 if held.down {
-                    self.send_fingers(&s, hand);
+                    self.send_fingers(s, hand);
                 }
             }
             Call::MouseButton { button, down, .. } => match button {
                 0 => {
                     if std::mem::replace(&mut s.held(hand).down, down) != down {
-                        self.send_fingers(&s, hand);
+                        self.send_fingers(s, hand);
                     }
                 }
                 1 if down => self.send(HostMessage::Key { ai, code: KEYCODE_HOME, meta: 0 }),
@@ -323,7 +323,7 @@ impl Forward for Device {
             },
             Call::Touch { points, .. } => {
                 s.held(hand).fingers = points;
-                self.send_fingers(&s, hand);
+                self.send_fingers(s, hand);
             }
             Call::Wheel { dx, dy, .. } => {
                 let held = s.held(hand);
@@ -352,7 +352,7 @@ impl Forward for Device {
                 }
             }
             Call::Text { text, .. } => self.send(HostMessage::Text { ai, text }),
-            Call::ReleaseAll { .. } => self.release(&mut s, hand),
+            Call::ReleaseAll { .. } => self.release(s, hand),
             Call::InputDone { id, .. } => self.send(HostMessage::Done { ai, id }),
             Call::Language { code } => crate::i18n::set(code.as_deref()),
             Call::ClipboardRead { gen, id, .. } => {

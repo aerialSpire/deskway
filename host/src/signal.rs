@@ -629,8 +629,8 @@ impl Host {
         }
     }
 
-    /// Changes what AI clients may do, and tells their sessions. On a proxied device, commands
-    /// still running end with its full level, and input still under way with the right to act.
+    /// Changes what AI clients may do, and tells their sessions. Input still under way ends with
+    /// the right to act, and commands still running on a proxied device with its full level.
     fn change_ai_access(&self, change: impl FnOnce(&mut Access)) {
         let old = gate::read(&self.access).clone();
         let mut new = old.clone();
@@ -643,13 +643,8 @@ impl Host {
         let full = |access: &Access, device: &str| access.levels.get(device) == Some(&types::Level::Full);
         if let Some(devices) = &self.devices {
             devices.stop_programs(|device| full(&old, device) && !full(&new, device));
-            for entry in self.sessions.ai.entries() {
-                let acts = |access: &Access, device: &str| {
-                    !access.paused.contains(&entry.controller) && access.levels.get(device).is_some_and(|level| level.allows(types::Level::Basic))
-                };
-                devices.release_input(&entry.id, |device| acts(&old, device) && !acts(&new, device));
-            }
         }
+        self.publish_ai_sessions(None);
     }
 
     /// The AI sessions, those of a client a person paused marked.
@@ -1168,7 +1163,7 @@ impl Host {
                 let updates = self.updates_tx.clone();
                 let marks: crate::tools::Marks = Arc::new(move |device: &str, mark| { let _ = updates.send(SessionUpdate::AiMark(device.into(), mark)); });
                 let platform = self.desktop.as_ref().map(|d| d.platform.clone());
-                self.publish_ai_sessions(self.sessions.ai.entries().map(|e| e.id.clone()).chain(std::iter::once(session.clone())).collect());
+                self.publish_ai_sessions(Some((session.clone(), verified.controller.clone())));
                 let ctx = crate::tools::Session {
                     facts: self.facts.clone(), client, session: session.clone(),
                     platform,
@@ -1406,17 +1401,25 @@ impl Host {
 
     fn release_ai(&mut self, id: &str) -> bool {
         if !self.sessions.ai.ended(id) { return false; }
-        self.publish_ai_sessions(self.sessions.ai.entries().map(|entry| entry.id.clone()).collect());
+        self.publish_ai_sessions(None);
         true
     }
 
-    /// Whose input the host's own desktop and its proxied devices carry out besides the holder's.
-    fn publish_ai_sessions(&self, sessions: Vec<String>) {
+    /// Whose input the host's own desktop and its proxied devices carry out besides the holder's:
+    /// of the AI sessions here, and the one `joining` (its id and client), those that may act there.
+    fn publish_ai_sessions(&self, joining: Option<(String, String)>) {
+        let access = self.access.clone();
+        let sessions: Vec<_> = self.sessions.ai.entries().map(|entry| (entry.id.clone(), entry.controller.clone())).chain(joining).collect();
+        let may_act = move |device: &str| {
+            let access = gate::read(&access);
+            sessions.iter().filter(|(_, client)| access.acts(client, device)).map(|(id, _)| id.clone()).collect::<Vec<_>>()
+        };
         if let Some(desktop) = &self.desktop {
-            desktop.platform.ai_sessions(sessions.clone());
+            let own = gate::read(&self.access).host.clone();
+            desktop.platform.ai_sessions(may_act(&own));
         }
         if let Some(devices) = &self.devices {
-            devices.ai_sessions(sessions);
+            devices.ai_sessions(Arc::new(may_act));
         }
     }
 
@@ -3369,7 +3372,7 @@ mod tests {
         stops(3);
     }
 
-    /// What an AI client still types on a phone ends when it is paused or may only look.
+    /// An AI client acts on a phone, and what it does there goes on, only while it may.
     #[test]
     fn input_on_a_phone_ends_with_the_right_to_act() {
         use crate::devices::testing::{Port, ID};
@@ -3380,17 +3383,16 @@ mod tests {
         let phone = port.plug();
         let _claude = t.seated(Seat::Ai, "a1", CLAUDE);
         let _cursor = t.seated(Seat::Ai, "a2", CURSOR);
-        let released = || std::mem::take(&mut *phone.0.lock().unwrap()).into_iter()
-            .filter_map(|call| if let Call::ReleaseAll { session } = call { Some(session) } else { None }).collect::<Vec<_>>();
-        let level = |t: &Test, level| t.host.change_ai_access(|access| { access.levels.insert(ID.into(), level); });
-        level(&t, Full);
-        level(&t, Basic);
-        assert!(released().is_empty(), "it may still act");
-        t.host.change_ai_access(|access| { access.paused.insert(CLAUDE.into()); });
-        assert_eq!(released(), ["a1"], "the paused client's alone");
-        t.host.change_ai_access(|access| { access.paused.clear(); });
-        level(&t, View);
-        assert_eq!(released(), ["a1", "a2"]);
+        let after = |change: &dyn Fn(&mut Access)| {
+            t.host.change_ai_access(change);
+            let told = std::mem::take(&mut *phone.0.lock().unwrap()).into_iter().rev();
+            told.into_iter().find_map(|call| if let Call::AiSessions { sessions } = call { Some(sessions) } else { None }).expect("the phone is told")
+        };
+        for (level, may) in [(Full, &["a1", "a2"][..]), (Basic, &["a1", "a2"]), (View, &[]), (Basic, &["a1", "a2"])] {
+            assert_eq!(after(&|access| { access.levels.insert(ID.into(), level); }), may, "{level:?}");
+        }
+        assert_eq!(after(&|access| { access.paused.insert(CLAUDE.into()); }), ["a2"], "the paused client's alone");
+        assert_eq!(after(&|access| access.paused.clear()), ["a1", "a2"]);
     }
 
     /// The computer's own browser switch ends the sessions already open, terminals included.

@@ -42,6 +42,11 @@ impl Access {
     pub fn full(&self, client: &str) -> bool {
         self.levels.get(&self.host) == Some(&Level::Full) && !self.paused.contains(client)
     }
+
+    /// Whether `client`'s input is carried out on `device`.
+    pub fn acts(&self, client: &str, device: &str) -> bool {
+        !self.paused.contains(client) && self.levels.get(device).is_some_and(|level| level.allows(Level::Basic))
+    }
 }
 
 /// Why a call was not carried out: a code the AI client can act on, what happened, and what to
