@@ -176,7 +176,7 @@ export class Page {
   async until(expr, label, ms = 15000) {
     await waitFor(() => this.v(expr).catch(() => false), async () => {
       const body = await this.eval('document.body.innerText.slice(0, 300)');
-      const at = await this.v('JSON.stringify({ view: d?.view(), session: s?.info(), history: history.state })').catch((e) => e.message);
+      const at = await this.v('JSON.stringify({ view: d?.view(), session: s?.info(), history: history.state, dialogs: [...document.querySelectorAll("dialog[open]")].map((e) => e.innerText) })').catch((e) => e.message);
       return `${label}\nat: ${at}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`;
     }, ms);
   }
