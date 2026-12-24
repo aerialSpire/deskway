@@ -113,7 +113,7 @@ export class WorkspaceLink {
 
   readStatus() {
     return workspaceStatus({ device: this.device, running: this.running, connection: this.connection?.state,
-      end: this.endReason, access: this.channel?.access ?? (!supportsWorkspace(this.device) && this.channel?.caps ? {} : null),
+      end: this.endReason, ended: this.ended, access: this.channel?.access ?? (!supportsWorkspace(this.device) && this.channel?.caps ? {} : null),
       retrying: this.timer != null || (!this.endReason && this.attempt > 0 && !this.connection?.established), health: this.health, kept: !!this.kept });
   }
 
@@ -242,6 +242,7 @@ export class WorkspaceLink {
       this.clearDeskRequest();
       this.deskState = 'closed';
       this.endReason = result.reason;
+      this.ended = result;
       if (result.reason === 'ended' && !result.established && this.page.startsWith('=')) {
         this.page = `+${this.deps.pageHandle()}`;
         this.endReason = 'gone';

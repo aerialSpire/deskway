@@ -764,7 +764,7 @@
   "clip.pasteRemote": "Remote einfügen",
   "clip.paste": "Einfügen",
   "clip.notRead": "Zwischenablage nicht gelesen",
-  "clip.pasting": "Wird auf dem Remotecomputer eingefügt …",
+  "clip.pasting": "Wird remote eingefügt …",
   "clip.taking": "{name} wird abgerufen …",
   "clip.kind.text": "Text",
   "clip.kind.html": "Text",

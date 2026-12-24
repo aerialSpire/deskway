@@ -36,7 +36,7 @@ const ROWS = `(() => {
 
     const name = row.querySelector('.list-name .name');
 
-    const text = row.querySelector('.device-text');
+    const text = row.querySelector('.list-text');
 
     const line = parseFloat(getComputedStyle(name).lineHeight) || 24;
 
@@ -68,7 +68,7 @@ const OVERFLOW = `(() => {
 
   if (document.scrollingElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways');
 
-  for (const el of document.querySelectorAll('.lead, .setting-row, .list-sub, .ai-now, .ai-computers .list-row, .callout, .menu-item')) {
+  for (const el of document.querySelectorAll('.lead, .setting-row, .ai-now, .ai-computers .list-row, .callout, .menu-item')) {
 
     if (el.getClientRects().length && el.scrollWidth > el.clientWidth + 1) bad.push(el.className + ': ' + el.textContent);
 
@@ -399,6 +399,8 @@ export const area = {
 
     for (const lang of LANGS) {
 
+      await h.a.eval(`localStorage.setItem('deskway.layout', 'landscape')`);
+
       const L = await h.newPage(lang);
 
       await L.until(`!!document.querySelector('.card')`, `${lang}: computer list`);
@@ -501,7 +503,7 @@ export const area = {
 
       await L.v(`d.show('devices')`);
 
-      await L.until(`document.querySelectorAll('.list').length === 2`, `${lang}: my devices`);
+      await L.until(`!!document.querySelector('[data-page=devices] [data-page-focus^="computer-"]')`, `${lang}: my devices`);
 
       // A computer with a long name and AI enabled keeps its name on one line and its tag in bounds.
 
@@ -593,7 +595,9 @@ export const area = {
 
       const calls = JSON.stringify([call(0, 'ok'), call(1, 'running'), call(2, 'elevation_unavailable')]);
 
-      await L.v(`d.serverSays({ type: 'audit', device: d.devices()[0].id, page: { calls: ${calls}, total: 180, clients: ['Claude Code', 'Cursor'], tools: ['fs_write', 'run', 'screenshot'] } })`);
+      await L.v(`d.interceptSignals((m) => m.type === 'audit' ? { ...m, page: { calls: ${calls}, total: 180, clients: ['Claude Code', 'Cursor'], tools: ['fs_write', 'run', 'screenshot'] } } : m)`);
+
+      await L.eval(`document.querySelector('.audit .heading-toggle').click()`);
 
       await L.until(`document.querySelectorAll('.audit .audit-call').length === 3`, `${lang}: the AI activity`);
 
@@ -625,15 +629,15 @@ export const area = {
 
 
 
+      await L.v(`d.interceptSignals(null)`);
+
       // A session. This computer's clipboard is stubbed; nothing of it is read.
 
       await L.until(`d.devices()[0] && !d.devices()[0].controller`, `${lang}: the computer is free`, 30000);
 
       await clipboardStub(L);
 
-      await L.v(`d.open(d.devices()[0].id)`);
-
-      await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
+      await h.sessionOn(L);
 
       // In landscape the desktop stands under the one app bar, its language in the account menu as on every page.
       h.check(`${lang}: a remote session keeps the one app bar above it`, await L.eval(`document.querySelectorAll('.app-bar').length === 1 && !document.querySelector('.app-bar').hidden`));
@@ -686,7 +690,15 @@ export const area = {
 
 
 
-      // Exercise each card at both narrow widths, using the live card and simulated replies.
+      // Exercise each card at both narrow widths, using the live card and simulated replies: in the portrait
+      // layout, as a phone has it, where the desktop has the whole width of the window.
+      await L.v(`s.leave()`);
+      await L.eval(`localStorage.setItem('deskway.layout', 'portrait')`);
+      await L.send('Page.navigate', { url: h.opts.url });
+      await L.until(`document.documentElement.dataset.layout === 'portrait' && d?.devices().length > 0`, `${lang}: the portrait layout`);
+      await clipboardStub(L);
+      await h.sessionOn(L);
+      await L.v(`s.record()`);
 
       const inLang = (key, params) => words(key, params, { lang });
 
@@ -802,7 +814,7 @@ export const area = {
 
     // The pages above share this browser's storage: back to the language the other checks read.
 
-    await h.a.eval(`localStorage.setItem('deskway.lang', 'en')`);
+    await h.a.eval(`(localStorage.setItem('deskway.lang', 'en'), localStorage.setItem('deskway.layout', 'landscape'))`);
 
   },
 

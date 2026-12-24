@@ -764,7 +764,7 @@
   "clip.pasteRemote": "リモートに貼り付け",
   "clip.paste": "貼り付け",
   "clip.notRead": "クリップボード未読み取り",
-  "clip.pasting": "リモートコンピューターに貼り付けています…",
+  "clip.pasting": "リモートに貼り付けています…",
   "clip.taking": "{name} を取得しています…",
   "clip.kind.text": "テキスト",
   "clip.kind.html": "テキスト",

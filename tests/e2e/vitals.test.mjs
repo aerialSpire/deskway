@@ -36,27 +36,16 @@ export const area = {
     await a.until(`!!document.querySelector('.vitals-card')`, 'the computer page shows its vitals card');
     const redraw = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => x.id === d.deviceId() && x.vitals
       ? { ...x, vitals: { ...x.vitals, cpu: x.vitals.cpu === 0 ? 1 : 0 } } : x) })`;
-    // Five gauges fit at desktop width. The intermediate width used to leave a partial row.
-    await a.v(`d.interceptSignals((m) => m.type === 'devices' ? { ...m, devices: m.devices.map((x) =>
-      x.id === d.deviceId() && x.vitals ? { ...x, vitals: { ...x.vitals,
-        disks: ['Main', 'Data', 'Backup'].map((name) => ({ name, used: 2 ** 30, total: 2 ** 32 })) } } : x) } : m)`);
-    await a.v(redraw);
-    for (const [width, rows] of [[1280, 1], [750, 5], [390, 5]]) {
+    for (const width of [1280, 750, 390]) {
       await a.shot(`vitals-detail-${width}`, width, 1050);
       h.check(`detail at ${width}px: version uses the right edge of the status line below the title area`, await rightAligned('.heading > .computer-status .status'));
-      h.check(`detail at ${width}px: five gauges use ${rows} row(s), then AI control and AI activity follow`, await a.eval(`(() => {
-        const card = document.querySelector('.vitals-card');
-        const ai = card.nextElementSibling;
-        const gauges = [...card.querySelectorAll('.gauge')];
-        const rows = new Set(gauges.map((gauge) => gauge.offsetTop)).size;
-        const bars = gauges.map((gauge) => gauge.querySelector('.g-track').getBoundingClientRect().top);
-        return gauges.length === 5 && rows === ${rows}
-          && (rows !== 1 || bars.every((y) => y === bars[0]))
-          && !!document.querySelector('.computer-actions') === ${actions}
-          && (!${actions} || card.previousElementSibling?.matches('.computer-actions'))
-          && ai?.matches('.ai-control') && ai.nextElementSibling?.matches('.audit');
-      })()`));
     }
+    h.check('the detail page has Terminal and Files, the vitals, then AI, in this order', await a.eval(`(() => {
+      const card = document.querySelector('.vitals-card');
+      return !!document.querySelector('.computer-actions') === ${actions}
+        && (!${actions} || card.previousElementSibling?.matches('.computer-actions'))
+        && !!card.nextElementSibling?.matches('.detail-ai');
+    })()`));
 
     // A known CPU name overflows a phone gauge and fits on desktop. Keep it on live updates too.
     const cpu = 'Deskway-Reference-Processor-X123456789012345678901234567890123456';

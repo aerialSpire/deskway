@@ -58,8 +58,7 @@ export const area = {
     // the password changed must stay signed out even after the first tab signs back in.
     if (h.b) {
       await h.b.until("!!document.querySelector('form.login')", 'the existing second tab stays signed out');
-      await h.closePage(h.b);
-      h.b = null;
+      await h.dropSecondPage();
     }
     await h.closePage(other);
   },

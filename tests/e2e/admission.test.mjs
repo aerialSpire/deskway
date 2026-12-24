@@ -1,22 +1,9 @@
-import { SCREENS, TAKE_OVER, clientModule, lit, q, signIn, t } from './harness.mjs';
+import { STARTED, clientModule, lit, signIn } from './harness.mjs';
 
 async function connect(h, page) {
-  await page.send('Page.bringToFront');
-  await page.until('d?.devices().length > 0', 'the signed-in browser sees the computer');
+  await page.until(STARTED, 'the signed-in browser sees the computer');
   await h.freeComputer(page);
-  await page.v("d.show('list')");
-  await page.until("!!document.querySelector('.card-open')", 'the computer list');
-  await page.eval("document.querySelector('.card-open').click()");
-  const files = '.computer-actions button:enabled';
-  await page.until(`(${SCREENS}) || [...document.querySelectorAll(${lit(files)})].some(b => b.textContent === ${q('files.label')})`, 'the session actions');
-  const openedFiles = await page.clickText(files, t('files.label'), { exact: true });
-  if (!openedFiles) await page.eval(TAKE_OVER);
-  if (await page.eval(`document.querySelector('.dialog h2')?.textContent === ${q('here.confirmTitle')}`)) {
-    await page.clickText('.dialog button', t('here.confirmGo'), { exact: true });
-  }
-  const active = openedFiles ? '!!document.querySelector(".files-path [aria-current]")'
-    : "s?.info().state === 'active' && s.info().connection === 'connected'";
-  await page.until(active, 'an active controller session', 20000);
+  await h.sessionOn(page);
 }
 
 export const area = {
@@ -29,14 +16,14 @@ export const area = {
       await a.eval("localStorage.setItem('deskway.autofull', '0')");
       await signIn(a, h.opts);
     }
-    await a.until("!!document.querySelector('.card-open')", 'the computer list');
+    await a.until(STARTED, 'the computer list');
     const hostId = await a.v('d.devices()[0].id');
     const b = await h.contextPage();
     try {
       await b.send('Page.navigate', { url: h.opts.url });
       await b.until("!!document.querySelector('form.login')", 'second login form');
       await signIn(b, h.opts);
-      await b.until("!!document.querySelector('.card-open')", 'second browser computer list');
+      await b.until(STARTED, 'second browser computer list');
 
       await connect(h, a);
       const login = await a.eval("fetch('/api/me').then(r => r.json()).then(me => me.login_id)");
@@ -79,8 +66,8 @@ export const area = {
       // Hold the roots in the signing-in page while a new tab sees its cookie.
       const provisional = await a.eval(`(async () => {
         const user = ${lit(h.opts.user)};
-        const { passwordKeys } = await import(${clientModule('host-key.js')});
-        const { serverIdentity, withLoginLock } = await import(${clientModule('controller-login.js')});
+        const { passwordKeys } = await import(${clientModule('core/host-key.js')});
+        const { serverIdentity, withLoginLock } = await import(${clientModule('core/controller-login.js')});
         const params = await fetch('/api/login/salt?' + new URLSearchParams({ user })).then(r => r.json());
         const keys = await passwordKeys(${lit(h.opts.password)}, params.salt, serverIdentity(params));
         const ready = Promise.withResolvers(), release = Promise.withResolvers();
@@ -90,7 +77,7 @@ export const area = {
           const binding = await response.json();
           ready.resolve(binding.login_id);
           await release.promise;
-          await (await import(${clientModule('login-keys.js')})).loginKeys().save(binding, keys);
+          await (await import(${clientModule('core/login-keys.js')})).loginKeys().save(binding, keys);
         });
         window.finishKeySave = () => { release.resolve(); return saving; };
         return ready.promise;
@@ -100,14 +87,14 @@ export const area = {
         h.check('startup leaves an in-progress sign-in alive while it waits for the login lock', await waiting.eval(
           `fetch('/api/me').then(r => r.json()).then(me => me.login_id === ${lit(provisional)})`));
         await a.eval('window.finishKeySave()');
-        await waiting.until("!!document.querySelector('.card-open')", 'tab can resume once the matching keys have been saved');
+        await waiting.until(STARTED, 'tab can resume once the matching keys have been saved');
         const previous = await a.eval(`(async () => {
-          const { signInWithPassword } = await import(${clientModule('controller-login.js')});
+          const { signInWithPassword } = await import(${clientModule('core/controller-login.js')});
           window.completedLogin = (await signInWithPassword(${lit(h.opts.user)}, ${lit(h.opts.password)})).binding;
           return window.completedLogin.login_id;
         })()`);
         const replacement = await waiting.eval(`(async () => {
-          const { signInWithPassword } = await import(${clientModule('controller-login.js')});
+          const { signInWithPassword } = await import(${clientModule('core/controller-login.js')});
           return (await signInWithPassword(${lit(h.opts.user)}, ${lit(h.opts.password)})).binding.login_id;
         })()`);
         await a.eval(`(async () => (await import(${clientModule('pages/login.js')})).start(window.completedLogin))()`);
@@ -117,6 +104,9 @@ export const area = {
       } finally {
         await h.closePage(waiting);
       }
+      await h.dropSecondPage();
+      await signIn(a, h.opts);
+      await a.until(STARTED, 'the first page signed in again for the areas after this one');
     } finally {
       await h.dropContext(b);
     }

@@ -231,7 +231,7 @@ test('a stopped retry waits for a deliberate retry or a server online transition
   link.start();
   const first = link.connection;
   first.end('failed');
-  assert.deepEqual(link.status, { state: 'failed', reason: 'failed' });
+  assert.deepEqual([link.status.state, link.status.reason], ['failed', 'failed']);
   link.networkChanged();
   env.timers.advance(TIMING.retry.at(-1));
   assert.equal(link.connection, undefined);
@@ -488,6 +488,16 @@ test('terminal input resumes on the same peer and goes to the draft on readmissi
   replacement.message({ t: 'opened', id: 1, number: 1 });
   assert.deepEqual(sent(replacement), []);
   terminal.close();
+});
+
+test('a link the restarted computer no longer names keeps how it ended in its status', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('restarted'), deps: env.deps });
+  link.start();
+  await env.open(link.connection);
+  env.signal(link.connection, { type: Signal.BYE, reason: 'ended' });
+  const { state, reason, ended } = link.status;
+  assert.deepEqual([state, reason, ended.established, ended.via], ['failed', 'ended', true, 'bye']);
 });
 
 test('a terminal revision that orders a missing row leaves the last list intact', async () => {

@@ -27,7 +27,8 @@ export const retryable = (reason) => reason === 'failed' || reason === 'gone';
 export const retryDelay = (attempt) => TIMING.retry[Math.min(attempt, TIMING.retry.length - 1)];
 export const busy = ({ state }) => state === 'connecting' || state === 'reconnecting';
 
-export function workspaceStatus({ device, running, connection, end, access, retrying, health, kept }) {
+// `ended`: how the connection that ended for the reason `end` did (connection.js 'ended'), kept in the status for its words.
+export function workspaceStatus({ device, running, connection, end, ended, access, retrying, health, kept }) {
   const { online, key_status, version } = device;
   const refusal = (reason, account) => ({ state: reason === 'locked' ? 'locked' : 'blocked', reason, ...(account && { account }) });
   if (!online || end === 'offline') return Object.freeze({ state: 'offline' });
@@ -35,7 +36,7 @@ export function workspaceStatus({ device, running, connection, end, access, retr
   if (version && version < PROTOCOL_VERSION) return Object.freeze(refusal('old'));
   if (!running || (!connection && !end && !retrying)) return Object.freeze({ state: 'idle' });
   if (blocked.has(end) || end === 'locked') return Object.freeze(refusal(end));
-  if (end && !retrying) return Object.freeze({ state: 'failed', reason: end });
+  if (end && !retrying) return Object.freeze({ state: 'failed', reason: end, ...(ended && { ended }) });
   if (retrying || connection === 'recovering') return Object.freeze({ state: 'reconnecting' });
   if (connection !== 'active' || !access) return Object.freeze({ state: 'connecting' });
   if (access.reason) return Object.freeze(refusal(access.reason, access.account));
@@ -46,7 +47,8 @@ export function workspaceStatus({ device, running, connection, end, access, retr
 
 export function sameStatus(a, b) {
   return a.state === b.state && a.reason === b.reason && a.account === b.account &&
-    a.route === b.route && a.rtt === b.rtt && a.bars === b.bars && a.stale === b.stale && a.kept === b.kept;
+    a.route === b.route && a.rtt === b.rtt && a.bars === b.bars && a.stale === b.stale && a.kept === b.kept &&
+    a.ended === b.ended;
 }
 
 export function pathProgress(previous, { pair, counters }, now) {

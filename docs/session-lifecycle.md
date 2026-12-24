@@ -390,7 +390,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A1 | The computer is offline | its picture shows it offline and cannot be pressed | e2e `manage.test.mjs::"a lift that never came holds the page at most a moment…"` (offline: no pressable picture) |
 | A2 | The server is unreachable (the page knows its socket is down) | the desktop opens and waits; it connects once the server is back | e2e `takeover.test.mjs::"A2 pressed while the server is out of reach…"` |
 | A3 | The computer's version is too old | the update notice in place of the picture; nothing to press | `controller-pages.test.mjs::"a needed update replaces card thumbnails and detail display tiles"` |
-| A4 | Computer-key proof fails | show the sign-in-again message | e2e admission and security |
+| A4 | Computer-key proof fails | show the sign-in-again message | `signal::tests::a_login_needs_the_computer_key_and_current_authority`; `offer-message.test.mjs` |
 | A9 | The computer refuses (Mac permissions, failed authentication, full) | the reason | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows` |
 | A10 | No network path (direct and relays fail) | `failed` within 30 s: "Didn’t connect" with **Retry** and a network hint | `connection.test.mjs::"A10 connect deadline…"`; `peer::state::tests::connecting_that_never_connects_ends_with_bye_failed` |
 | A11 | The computer goes away while connecting | "The computer is offline for now"; back within the deadline: carries on; otherwise "Didn’t connect" | `connection.test.mjs::"A11 connecting: the computer back asks again…"`; `signal::tests::a_repeated_offer_goes_to_the_session_that_holds_the_computer`; `session::tests::each_epoch_is_answered_once_and_older_ones_are_not_this_negotiation` |
@@ -421,7 +421,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | B7 | The computer's network drops briefly | "The computer is offline for now; waiting for it to come back"; on `presence{online}` the page restarts | `connection.test.mjs::"B7 attached or presence…"`; `sessions_test.go::TestSessionsTellPagesTheirComputerWentAwayAndCameBack` |
 | B8 | The computer changes network | the restart rebinds its addresses; recovers | `peer::net::tests::a_restart_binds_new_addresses_and_closes_vanished_ones` |
 | B9 | The computer sleeps | `failed` after 30 s: "The computer is offline"; **Reconnect** once it is online | `connection.test.mjs::"B7 attached or presence…"` (the cause `host`) and `"B5 recover deadline…"` |
-| B10 | The computer or Deskway restarts / updates | its status no longer names the session: `bye{ended}` at once, "The computer restarted" with **Reconnect** | `sessions_test.go::TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence`; `connection.test.mjs::"B10 bye ended through the server…"`; e2e `host-restart.test.mjs` kills and restarts an isolated Mac host after 4 s and 24 s |
+| B10 | The computer or Deskway restarts / updates | its status no longer names the session: `bye{ended}` at once, "The computer restarted" with **Reconnect** | `sessions_test.go::TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence`; `connection.test.mjs::"B10 bye ended through the server…"`; e2e `host-restart.test.mjs` kills and restarts a Mac or Linux host after 4 s and 24 s |
 | B11 | The Windows agent restarts (the service lives) | the session goes on; capture resumes | none here: not changed by the lifecycle (platform::Remote reconnects the agent pipe) |
 | B12 | The computer ends it (signed out, its **Disconnect**, this device removed) | the reason; no automatic reconnect | `signal::tests::the_person_here_ends_the_session_with_its_reason`; e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer ends the session once…"` |
 | B14 | The server restarts / is unreachable, any time | the session goes on; both ends register again when it is back; nothing shown | `signaling_test.go::TestAttachAfterAServerRestart`, `TestSocketLossSendsNoBye`; e2e `lifecycle.test.mjs::"a server restart during a session…"` |
@@ -437,7 +437,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | C1 | `failed` / `gone` / `offline` | **Retry** / **Reconnect** (offline: once the computer is online) | `connection.test.mjs::"A12 bye gone…"` (gone ends it at once); e2e `host-restart.test.mjs` (**Reconnect**) |
 | C3 | `ended` / `forbidden` / `permissions` | the reason only | e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer…"` |
 | C4 | Computer-key authentication failed | Show “Sign in again on this computer” | Host admission tests |
-| C5 | The computer's answer fails verification (`forged`) | "Connection stopped", and the computer receives `auth` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"` |
+| C5 | The computer's answer fails verification (`forged`) | "Connection stopped", and the computer receives `auth` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"`; e2e `security.test.mjs` |
 
 ### Several devices and pages
 

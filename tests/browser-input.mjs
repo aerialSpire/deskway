@@ -126,6 +126,17 @@ export async function hover(p, at) {
   return [x, y];
 }
 
+// Let fonts, resize observers and finite transitions finish before measuring.
+export const settle = page => page.eval(`(async () => {
+  await document.fonts.ready;
+  const frame = () => new Promise(requestAnimationFrame);
+  await frame();
+  await Promise.allSettled(document.getAnimations().filter(a =>
+    a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
+  await frame();
+  await frame();
+})()`);
+
 // Resolves once the animations and transitions of the element matching `selector` have finished.
 export const settled = (p, selector) => p.eval(`(() => {
   const node = document.querySelector(${JSON.stringify(selector)});
@@ -168,4 +179,6 @@ export async function pickLang(page, lang, press = controlsOf(page)) {
   }
   await press(`.menu:popover-open [lang="${lang}"]`);
   await page.until(`document.documentElement.lang === ${JSON.stringify(lang)}`, lang);
+  // A menu keeps its words, in the language before, while it fades.
+  await page.until("![...document.querySelectorAll('.menu')].some(menu => menu.getClientRects().length)", 'the language menu gone');
 }

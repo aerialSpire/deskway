@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
 import { keyCode } from '../../web/static/js/core/auth-messages.js';
+import { listen } from '../ports.mjs';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
 
@@ -290,9 +291,9 @@ export const area = {
     // asked stays open: 3 MB through it, the same bytes; a port nothing listens on is refused.
     const body = Buffer.from(Array.from({ length: 3 << 20 }, (_, i) => (i * 7) % 256));
     const web = createServer((_, res) => res.end(body));
-    await new Promise((res) => web.listen(0, '127.0.0.1', res));
+    const webPort = await listen(web);
     const tunneller = mcpOpen(h, home);
-    const tr = await tunneller.call('tunnel', { device: computer, port: web.address().port });
+    const tr = await tunneller.call('tunnel', { device: computer, port: webPort });
     const tv = (() => { try { return JSON.parse(tr.result.content[0].text); } catch { return {}; } })();
     h.check("tunnel answers with a local port for the computer's", !tr.result?.isError && Number.isInteger(tv.local_port), JSON.stringify(tr).slice(0, 160));
     const got = Number.isInteger(tv.local_port) ? Buffer.from(await (await fetch(`http://127.0.0.1:${tv.local_port}/`)).arrayBuffer()) : Buffer.alloc(0);

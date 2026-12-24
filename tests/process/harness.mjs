@@ -4,9 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -14,6 +12,7 @@ import { promisify } from 'node:util';
 import { keyCode } from '../../web/static/js/core/auth-messages.js';
 import { approvalTranscript, computerKey, keyMAC, macUpdate, passwordKeys, updateID } from '../../web/static/js/core/host-key.js';
 import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
+import { freePort } from '../ports.mjs';
 
 const exec = promisify(execFile);
 const program = (name) => {
@@ -24,12 +23,6 @@ const program = (name) => {
 export const user = 'owner';
 export const hash = (value) => createHash('sha256').update(value).digest('hex');
 export const readJSON = (file) => JSON.parse(readFileSync(file, 'utf8'));
-
-export async function listen(server) {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return server.address().port;
-}
 
 export async function until(check, description, seconds = 10) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
@@ -70,16 +63,14 @@ export async function rig(t) {
     return child;
   }
 
-  const reservation = createServer();
-  const port = await listen(reservation);
-  await new Promise((done) => reservation.close(done));
+  const port = await freePort();
   const backend = 'http://127.0.0.1:' + port;
   return {
     dir, state, home, env, port, backend, start, config: join(home, 'host.json'),
     // What to undo while the programs still run, the latest first.
     undo: (step) => undo.push(step),
-    async runServer() {
-      const running = start('SERVER', ['-listen', '127.0.0.1:' + port, '-data', state]);
+    async runServer(...args) {
+      const running = start('SERVER', ['-listen', '127.0.0.1:' + port, '-data', state, ...args]);
       await until(async () => (await fetch(backend).catch(() => null))?.ok, 'the server');
       return running;
     },
@@ -98,7 +89,7 @@ export async function rig(t) {
     },
     enroll: (secret, origin) => start('HOST', ['enroll', '--server', origin, '--user', user, '--name', 'Test Host', '--allow-remote'],
       { ...env, DESKWAY_PASSWORD: secret }),
-    runHost: () => start('HOST', process.platform === 'win32' ? ['net', '--dev'] : [], env),
+    runHost: (vars) => start('HOST', process.platform === 'win32' ? ['net', '--dev'] : [], { ...env, ...vars }),
   };
 }
 

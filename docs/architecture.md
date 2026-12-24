@@ -1205,13 +1205,16 @@ streams through the service worker.
 - The e2e tests are split by area (`tests/e2e/*.test.mjs`) and run by `tests/e2e/run.mjs` on one
   shared harness (`harness.mjs`: the browser, pages, sign-in, real mouse and touch input, and the
   test doubles). Each area names the areas it depends on, and `manage` runs last. Several runs
-  can proceed in parallel, because the ports are parameters. Opt-in areas run only when named:
-  `clipboard-host` (which uses the real clipboard), `relay` (which uses a fresh account and a
-  relay-only host), `first-use` (which runs its own fresh server and Windows hosts), and
-  and `windows-workspace` (which starts an isolated Windows
-  foreground host and exercises Terminal, Files, lock and takeover over the UI pipe). Run `scan-open` against fresh
+  can proceed in parallel, because the ports are parameters. Opt-in areas run only when named.
+  Among them are `clipboard-host` (which uses the real clipboard), `relay` (which needs a
+  relay-only host), `first-use` (which runs its own fresh server and hosts), and
+  `windows-workspace` (which starts an isolated Windows
+  foreground host and exercises Terminal, Files, lock and takeover over the UI pipe). Run `scan-open` against
   public-mode and local-mode test servers to check their dialogs. The local server needs a
   private IPv4 address.
+- `tests/process/linux-desktop.test.mjs` runs the areas against a Linux computer's virtual desktop,
+  without a screen or a person, and `relay` against a host that knows only its server's own relay.
+  `DESKWAY_TEST_AREAS` chooses the areas.
 - Use `--areas relay --relay-tls` with an HTTPS `--url` and start the host with
   `DESKWAY_TEST_RELAY=tls` to exercise TURN over the HTTPS port. Silently drop the host's UDP
   and TCP traffic to the server's `-turn-port` (3478 by default) so both attempts time out.

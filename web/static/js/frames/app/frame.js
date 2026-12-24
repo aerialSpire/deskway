@@ -10,15 +10,15 @@ import { appLayout } from './layout.js';
 import { setLivePanel } from '../../ui/computer-status.js';
 
 // What the bar's controls open lives above the frame (the workspace, the pages): it loads when a control is used, so
-// the frame depends on nothing above it.
-const later = (path, name) => async (...args) => (await import(path))[name](...args);
-const openWorkspace = later('../workspace/open.js', 'openWorkspace');
-const openSettings = later('../workspace/open.js', 'openSettings');
-const scanOpenDialog = later('../../pages/scan-open.js', 'scanOpenDialog');
-const chooseLanguage = later('../../pages/common.js', 'chooseLanguage');
-const signOut = later('../../pages/login.js', 'signOut');
+// the frame depends on nothing above it. Each import is written out: the server finds the client's files by them.
+const later = (load, name) => async (...args) => (await load())[name](...args);
+const openWorkspace = later(() => import('../workspace/open.js'), 'openWorkspace');
+const openSettings = later(() => import('../workspace/open.js'), 'openSettings');
+const scanOpenDialog = later(() => import('../../pages/scan-open.js'), 'scanOpenDialog');
+const chooseLanguage = later(() => import('../../pages/common.js'), 'chooseLanguage');
+const signOut = later(() => import('../../pages/login.js'), 'signOut');
 // A live signal pressed anywhere opens the one live connection panel, loaded with its first use.
-setLivePanel(later('./connection-panel.js', 'showConnection'));
+setLivePanel(later(() => import('./connection-panel.js'), 'showConnection'));
 
 let bar, redraw = render;
 
@@ -34,7 +34,7 @@ export function mountFrame() {
     terminal: row => void openWorkspace({ type: 'open', tool: 'terminal', computer: row.computer, at: row.wire }),
     scan: () => scanOpenDialog(state.me),
     layout: { face: () => layoutFace(appLayout.get()), flip: appLayout.flip },
-    notifications: later('../../pages/notifications.js', 'toggleNotifications'),
+    notifications: later(() => import('../../pages/notifications.js'), 'toggleNotifications'),
     settings: () => void openSettings(),
     chooseLanguage: (code) => chooseLanguage(code, () => state.view === 'terminals' ? render() : redraw()),
     signOut: () => signOut(),

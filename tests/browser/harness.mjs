@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
-import { centre, click, clickSteady, controlsOf, pressSelector, drag, heldPress, hover, keyboardOf, tap, waitFor } from '../browser-input.mjs';
-export { clickSteady, controlsOf, pressSelector } from '../browser-input.mjs';
+import { centre, click, clickSteady, controlsOf, pressSelector, drag, heldPress, hover, keyboardOf, settle, tap, waitFor } from '../browser-input.mjs';
+export { clickSteady, controlsOf, pressSelector, settle } from '../browser-input.mjs';
 import { LANGS, lit, Page, spawnHeadlessChrome, words } from '../e2e/harness.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
@@ -251,17 +251,6 @@ export async function launch(t, { webgl = false } = {}) {
     },
   };
 }
-
-// Let fonts, resize observers and finite transitions finish before measuring.
-export const settle = page => page.eval(`(async () => {
-  await document.fonts.ready;
-  const frame = () => new Promise(requestAnimationFrame);
-  await frame();
-  await Promise.allSettled(document.getAnimations().filter(a =>
-    a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
-  await frame();
-  await frame();
-})()`);
 
 export async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {

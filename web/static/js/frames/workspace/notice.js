@@ -4,6 +4,7 @@ import { emptyState } from '../../ui/controls.js';
 import { needsComputerUpdate } from '../../pages/common.js';
 import { computerState } from '../../ui/computer-status.js';
 import { isComputer } from '../../models/device-kind.js';
+import { failedMessage } from '../../models/offer-message.js';
 
 // A link or window report can arrive between down and up. Keep the buttons for
 // the same notice and let them act on the latest report.
@@ -32,7 +33,9 @@ export function linkProblem(computer, device, retry) {
   if (!device.online) return { title: t(isComputer(device) ? 'session.offlineTitle' : 'session.deviceOffline'), text: agoText(computer.last_seen) };
   if (needsComputerUpdate(device)) return { title: t('update.required'), text: t('update.computer', { name: device.name }) };
   if (status.state === 'blocked') return { title: computerState(status, computer) };
-  if (status.state === 'failed') return { title: t('session.notConnected'), text: t('session.notConnectedText'),
-    actions: [{ label: t('session.reconnect'), primary: true, run: retry }] };
+  if (status.state === 'failed') {
+    const { title, text } = failedMessage(status, { view: 'desktop', t });
+    return { title, text, actions: [{ label: t('session.reconnect'), primary: true, run: retry }] };
+  }
   return null;
 }

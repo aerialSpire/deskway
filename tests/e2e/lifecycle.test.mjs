@@ -3,7 +3,7 @@
 // after a server restart (with --server-exe and --server-state) the session goes on, is
 // attached again, and gives the desktop up when the person leaves it, when the person at the
 // computer ends it, or to a takeover, never taking it back by itself.
-import { sleep, atStart } from './harness.mjs';
+import { STARTED, sleep, atStart } from './harness.mjs';
 
 export const area = {
   name: 'lifecycle',
@@ -23,7 +23,7 @@ export const area = {
     // A page of its own, for what happens while its link connects: a page keeps its link after leaving the desktop.
     const fresh = async (code) => {
       const p = await h.newPage('en', { beforeNavigate: (page) => atStart(page, code) });
-      await p.until(`d.devices().length > 0`, 'computers listed on a fresh page');
+      await p.until(STARTED, 'computers listed on a fresh page');
       return p;
     };
 

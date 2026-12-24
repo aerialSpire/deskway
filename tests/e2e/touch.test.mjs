@@ -3,10 +3,7 @@
 // "Input method", gestures, the lock note, full screen, and every control on every page tapped with
 // a real finger.
 import { clickSteady } from '../browser-input.mjs';
-import { hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
-
-// The ⋯ at the end of a computer's page title.
-const COMPUTER_MORE = '[data-page=detail] .heading-end button';
+import { COMPUTER_MORE, hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
 
 export const area = {
   name: 'touch',

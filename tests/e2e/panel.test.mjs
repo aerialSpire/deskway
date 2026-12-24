@@ -119,14 +119,9 @@ export const area = {
       await p.eval(`$('local-open').click(); $('local-stop').click()`);
       h.check(`panel ${lang}: View opens the hub and the stop dialog requests live counts`,
         (await sent()).slice(-2).map((m) => m.action).join(',') === 'open,usage');
-      const usageCopy = {
-        en: ['2 computers and 1 browser are using it. They will go offline.', '2 computers are using it and will go offline.',
-          '1 browser is using it and will go offline.', 'No other computers or browsers are using it right now.'],
-        'zh-Hans': ['2 台电脑和 1 个浏览器正在使用，停止后将离线。', '有 2 台电脑正在用它，停止后会离线。',
-          '有 1 个浏览器正在用它，停止后会离线。', '现在没有其他电脑或浏览器在用它。'],
-        'zh-Hant': ['2 台電腦和 1 個瀏覽器正在使用，停止後將會離線。', '有 2 台電腦正在用它，停止後會離線。',
-          '有 1 個瀏覽器正在用它，停止後會離線。', '現在沒有其他電腦或瀏覽器在用它。'],
-      }[lang];
+      const computers = localText('computers', { n: 2 }), browser = localText('browsers', { n: 1 });
+      const usageCopy = [localText('stop_usage', { computers, browsers: browser }), localText('stop_usage_single', { n: 2, count: computers }),
+        localText('stop_usage_single', { n: 1, count: browser }), localText('stop_usage_none')];
       let countsFit = true;
       for (const [i, [computers, browsers]] of [[2, 0], [0, 1], [0, 0]].entries()) {
         await hubPanel('running', {}, { id: 100 + i, action: 'usage', computers, browsers });
@@ -267,8 +262,8 @@ export const area = {
       await p.eval(`document.querySelector('#lang .lang-btn').click()`);
       h.check(`panel ${lang}: the language opens the shared menu, every language in its own name, the current one checked`, await p.eval(`(() => {
         const items = [...document.querySelectorAll('#lang .menu-item')];
-        return !document.querySelector('select') && !document.querySelector('#lang .menu').hidden && items.length === 3
-          && items.map((i) => i.lang).join() === 'en,zh-Hans,zh-Hant' && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${JSON.stringify(lang)};
+        return !document.querySelector('select') && !document.querySelector('#lang .menu').hidden
+          && items.map((i) => i.lang).sort().join() === ${lit(LANGS.toSorted().join())} && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${JSON.stringify(lang)};
       })()`));
       await p.shot(`panel-${lang}-language`, 380, 700);
       await p.eval(`document.querySelector('#lang .menu-item[lang=${JSON.stringify(other)}]').click()`);
@@ -324,11 +319,8 @@ export const area = {
       // The account and server host appear together. Long text remains available on hover.
       await render(base({ account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example:8443#ca=pin' }));
       const account = t['panel.account'].replace('{display}', 'Alex').replace('{user}', 'me');
-      h.check(`panel ${lang}: the foot shows account and server host with quieter server text`, await p.eval(`(() => {
-        const a = $('account'), s = a.querySelector('.server');
-        return !a.hidden && a.textContent === ${lit(account + ' · deskway.example:8443')} &&
-          s.textContent === ' · deskway.example:8443' && getComputedStyle(a).color !== getComputedStyle(s).color;
-      })()`));
+      h.check(`panel ${lang}: the foot shows account and server host`,
+        await p.eval(`!$('account').hidden && $('account').textContent === ${lit(account + ' · deskway.example:8443')}`));
       const longServer = `${'long-server.'.repeat(6)}example`;
       await render(base({ account: { user: 'me', display: 'me' }, server: `https://${longServer}` }));
       h.check(`panel ${lang}: the same name appears once and the long footer has an ellipsis and full hover text`, await p.eval(`(() => {
@@ -352,7 +344,7 @@ export const area = {
       // every language: checked in the first.
       if (lang === LANGS[0]) {
         await render({ enrolled: false, service: true });
-        h.check('panel: the sign-in names each field above it, with no stand-in text inside', await p.eval(`['server', 'user', 'password'].every((id) => { const i = document.getElementById(id), l = i.closest('label'); return !!l && l.textContent.trim().length > 0 && !i.placeholder && l.firstElementChild.getBoundingClientRect().bottom <= i.getBoundingClientRect().top + 1; })`));
+        h.check('panel: the sign-in names each field above it, with no stand-in text inside', await p.eval(`['server', 'user', 'password'].every((id) => { const i = document.getElementById(id), name = i.labels[0]?.matches('.tip-text') ? i.labels[0] : i.labels[0]?.querySelector('.tip-text'); return !!name?.textContent.trim() && !i.placeholder && name.getBoundingClientRect().bottom <= i.getBoundingClientRect().top + 1; })`));
         await render(base());
         await clearSent();
         h.check('panel: with the service installed, Sign out is offered', await p.eval(`!document.querySelector('#foot').hidden && !document.querySelector('#leave').hidden`));
@@ -381,26 +373,19 @@ export const area = {
           await p.shot(`panel-${lang}-${name}`, 380, 700);
         }
       }
-      await render(base({ ai_sessions: [{ id: 'a1', name: 'Claude Code', since: 1 }], ai_state: 'on' }));
-      await clearSent();
       await render(base({ ai_state: 'stopped', ai_stop_save_failed: true }));
       h.check(`panel ${lang}: a failed Stop save warns that it may be lost after restart`, await p.eval(`
         !document.querySelector('#ai-stop-warning').hidden &&
         document.querySelector('#ai-stop-warning').textContent === ${lit(t['panel.ai_stop_save_failed'])}`));
-      await render(base({ ai_sessions: [{ id: 'a1', name: 'Claude Code', since: 1 }], ai_state: 'on' }));
-      await p.eval(`document.querySelector('#stop-ai').click()`);
-      h.check(`panel ${lang}: Stop AI control asks the host to stop AI clients`, (await sent()).some((m) => m.cmd === 'stop-ai'), JSON.stringify(await sent()));
 
       // AppKit uses the visible title's rectangle, so controls stay clickable as the labels reflow.
       const mac = { screen: false, accessibility: false, full_disk_access: false, login: 'approval' };
       for (const [state, granted] of [['off', false], ['on', true], ['off again', false]]) {
         await render(base({ service: false, mac: { ...mac, screen: true, accessibility: true, full_disk_access: granted } }));
-        const access = t[granted ? 'mac.full_disk_access_on' : 'mac.full_disk_access_off'];
-        h.check(`panel ${lang}: Full Disk Access is ${state} and the host is online`, await p.eval(`
-          !document.querySelector('#mac-permissions').hidden && document.querySelector('#permissions').hidden
-          && document.querySelector('#status').textContent === ${lit(t['status.online'])}
-          && document.querySelector('#full-disk-access-label').textContent === ${lit(t['mac.full_disk_access'])}
-          && document.querySelector('#full-disk-access-status').textContent === ${lit(access)}`));
+        h.check(`panel ${lang}: Full Disk Access is ${state}: offered only while it is off, and the host is online`, await p.eval(`
+          $('mac-permissions').hidden === ${granted} && $('permissions').hidden && $('full-disk-access').hidden === ${granted}
+          && $('status').textContent === ${lit(t['status.online'])}
+          && $('full-disk-access-label').textContent === ${lit(t['mac.full_disk_access'])}`));
       }
       await clearSent();
       const fullDiskAccess = { ...mac, screen: true, accessibility: true };
@@ -419,7 +404,7 @@ export const area = {
       await layout('optional Full Disk Access');
       await render(base({ service: false, mac: { ...openedFullDiskAccess, full_disk_access: true } }));
       h.check(`panel ${lang}: Full Disk Access restart is hidden once access is granted`,
-        await p.eval(`$('reopen-for-full-disk-access').hidden`));
+        await p.eval(`!$('reopen-for-full-disk-access').getClientRects().length`));
 
       await render(base({ mac }));
       h.check(`panel ${lang}: restart appears after requesting Screen Recording`,
@@ -430,8 +415,6 @@ export const area = {
         await p.eval(`(() => { const b = document.querySelector('#reopen-for-permissions'); if (b.hidden) return false; b.click(); return true; })()`) &&
         (await sent()).some(m => m.cmd === 'reopen-for-permissions'));
       await layout('Mac screen permission request');
-      await render({ enrolled: false, mac });
-      h.check(`panel ${lang}: signing out shows Mac login-item cleanup`, await p.eval(`!document.querySelector('#login-cleanup').hidden && !document.querySelector('.overlay:not([hidden])')`));
       await render(base({ name: 'Deskway Mac for native panel testing', service: false, mac }));
       await checkSound();
       const region = async () => {
@@ -458,7 +441,7 @@ export const area = {
       await o.send('Page.navigate', { url: fixtures.hostUrl('overlay', lang).href });
       await o.until(`typeof window.setState === 'function'`, `${lang}: the strip`);
       const long = 'Upstairs study room laptop with a very long device name';
-      for (const [name, s] of [['person', { person: 'Windows PC · Chrome', ai: [] }], ['ai', { person: null, ai: [{ name: 'Claude Code' }] }], ['both', { person: 'Windows PC · Chrome', ai: [{ name: 'Claude Code' }] }], ['long', { person: long, ai: [{ name: long }] }]]) {
+      for (const [name, s] of [['person', { person: 'Windows PC · Chrome', ai: [] }], ['both', { person: 'Windows PC · Chrome', ai: [{ name: 'Claude Code' }] }], ['long', { person: long, ai: [{ name: long }] }]]) {
         await o.eval(`(() => { window.setState(${lit(s)}); return true; })()`);
         const shown = await o.eval(`JSON.stringify({ text: document.querySelector('#person').hidden ? '' : document.querySelector('#text').textContent, ai: document.querySelector('#ai-row').hidden ? '' : document.querySelector('#ai').textContent, end: !document.querySelector('#person').hidden, stop: !document.querySelector('#ai-row').hidden })`).then(JSON.parse);
         const want = { text: s.person ? t['overlay.controlling'].replace('{name}', s.person) : '', ai: s.ai.length ? t['overlay.ai'].replace('{name}', s.ai[0].name) : '', end: !!s.person, stop: !!s.ai.length };

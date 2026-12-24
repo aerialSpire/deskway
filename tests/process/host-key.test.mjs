@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { computerKey, passwordKeys, rekeyUpdate } from '../../web/static/js/core/host-key.js';
-import { hash, listen, readJSON as read, rig, until, user } from './harness.mjs';
+import { listen } from '../ports.mjs';
+import { hash, readJSON as read, rig, until, user } from './harness.mjs';
 
 const password = 'first process test 42';
 const nextPassword = 'second process test 75';

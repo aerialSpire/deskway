@@ -1,11 +1,7 @@
 // The host grants and revokes the desktop independently of the workspace connection.
-import { sleep, atStart, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
+import { NOTICE_TITLE, pressNotice, sleep, atStart, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed, lit } from './harness.mjs';
 
-// What the desktop says in place of its picture, and its buttons: its state card over the tool's place
-// (frames/workspace/notice.js), in the workspace or in the computer's own window.
-const noticeTitle = `document.querySelector('.empty[data-over] h2')?.textContent || ''`;
 const hasButton = (label) => `[...document.querySelectorAll('.empty[data-over] .empty-actions button')].some((x) => x.textContent === ${lit(label)})`;
-const pressNotice = (p, label) => p.clickText('.empty[data-over] .empty-actions button', label, { exact: true });
 const coverVisible = `document.querySelector('#own-launch')?.getClientRects().length > 0`;
 
 async function checkOwnLaunch(h, url, { offline = false } = {}) {
@@ -28,7 +24,7 @@ async function checkOwnLaunch(h, url, { offline = false } = {}) {
   });
   try {
     if (offline) {
-      await page.until(`(${noticeTitle}) === ${q('session.offlineTitle')} && !(${coverVisible})`, 'the offline notice in the desktop');
+      await page.until(`(${NOTICE_TITLE}) === ${q('session.offlineTitle')} && !(${coverVisible})`, 'the offline notice in the desktop');
       h.check('an offline own window says so in place of the picture', await page.v(`!s && d.view() === 'terminals'`));
       return;
     }
@@ -59,7 +55,7 @@ export const area = {
     await a.v('s.deskInput()');
     await b.eval(TAKE_OVER);
     await b.until(hasButton(t('terminal.use_here')), 'recent input asks for confirmation');
-    h.check('the host names the recent desktop holder', (await b.eval(noticeTitle)).startsWith(fixed('terminal.in_use')));
+    h.check('the host names the recent desktop holder', (await b.eval(NOTICE_TITLE)).startsWith(fixed('terminal.in_use')));
     await b.shot('takeover-wide', 1440, 900);
     await b.shot('takeover-portrait', 390, 844);
     await b.metrics(1440, 900);
@@ -100,8 +96,8 @@ export const area = {
     await b.until(SCREENS, 'its page');
     h.check('its page says This computer too', await b.eval(`document.querySelector('.heading .tag')?.textContent === ${q('here.tag')}`));
     await b.eval(TAKE_OVER);
-    await b.until(`(${noticeTitle}) === ${q('here.confirmTitle')}`, 'asked first');
-    h.check('pressing the computer this browser runs on asks first, in place of its picture', await b.eval(hasButton(t('here.confirmGo'))) && await b.v(`!s`), await b.eval(noticeTitle));
+    await b.until(`(${NOTICE_TITLE}) === ${q('here.confirmTitle')}`, 'asked first');
+    h.check('pressing the computer this browser runs on asks first, in place of its picture', await b.eval(hasButton(t('here.confirmGo'))) && await b.v(`!s`), await b.eval(NOTICE_TITLE));
     await b.shot('here-confirm', 390, 844);
     await b.metrics(1440, 900);
     await pressNotice(b, t('here.confirmGo'));

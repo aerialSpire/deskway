@@ -1,10 +1,9 @@
-// A fresh account enrolls three Windows computers with the account password, the last on a later visit.
+// A fresh account enrolls three computers with the account password, the last on a later visit.
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
+import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, t, waitFor, clickLabel } from './harness.mjs';
 
 const runCommand = promisify(execFile);
 const title = `document.querySelector('.dialog h2')?.textContent`;
@@ -50,9 +49,6 @@ async function openComputer(h, p, computer, id, offers, host) {
   await clickLabel(p, '.card-open', computer);
   await p.until(SCREENS, `${computer}’s screen button`);
   await p.eval(TAKE_OVER);
-  if (await p.eval(`${title} === ${q('here.confirmTitle')}`)) {
-    await clickLabel(p, '.dialog button', t('here.confirmGo'));
-  }
   await p.until(`(${connected}) || !!(${title})`, `${computer}’s session to connect or end`, 35000);
   const first = offers.get(id);
   const reply = first?.reply;
@@ -70,7 +66,7 @@ async function openComputer(h, p, computer, id, offers, host) {
 
 async function turnOnAI(h, p, id, computer) {
   // The computer's permissions are in the computer detail page.
-  await p.v(`d.show('detail', ${lit(id)})`);
+  await clickLabel(p, '.card-open', computer);
   const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
   await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
   await p.eval(`${ai}.click()`);
@@ -85,86 +81,77 @@ export const area = {
   name: 'first-use',
   needs: [],
   async run(h) {
-    const { url } = h.opts;
-    const address = new URL(url);
-    if (process.platform !== 'win32' || address.hostname !== 'localhost' || address.protocol !== 'http:' || !address.port || !h.opts.serverExe || !h.opts.hostExe) {
-      throw new Error('first-use needs Windows, --url http://localhost:PORT, --server-exe and --host-exe');
-    }
+    if (!h.opts.serverExe || !h.opts.hostExe) throw new Error('first-use needs --server-exe and --host-exe');
     const serverExe = resolve(h.opts.serverExe), hostExe = resolve(h.opts.hostExe);
-    const dir = mkdtempSync(join(tmpdir(), 'deskway-first-use-'));
+    const dir = join(h.profile, 'first-use');
+    mkdirSync(dir);
     const stateFile = join(dir, 'state.json');
-    const children = [];
-    const start = (exe, args, env) => {
-      const child = startProgram(exe, args, env);
-      children.push(child);
-      return child;
-    };
+    const server = await h.freshServer(stateFile), { url } = server;
 
-    try {
-      children.push(await freshServer(serverExe, url, stateFile));
+    // A browser of the account's own, which keeps its sign-in while its tabs come and go.
+    let p = await h.contextPage();
+    let offers = await observeOffers(p);
+    await openSetup(p, await issueAdminLink(serverExe, stateFile, url));
+    await submitSetup(p, { user, password });
+    await p.until(`!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')`, 'signed in through the account link');
+    h.check('setup creates a current login', await p.eval(`(async () => {
+      const logins = await (await fetch('/api/devices')).json();
+      return logins.some((login) => login.current);
+    })()`));
 
-      let p = await h.newPage();
-      let offers = await observeOffers(p);
-      await openSetup(p, await issueAdminLink(serverExe, stateFile, url));
-      await submitSetup(p, { user, password });
-      await p.until(`!!document.querySelector('.app-bar[data-signed-in] .app-bar-account')`, 'signed in through the account link');
-      h.check('setup creates a current login', await p.eval(`(async () => {
-        const logins = await (await fetch('/api/devices')).json();
-        return logins.some((login) => login.current);
-      })()`));
-
-      for (let i = 1; i <= 3; i++) {
-        if (i === 3) {
-          await h.closePage(p);
-          p = await h.newPage();
-          offers = await observeOffers(p);
-          await p.until(`document.querySelectorAll('.card-open').length === 2`, 'both existing computers after reopening the page');
-        }
-
-        const computer = `Computer ${i}`;
-        const home = join(dir, `host-${i}`);
-        const env = { ...process.env, DESKWAY_HOME: home };
-        await command(hostExe, ['enroll', '--server', url, '--user', user, '--name', computer], { ...env, DESKWAY_PASSWORD: password });
-        await command(hostExe, ['remote-access', 'on'], env);
-        const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
-        const host = start(hostExe, ['net', '--dev'], env);
-        start(hostExe, ['agent', '--dev'], env);
-        await waitFor(() => host.log.includes('Deskway host:'), `${computer} to start`);
-        await p.until(`d?.devices().some((d) => d.id === ${lit(id)} && d.online) && [...document.querySelectorAll('.card-open')].some((b) => b.textContent === ${lit(computer)})`, `${computer} online on the list`);
-
-        await openComputer(h, p, computer, id, offers, host);
-        await turnOnAI(h, p, id, computer);
-        await p.until(`!!document.querySelector('.title-back')`, 'the title back mark');
-        await p.eval(`document.querySelector('.title-back').click()`);
-        await p.until(`d?.view() === 'list'`, 'back to the computer list');
+    const hosts = [];
+    for (let i = 1; i <= 3; i++) {
+      if (i === 3) {
+        const { context } = p;
+        await h.closePage(p);
+        p = await h.contextPage({ context });
+        offers = await observeOffers(p);
+        await p.send('Page.navigate', { url });
+        await p.until(`document.querySelectorAll('.card-open').length === 2`, 'both existing computers after reopening the page');
       }
 
-      const nextPassword = 'first-use reset password 54';
-      const returning = await h.contextPage();
-      await returning.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-        const originalOpen = IDBFactory.prototype.open;
-        IDBFactory.prototype.open = function(name, ...args) {
-          if (name === 'deskway-login') throw new Error('test key storage unavailable');
-          return originalOpen.call(this, name, ...args);
-        };
-        window.restoreLoginStorage = () => { IDBFactory.prototype.open = originalOpen; };
-      ` });
-      const resetLink = await issueAdminLink(serverExe, stateFile, url);
-      h.check('issuing a reset link leaves the active login signed in', await p.eval(`fetch('/api/me').then((r) => r.ok)`));
-      await openSetup(returning, resetLink);
-      await submitSetup(returning, { user, password: nextPassword });
-      await returning.until(`document.querySelector('.login .error')?.textContent === ${q('setup.resetSaved')}`,
-        'a committed reset with unavailable key storage goes to ordinary sign-in');
-      h.check('reset reports success even when saving browser keys fails', true);
-      await returning.eval('window.restoreLoginStorage()');
-      await signIn(returning, { user, password: nextPassword });
-      await returning.until(`d?.devices().length === 3 && d.devices().every((device) => device.key_status === 'sign_in_again')`, 'the computers require local sign-in after a reset');
-      await p.until(`!!document.querySelector('form.login')`, 'the reset revokes the old login');
-      h.check('redeeming a reset revokes sessions and requires sign-in at each computer', true);
-      await h.dropContext(returning);
-    } finally {
-      await Promise.all(children.reverse().map((child) => child.stop()));
-      rmSync(dir, { recursive: true, force: true });
+      const computer = `Computer ${i}`;
+      const home = join(dir, `host-${i}`);
+      const env = { ...process.env, DESKWAY_HOME: home };
+      await command(hostExe, ['enroll', '--server', url, '--user', user, '--name', computer], { ...env, DESKWAY_PASSWORD: password });
+      await command(hostExe, ['remote-access', 'on'], env);
+      const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
+      const host = h.startHost(home);
+      hosts.push(host);
+      await waitFor(() => host.log.includes('Deskway host:'), `${computer} to start`);
+      await p.until(`d?.devices().some((d) => d.id === ${lit(id)} && d.online) && [...document.querySelectorAll('.card-open')].some((b) => b.textContent === ${lit(computer)})`, `${computer} online on the list`);
+
+      await openComputer(h, p, computer, id, offers, host);
+      await turnOnAI(h, p, id, computer);
+      await p.until(`!!document.querySelector('.title-back')`, 'the title back mark');
+      await p.eval(`document.querySelector('.title-back').click()`);
+      await p.until(`d?.view() === 'list'`, 'back to the computer list');
     }
+
+    const nextPassword = 'first-use reset password 54';
+    const returning = await h.contextPage();
+    await returning.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const originalOpen = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function(name, ...args) {
+        if (name === 'deskway-login') throw new Error('test key storage unavailable');
+        return originalOpen.call(this, name, ...args);
+      };
+      window.restoreLoginStorage = () => { IDBFactory.prototype.open = originalOpen; };
+    ` });
+    const resetLink = await issueAdminLink(serverExe, stateFile, url);
+    h.check('issuing a reset link leaves the active login signed in', await p.eval(`fetch('/api/me').then((r) => r.ok)`));
+    await openSetup(returning, resetLink);
+    await submitSetup(returning, { user, password: nextPassword });
+    await returning.until(`document.querySelector('.login .error')?.textContent === ${q('setup.resetSaved')}`,
+      'a committed reset with unavailable key storage goes to ordinary sign-in');
+    h.check('reset reports success even when saving browser keys fails', true);
+    await returning.eval('window.restoreLoginStorage()');
+    await signIn(returning, { user, password: nextPassword });
+    await returning.until(`d?.devices().length === 3 && d.devices().every((device) => device.key_status === 'sign_in_again')`, 'the computers require local sign-in after a reset');
+    await p.until(`!!document.querySelector('form.login')`, 'the reset revokes the old login');
+    h.check('redeeming a reset revokes sessions and requires sign-in at each computer', true);
+    await h.dropContext(returning);
+    await h.dropContext(p);
+    for (const running of [...hosts, server]) await running.stop();
   },
 };
