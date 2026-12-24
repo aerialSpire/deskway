@@ -21,9 +21,12 @@ class Keyboard(private val service: AccessibilityService) {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun connection() = service.inputMethod?.currentInputConnection
 
-    /** The field being edited as it is now: Android may answer with how it was. */
+    /**
+     * The field being edited as it is now: Android may answer with how it was. Asked of the window
+     * in focus, since the on-screen keyboard's own window has a view it calls focused too.
+     */
     internal fun focusedField(): AccessibilityNodeInfo? =
-        service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() && it.isEditable }
+        service.windows.firstOrNull { it.isFocused }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() && it.isEditable }
 
     /** Types [text] (any script) into the focused field. */
     fun type(text: String): Boolean {
@@ -96,32 +99,38 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private fun AccessibilityNodeInfo.edit(edit: TextEdit): Boolean {
-        if (!change(edit.text, { text?.toString().orEmpty() }) { replaceText(edit.text) }) return false
+        val before = text?.toString().orEmpty()
+        // A field may put its own form on what is typed, or keep what it had.
+        if (!change({ text?.toString().orEmpty().let { it != before || it == edit.text } }) { replaceText(edit.text) }) return false
         select(edit.cursor, edit.cursor)
         return true
     }
 
+    /** False when the field does not have the selection in the end: the next key would edit another place. */
     private fun AccessibilityNodeInfo.select(start: Int, end: Int): Boolean {
-        val selection: AccessibilityNodeInfo.() -> Pair<Int, Int> = { textSelectionStart to textSelectionEnd }
+        val selected = { textSelectionStart == start && textSelectionEnd == end }
         // A field refuses the selection it has.
-        if (selection() == start to end) return true
+        if (selected()) return true
         val arguments = Bundle().apply {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
         }
-        return change(start to end, selection) { performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments) }
+        // An app may lose it to what its on-screen keyboard still says of the last edit: then once more.
+        repeat(2) {
+            if (!change(selected) { performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, arguments) } || selected()) return selected()
+        }
+        return false
     }
 
     /**
-     * Has the field change what [read] gives to [wanted], and waits until it shows: the next key
-     * edits what it reads, and some apps take a change in only with their next frame. A field may
-     * put its own form on what is typed, or keep what it had. False when it refused.
+     * Has the field change by [act], and waits until it has [taken] the change in: the next key
+     * edits what it reads, and some apps show a change only with their next frame. False when it
+     * refused.
      */
-    private fun <T> AccessibilityNodeInfo.change(wanted: T, read: AccessibilityNodeInfo.() -> T, act: () -> Boolean): Boolean {
-        val before = read()
+    private fun AccessibilityNodeInfo.change(taken: () -> Boolean, act: () -> Boolean): Boolean {
         if (!act()) return false
         val deadline = SystemClock.uptimeMillis() + FIELD_WAIT_MS
-        while (refresh() && read().let { it == before && it != wanted } && SystemClock.uptimeMillis() < deadline) Thread.sleep(FIELD_POLL_MS)
+        while (refresh() && !taken() && SystemClock.uptimeMillis() < deadline) Thread.sleep(FIELD_POLL_MS)
         return true
     }
 

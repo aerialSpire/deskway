@@ -32,13 +32,20 @@ class ControlServiceTest {
         HostProgram.forget(context)
         val control = accessibility.service
         val screen = context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
+        // After keys, as this test presses them, a window opens with its first field in focus.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         ActivityScenario.launch(MainActivity::class.java).use {
             val target = waitFor("text field") { control.field() }
             assertTrue("no field takes a letter yet", !control.keyboard.press(KeyEvent.KEYCODE_A, 0))
             val finger = Finger(0, (target.bounds[0] + target.bounds[2]) / 2.0 / screen.width(), (target.bounds[1] + target.bounds[3]) / 2.0 / screen.height())
             assertTrue("the tap is performed", control.gestures.play(listOf(0L to listOf(finger), 0L to emptyList())))
             waitFor("focus on the field") { control.field()?.takeIf { it.focused } }
-            fun holds(text: String) = waitFor("$text in the field") { control.field()?.takeIf { it.text == text } }
+            fun holds(text: String) = try {
+                waitFor("$text in the field") { control.field()?.takeIf { it.text == text } }
+            } catch (e: AssertionError) {
+                val field = control.keyboard.focusedField()
+                throw AssertionError("${e.message}: it holds ${field?.text}, ${field?.textSelectionStart} to ${field?.textSelectionEnd} selected", e)
+            }
             assertTrue("typed", waitFor("a field that takes text") { control.keyboard.type("你好 hi").takeIf { it } })
             holds("你好 hi")
             for ((code, meta, text) in listOf(
