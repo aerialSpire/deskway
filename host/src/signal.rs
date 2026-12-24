@@ -3205,10 +3205,10 @@ mod tests {
             enrollment.set_browser(ID, counter, on);
             KeySync::Finished(t.host.key_revision, enrollment, Ok((KeyStatus::Ready, LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() })))
         };
-        let refused = |sent: Vec<Value>| sent.iter().find(|m| m["type"] == "bye").map(|m| m["reason"].clone());
+        // Why `session` was refused, if it was: an earlier one's end may come in between.
         let offer = |t: &mut Test, session: &str, page: u8| {
             let sent = t.offer_for(ID, page, &key, PHONE, session, BROWSER_SDP);
-            refused(sent)
+            sent.iter().find(|m| m["type"] == "bye" && m["session"] == session).map(|m| m["reason"].clone())
         };
         let claims = |calls: &crate::devices::testing::Calls| calls.0.lock().unwrap().iter().filter_map(|c| match c {
             Call::DeskClaim { session } => Some(format!("+{session}")),
