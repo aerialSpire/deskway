@@ -461,7 +461,7 @@ async function phoneTaps(h, p) {
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
-      await tapOn('computer row', `document.querySelector('[data-page="devices"] section .list button.list-row')`);
+      await tapOn('computer row', `document.querySelector('[data-page="devices"] [data-page-focus^=computer-] .entry-open')`);
       await p.until(`!!document.querySelector(${lit(COMPUTER_MORE)})`, 'phone: computer page');
     }
     for (const during of [null, push]) {

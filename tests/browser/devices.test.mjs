@@ -108,6 +108,17 @@ test('AI control is one choice among four, asked about when it lets AI do more',
   await page.until(`document.querySelector('#dialog-root .dialog h2')?.textContent === ${lit(words('devices.notChanged'))}`, 'not changed');
   assert.equal(await says('pixel'), named('view'));
   await activate(page, '#dialog-root .dialog-actions .btn');
+  // Something else changing redraws the page, and leaves the focus on the same control of the row.
+  for (const control of ['.entry-open', '[data-ai-level]']) {
+    assert.ok(await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js'), { renderDevices } = await import('/js/pages/devices.js');
+      const find = () => document.querySelector('[data-page-focus=computer-work] ${control}'), before = find();
+      before.focus();
+      state.me.display += '.';
+      await renderDevices();
+      return find() !== before && document.activeElement === find();
+    })()`), control);
+  }
   // The rest of the row opens the device's page, where the same choice stands with browser access.
   await activate(page, '[data-page-focus=computer-work] .entry-open');
   assert.deepEqual(await page.eval("import('/js/frames/app/state.js').then(({ state }) => [state.view, state.deviceId])"), ['detail', 'work']);

@@ -58,7 +58,7 @@ async function sign(d, change) {
 function accessSettings(d) {
   const { browser } = accessOf(d);
   const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(browser),
-    'aria-label': `${t('access.browser')}: ${d.name}`, 'data-access-browser': d.id, onclick: () => sign(d, { browser: !browser }) }, h('span'));
+    'aria-label': `${t('access.browser')}: ${d.name}`, 'data-access-browser': d.id, 'data-keyboard-focus': true, onclick: () => sign(d, { browser: !browser }) }, h('span'));
   return [settingRow(t('access.browser'), null, button), settingRow(t('devices.allowAI'), null, aiPicker(d))];
 }
 
@@ -85,5 +85,5 @@ export function aiPicker(d, { named = false } = {}) {
       [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run: () => sign(d, change) }]);
   };
   return dropdown(`ai-level:${d.id}`, button, (item) => LEVELS.map((next) => item(
-    t(`access.level.${next}`), () => choose(next), { key: next, sub: next === 'off' ? null : t(levelText(d, next)), checked: next === now, attrs: { 'data-level': next } }))).el;
+    t(`access.level.${next}`), () => choose(next), { key: next, sub: next === 'off' ? null : t(levelText(d, next)), checked: next === now, attrs: { 'data-level': next } })), { keyboard: true }).el;
 }

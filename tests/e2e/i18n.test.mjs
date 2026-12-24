@@ -34,7 +34,7 @@ const ROWS = `(() => {
 
     const r = row.getBoundingClientRect();
 
-    const name = row.querySelector('.list-name .name');
+    const name = row.querySelector('.list-name :is(.name, .entry-open)');
 
     const text = row.querySelector('.list-text');
 
