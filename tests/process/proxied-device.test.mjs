@@ -125,5 +125,6 @@ test('a phone is turned on, let in, given an app and taken back', { timeout: 600
   const off = await page.request('DELETE', '/api/devices/' + phone.id, { switch: await page.signSwitch(phone, { browser: false }) });
   assert.equal(off.status, 204);
   assert.equal(await listed(phone.id), undefined);
-  await works('run', computer.id, 'echo still here');
+  // The computer takes in the change first, and asks a call that comes meanwhile to come again (sync_pending).
+  await until(async () => (await deskway('run', computer.id, 'echo still here')).code === 0, 'the computer still open', 30);
 });
