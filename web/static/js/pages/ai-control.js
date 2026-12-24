@@ -18,8 +18,8 @@ import { isComputer, isProxied } from '../models/device-kind.js';
 // What AI clients may do there (docs/architecture.md, AI control), narrowest first.
 const LEVELS = ['off', 'view', 'basic', 'full'];
 
-// Stopped at the computer: said beside its name or state, so the row keeps its size.
-export const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
+// Stopped at the computer: said in the card's title line, so the card keeps its size.
+const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
 const permissions = (d) => aiSupported(d) ? accessSettings(d) : note(t('devices.aiOld'));
 
 // AI on a device's page: who works there now, the access settings, the way to connect a client, and the record of what
@@ -69,11 +69,11 @@ const levelText = (d, level) => level === 'full' && adminOffered(d) ? 'access.le
 
 // AI control as one choice (docs/design.md, Input: a menu of radio items), each with what it allows. Letting AI do more
 // asks first, less never does; the choice shows once the device has it. `named`: the button says that it is about AI,
-// where no label stands beside it.
+// and that AI was stopped at the computer, where neither stands beside it.
 export function aiPicker(d, { named = false } = {}) {
   if (!aiSupported(d)) return null;
   const { allow, level, admin } = accessOf(d), now = allow ? level : 'off';
-  const text = t(`access.level.${now}`);
+  const text = t(`access.level.${named && d.ai?.state === 'stopped' ? 'stopped' : now}`);
   const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id, 'aria-label': `${t('devices.allowAI')}: ${d.name}, ${text}` },
     h('span', {}, named ? t('access.aiIs', { level: text }) : text), svg(ICONS.chevron));
   const choose = (next) => {

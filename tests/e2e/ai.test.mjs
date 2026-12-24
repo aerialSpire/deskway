@@ -401,7 +401,7 @@ export const area = {
     // reaches a switch no longer shown: pressed once more if nothing came of it.
     for (let tries = 1; ; tries++) {
       await a.eval(`${aiPicker(h.hostId)}.click()`);
-      await a.eval(`${aiChoice('off')}.click()`);
+      await a.eval(`${aiChoice('off')}?.click()`);
       const off = await a.until(aiSays(h.hostId, 'off'), 'AI control off', 3000).then(() => true, () => false);
       if (off) break;
       if (tries === 3) throw new Error(`the switch did not turn off: ${await a.eval(`document.querySelector('.dialog')?.textContent || 'no dialog'`)}`);

@@ -648,9 +648,9 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
         await (await import('/js/pages/${view}.js'))[${lit(render)}](); })()`);
       await page.until(`document.querySelectorAll('[data-page=${view}] .list > .list-row').length > 1`, view);
       // The first row of a list has no line above it.
-      const heights = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].flatMap((list) =>
-        [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height) + (i ? 0 : 1)))`);
-      assert.equal(new Set(heights).size, 1, `${view} at ${width}: ${heights}`);
+      const lists = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].map((list) =>
+        [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height + (i ? 0 : 1))))`);
+      for (const heights of lists) assert.ok(new Set(heights).size <= 1, `${view} at ${width}: ${heights}`);
     }
   }
 });

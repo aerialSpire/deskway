@@ -282,7 +282,8 @@ standalone terminal disappears. In a split the person can fill its slot with a r
 or start a new one. Restoration never starts a shell. Portrait uses its own single-view
 navigation and floating layer, leaving the saved landscape layout intact.
 
-My devices holds client setup and, on each device's row, its AI control: one choice among Off, View, Basic and Full.
+My devices holds client setup and, on each device's row, its AI control: one choice among Off, View, Basic and Full,
+on a phone's width beside its state, under the name.
 The rest of the row opens the device's page, which has the same choice, browser access and the activity record.
 A computer the server refuses as too old says that it needs an update, never that it is offline.
 

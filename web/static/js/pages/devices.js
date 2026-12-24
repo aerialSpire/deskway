@@ -11,7 +11,7 @@ import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { bindComputerStatus, hostName, problemText, statusOf, pageHead, viaText } from './common.js';
-import { aiPicker, stoppedTag } from './ai-control.js';
+import { aiPicker } from './ai-control.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { aiDeviceTag } from '../core/mcp-approval.js';
@@ -80,7 +80,7 @@ export async function renderDevices() {
     bindComputerStatus(status, d, (_, { text, dot }) => {
       status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), [text, viaText(d)].filter(Boolean).join(' · '));
     });
-    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: deviceIcon(d), name: entryOpen(d.name, () => navigate('detail', d.id)), sub: [stoppedTag(d), status], end: aiPicker(d, { named: true }) });
+    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: deviceIcon(d), name: entryOpen(d.name, () => navigate('detail', d.id)), sub: status, end: aiPicker(d, { named: true }) });
   };
   const computers = state.devices.filter(isComputer).map(opened);
   const handhelds = [...state.devices.filter((d) => !isComputer(d)).map(opened), ...state.discovered.map(found)];
