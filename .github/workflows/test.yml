@@ -299,9 +299,9 @@ jobs:
           DESKWAY_TEST_HOST: target/debug/deskway-host
           DESKWAY_TEST_CLI: target/debug/deskway
           DESKWAY_TEST_APK: android/app/build/outputs/apk/debug/app-debug.apk
-          DESKWAY_TEST_APK_ID: com.deskway.host
-          DESKWAY_TEST_APK_TEXT: Sign in to your Deskway server
-        run: DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
       - name: The app's failed tests and the emulator's log
         if: failure()
         shell: bash
