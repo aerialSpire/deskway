@@ -104,6 +104,7 @@ export async function browser(t, { backend, account, keys }) {
   socket.onmessage = ({ data }) => { const message = JSON.parse(data); if (message.type in seen) seen[message.type] = message[message.type] ?? message.page; };
   t.after(() => socket.close());
   const signed = async (host, update) => macUpdate(await computerKey(keys.hostRoot, account, host), account, host, { id: updateID(), ...update });
+  const grant = (host, { id, ai_id, key, epoch }) => signed(host, { kind: 'ai-grant', epoch, ai_id, grant: id, key });
 
   return {
     request, seen,
@@ -123,7 +124,7 @@ export async function browser(t, { backend, account, keys }) {
       const approval = { id: updateID(), ai_id: waiting.device.cred, key: waiting.device.key, epoch };
       approval.mac = await keyMAC(keys.aiRoot, approvalTranscript(account, approval));
       const updates = Object.fromEntries(await Promise.all(computers.map(async ({ id }) =>
-        [id, await signed(id, { kind: 'ai-grant', epoch, ai_id: approval.ai_id, grant: approval.id, key: approval.key })])));
+        [id, await grant(id, approval)])));
       const result = await request('POST', '/api/approvals', { id: waiting.id, allow: true, approval, epoch, updates });
       assert.equal(result.status, 204, await result.text());
     },
@@ -133,9 +134,12 @@ export async function browser(t, { backend, account, keys }) {
       return signed(device.host, { kind: 'device-switch', epoch, counter: counter + 1, device: device.id, allow: !!level,
         ...(level && { level }), browser: view, admin, ...(level && resume && { resume }), ...change });
     },
-    sendSwitch: async (id, update) => (await request('POST', `/api/devices/${id}/switch`, { switch: update, grants: [] })).status,
+    sendSwitch: async (id, update, grants = []) => (await request('POST', `/api/devices/${id}/switch`, { switch: update, grants })).status,
+    // With the AI clients let in before the device's host was there, as the page sends them.
     async setSwitch(device, access) {
-      assert.equal(await this.sendSwitch(device.id, await this.signSwitch(device, access)), 204);
+      const { missing } = await (await request('GET', `/api/devices/${device.id}/switch`)).json();
+      const grants = await Promise.all((access.level ? missing : []).map((approval) => grant(device.host, approval)));
+      assert.equal(await this.sendSwitch(device.id, await this.signSwitch(device, access), grants), 204);
     },
   };
 }

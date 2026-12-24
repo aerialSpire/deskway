@@ -8,6 +8,7 @@ import com.deskway.host.bridge.BridgeListener
 import com.deskway.host.bridge.HostMessage
 import com.deskway.host.capture.ScreenSource
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,7 +93,13 @@ class HostProgramTest {
                 listener.accept().use { connection ->
                     connection.handshake()
                     val session = HostSession(context, connection, MutableStateFlow<ScreenSource?>(null), statuses::put)
-                    val reader = Thread { while (true) session.handle(connection.receive() ?: break) }.apply { start() }
+                    val reader = Thread {
+                        try {
+                            while (true) session.handle(connection.receive() ?: break)
+                        } catch (_: IOException) {
+                            // A program that ends with something unread resets the bridge instead of closing it.
+                        }
+                    }.apply { start() }
                     val status = statuses.poll(20, TimeUnit.SECONDS)
                     assertFalse("offline: $status", status!!.online)
                     connection.send(AppMessage.Stop)

@@ -238,6 +238,8 @@ test('phone drags keep the bar and title in sight', { timeout: 120000 }, async (
       else if (name === 'settings') await page.eval("import('/js/frames/workspace/open.js').then(m => m.openSettings())");
       else if (name !== 'list') await openPage(page, name, 'render' + name.replace(/(^|-)(.)/g, (_, prefix, ch) => ch.toUpperCase()), true);
       if (name === 'settings') await page.until(present('#shortcuts'), 'settings loaded');
+      // Its answer draws the page anew, without what is added to it below.
+      if (name === 'mcp-approval') await page.until(present('.consent > p'), 'the connection request answered');
       await settle(page);
       await page.eval(`(() => {
         const el = [...document.querySelectorAll('#app > .page, .terminal-portrait-scroll, .view-set, .drives-table')].find(e => e.offsetHeight);
