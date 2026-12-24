@@ -21,6 +21,8 @@ class Elements(private val service: AccessibilityService) {
         val infos = mutableListOf<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo, depth: Int) {
             if (nodes.size >= MAX_NODES) return
+            // Android answers from a copy it keeps, which can miss a field's last edit for good.
+            if (node.isEditable) node.refresh()
             infos += node
             nodes += describe(node, depth)
             for (i in 0 until node.childCount) node.getChild(i)?.let { visit(it, depth + 1) }
