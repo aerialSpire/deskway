@@ -76,7 +76,7 @@ class LiveVideo(
         encoder = next
         startedAt = SystemClock.elapsedRealtime()
         attempt(next) {
-            next.start(Size(want.width, want.height), want.fps, want.bitrate, want.behind)
+            next.start(Size(want.width, want.height), want.fps, want.level, want.bitrate, want.behind)
             send(AppMessage.Capture(want.width, want.height))
         }
     }

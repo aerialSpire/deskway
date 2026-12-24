@@ -29,8 +29,9 @@ pub enum HostMessage {
         problem: Option<String>,
     },
     /// Start encoding the screen at exactly `w`×`h` (chosen by `video::size` from the screen the
-    /// app reported and the viewer's limits); with `behind`, once the network has caught up.
-    VideoStart { w: u32, h: u32, fps: u32, bitrate: u32, behind: bool },
+    /// app reported and the viewer's limits), written at the H.264 `level` (a `level_idc`); with
+    /// `behind`, once the network has caught up.
+    VideoStart { w: u32, h: u32, fps: u32, level: u8, bitrate: u32, behind: bool },
     VideoStop,
     Keyframe,
     Bitrate { bps: u32 },

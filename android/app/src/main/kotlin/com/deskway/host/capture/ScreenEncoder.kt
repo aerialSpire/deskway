@@ -61,21 +61,24 @@ class ScreenEncoder(
     private var running: Running? = null
 
     /**
-     * Starts encoding at [size] (the host chose it, `video::size`), or with [hold] once it is no
-     * longer held. A running encoder is replaced.
+     * Starts encoding at [size] and [level] (a `level_idc`; the host chose both, `video::size`),
+     * or with [hold] once it is no longer held. A running encoder is replaced.
      */
     @Synchronized
-    fun start(size: Size, fps: Int, bitrate: Int, hold: Boolean = false) {
+    fun start(size: Size, fps: Int, level: Int, bitrate: Int, hold: Boolean = false) {
         stop()
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate.coerceAtLeast(MIN_BITRATE))
             setInteger(MediaFormat.KEY_FRAME_RATE, fps.takeIf { it > 0 } ?: DEFAULT_FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, -1)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_AFTER_US)
-            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline)
+            // The encoders of Android 11 refuse a profile without a level, and one they do not list.
+            setInteger(MediaFormat.KEY_PROFILE, codec.baseline())
+            setInteger(MediaFormat.KEY_LEVEL, LEVEL_IDC.entries.first { it.value == level }.key)
         }
-        val run = Running(MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC), HandlerThread("encoder").also { it.start() }, size)
+        val run = Running(codec, HandlerThread("encoder").also { it.start() }, size)
         val units = AccessUnits()
         run.codec.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {}
@@ -140,6 +143,12 @@ class ScreenEncoder(
             // It failed: [onFailed] says so.
             Log.w(TAG, "encoder no longer takes $parameter", e)
         }
+    }
+
+    /** The profile every browser decodes, by the name this encoder has for it. */
+    private fun MediaCodec.baseline(): Int {
+        val listed = codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).profileLevels.map { it.profile }
+        return if (L.AVCProfileConstrainedBaseline in listed) L.AVCProfileConstrainedBaseline else L.AVCProfileBaseline
     }
 
     /** Stops encoding and releases the encoder; nothing is captured until the next [start]. */

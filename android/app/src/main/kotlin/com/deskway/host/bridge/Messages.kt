@@ -17,10 +17,10 @@ sealed interface HostMessage {
     /** Whether the host reaches its server, and why not when it does not. */
     data class Status(val online: Boolean, val problem: String?) : HostMessage
     /**
-     * Start encoding the screen at exactly this size (the host chose it for the viewer); with
-     * [behind], once the network has caught up.
+     * Start encoding the screen at exactly this size (the host chose it for the viewer), written
+     * at the H.264 [level] (a `level_idc`); with [behind], once the network has caught up.
      */
-    data class VideoStart(val width: Int, val height: Int, val fps: Int, val bitrate: Int, val behind: Boolean) : HostMessage
+    data class VideoStart(val width: Int, val height: Int, val fps: Int, val level: Int, val bitrate: Int, val behind: Boolean) : HostMessage
     data object VideoStop : HostMessage
     data object Keyframe : HostMessage
     data class Bitrate(val bps: Int) : HostMessage
@@ -149,7 +149,7 @@ object Codec {
             when (val t = o.getString("t")) {
                 "hello" -> HostMessage.Hello(o.getInt("v"))
                 "status" -> HostMessage.Status(o.getBoolean("online"), o.optStringOrNull("problem"))
-                "video_start" -> HostMessage.VideoStart(o.getInt("w"), o.getInt("h"), o.getInt("fps"), o.getInt("bitrate"), o.getBoolean("behind"))
+                "video_start" -> HostMessage.VideoStart(o.getInt("w"), o.getInt("h"), o.getInt("fps"), o.getInt("level"), o.getInt("bitrate"), o.getBoolean("behind"))
                 "video_stop" -> HostMessage.VideoStop
                 "keyframe" -> HostMessage.Keyframe
                 "bitrate" -> HostMessage.Bitrate(o.getInt("bps"))

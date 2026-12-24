@@ -19,7 +19,7 @@ class CodecTest {
         val decoded = lines("host").map { Codec.decode(it.toString()) }
         for (want in listOf(
             HostMessage.Status(false, "Cannot reach the server"),
-            HostMessage.VideoStart(720, 1600, 30, 2_000_000, behind = false),
+            HostMessage.VideoStart(720, 1600, 30, 32, 2_000_000, behind = false),
             HostMessage.NetworkBehind(true),
             HostMessage.Touch(false, listOf(Finger(0, 0.25, 0.75), Finger(256, 0.5, 0.5))),
             HostMessage.Text(true, "你好, hello"),

@@ -36,7 +36,7 @@ class HostSessionTest {
     val access = AccessibilityOn()
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val video = HostMessage.VideoStart(360, 640, 30, 500_000, behind = false)
+    private val video = HostMessage.VideoStart(360, 640, 30, 31, 500_000, behind = false)
 
     /** A session with the test at the host program's end of its bridge. */
     private class Host(val session: HostSession, private val sent: LinkedBlockingQueue<JSONObject>) {

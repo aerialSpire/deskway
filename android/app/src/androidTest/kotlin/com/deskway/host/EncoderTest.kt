@@ -49,7 +49,7 @@ class EncoderTest {
     private fun encoding(test: (ScreenEncoder, LinkedBlockingQueue<AccessUnits.Frame>) -> Unit) {
         val frames = LinkedBlockingQueue<AccessUnits.Frame>()
         val encoder = ScreenEncoder(TestScreen(InstrumentationRegistry.getInstrumentation().targetContext), frames::put) { throw AssertionError("the encoder failed") }
-        encoder.start(Size(720, 1280), 30, 1_000_000)
+        encoder.start(Size(720, 1280), 30, 31, 1_000_000)
         try {
             test(encoder, frames)
         } finally {

@@ -2,7 +2,7 @@
   "host": [
     {"t": "hello", "v": 3},
     {"t": "status", "online": false, "problem": "Cannot reach the server"},
-    {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "bitrate": 2000000, "behind": false},
+    {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "level": 32, "bitrate": 2000000, "behind": false},
     {"t": "video_stop"},
     {"t": "keyframe"},
     {"t": "bitrate", "bps": 800000},

@@ -122,7 +122,7 @@ impl Device {
     /// The size to encode at for the viewer's constraints, like every platform's (`video::size`).
     fn encoding(&self, s: &State) -> HostMessage {
         let e = size::choose((s.screen.0 as usize, s.screen.1 as usize), &s.view, self.encoder);
-        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, bitrate: s.bitrate.min(e.max_bitrate), behind: s.behind }
+        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, level: e.level.idc, bitrate: s.bitrate.min(e.max_bitrate), behind: s.behind }
     }
 
     /// The screen's size changed (or became known): sessions see the display; video that runs is
@@ -417,7 +417,7 @@ mod tests {
         d.desk_claim("s1".into());
         d.video_start("s1".into(), 1, view(), None, 2_000_000, false);
         // The portrait screen fitted into the 1280×720 viewport, as `video::size` chooses.
-        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 324, h: 720, fps: 30, bitrate, behind: false } if bitrate <= 2_000_000));
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { w: 324, h: 720, fps: 30, level: 30, bitrate, behind: false } if bitrate <= 2_000_000));
         for data in [P, IDR, P] {
             assert!(d.receive(frame(data)).is_none());
         }
