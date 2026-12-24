@@ -14,7 +14,7 @@ import { freePort } from '../ports.mjs';
 import { rig, until, user } from './harness.mjs';
 
 const password = 'linux desktop test 47';
-const AREAS = 'session,input,ai,keyboard,clipboard,transfer,takeover,lifecycle,devices,touch,layout';
+const AREAS = 'session,input,ai,keyboard,clipboard,transfer,takeover,lifecycle,devices,touch,layout,members,security,i18n,vitals,panel,pwa,admission,relay,host-restart,first-use,scan-open,file-stream,manage';
 const { DESKWAY_TEST_AREAS = AREAS, DESKWAY_TEST_BROWSER: chrome, DESKWAY_TEST_HOST, DESKWAY_TEST_SERVER } = process.env;
 const chosen = DESKWAY_TEST_AREAS.split(',');
 
