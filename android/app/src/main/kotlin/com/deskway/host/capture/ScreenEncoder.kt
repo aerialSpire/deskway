@@ -61,11 +61,11 @@ class ScreenEncoder(
     private var running: Running? = null
 
     /**
-     * Starts encoding at [size] and [level] (a `level_idc`; the host chose both, `video::size`),
-     * or with [hold] once it is no longer held. A running encoder is replaced.
+     * Makes an encoder for [size] and [level] (a `level_idc`; the host chose both, `video::size`)
+     * ready, held: it encodes from [hold] `false` on. A running encoder is replaced.
      */
     @Synchronized
-    fun start(size: Size, fps: Int, level: Int, bitrate: Int, hold: Boolean = false) {
+    fun start(size: Size, fps: Int, level: Int, bitrate: Int) {
         stop()
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
@@ -109,7 +109,6 @@ class ScreenEncoder(
             run.surface = run.codec.createInputSurface()
             run.codec.start()
             running = run
-            hold(hold)
         } catch (e: Exception) {
             running = null
             release(run)

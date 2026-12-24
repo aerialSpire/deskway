@@ -117,10 +117,13 @@ pub fn selftest() -> Result<()> {
         Err(e) => println!("tool key: nothing takes F5: {e}"),
         Ok(_) => bail!("key: F5 was said to be pressed with no field to take it"),
     }
-    let tree = data("ui_tree", json!({ "window": 1 }))?;
-    let named = tree.to_string().matches("\"name\"").count();
+    // Settings may still be filling its page.
+    let (named, search) = until("Settings' search", || {
+        let tree = data("ui_tree", json!({ "window": 1 }))?;
+        let search = find(&tree["root"], &|n| n["name"].as_str().is_some_and(|name| name.contains("Search")));
+        Ok(search.map(|search| (tree.to_string().matches("\"name\"").count(), search)))
+    })?;
     println!("tool ui_tree: {named} named elements");
-    let search = find(&tree["root"], &|n| n["name"].as_str().is_some_and(|name| name.contains("Search"))).context("Settings shows its search")?;
     data("ui_act", json!({ "window": 1, "element": search["id"], "action": "invoke" }))?;
     println!("tool ui_act: done");
     let field = until("the search field", || Ok(find(&data("ui_tree", json!({ "window": 1 }))?["root"], &|n| n["focused"] == true)))?;

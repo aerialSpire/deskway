@@ -51,6 +51,7 @@ class EncoderTest {
         val encoder = ScreenEncoder(TestScreen(InstrumentationRegistry.getInstrumentation().targetContext), frames::put) { throw AssertionError("the encoder failed") }
         encoder.start(Size(720, 1280), 30, 31, 1_000_000)
         try {
+            encoder.hold(false)
             test(encoder, frames)
         } finally {
             encoder.stop()
