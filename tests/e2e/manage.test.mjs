@@ -141,7 +141,7 @@ export const area = {
     await b.shot('manage-portrait', 390, 844);
     await b.metrics(1440, 900);
     await b.eval(pick(t('common.rename')));
-    h.check('Rename from the ⋯ is a plain rename form, with Cancel and Save', await b.eval(`!!document.querySelector('#dialog-root .dialog.form input') && [...document.querySelectorAll('#dialog-root .dialog.form .dialog-actions button')].map((x) => x.textContent).join() === ${JSON.stringify([t('common.cancel'), t('common.save')].join())}`), await b.eval(`[...document.querySelectorAll('#dialog-root .dialog button')].map((x) => x.textContent).join()`));
+    h.check('Rename from the ⋯ is a plain rename form, with Cancel and Save', await b.eval(`!!document.querySelector('#dialog-root .dialog.form input') && [...document.querySelectorAll('#dialog-root .dialog.form .dialog-actions button')].map((x) => x.textContent).join() === ${lit([t('common.cancel'), t('common.save')].join())}`), await b.eval(`[...document.querySelectorAll('#dialog-root .dialog button')].map((x) => x.textContent).join()`));
     await b.eval(`(() => { document.querySelector('#dialog-root .dialog.form input').value = '书房电脑'; document.querySelector('#dialog-root .dialog.form button[type=submit]').click(); })()`);
     await h.a.until(`d.devices()[0] && d.devices()[0].name === '书房电脑'`, 'new name reaches other devices');
     h.check('renaming a computer shows the new name on every device', true);

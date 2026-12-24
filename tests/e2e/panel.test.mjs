@@ -263,7 +263,7 @@ export const area = {
       h.check(`panel ${lang}: the language opens the shared menu, every language in its own name, the current one checked`, await p.eval(`(() => {
         const items = [...document.querySelectorAll('#lang .menu-item')];
         return !document.querySelector('select') && !document.querySelector('#lang .menu').hidden
-          && items.map((i) => i.lang).sort().join() === ${lit(LANGS.toSorted().join())} && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${JSON.stringify(lang)};
+          && items.map((i) => i.lang).sort().join() === ${lit(LANGS.toSorted().join())} && items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.lang).join() === ${lit(lang)};
       })()`));
       await p.shot(`panel-${lang}-language`, 380, 700);
       await p.eval(`document.querySelector('#lang .menu-item[lang=${JSON.stringify(other)}]').click()`);

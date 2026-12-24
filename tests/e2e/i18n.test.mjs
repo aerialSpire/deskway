@@ -593,7 +593,7 @@ export const area = {
 
       const call = (i, result) => ({ at: 1795000000 - i * 60, client: 'Claude Code', device: 'c', session: 's', tool: ['run', 'screenshot', 'fs_write'][i % 3], args: '{"command":"npm test -- --watch=false --reporter=verbose"}', result, detail: '', ms: 1200 });
 
-      const calls = JSON.stringify([call(0, 'ok'), call(1, 'running'), call(2, 'elevation_unavailable')]);
+      const calls = lit([call(0, 'ok'), call(1, 'running'), call(2, 'elevation_unavailable')]);
 
       await L.v(`d.interceptSignals((m) => m.type === 'audit' ? { ...m, page: { calls: ${calls}, total: 180, clients: ['Claude Code', 'Cursor'], tools: ['fs_write', 'run', 'screenshot'] } } : m)`);
 
