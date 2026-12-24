@@ -72,16 +72,18 @@ class ControlServiceTest {
     @Test
     fun anElementOfAnEarlierTreeIsRefused() {
         HostProgram.forget(context)
-        val elements = accessibility.service.elements
+        val control = accessibility.service
+        val elements = control.elements
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor("text field") { accessibility.service.field() }
+            waitFor("text field") { control.field() }
             val first = elements.read()
             val field = first.nodes.indexOfFirst { it.editable }
             assertNull(elements.act(first.number, field, "set_value", "first"))
             assertNull("a field stays the same one when its text changes", elements.act(first.number, field, "set_value", "second"))
-            waitFor("the second text") { elements.read().nodes[field].text?.takeIf { it == "second" } }
+            // The page may still be filling: the field is not always the same one of the tree.
+            waitFor("the second text") { control.field()?.takeIf { it.text == "second" } }
             assertEquals(Failure.GONE, elements.act(first.number, field, "set_value", "third"))
-            assertEquals("second", elements.read().nodes[field].text)
+            assertEquals("second", waitFor("the field") { control.field() }.text)
         }
     }
 
