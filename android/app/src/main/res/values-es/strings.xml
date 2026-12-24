@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_status">Estado</string>
+
+    <string name="sign_in_title">Inicia sesión en tu servidor de Deskway</string>
+    <string name="field_server">Dirección del servidor</string>
+    <string name="field_user">Cuenta</string>
+    <string name="field_password">Contraseña</string>
+    <string name="field_name">Nombre de este teléfono</string>
+    <string name="action_sign_in">Iniciar sesión</string>
+    <string name="sign_in_failed">No se pudo iniciar sesión</string>
+    <string name="remote_access">Acceso remoto</string>
+    <string name="remote_access_hint">Permite que se conecten los dispositivos de esta cuenta</string>
+
+    <string name="status_online">En línea</string>
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_stopped">Detenido</string>
+    <string name="status_restarting">Reiniciando…</string>
+    <string name="action_start">Iniciar</string>
+    <string name="action_stop">Detener</string>
+    <string name="action_allow">Permitir</string>
+    <string name="action_sign_out">Cerrar sesión</string>
+    <string name="licences">Licencias de código abierto</string>
+
+    <string name="cap_interactive">Control</string>
+    <string name="cap_interactive_hint">Toques, gestos, escritura y navegación. Necesita el servicio de accesibilidad de Deskway.</string>
+    <string name="cap_screenshots">Capturas de pantalla</string>
+    <string name="cap_screenshots_hint">Incluidas con el control. Las pantallas protegidas se ven negras.</string>
+    <string name="cap_live">Imagen en directo</string>
+    <string name="cap_live_hint">Grabación de pantalla. Android pregunta cada vez que empieza.</string>
+    <string name="cap_notifications">Notificaciones</string>
+    <string name="cap_notifications_hint">Leer las notificaciones y responderlas.</string>
+    <string name="files_title">Archivos</string>
+    <string name="files_hint">Los archivos que agregues van a Downloads, en la carpeta personal del host.</string>
+    <string name="files_added">Agregados: %1$d</string>
+    <string name="files_failed">No se pudieron agregar: %1$s</string>
+    <string name="action_add">Agregar</string>
+    <string name="bg_notification">Notificación de estado</string>
+    <string name="bg_notification_hint">Muestra el estado y un botón para detener el host.</string>
+    <string name="bg_battery">Uso de batería sin restricciones</string>
+    <string name="bg_battery_hint">Mantiene la conexión mientras no usas el teléfono.</string>
+
+    <string name="accessibility_label">Control de Deskway</string>
+    <string name="accessibility_description">Permite que los dispositivos de tu cuenta de Deskway toquen, escriban, naveguen, hagan capturas de pantalla y lean lo que hay en pantalla, solo mientras el host de Deskway está en marcha. Puedes desactivarlo aquí en cualquier momento.</string>
+</resources>

@@ -173,8 +173,8 @@ func mustURL(raw string) *url.URL {
 
 // Test helpers that change records directly, as only a test may.
 
-func (s *Store) putDevice(id string, d *DeviceRecord) {
+func (s *Store) putDevice(id string, d *HostRecord) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.Devices[id] = d
+	s.Hosts[id] = d
 }

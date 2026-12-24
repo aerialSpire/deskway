@@ -129,12 +129,12 @@ function sessionHandle(s) {
     restartIce: () => s.connection.restart(),
     // What a person does.
     // Leaving the desktop as a person does: the brand goes back to My computers.
-    leave: () => document.querySelector('.terminal-tool .shell-brand')?.click(),
+    leave: () => document.querySelector('.app-bar-brand').click(),
     openDesk: () => s.open(),
     deskInput: () => s.send({ t: Control.KEY, c: 'ShiftLeft', d: false }),
     chooseDisplay: (id) => s.displays.choose(id),
     togglePanel: (kind) => s.toolbar.togglePanel(kind),
-    keyboard: (open, { auto = false } = {}) => (auto ? s.osk.openByItself() : s.osk.toggle(open)),
+    keyboard: (open) => s.osk.toggle(open),
     mousePad: (on) => s.mousePad.toggle(on),
     fullscreen: () => s.toolbar.toggleFullscreen(),
     focus: () => s.stage.focus(),
@@ -189,16 +189,14 @@ function sessionHandle(s) {
     hearHost() {
       heard.length = 0;
       if (real.hear) return;
-      real.hear = s.onHostMessage;
-      s.onHostMessage = (d) => { try { heard.push(JSON.parse(d)); } catch { /* not JSON */ } return real.hear.call(s, d); };
+      real.hear = s.link.receive;
+      s.link.receive = (d) => { try { heard.push(JSON.parse(d)); } catch { /* not JSON */ } return real.hear.call(s.link, d); };
     },
     heard: () => copy(heard),
     // A message straight to the computer, also while input is recorded.
     toHost: (m) => (real.send || s.send).call(s, m),
     // A message on the input channel, as if from the computer.
-    fromHost: (m) => s.onHostMessage(JSON.stringify(m)),
-    // As if the computer's control hello had not arrived yet.
-    forgetHello: () => { s.link.channel.caps = null; },
+    fromHost: (m) => s.link.receive(JSON.stringify(m)),
     // As if the page had connected again as a new session after losing its connection.
     readmitted: () => s.desktop.reconnect(),
     // A message (text or bytes) on the file channel, as if from the computer.
@@ -211,19 +209,17 @@ function sessionHandle(s) {
     setRemoteOs: (os) => { s.device.os = os; },
     // Browsers on a Mac lose keyups under Command; on (true) or off (false) for the test.
     setMacCommand: (on) => { s.keyboard.macCommand = on; },
-    togglePointerLock: () => s.pointer.toggleLock(),
     setStall: (ms) => { s.transfer.stall = ms; },
     // The computer's own pointer reports are ignored (the test host's real mouse would move it).
     ignorePointerReports: () => { s.pointer.onPos = () => {}; },
     setCursor: (x, y) => { s.pointer.cursor = { x, y }; },
-    // Taken as a device with (true) or without (false) a touch screen; null: as it really is.
   };
 }
 
 // The computer's caps as a test double: the test host runs view-only (it must not type on the
 // machine running the tests), so its hello lacks input and files. With
 // `localStorage['deskway.test.caps']` (a JSON list) the page takes those caps from the hello
-// instead; the harness sets every cap so the input and file UIs are tested.
+// instead; the harness sets every cap a computer can have so the input and file UIs are tested.
 let capsOverride = null;
 function overrideHelloCaps() {
   const real = WorkspaceChannel.prototype.receive;
@@ -253,7 +249,6 @@ export function installTestApi() {
     show: (view, deviceId) => setView(view, deviceId),
     // The computer's desktop in the workspace, as pressing its picture opens it.
     open: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
-    press: (deviceId) => openWorkspace({ type: 'open', tool: 'desktop', computer: byId(deviceId).id }),
     // A signaling message, as if the server had sent it.
     serverSays: (m) => socket.onMessage(m),
     // Whether this page says where it runs (here.js).
@@ -264,8 +259,6 @@ export function installTestApi() {
     hostCaps(list) { capsOverride = list; },
     // Drops the signaling socket as a network change would; it reconnects by itself.
     dropSignaling: () => socket.ws && socket.ws.close(),
-    // The socket as a sleeping phone may leave it: still open, but nothing it is sent arrives.
-    deafenSignaling: () => { if (socket.ws) socket.ws.onmessage = null; },
     session() {
       const s = liveDesktop();
       if (!s) return null;

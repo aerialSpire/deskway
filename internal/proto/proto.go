@@ -11,7 +11,7 @@ import (
 // Version is the protocol version required on both signaling sockets. MinVersion is in
 // lockstep with it (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 17
+	Version    = 18
 	MinVersion = Version
 )
 
@@ -54,6 +54,10 @@ const (
 	TypeHere            = "here"      // host -> server: that is this computer
 	TypeAuditReq        = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
 	TypeAudit           = "audit"     // host -> server -> browser: that record
+
+	TypeAIControl = "ai-control" // browser -> server -> host: pause, resume or end one AI session
+	TypeLinkedUse = "linked-use" // server -> host: how the other entry of a linked device is used
+	TypeRelease   = "release"    // server -> host: a linked device was taken over through its other entry
 
 	TypeRelayList = "relay-list" // server -> host: relays to measure
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times
@@ -102,12 +106,20 @@ type ICEServer struct {
 	Credential string   `json:"credential,omitempty"`
 }
 
-// Device is a computer as shown to the account that owns it.
+// Device is a device as shown to the account that owns it: a host's own device, whose ID is
+// the host's, or a device a host proxies for the account (docs/devices.md).
 type Device struct {
-	KeyStatus  string      `json:"key_status,omitempty"`
-	ID         string      `json:"id"`
-	Name       string      `json:"name"`
-	OS         string      `json:"os"`
+	KeyStatus string `json:"key_status,omitempty"`
+	ID        string `json:"id"`
+	Host      string `json:"host"` // the providing host; ID itself for a host's own device
+	Name      string `json:"name"`
+	OS        string `json:"os"`
+	Form      string `json:"form"`   // FormComputer, FormPhone, ...
+	Access    string `json:"access"` // AccessNative, AccessADB or AccessWDA
+	// Enabled: a proxied device the account turned on; only those may be opened.
+	Enabled    bool        `json:"enabled,omitempty"`
+	Problem    string      `json:"problem,omitempty"` // why a proxied device cannot be used now
+	Link       *DeviceLink `json:"link,omitempty"`    // the account's other entry for the same physical device
 	Online     bool        `json:"online"`
 	LastSeen   int64       `json:"last_seen,omitempty"`
 	Controller *Controller `json:"controller,omitempty"` // who holds the desk seat; absent: nobody
@@ -125,10 +137,66 @@ type Device struct {
 	Caps []string `json:"caps,omitempty"`
 	// AI clients on this computer: the switch, and who uses it now; nil: never switched.
 	AI *AiView `json:"ai,omitempty"`
+	// AutoEnable: the forms of newly discovered proxied devices the account turns on by itself.
+	AutoEnable []string `json:"auto_enable,omitempty"`
 	// The browser or AI client this list is for runs on this computer (locate).
 	Here bool `json:"here,omitempty"`
 	// The AI tools the computer last reported; nil: it did not say.
 	Tools []string `json:"tools,omitempty"`
+}
+
+// DeviceLink is the other entry of one physical device, as seen from one of the two.
+type DeviceLink struct {
+	Device    string `json:"device"`
+	Preferred bool   `json:"preferred"` // the entry this belongs to is the preferred one
+	Auto      bool   `json:"auto"`
+}
+
+// How the other entry of a linked device is used (TypeLinkedUse).
+const (
+	UseFree = "free"
+	UseAI   = "ai"
+	UseHeld = "held"
+)
+
+// Forms of a Device.
+const (
+	FormComputer  = "computer"
+	FormPhone     = "phone"
+	FormTablet    = "tablet"
+	FormEmulator  = "emulator"
+	FormSimulator = "simulator"
+)
+
+// How a host provides a Device.
+const (
+	AccessNative = "native"
+	AccessADB    = "adb"
+	AccessWDA    = "wda"
+)
+
+// Problems a host reports for a proxied device.
+const (
+	ProblemUnauthorized = "unauthorized"
+	ProblemOffline      = "offline"
+	ProblemNeedsSetup   = "needs_setup"
+	ProblemFailed       = "failed"
+	ProblemIndistinct   = "indistinct"
+)
+
+// ProxiedDevice is a device a host proxies for its account, as the host reports it in status.
+type ProxiedDevice struct {
+	ID       string          `json:"id"`
+	Name     string          `json:"name"`
+	OS       string          `json:"os"`
+	Form     string          `json:"form"`
+	Access   string          `json:"access"`
+	Online   bool            `json:"online"`
+	Problem  string          `json:"problem,omitempty"`
+	Caps     []string        `json:"caps"`
+	Tools    []string        `json:"tools"`
+	Displays json.RawMessage `json:"displays"`
+	Holder   *Holder         `json:"holder,omitempty"` // the session holding its screen; nil: nobody
 }
 
 type Machine struct {
@@ -163,19 +231,34 @@ const (
 	AIStopped = "stopped"
 )
 
-// AiView is AI clients on a computer, as its account sees it: the switch (from the latest
-// signed one, or as the computer itself reports it once it is online) and the AI sessions using
-// the computer.
+// What AI clients may do on a device while AI is on (docs/devices.md, Access).
+const (
+	LevelView  = "view"
+	LevelBasic = "basic"
+	LevelFull  = "full"
+)
+
+// ValidLevel says whether level is one of the three presets.
+func ValidLevel(level string) bool {
+	return level == LevelView || level == LevelBasic || level == LevelFull
+}
+
+// AiView is access to a device, as its account sees it: the switch (from the latest signed
+// one, or as the computer itself reports it once it is online) and the AI sessions using it.
 type AiView struct {
-	State    string      `json:"state"` // AIOff, AIOn or AIStopped
+	State    string      `json:"state"`           // AIOff, AIOn or AIStopped
+	Level    string      `json:"level,omitempty"` // LevelView, LevelBasic or LevelFull while AI is on
+	Browser  bool        `json:"browser"`
 	Admin    bool        `json:"admin"`
 	TS       int64       `json:"ts"`
 	Sessions []AiSession `json:"sessions"`
 }
 
 type AiSession struct {
-	Name  string `json:"name"`
-	Since int64  `json:"since"`
+	ID     string `json:"id,omitempty"` // for ai-control; browsers only
+	Name   string `json:"name"`
+	Since  int64  `json:"since"`
+	Paused bool   `json:"paused,omitempty"`
 }
 
 // Holder is the session holding a computer (established or still connecting), as its host
@@ -187,6 +270,7 @@ type Holder struct {
 	User        string `json:"user"`           // the controller's account id
 	Established bool   `json:"established"`
 	Since       int64  `json:"since,omitempty"` // unix seconds: since when it holds the computer
+	Paused      bool   `json:"paused,omitempty"`
 }
 
 // TerminalStatus describes a running terminal and its last attachment.
@@ -238,6 +322,7 @@ type Msg struct {
 	Tools   []string     `json:"tools,omitempty"`   // a host's hello: the AI tools it carries out
 	App     string       `json:"app,omitempty"`     // host hello
 	Machine *Machine     `json:"machine,omitempty"` // host hello
+	Form    string       `json:"form,omitempty"`    // host hello: the kind of device it runs on; empty: a computer
 	Vitals  bool         `json:"vitals,omitempty"`  // thumbs: request load
 	CPU     *float64     `json:"cpu,omitempty"`     // vitals
 	Memory  *Usage       `json:"memory,omitempty"`  // vitals
@@ -287,7 +372,14 @@ type Msg struct {
 
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
 	Terminals       []TerminalStatus `json:"terminals,omitempty"` // status: all running browser terminals
+	Proxied         []ProxiedDevice  `json:"proxied,omitempty"`   // status: devices the host proxies
 
 	Relays    *map[string]string `json:"relays,omitempty"` // relay-list: STUN addresses by ID; send even when empty
 	RelayRTTs map[string]int     `json:"rtts,omitempty"`   // relay-rtts: milliseconds by relay ID
+
+	// status: the level of each device AI clients may use now, by device id.
+	AILevels map[string]string `json:"ai_levels,omitempty"`
+	AIInput  []string          `json:"ai_input,omitempty"` // status: devices an AI client acted on just now
+	Action   string            `json:"action,omitempty"`   // ai-control: pause, resume or end
+	Use      string            `json:"use,omitempty"`      // linked-use
 }

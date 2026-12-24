@@ -1,15 +1,16 @@
-import { issueAdminLink, lit, redeemSetup, signIn, words } from './harness.mjs';
+import { STARTED, lit, signIn, words } from './harness.mjs';
 
 export const area = {
   name: 'scan-open',
   needs: [],
   async run(h) {
-    const { url, serverExe, serverState } = h.opts;
+    const { url, user } = h.opts;
     const lang = 'zh-Hans';
-    const page = await h.newPage(lang);
-    const setup = await issueAdminLink(serverExe, serverState, url);
-    const account = { user: 'scan-open', password: 'scan-open test password 42' };
-    await redeemSetup(page, setup, account);
+    const page = await h.contextPage({ lang });
+    await page.send('Page.navigate', { url });
+    await page.until("!!document.querySelector('form.login')", 'login form');
+    await signIn(page, h.opts);
+    await page.until(STARTED, 'signed in');
     const { local_mode: local, local_guide_url: guide, local_origin: canonicalOrigin } = await page.v('d.me()');
     const expectedURL = local ? guide : new URL('/', url).href;
     const mode = local ? 'local' : 'public';
@@ -40,10 +41,10 @@ export const area = {
         h.check('the LAN IP guide keeps the IP for HTTPS', hub.protocol === 'https:' && hub.hostname === new URL(guide).hostname);
         await scanned.eval('document.querySelector("#continue").click()');
         await scanned.until("!!document.querySelector('form.login')", 'the hub sign-in form');
-        await signIn(scanned, account);
-        await scanned.until("d?.me()?.user === 'scan-open'", 'password sign-in from the LAN IP guide');
+        await signIn(scanned, h.opts);
+        await scanned.until(`d?.me()?.user === ${lit(user)}`, 'password sign-in from the LAN IP guide');
         const identity = await scanned.v('d.me().local_origin');
-        h.check('sign-in through the LAN IP guide uses the same hub identity as the setup URL', identity === canonicalOrigin);
+        h.check('sign-in through the LAN IP guide uses the hub’s own identity', identity === canonicalOrigin);
       } finally {
         await h.dropContext(scanned);
       }

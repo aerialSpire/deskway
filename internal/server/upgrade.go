@@ -26,8 +26,8 @@ func UpgradeCheck(path string, out io.Writer) (ready bool, err error) {
 		return false, fmt.Errorf("unsupported state format in %s: use a fresh state directory before installing this release", path)
 	}
 	ready = true
-	rows := make([]string, 0, len(state.Devices))
-	for _, d := range state.Devices {
+	rows := make([]string, 0, len(state.Hosts))
+	for _, d := range state.Hosts {
 		version := "-"
 		if d.Version > 0 {
 			version = strconv.Itoa(d.Version)

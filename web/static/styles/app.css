@@ -41,6 +41,7 @@
 @import url("frames/view-frame.css");
 @import url("tools/ai.css");
 @import url("tools/desktop.css");
+@import url("tools/device.css");
 @import url("tools/files.css");
 @import url("tools/terminal/panes.css");
 @import url("tools/terminal/commands.css");

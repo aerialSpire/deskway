@@ -1,9 +1,8 @@
 // Chromium's download manager and media element consume the real file service worker.
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { clientModule, lit, sleep, waitFor } from './harness.mjs';
+import { join } from 'node:path';
+import { clientModule, lit, waitFor } from './harness.mjs';
 
 const hex = (value) => Buffer.from(value, 'hex');
 
@@ -37,21 +36,17 @@ export const area = {
   name: 'file-stream',
   needs: [],
   async run(h) {
-    const addr = new URL(h.opts.url);
-    if (!h.opts.serverExe || addr.hostname !== 'localhost' || addr.protocol !== 'http:' || !addr.port) {
-      throw new Error('file-stream needs --url http://localhost:PORT and --server-exe');
-    }
-    const state = join(h.profile, 'file-stream.json');
+    if (!h.opts.serverExe) throw new Error('file-stream needs --server-exe');
     const downloadPath = join(h.profile, 'downloads');
     mkdirSync(downloadPath);
-    h.server = spawn(resolve(h.opts.serverExe), ['-listen', '127.0.0.1:' + addr.port, '-data', state],
-      { windowsHide: true, stdio: 'ignore' });
-    const virtual = addr.origin + '/__deskway_file/v1/expired';
-    const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server', 45_000);
+    const server = await h.freshServer(join(h.profile, 'file-stream.json'));
+    const missing = await fetch(server.url + '/__deskway_file/v1/expired');
     h.check('the server excludes virtual file URLs from the shell', missing.status === 404 && missing.headers.get('Cache-Control') === 'no-store');
-    const page = await h.newPage();
+    // A browser of its own: cookies of one host name are shared across its ports.
+    const page = await h.contextPage();
+    await page.send('Page.navigate', { url: server.url });
     await page.until('!!navigator.serviceWorker.controller', 'file stream worker');
-    await (await h.browserPage()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath });
+    await (await h.browserPage()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath, browserContextId: page.context });
 
     const size = 65 * 1024 * 1024 + 137;
     const filename = 'Deskway streamed data.bin';
@@ -61,7 +56,7 @@ export const area = {
     await page.eval(`(async () => {
       const { fileTransferView } = await import(${clientModule('ui/transfer-list.js')});
       const { FILE_TRANSFER_HEADER: header, FILE_TRANSFER_FRAME: frame, FILE_TRANSFER_WINDOW: windowBytes } =
-        await import(${clientModule('proto.js')});
+        await import(${clientModule('core/proto.js')});
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
       const size = ${lit(size)};
       const digest = ${lit(digest)};
@@ -147,7 +142,8 @@ export const area = {
     await page.eval(`(() => { const v = window.__fileMedia.video; v.currentTime = 2.5; })()`);
     await page.until('!window.__fileMedia.video.seeking && window.__fileMedia.video.currentTime >= 2.49', 'seek in streamed video');
     h.check('Chromium seeks in the streamed video', await page.eval('window.__fileMedia.ranges.length >= 2'));
-    const other = await h.newPage();
+    const other = await h.contextPage({ context: page.context });
+    await other.send('Page.navigate', { url: server.url });
     await other.until('!!navigator.serviceWorker.controller', 'second controlled page');
     const denied = await other.eval(`fetch(${lit(media.url)}).then(r => r.status)`);
     h.check('a different client cannot fetch a media token', denied === 404);
@@ -218,6 +214,7 @@ export const area = {
       })()`);
       h.check(`the checkbox and all five selection actions fit at ${width} px`, selected);
     }
-    await h.closePage(page);
+    await h.dropContext(page);
+    await server.stop();
   },
 };

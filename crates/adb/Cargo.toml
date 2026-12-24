@@ -1,0 +1,17 @@
+[package]
+name = "deskway-adb"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "adb"
+doctest = false
+
+[dependencies]
+deskway-artifact = { path = "../artifact" }
+anyhow = "1"
+getrandom = { version = "0.2", features = ["std"] }
+roxmltree = "0.21.3"

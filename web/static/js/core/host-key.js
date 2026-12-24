@@ -81,12 +81,13 @@ const bit = (value) => value ? '1' : '0';
 async function admissionFields(context, offer) {
   return [
     context.account, context.host, String(context.epoch), context.login, context.session,
-    context.nonce, context.page, await sha256(offer),
+    context.nonce, context.page, context.device, await sha256(offer),
   ];
 }
 
-export const offerTranscript = async (context, offer) => fields('offer-v4', ...await admissionFields(context, offer));
-export const answerTranscript = async (context, offer, answer) => fields('answer-v4', ...await admissionFields(context, offer), await sha256(answer));
+// The device is the one the session is for: the host's own id or one of its proxied devices.
+export const offerTranscript = async (context, offer) => fields('offer-v5', ...await admissionFields(context, offer));
+export const answerTranscript = async (context, offer, answer) => fields('answer-v5', ...await admissionFields(context, offer), await sha256(answer));
 
 function updateTranscript(account, host, update) {
   const prefix = [update.kind, account, host, String(update.epoch), update.id];
@@ -97,8 +98,9 @@ function updateTranscript(account, host, update) {
       return fields(...prefix, update.ai_id, update.grant, update.key);
     case 'ai-removal':
       return fields(...prefix, update.ai_id, update.grant);
-    case 'ai-switch':
-      return fields(...prefix, String(update.counter), bit(update.allow), bit(update.admin), update.resume ?? '');
+    case 'device-switch':
+      return fields(...prefix, String(update.counter), update.device, bit(update.allow), update.level ?? '',
+        bit(update.browser), bit(update.admin), update.resume ?? '');
     default:
       throw new Error('invalid key update');
   }

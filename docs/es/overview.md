@@ -2,7 +2,7 @@
 
 [English](../overview.md) · [简体中文](../zh-Hans/overview.md) · [繁體中文](../zh-Hant/overview.md) · [日本語](../ja/overview.md) · [Deutsch](../de/overview.md) · Español · [Português (Brasil)](../pt-BR/overview.md)
 
-Deskway es una solución de control remoto de código abierto y autoalojada, con MCP integrado: puedes trabajar en los mismos equipos que tus agentes de IA. Ejecuta el servidor en una máquina Linux pública o en tu propia red en modo local, e instala Deskway Host en cada equipo al que quieras acceder.
+Deskway es una solución de control remoto de código abierto y autoalojada, con MCP integrado: puedes trabajar en los mismos equipos que tus agentes de IA, y en los [teléfonos, tabletas, emuladores y simuladores](devices.md) conectados a ellos. Ejecuta el servidor en una máquina Linux pública o en tu propia red en modo local, e instala Deskway Host en cada equipo al que quieras acceder.
 
 <a name="parts"></a>
 
@@ -12,7 +12,8 @@ Deskway es una solución de control remoto de código abierto y autoalojada, con
 |---|---|---|
 | Servidor (`deskway-server`) | Un servidor Linux que administras tú o un equipo de tu red local | Cuentas, registro de equipos, señalización, el relé TURN y el cliente web, en un único binario de Go |
 | Cliente web | Un navegador compatible | Donde inicias sesión, administras dispositivos y controlas equipos. Se puede instalar como aplicación (PWA) |
-| Deskway Host | Equipos Windows, macOS y Linux | Acceso al escritorio en Windows y macOS. Terminal, archivos y herramientas de IA en los tres |
+| Deskway Host | Equipos Windows, macOS y Linux | Acceso al escritorio en Windows y macOS. Terminal, archivos y herramientas de IA en los tres. Un escritorio virtual opcional en Linux |
+| Deskway para Android | Un teléfono con Android 11 o posterior | Convierte el teléfono en un dispositivo de la cuenta sin necesidad de un equipo. Consulta [la aplicación](devices.md#the-deskway-app-for-android) |
 | `deskway` | La máquina donde se ejecuta un cliente de IA | Conecta clientes MCP, como Claude Code, a tus equipos. Windows, macOS y Linux |
 
 El video y la entrada viajan directamente entre el navegador y el equipo mediante WebRTC cuando la red
@@ -42,6 +43,10 @@ verifica su respuesta, de modo que puede probarlas en cuanto esa respuesta se ap
   remotas terminan. Para ver el escritorio en macOS se necesita el permiso de Grabación de pantalla. Un Mac sin monitor
   se puede seguir controlando si macOS ofrece una pantalla que capturar. Consulta las guías de [Windows](install-host-windows.md)
   y [macOS](install-host-macos.md).
+- Un equipo Linux puede ejecutar su propio [escritorio virtual](install-host-linux.md#virtual-desktop-optional), que se abre
+  en el navegador como los demás.
+- Un equipo incorpora los dispositivos Android, iPhone, iPad, emuladores y simuladores a los que puede acceder. Activa cada
+  uno en **Mis dispositivos** y abre su pantalla como la de un equipo. Consulta [Dispositivos](devices.md).
 - **Configuración** (el engranaje de la barra superior o el menú de la cuenta) es una página como las demás: **General**
   (idioma, apariencia, diseño), **Escritorio** (imagen, sonido, pantalla completa al tomar el control, ventanas de escritorio independientes
   en horizontal), el shell, el texto y la barra lateral del terminal, y los atajos de teclado. Atrás te devuelve a donde la abriste.
@@ -259,12 +264,14 @@ En la herramienta de terminales y en Deskway Shell, arrastra un terminal sobre u
 ### Control por IA
 
 - Los clientes de IA locales se conectan mediante `deskway mcp` sin la contraseña de la cuenta. Escribe en el navegador el código de 16 caracteres que muestra el cliente de IA para aprobarlo. Las aplicaciones remotas usan el endpoint HTTPS del servidor cuando el [MCP remoto](self-hosting.md#remote-mcp) está habilitado.
-- El control por IA está desactivado hasta que lo activas en un equipo. Hasta ocho dispositivos de IA pueden usar el
-  equipo al mismo tiempo que tú. El navegador y el host de escritorio muestran sus nombres. En el panel del host
+- El control por IA está desactivado hasta que lo activas en un dispositivo, con el nivel **Ver**, **Básico** o
+  **Completo** ([Acceso](devices.md#access)). Hasta ocho dispositivos de IA pueden usar un equipo al mismo tiempo que tú.
+  El navegador y el host de escritorio muestran sus nombres. En el navegador puedes pausar o finalizar una sesión. En el panel del host
   puedes desconectar un cliente o detener todo el control por IA. Cada host registra las llamadas a herramientas de IA y sus
   resultados.
 - Las herramientas abarcan la pantalla, el mouse y el teclado, los comandos y programas, los archivos, el portapapeles,
-  las ventanas y aplicaciones, el árbol de accesibilidad y los túneles de puertos. Consulta [Clientes de IA](ai-clients.md).
+  las ventanas y aplicaciones, el árbol de accesibilidad y los túneles de puertos. En los teléfonos, también los gestos,
+  la instalación de aplicaciones, el registro y las notificaciones. Consulta [Clientes de IA](ai-clients.md).
 
 <a name="operation"></a>
 
@@ -293,10 +300,12 @@ El modelo completo se describe en [Seguridad](security.md).
 |---|---|
 | Servidor | Linux con systemd (x86-64 o ARM64). Se compila en cualquier sistema donde se ejecute Go 1.26 o posterior |
 | Cliente web | Versiones actuales de Chrome, Edge y Safari, en escritorio y móvil. Otros navegadores con WebRTC y H.264 pueden funcionar. Las pruebas automatizadas usan Chrome |
-| Deskway Host | Windows 10 y 11 (x64), macOS 15 o posterior (Apple silicon e Intel), Debian 12 o Ubuntu 22.04 y posteriores (x86-64 y ARM64; terminal, archivos y espacio de trabajo de IA) |
+| Deskway Host | Windows 10 y 11 (x64), macOS 15 o posterior (Apple silicon e Intel), Debian 12 o Ubuntu 22.04 y posteriores (x86-64 y ARM64; terminal, archivos y herramientas de IA, con un escritorio virtual opcional) |
+| Deskway para Android | Android 11 y posteriores |
+| Dispositivos conectados a un equipo | Android por ADB, iPhone y iPad por USB, emuladores de Android. Los simuladores de iOS necesitan un Mac con Xcode |
 | `deskway` (clientes de IA) | Windows (x64, ARM64); macOS (Apple silicon, Intel); Linux (x86-64, ARM64) |
 
-Linux admite terminal, archivos y herramientas de IA. Para ver y controlar el escritorio, usa un host Windows o macOS. Deskway está diseñado para el acceso desatendido a tus propios equipos registrados. Usa otra herramienta para acceder a hosts Android o para dar soporte puntual en el equipo de otra persona. El alojamiento público requiere un servidor Linux y un dominio. El modo local funciona en tu propia red.
+Deskway no muestra el escritorio que un equipo Linux ya tiene: su escritorio virtual es otro distinto. Deskway está diseñado para el acceso desatendido a tus propios dispositivos. Usa otra herramienta para dar soporte puntual en el equipo de otra persona. El alojamiento público requiere un servidor Linux y un dominio. El modo local funciona en tu propia red.
 
 <a name="where-to-go-next"></a>
 
@@ -305,6 +314,7 @@ Linux admite terminal, archivos y herramientas de IA. Para ver y controlar el es
 - Para ejecutar tu propio servidor, consulta [Autoalojamiento](self-hosting.md).
 - Para instalar el host, consulta las guías de [Windows](install-host-windows.md), [macOS](install-host-macos.md)
   o [Linux](install-host-linux.md).
+- Para agregar teléfonos, emuladores y simuladores, consulta [Dispositivos](devices.md).
 - Para conectar un cliente de IA, consulta [Clientes de IA](ai-clients.md).
 - [Cuentas](accounts.md) explica el inicio de sesión en la cuenta y la administración de dispositivos.
 - [Arquitectura](../architecture.md), [Protocolo](../protocol.md) y

@@ -184,6 +184,7 @@ test('Back from another tool returns to the view that opened it', { timeout: 900
   for (const tree of ['terminal', 'desktop']) {
     if (tree === 'desktop') {
       await page.eval("document.querySelector('.tool-switch [data-tool=desktop]').click()");
+      await page.until(tool('desktop'), 'the screens');
       assert.ok(await page.clickText('#tab-rail .tab', 'Run tests'));
       await page.until(`document.querySelector('.pane.focused')?.dataset.paneId === ${lit(pane)}`, 'the terminal tab beside the screens');
     }

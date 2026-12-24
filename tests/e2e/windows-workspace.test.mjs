@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { click, keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
+import { click, keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/core/proto.js';
 
@@ -174,10 +174,8 @@ export const area = {
   name: 'windows-workspace',
   needs: [],
   async run(h) {
-    const address = new URL(h.opts.url);
-    if (process.platform !== 'win32' || address.hostname !== 'localhost' || address.protocol !== 'http:' || !address.port
-        || !h.opts.serverExe || !h.opts.hostExe) {
-      throw new Error('windows-workspace needs Windows, --url http://localhost:PORT, --server-exe and --host-exe');
+    if (process.platform !== 'win32' || !h.opts.serverExe || !h.opts.hostExe) {
+      throw new Error('windows-workspace needs Windows, --server-exe and --host-exe');
     }
     const hostExe = resolve(h.opts.hostExe), serverExe = resolve(h.opts.serverExe);
     const dir = join(h.profile, 'workspace');
@@ -197,14 +195,15 @@ export const area = {
     let server;
     let host, agent, localChannel, relayHost, panel;
     try {
-      server = await freshServer(serverExe, h.opts.url, state);
-      const page = await h.newPage();
+      server = await h.freshServer(state);
+      const { url } = server;
+      const page = await h.newPage('en', { url });
       await page.until('!!navigator.serviceWorker.controller', 'an initial controlled page');
       await page.eval('localStorage.setItem("deskway.autofull", "0")');
-      await redeemSetup(page, await issueAdminLink(serverExe, state, h.opts.url), { user, password });
+      await redeemSetup(page, await issueAdminLink(serverExe, state, url), { user, password });
 
       const computer = 'Windows workspace';
-      await exec(hostExe, ['enroll', '--server', h.opts.url, '--user', user, '--name', computer],
+      await exec(hostExe, ['enroll', '--server', url, '--user', user, '--name', computer],
         { ...env, DESKWAY_PASSWORD: password });
       await exec(hostExe, ['remote-access', 'on'], env);
       const configPath = join(home, 'host.json');
@@ -212,8 +211,8 @@ export const area = {
       writeFileSync(configPath, JSON.stringify({ ...config, clip_share: true, interactive_shell: 'powershell' }));
       const { id } = config;
       const device = `d.devices().find(x => x.id === ${lit(id)})`;
-      host = startProgram(hostExe, ['net', '--dev'], env);
-      agent = startProgram(hostExe, ['agent', '--dev'], env);
+      host = h.start(hostExe, ['net', '--dev'], env);
+      agent = h.start(hostExe, ['agent', '--dev'], env);
       await page.until(`(${device})?.online`, 'the host online');
       panel = h.panelPipe(home);
       await checkTerminalCapacity(h, panel, home);
@@ -226,10 +225,10 @@ export const area = {
       for (const folder of [relayDirectory, relayRoaming, relayLocal]) mkdirSync(folder, { recursive: true });
       const relayEnv = { ...env, USERPROFILE: relayHome, HOME: relayHome, DESKWAY_HOME: relayHome,
         APPDATA: relayRoaming, LOCALAPPDATA: relayLocal };
-      await exec(hostExe, ['enroll', '--server', h.opts.url, '--user', user, '--name', relayComputer],
+      await exec(hostExe, ['enroll', '--server', url, '--user', user, '--name', relayComputer],
         { ...relayEnv, DESKWAY_PASSWORD: password });
       await exec(hostExe, ['remote-access', 'on'], relayEnv);
-      relayHost = startProgram(hostExe, ['net', '--dev'], relayEnv);
+      relayHost = h.start(hostExe, ['net', '--dev'], relayEnv);
       await page.until(`d.devices().some(device => device.online && device.name === ${lit(relayComputer)})`, 'relay host online');
 
       await clickLabel(page, '.card-open', computer);
@@ -638,7 +637,7 @@ export const area = {
 
       await host.stop();
       await page.until(`!(${device})?.online`, 'host stopped');
-      host = startProgram(hostExe, ['net', '--dev', '--view-only'], env);
+      host = h.start(hostExe, ['net', '--dev', '--view-only'], env);
       await page.until(`(${device})?.workspace_access === 'view_only'`, 'view-only status');
       h.check('view-only host offers neither action', await page.eval(`!document.querySelector('.computer-actions') &&
         [...document.querySelectorAll('.notice')].some(e => e.textContent === ${q('audit.code.view_only')})`));

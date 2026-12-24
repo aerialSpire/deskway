@@ -3,7 +3,7 @@
 // simulated computer on the file channel, and this device's clipboard stubbed (it is never
 // touched). The protocol
 // against the real host and its real clipboard is the opt-in area `clipboard-host`.
-import { sleep, clipboardStub, fakeFileChannel, imageFile, lit, q, returnToPage } from './harness.mjs';
+import { sleep, clipboardStub, fakeFileChannel, imageFile, lit, q, returnToPage, t } from './harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
 export const area = {
@@ -130,7 +130,7 @@ export const area = {
     await host({ t: 'cb', gen: 6, owner: 'host', formats: [{ kind: 'text', size: Buffer.byteLength(inline) }], text: inline });
     await a.until(`!!s.el.clipBtn.querySelector('.tool-badge')`, 'badge for text the browser refused to write');
     await a.v(`s.togglePanel('clip')`);
-    h.check('refused background write: the panel offers text with Get it here and the badge counts it', await hasTake('1 KB') && await a.v(`s.el.clipBtn.querySelector('.tool-badge').textContent === '1'`));
+    h.check('refused background write: the panel offers text with Get it here and the badge counts it', await hasTake(t('size.bytes', { size: Buffer.byteLength(inline) })) && await a.v(`s.el.clipBtn.querySelector('.tool-badge').textContent === '1'`));
     await a.eval(`window.dispatchEvent(new Event('focus'))`);
     await a.eval(`window.dispatchEvent(new Event('focus'))`);
     h.check('focus does not retry the refused background write', await a.v(`window.__clip.writeTextCalls === ${backgroundWrites + 1}`));

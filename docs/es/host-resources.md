@@ -4,7 +4,8 @@
 
 Cuántos recursos consume el host en cada sistema, medido el 2026-11-27 en el commit `c3c6867` (compilaciones
 de versión). Solo se mide el host: el servidor y el navegador se ejecutaron junto a él y no se
-contabilizan.
+contabilizan. El escritorio virtual de Linux y los [dispositivos conectados a un equipo](devices.md) aún no existían
+y no están incluidos en estas cifras.
 
 <a name="how-it-was-measured"></a>
 

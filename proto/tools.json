@@ -1,17 +1,18 @@
 {
   "version": 1,
   "notes": [
-    "The tools an AI client can call on a Deskway computer (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, the computer implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any computer.",
-    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. needs_user: the tool requires an available workspace user. Every tool also takes `computer`, added by the deskway command, which picks the computer and is not passed on.",
+    "The tools an AI client can call on a Deskway device (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, its host implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any host.",
+    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. level: the least of a device's AI levels that allows the tool (view, basic or full; docs/devices.md). devices: computers, phones (phones, tablets, emulators, simulators) or hosts (whatever runs a Deskway host itself) when only those have the tool; absent: all. needs_user: the tool requires an available workspace user. Every tool also takes `device`, added by the deskway command, which picks the device (docs/devices.md); a host learns it only for a device it proxies.",
     "client_tools: tools carried out by the Deskway client. local_only: the MCP tool requires access to the Deskway client's own machine and is available only over stdio. annotations: MCP hints about tool behavior."
   ],
   "tools": [
     {
-      "name": "computer_info",
-      "annotations": {"title": "Computer information", "readOnlyHint": true},
+      "name": "device_info",
+      "annotations": {"title": "Device information", "readOnlyHint": true},
       "screen": "none",
       "needs_user": false,
-      "description": "What this computer is and what it allows now: its name and system, its displays, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
+      "level": "view",
+      "description": "What this device is and what it allows now: its name and system, its displays, a phone's battery and storage, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
       "input": {
         "type": "object",
         "properties": {},
@@ -21,9 +22,11 @@
     {
       "name": "audit_read",
       "annotations": {"title": "Read audit log", "readOnlyHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": false,
-      "description": "What AI clients did on this computer, from its own record, as calls: when each started (unix seconds), the AI client, its device and session, the tool, its arguments, its result (ok, running, or the error's code) and the result in short, and how long it took. Newest first, a page at a time: total says how many fit, clients and tools what the record holds. Records cannot be changed or removed; about the last 8 MB are kept.",
+      "level": "view",
+      "description": "What AI clients did on this device, from its own record, as calls: when each started (unix seconds), the AI client, its credential and session, the tool, its arguments, its result (ok, running, or the error's code) and the result in short, and how long it took. Newest first, a page at a time: total says how many fit, clients and tools what the record holds. Records cannot be changed or removed; about the last 8 MB are kept.",
       "input": {
         "type": "object",
         "properties": {
@@ -64,13 +67,14 @@
       "annotations": {"title": "Take screenshot", "readOnlyHint": true},
       "screen": "read",
       "needs_user": false,
-      "description": "A picture of one display of the computer (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes. Other AI clients may be working on the same computer.",
+      "level": "view",
+      "description": "A picture of one display of the device (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {
           "display": {
             "type": "string",
-            "description": "The display's id, as computer_info lists them; the primary display by default."
+            "description": "The display's id, as device_info lists them; the primary display by default."
           },
           "max_width": {
             "type": "integer",
@@ -85,6 +89,7 @@
       "annotations": {"title": "Watch for screen changes", "readOnlyHint": true},
       "screen": "read",
       "needs_user": false,
+      "level": "view",
       "description": "Waits until a display changes, or until it holds still, at most timeout_ms; cheaper than taking screenshots in a loop. Use it after starting something slow (a program opening, a page loading), then take a screenshot. A clock or a blinking cursor on the display counts as change.",
       "input": {
         "type": "object",
@@ -99,7 +104,7 @@
           },
           "display": {
             "type": "string",
-            "description": "The display's id, as computer_info lists them; the primary display by default."
+            "description": "The display's id, as device_info lists them; the primary display by default."
           },
           "still_ms": {
             "type": "integer",
@@ -118,6 +123,7 @@
       "annotations": {"title": "Click", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
+      "level": "basic",
       "description": "Clicks at a place of the latest screenshot. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
@@ -156,6 +162,7 @@
       "annotations": {"title": "Move pointer", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
+      "level": "basic",
       "description": "Moves the pointer to a place of the latest screenshot, without clicking (to show a tooltip or a menu). On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
@@ -181,6 +188,7 @@
       "annotations": {"title": "Drag pointer", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
+      "level": "basic",
       "description": "Presses at one place of the latest screenshot, moves to another and lets go there. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
@@ -221,10 +229,46 @@
       }
     },
     {
+      "name": "gesture",
+      "annotations": {"title": "Multi-finger gesture", "destructiveHint": true},
+      "devices": "phones",
+      "screen": "act",
+      "needs_user": false,
+      "level": "basic",
+      "description": "Moves one or more fingers at once over the latest screenshot, such as a pinch, a rotation or a two-finger swipe: every finger goes down at its first place, follows its path together with the others, and lifts at its last. For one finger, click, drag and scroll are simpler. On screen_changed, take a new screenshot and decide again.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "fingers": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Each finger's path: its places as [x, y] pixels of the latest screenshot, 1 to 100 of them, reached at even times. At most 10 fingers."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "description": "How long the whole gesture takes (default 400, at most 10000)."
+          }
+        },
+        "required": [
+          "fingers"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "scroll",
       "annotations": {"title": "Scroll", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
+      "level": "basic",
       "description": "Scrolls with the wheel over a place of the latest screenshot. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
@@ -258,13 +302,14 @@
       "annotations": {"title": "Press keys", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
+      "level": "basic",
       "description": "Presses a key or a combination, such as Enter, Escape, Tab, ctrl+c, ctrl+shift+t, alt+f4, cmd+space or win+r. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
           "keys": {
             "type": "string",
-            "description": "Keys joined by +: modifiers (ctrl, shift, alt, cmd or win) and one key (a letter, a digit, Enter, Escape, Tab, Backspace, Delete, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1 to F12)."
+            "description": "Keys joined by +: modifiers (ctrl, shift, alt, cmd or win) and one key (a letter, a digit, Enter, Escape, Tab, Backspace, Delete, Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1 to F12). On a phone or tablet also back, home_screen, recents, power, volume_up and volume_down."
           }
         },
         "required": [
@@ -278,7 +323,8 @@
       "annotations": {"title": "Type text", "destructiveHint": true},
       "screen": "act",
       "needs_user": false,
-      "description": "Types text where the focus is, as it is, whatever the computer's keyboard layout. On screen_changed, take a new screenshot and decide again.",
+      "level": "basic",
+      "description": "Types text where the focus is, as it is, whatever the device's keyboard layout. On Android, text that no key types goes through the device's clipboard and stays there. On screen_changed, take a new screenshot and decide again.",
       "input": {
         "type": "object",
         "properties": {
@@ -298,7 +344,8 @@
       "annotations": {"title": "Run command", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the computer clears all records and output.",
+      "level": "full",
+      "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. On an Android device reached over ADB the command runs as the device's shell user and is stopped when wait_ms is over, because there is no proc_read. Waiting in proc_read with wait_ms keeps the AI session open. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused AI session ends and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the device clears all records and output.",
       "input": {
         "type": "object",
         "properties": {
@@ -328,8 +375,10 @@
     {
       "name": "proc_start",
       "annotations": {"title": "Start terminal", "destructiveHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Starts a terminal as the workspace user (the host user on Linux). Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. macOS and Linux use $SHELL -lc for a command or $SHELL -l for an interactive shell, defaulting to /bin/zsh and /bin/sh respectively. For commands, directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_write for input and proc_read for plain output. The program outlives the AI session. It is not a Deskway terminal people see; those are terminal_list's.",
       "input": {
         "type": "object",
@@ -361,8 +410,10 @@
     {
       "name": "proc_write",
       "annotations": {"title": "Send terminal input", "destructiveHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Types into a program proc_start started: text, then keys by name. A line is entered with keys [\"enter\"]. Then proc_read from the next it answers, with wait_ms, to see what it said.",
       "input": {
         "type": "object",
@@ -392,8 +443,10 @@
     {
       "name": "proc_read",
       "annotations": {"title": "Read program output", "readOnlyHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "What a program started with run or proc_start printed (its output and errors together; a terminal's without its colours and cursor moves), from the byte offset `from` on: pass the `next` of the last answer to read on. With wait_ms it waits for something new (or the program's end) first. The last 1 MiB is kept; earlier_output_lost says when bytes before `from` are gone.",
       "input": {
         "type": "object",
@@ -420,8 +473,10 @@
     {
       "name": "proc_kill",
       "annotations": {"title": "Stop program", "destructiveHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Ends a program started with run, and every program it started.",
       "input": {
         "type": "object",
@@ -440,9 +495,11 @@
     {
       "name": "proc_list",
       "annotations": {"title": "List programs", "readOnlyHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
-      "description": "Lists only retained programs AI clients started on this computer. Includes id, command, running or exit code, running_for in seconds while running, output size, started_by (the starter's name) and mine (same AI client device). Check this list after reconnecting before repeating work.",
+      "level": "full",
+      "description": "Lists only retained programs AI clients started on this device. Includes id, command, running or exit code, running_for in seconds while running, output size, started_by (the starter's name) and mine (same AI client device). Check this list after reconnecting before repeating work.",
       "input": {
         "type": "object",
         "properties": {},
@@ -452,9 +509,11 @@
     {
       "name": "terminal_list",
       "annotations": {"title": "List Deskway terminals", "readOnlyHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
-      "description": "Lists the Deskway terminals of this computer: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
+      "level": "full",
+      "description": "Lists the Deskway terminals of this device: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
       "input": {
         "type": "object",
         "properties": {},
@@ -464,8 +523,10 @@
     {
       "name": "terminal_read",
       "annotations": {"title": "Read Deskway terminal", "readOnlyHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Reads a Deskway terminal without taking it from whoever has it open. mode screen (default) gives the text on its screen now, as rows and columns; mode output gives what it printed from the byte offset `from` on, without colours and cursor moves (pass the `next` of the last answer to read on; earlier_output_lost says when bytes before `from` are gone). With wait_ms it first waits for output past `from`. About the last 1 MiB is kept.",
       "input": {
         "type": "object",
@@ -497,8 +558,10 @@
     {
       "name": "terminal_write",
       "annotations": {"title": "Type into Deskway terminal", "destructiveHint": true},
+      "devices": "hosts",
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Types into a Deskway terminal: text, then keys by name; a line is entered with keys [\"enter\"]. You hold the terminal as a person's device does. If someone else has it open the call fails with held; pass take to take it over, and they see it taken by you. If its holder typed in the last seconds it fails with typing; pass force as well to take it anyway. If someone takes a terminal from you, they are working in it: do not take it back within 20 seconds. Then terminal_read from the `next` it answers, with wait_ms, to see the result.",
       "input": {
         "type": "object",
@@ -538,13 +601,14 @@
       "annotations": {"title": "List folder", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "The entries of a folder: name, kind (file, folder, link), size and modified time (Unix seconds); at most 2000. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           }
         },
         "additionalProperties": false,
@@ -558,13 +622,14 @@
       "annotations": {"title": "Get file information", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "One file or folder: kind, size and modified time. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           }
         },
         "additionalProperties": false,
@@ -578,13 +643,14 @@
       "annotations": {"title": "Read file", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Part of a file: at most length bytes from offset (default and most 256 KiB). UTF-8 comes back as text, anything else as base64; more and next say how to read on. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "offset": {
             "type": "integer",
@@ -606,13 +672,14 @@
       "annotations": {"title": "Write file", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Writes a file, creating it and its folders if needed: text, or bytes as base64. It replaces the file, or appends to it. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "text": {
             "type": "string",
@@ -638,6 +705,7 @@
       "annotations": {"title": "Hash file", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "A file's SHA-256 and size: to tell whether two copies are the same, or whether it changed. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
@@ -658,6 +726,7 @@
       "annotations": {"title": "Move file or folder", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Moves or renames a file or folder. An existing file at the new path is replaced. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
@@ -683,13 +752,14 @@
       "annotations": {"title": "Delete file or folder", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
+      "level": "full",
       "description": "Deletes a file, or a folder: an empty one, or with everything in it when recursive. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "A full path on the computer."
+            "description": "A full path on the device."
           },
           "recursive": {
             "type": "boolean",
@@ -707,7 +777,8 @@
       "annotations": {"title": "Read clipboard", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The text on the computer's clipboard (null when it holds no text). Files and the clipboard are shared with other callers.",
+      "level": "full",
+      "description": "The text on the device's clipboard (null when it holds no text). Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {},
@@ -719,7 +790,8 @@
       "annotations": {"title": "Write clipboard", "destructiveHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "Puts text on the computer's clipboard. Files and the clipboard are shared with other callers.",
+      "level": "full",
+      "description": "Puts text on the device's clipboard. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -737,16 +809,18 @@
     {
       "name": "tunnel",
       "annotations": {"title": "Open tunnel", "destructiveHint": false},
+      "devices": "hosts",
       "local_only": true,
       "screen": "none",
       "needs_user": false,
-      "description": "Makes a port of the computer's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this computer (release, or 10 idle minutes, ends it).",
+      "level": "full",
+      "description": "Makes a port of the device's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this device (release, or 10 idle minutes, ends it).",
       "input": {
         "type": "object",
         "properties": {
           "port": {
             "type": "integer",
-            "description": "The port on the computer's loopback."
+            "description": "The port on the device's loopback."
           }
         },
         "additionalProperties": false,
@@ -760,7 +834,8 @@
       "annotations": {"title": "List windows", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused. Other AI clients may be working on the same computer.",
+      "level": "view",
+      "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {},
@@ -770,8 +845,10 @@
     {
       "name": "window_act",
       "annotations": {"title": "Control window", "destructiveHint": true},
+      "devices": "computers",
       "screen": "act",
       "needs_user": true,
+      "level": "basic",
       "description": "Does one thing to a window windows listed: focus (brings it to the front), minimize, maximize, restore, close (as its close button would: it may ask about unsaved work), or move (its top left corner to x, y in screen coordinates, and its size to w, h when given). This action can change what other AI clients see.",
       "input": {
         "type": "object",
@@ -821,7 +898,8 @@
       "annotations": {"title": "List apps", "readOnlyHint": true},
       "screen": "none",
       "needs_user": true,
-      "description": "The apps the person can open (Windows: the Start menu's; macOS: the Applications folders'), by the names app_open takes.",
+      "level": "view",
+      "description": "The apps the person can open (Windows: the Start menu's; macOS: the Applications folders'; Linux: the ones installed for its virtual desktop; a phone or tablet: its installed apps, by package or bundle id), by the names app_open takes.",
       "input": {
         "type": "object",
         "properties": {},
@@ -833,7 +911,8 @@
       "annotations": {"title": "Open app or file", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
-      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. Its window may take a moment: wait_for, then screenshot. This action can change what other AI clients see.",
+      "level": "basic",
+      "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. At the basic level only apps by name and http or https addresses, without args: a path or args need full. Its window may take a moment: wait_for, then screenshot. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
@@ -860,13 +939,14 @@
       "annotations": {"title": "Quit app", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
+      "level": "basic",
       "description": "Quits an app as the person would (closing its windows: it may ask about unsaved work), or ends it outright with force. Name it by its program (the app field of windows, e.g. notepad) or pass one program's pid. Waits up to 5 seconds and says what still runs. This action can change what other AI clients see.",
       "input": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Its program's name, with or without .exe."
+            "description": "Its program's name, with or without .exe; on a phone or tablet, the app's package or bundle id."
           },
           "pid": {
             "type": "integer",
@@ -881,11 +961,165 @@
       }
     },
     {
+      "name": "app_install",
+      "annotations": {"title": "Install app", "destructiveHint": true},
+      "devices": "phones",
+      "screen": "act",
+      "needs_user": false,
+      "level": "full",
+      "description": "Installs or updates an app on a phone, tablet, emulator or simulator from a file on the computer that provides it (an .apk for Android; an .app or .ipa for iOS): copy the file there first with copy_to to that computer. Needs the full level on that computer too, whose file it reads. Answers with that path; app_list then has the app's id.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file's full path on the computer that provides the device (its host in devices)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "app_uninstall",
+      "annotations": {"title": "Uninstall app", "destructiveHint": true},
+      "devices": "phones",
+      "screen": "act",
+      "needs_user": false,
+      "level": "full",
+      "description": "Removes an app and its data from a phone, tablet, emulator or simulator.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "The app's package or bundle id, as app_list lists it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "logs",
+      "annotations": {"title": "Read device logs", "readOnlyHint": true},
+      "devices": "phones",
+      "screen": "none",
+      "needs_user": false,
+      "level": "full",
+      "description": "The newest lines of a phone, tablet, emulator or simulator's system log (Android: logcat), oldest first. Logs can hold personal data from any app.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000,
+            "description": "How many lines, 200 by default."
+          },
+          "filter": {
+            "type": "string",
+            "description": "Only lines containing this text (any case)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "notifications",
+      "annotations": {"title": "Read and answer notifications", "destructiveHint": true},
+      "devices": "phones",
+      "screen": "none",
+      "needs_user": false,
+      "level": "full",
+      "description": "A phone or tablet's notifications as they are shown now (app, title, text, time, and whether it can be answered), or a reply sent through one that can: list them, then reply with its key. Notifications can hold personal data and messages from any app; a reply is sent as the person.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list", "reply"],
+            "description": "list the notifications, or reply to one."
+          },
+          "key": {
+            "type": "string",
+            "description": "For reply: the notification's key, as list gives it."
+          },
+          "text": {
+            "type": "string",
+            "description": "For reply: what to send."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "virtual_devices",
+      "devices": "computers",
+      "annotations": {
+        "title": "Manage simulators",
+        "destructiveHint": true
+      },
+      "screen": "none",
+      "needs_user": false,
+      "level": "full",
+      "description": "iOS simulators on this Mac (Xcode): list the runtimes, device types and simulators, create one, boot it (it then appears in devices), shut it down, erase its content and settings, or delete it. erase and delete remove the simulator's data for good and need confirm: true.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "boot",
+              "shutdown",
+              "erase",
+              "delete"
+            ],
+            "description": "What to do."
+          },
+          "id": {
+            "type": "string",
+            "description": "The simulator, by the id list gives it (boot, shutdown, erase, delete)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The new simulator's name (create)."
+          },
+          "device_type": {
+            "type": "string",
+            "description": "A device type identifier list gives for the runtime (create)."
+          },
+          "runtime": {
+            "type": "string",
+            "description": "A runtime identifier from list (create)."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "true to erase or delete: the simulator's apps and data are gone for good."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "ui_tree",
       "annotations": {"title": "Read accessibility tree", "readOnlyHint": true},
       "screen": "read",
       "needs_user": true,
-      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes. Other AI clients may be working on the same computer.",
+      "level": "view",
+      "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes. Other AI clients may be working on the same device.",
       "input": {
         "type": "object",
         "properties": {
@@ -913,6 +1147,7 @@
       "annotations": {"title": "Operate a control", "destructiveHint": true},
       "screen": "act",
       "needs_user": true,
+      "level": "basic",
       "description": "Acts on one element ui_tree listed, by what it is rather than where it shows: invoke (what clicking it does: a button, a link, a menu item), toggle, expand, collapse, select (an item of a list, a tab), focus, or set_value (the text of a box). An element that does not take the action says so; then click it instead. This action can change what other AI clients see.",
       "input": {
         "type": "object",
@@ -954,12 +1189,12 @@
   ],
   "client_tools": [
     {
-      "name": "computers",
+      "name": "devices",
       "annotations": {
-        "title": "List computers",
+        "title": "List devices",
         "readOnlyHint": true
       },
-      "description": "The computers of the account: name, id, system, whether online, and whether AI may control each (off, on, or stopped at the computer), the AI sessions using it (in_use_by, with their names and start times), whether it is the computer you yourself run on (this_computer: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools, based on the tools the computer reports; calling one says unsupported).",
+      "description": "The devices of the account: computers, and phones, tablets, emulators and simulators that a computer reaches for it. For each: id (pass it as device), name, host (the computer that provides it; its own id for a computer), os, form (computer, phone, tablet, emulator or simulator), access (native, adb or wda), whether online and why not (problem), whether AI may control it (off, on, or stopped at its computer) and at which level (view: screen and reading UI; basic: adds input, gestures and starting apps; full: everything), the AI sessions using its host (in_use_by, with their names and start times), whether it is the device you yourself run on (this_device: its screen shows your own windows, and its input reaches them), and the tools it does not have (missing_tools; calling one says unsupported). link: the account's other entry for the same physical device, such as a phone's own app and its ADB entry. Names can repeat: then use the id. A name of two entries linked with auto means the preferred one while it is online, the other one otherwise; an id always means that entry. After a switch of entries take a new screenshot: positions and elements do not carry over.",
       "input": {
         "type": "object",
         "properties": {},
@@ -969,10 +1204,10 @@
     {
       "name": "release",
       "annotations": {
-        "title": "Release computer",
+        "title": "Release device",
         "destructiveHint": true
       },
-      "description": "Gives a computer up now. It is also given up after 10 idle minutes or when the last client of the profile's proxy disconnects. Programs started there keep running.",
+      "description": "Gives up the connection to a device's computer now. It is also given up after 10 idle minutes or when the last client of the profile's proxy disconnects. Programs started there keep running.",
       "input": {
         "type": "object",
         "properties": {},
@@ -982,11 +1217,11 @@
     {
       "name": "copy_to",
       "annotations": {
-        "title": "Copy file to computer",
+        "title": "Copy file to device",
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the machine you run on to the computer (replacing one there), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
+      "description": "Copies a file from the machine you run on to the device (replacing one there), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
@@ -996,7 +1231,7 @@
           },
           "to": {
             "type": "string",
-            "description": "A file's full path on the computer."
+            "description": "A file's full path on the device."
           }
         },
         "required": [
@@ -1009,17 +1244,17 @@
     {
       "name": "copy_from",
       "annotations": {
-        "title": "Copy file from computer",
+        "title": "Copy file from device",
         "destructiveHint": true
       },
       "local_only": true,
-      "description": "Copies a file from the computer to the machine you run on (replacing one here), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
+      "description": "Copies a file from the device to the machine you run on (replacing one here), checked by SHA-256 at both ends. Files and the clipboard are shared with other callers.",
       "input": {
         "type": "object",
         "properties": {
           "from": {
             "type": "string",
-            "description": "A file's full path on the computer."
+            "description": "A file's full path on the device."
           },
           "to": {
             "type": "string",

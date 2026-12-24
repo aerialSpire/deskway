@@ -69,7 +69,7 @@ func TestTheAdminCreatesAndListsMembers(t *testing.T) {
 	var made struct{ ID, Link string }
 	f.decode(res, &made)
 	f.create(admin, "li")
-	f.s.store.putDevice("pc9", &DeviceRecord{Owner: made.ID, Name: "Wang's PC", TokenHash: hashToken("t9")})
+	f.s.store.putDevice("pc9", &HostRecord{Owner: made.ID, Name: "Wang's PC", TokenHash: hashToken("t9")})
 	c := f.browser()
 	want(t, "wang sets up their account", f.status(c, "POST", "/api/setup", keySetupRequest{Code: setupCode(made.Link), Login: testLogin}), http.StatusOK)
 
@@ -93,14 +93,14 @@ func TestRemovingAMemberTakesEverythingOfIt(t *testing.T) {
 	f := signalingFixture(t)
 	admin := f.signedIn("me")
 	member := f.signedIn("friend")
-	f.s.store.putDevice("pc2", &DeviceRecord{Owner: f.id("friend"), Name: "Friend's PC", TokenHash: hashToken("tok-pc2")})
+	f.s.store.putDevice("pc2", &HostRecord{Owner: f.id("friend"), Name: "Friend's PC", TokenHash: hashToken("tok-pc2")})
 	sock := f.browserSocket(f.srv.URL, member)
 	sock.next("devices")
 	host := f.hostSocket(f.srv.URL, "pc2")
 	id := f.id("friend")
 	link := f.newMemberLink(admin, id)
 
-	want(t, "a member cannot see the admin's computer", len(f.s.store.DevicesFor(id)), 1)
+	want(t, "a member cannot see the admin's computer", hostCount(f.s.store, id), 1)
 	if f.s.store.CanAccess(id, "pc1") {
 		t.Fatal("a member reaches the admin's computer")
 	}
@@ -141,12 +141,18 @@ func TestRemovingAMemberTakesEverythingOfIt(t *testing.T) {
 	want(t, "its browser is signed out", f.status(member, "GET", "/api/me", nil), http.StatusUnauthorized)
 	sock.closed()
 	host.closed()
-	if _, approved := f.s.store.DeviceOwner("pc2"); approved || f.s.store.DeviceTokenOK("pc2", "tok-pc2") {
+	if _, approved := f.s.store.HostOwner("pc2"); approved || f.s.store.DeviceTokenOK("pc2", "tok-pc2") {
 		t.Fatal("its computer is still there")
 	}
 	want(t, "its link is revoked", f.status(f.browser(), "POST", "/api/setup", keySetupRequest{Code: setupCode(link), Login: testLogin}), http.StatusGone)
 	want(t, "it cannot sign in", f.status(f.browser(), "POST", "/api/login", map[string]string{"user": "friend", "password": testPassword}), http.StatusUnauthorized)
-	if _, approved := f.s.store.DeviceOwner("pc1"); !approved {
+	if _, approved := f.s.store.HostOwner("pc1"); !approved {
 		t.Fatal("the admin's computer went too")
 	}
+}
+
+// hostCount is how many hosts an account's device list has.
+func hostCount(s *Store, account string) int {
+	hosts, _ := s.DevicesFor(account)
+	return len(hosts)
 }

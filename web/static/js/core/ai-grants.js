@@ -46,23 +46,43 @@ export async function withdrawAI(record) {
 
 export class AiSignInRequired extends Error {}
 
-export async function setAi(host, allow, admin) {
+// What signing a device's next switch needs: its host's key by the account's roots, the switch's counter, and the AI
+// grants that host still lacks.
+async function switchPlan(device) {
   const roots = await currentRoots();
   if (!roots) throw new Error('missing login keys');
-  const endpoint = `/api/computers/${encodeURIComponent(host)}/ai`;
-  const response = await api('GET', endpoint);
+  const response = await api('GET', switchEndpoint(device));
   if (response.status === 409) throw new AiSignInRequired();
   if (!response.ok) throw new Error('switch plan unavailable');
-  const { epoch, counter, missing, resume } = await response.json();
-  if (epoch !== roots.epoch) throw new Error('password changed');
+  const plan = await response.json();
+  if (plan.epoch !== roots.epoch) throw new Error('password changed');
+  return { roots, ...plan };
+}
+const switchEndpoint = (device) => `/api/devices/${encodeURIComponent(device.id)}/switch`;
+
+// One device's switch (docs/devices.md, Access), signed for the host that enforces it: a proxied device's with its
+// host's key. level is view, basic or full while AI is allowed.
+const signedSwitch = ({ roots, counter, resume }, device, { allow, level, browser, admin }) => signedUpdate(roots, device.host, {
+  kind: 'device-switch', counter: counter + 1, device: device.id, allow, ...(allow && { level }), browser, admin: allow && admin,
+  ...(allow && resume && { resume }),
+});
+
+// setSwitch sets it, with the AI grants the host lacks when AI is allowed.
+export async function setSwitch(device, access) {
+  const plan = await switchPlan(device);
   const grants = [];
-  if (allow) {
-    for (const record of missing) {
-      if (await verified(roots, record)) grants.push(await signedUpdate(roots, host, grantFields(record, 'ai-grant')));
+  if (access.allow) {
+    for (const record of plan.missing) {
+      if (await verified(plan.roots, record)) grants.push(await signedUpdate(plan.roots, device.host, grantFields(record, 'ai-grant')));
     }
   }
-  const update = await signedUpdate(roots, host, {
-    kind: 'ai-switch', counter: counter + 1, allow, admin, ...(allow && resume && { resume }),
-  });
-  if (!(await api('POST', endpoint, { switch: update, grants })).ok) throw new Error('switch failed');
+  const update = await signedSwitch(plan, device, access);
+  if (!(await api('POST', switchEndpoint(device), { switch: update, grants })).ok) throw new Error('switch failed');
+}
+
+// turnOff takes a proxied device out of the account's use, with the switch that lets nobody in: its host must not
+// go by the last one.
+export async function turnOff(device) {
+  const update = await signedSwitch(await switchPlan(device), device, { allow: false, browser: false, admin: false });
+  if (!(await api('DELETE', `/api/devices/${encodeURIComponent(device.id)}`, { switch: update })).ok) throw new Error('turning off failed');
 }

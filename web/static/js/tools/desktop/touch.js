@@ -1,15 +1,18 @@
 // Fingers on the remote screen (the mouse panel for touch screens is mouse-pad.js's).
 // Trackpad mode: one finger moves the pointer, tap clicks, hold then move drags.
 // Tap mode: tap clicks where the finger is, hold clicks right, hold then move drags.
-// Both: two fingers scroll (with momentum) or pinch to zoom; a two-finger tap clicks right.
+// On a device whose screen takes fingers itself, tap mode sends them as they are (fingers.js).
+// Otherwise, both: two fingers scroll (with momentum) or pinch to zoom; a two-finger tap clicks right.
 //
 // Public surface: direct, modeBtn, down(e), move(e), up(e, cancelled),
 // reset(), stopInertia(), toggleMode(), syncMode().
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
 import { store, buzz } from '../../core/env.js';
-import { Control } from '../../core/proto.js';
+import { CAPS, Control } from '../../core/proto.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
+import { isHandheld } from '../../models/device-kind.js';
+import { Fingers } from './fingers.js';
 
 const ZOOM_MAX = 6;
 
@@ -17,13 +20,17 @@ export class Touch {
   constructor(s) {
     this.s = s;
     this.touches = new Map();
-    this.direct = store.get('deskway.touch') === 'direct';
+    this.fingers = new Fingers({ send: (m) => s.send(m), place: (e) => s.pointer.toNorm(e) });
+    // Kept per form (models/device-kind.js): a phone is tapped where the finger is, a computer led by a touchpad.
+    this.modeKey = `deskway.touch.${s.device.form ?? 'computer'}`;
+    const kept = store.get(this.modeKey);
+    this.direct = kept ? kept === 'direct' : isHandheld(s.device);
     this.modeBtn = toolButton({ icon: ICONS.trackpad, onclick: () => this.toggleMode() });
   }
 
   toggleMode() {
     this.direct = !this.direct;
-    store.set('deskway.touch', this.direct ? 'direct' : 'trackpad');
+    store.set(this.modeKey, this.direct ? 'direct' : 'trackpad');
     this.syncMode();
   }
 
@@ -36,6 +43,7 @@ export class Touch {
   // Every finger lifted, nothing held (the computer lost its display).
   reset() {
     this.stopInertia();
+    this.fingers.reset();
     clearTimeout(this.longPress);
     this.touches.clear();
     // A pinch cut short still ends its zoom.
@@ -47,6 +55,8 @@ export class Touch {
   get pointer() { return this.s.pointer; }
 
   down(e) {
+    // The first finger decides for the ones that join it.
+    if (this.fingers.active || (!this.touches.size && this.direct && this.s.hasCap(CAPS.TOUCH))) return this.fingers.press(e);
     const now = performance.now();
     const p = this.pointer;
     this.stopInertia();
@@ -82,6 +92,7 @@ export class Touch {
   }
 
   move(e) {
+    if (this.fingers.active) return this.fingers.move(e);
     const f = this.touches.get(e.pointerId);
     if (!f) return;
     const p = this.pointer;
@@ -149,6 +160,7 @@ export class Touch {
   }
 
   up(e, cancelled) {
+    if (this.fingers.active) return this.fingers.lift(e);
     const f = this.touches.get(e.pointerId);
     if (!f) return;
     const p = this.pointer;

@@ -1,8 +1,8 @@
 import { retryClient } from '../../client.js';
 import { copyToClipboard } from '../../ui/clipboard.js';
 import { $app } from '../../core/page-roots.js';
-import { byId as $, h, svg, visibleArea } from '../../core/dom.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { byId as $, h, onVisibleArea, svg, visibleArea } from '../../core/dom.js';
+import { deviceIcon, ICONS } from '../../ui/controls.js';
 import { choiceDialog } from '../../ui/choice-dialog.js';
 import { CONTROLLER_MAC, standalone, windowControlsOverlay } from '../../core/env.js';
 import { nameDialog } from '../../ui/page-dialogs.js';
@@ -19,7 +19,7 @@ import { moveChild } from '../../ui/dom-update.js';
 import { closeDropdown, menuSeparator } from '../../ui/menu.js';
 import { appLayout, onLayout } from '../app/layout.js';
 import { frameBar, stickTitle } from '../app/frame.js';
-import { chooseLanguage, noDesktop } from '../../pages/common.js';
+import { chooseLanguage, noDesktop, noWorkspace } from '../../pages/common.js';
 import { workspaceViews } from './views.js';
 import { needsAttention, toHandle } from '../../tools/ai/attention.js';
 import { toolIcon, toolName } from './tools.js';
@@ -31,9 +31,13 @@ import { desktopPlace } from '../../tools/desktop/place.js';
 import { terminalLinks } from '../../tools/terminal/links.js';
 import { connectionStatus } from './connection.js';
 import { cardWorkspace, readWorkspace, saveWorkspace, WORKSPACE_SIDEBAR_WIDTH } from './saved.js';
-import { movePlace, workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
+import { appliedTo } from '../../models/named-layouts.js';
+import { movePlace, visitOver, workspaceTransition, placeKey, placeAt, restorePlace, scopeOf, TOOLS } from '../../models/place.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { filesTool } from '../../tools/files/tool.js';
+import { deviceTool } from '../../tools/device/view.js';
+import { DEVICE_TOOLS, deviceTools, isDeviceTool } from '../../models/device-tools.js';
+import { isComputer } from '../../models/device-kind.js';
 import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
@@ -51,7 +55,7 @@ import { failedCard, waitingCard } from '../../ui/waiting.js';
 import { toast } from '../../ui/toast.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { reduceLayout } from '../../ui/terminal/shell/layout.js';
-import { canOpenWindows, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, ownTerminals, separateDesktops } from '../app/windows.js';
+import { canOpenWindows, desktopUrl, onWindows, openCardWindow, openWindow, ownCard, ownComputer, ownDesktop, ownTerminals, separateDesktops } from '../app/windows.js';
 import { singleView, viewFrame } from './view-frame.js';
 import { arrived } from '../transition.js';
 
@@ -75,6 +79,9 @@ export function closeWorkspace() {
   mounted?.destroy();
   mounted = undefined;
 }
+
+// A named layout (frames/workspace/layouts.js) in place of the landscape tabs, once the workspace is there.
+export function useLayout(named) { mounted?.useLayout?.(named); }
 
 // Shows the workspace where `move` says (place.js), over the page that is open.
 // `fromPage`: entered from a page outside the workspace, which Back from where it lands returns to.
@@ -101,6 +108,7 @@ function desktopWindow(source) {
       window.close();
       if (!window.closed) location.replace(location.pathname);
     },
+    instead: (id) => location.replace(desktopUrl(id)),
   });
   function refresh() {
     frameBar().relabel();
@@ -166,15 +174,19 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   let portraitMode = isPortrait();
   const sidebarOpen = () => !$('group-sidebar').classList.contains('sidebar-compact');
   const save = () => saveWorkspace(account, { workspace: layoutState, place, expanded, folded, selectedComputers });
-  if (Array.isArray(layoutState?.layout?.tabs)) {
+  // The terminals of a layout stay listed, away, until their computers say whether they still run: a restored pane
+  // waits for its own terminal and never takes another.
+  function retainLayout(layout) {
+    if (!Array.isArray(layout?.tabs)) return;
     const ids = [];
     function retain(tree) {
       if (typeof tree === 'string') ids.push(tree);
       else if (tree && typeof tree === 'object') { retain(tree.first); retain(tree.second); }
     }
-    for (const { tree } of layoutState.layout.tabs) retain(tree);
+    for (const { tree } of layout.tabs) retain(tree);
     source.retain(ids);
   }
+  retainLayout(layoutState?.layout);
   const root = h('div', { class: 'terminal-tool', 'data-terminal-tool': '' });
   // The layout is the client's (frames/app/layout.js); the workspace's styles read it on its root too.
   root.toggleAttribute('data-card-window', ownCard);
@@ -200,7 +212,9 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }
     return result;
   }
-  transition(move, { mounting: true, fromPage });
+  // A device's own tool is no place: the workspace opens where it was, with that view in it (openResource).
+  const start = isDeviceTool(move?.tool) ? undefined : move;
+  transition(start, { mounting: true, fromPage });
   root.dataset.layout = toolLayout();
   signal.addEventListener('abort', onLayout(() => { root.dataset.layout = toolLayout(); layoutChanged(); }), { once: true });
   $app.replaceChildren(root);
@@ -286,7 +300,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       line: t('terminal.chooseComputer'),
       initialFocus: pane?.computer,
       rows: () => candidates().map((item) => ({
-        id: item.id, name: item.name, icon: computerIcon(item),
+        id: item.id, name: item.name, icon: deviceIcon(item),
       })),
     }).then((id) => {
       if (id === undefined || signal.aborted) return;
@@ -341,6 +355,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     }, { danger: true, disabled: !isReady(row) || !row?.closable });
   }
 
+  // The tools that look into a device, in its menus.
+  const deviceToolItems = (d, item) => deviceTools(d).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: d.id }),
+    { leading: toolIcon(tool), disabled: !d.online || (isComputer(d) && noWorkspace(d)) }));
+
   function desktopItems(item) { return viewItems({ computer: selection() }, item); }
 
   // A terminal opens Files at its working directory in a layer. The desktop visits the tool itself.
@@ -356,7 +374,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
         { disabled: !!reason, why: () => toast(reason, 3000) });
     }
     const viewFiles = view('files', 'terminal.viewFiles');
-    return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles];
+    return row ? [viewFiles, view('desktop', 'terminal.viewDesktop')] : [view('terminal', 'terminal.viewTerminals'), viewFiles, ...d ? deviceToolItems(d, item) : []];
   }
 
   function terminalViews(row, item) {
@@ -412,8 +430,10 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     computerMenu(id, item) {
       const d = state.devices.find((device) => device.id === id);
       if (!d) return [];
+      // A phone or tablet has its desktop only: no terminals or files (its caps say which).
       return [...TOOLS.filter((tool) => tool !== place.tool).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: id }),
-        { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' && noDesktop(d)) })),
+        { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' ? noDesktop(d) : noWorkspace(d)) })),
+      ...deviceToolItems(d, item),
       item(t('computer.details'), () => navigate('detail', id), { leading: svg(ICONS.info) }), menuSeparator(), ...computerItems(d, item)];
     } });
   const paneLayers = new WeakMap();
@@ -575,6 +595,17 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       resized: () => lent.remote?.layout(), closed: () => lent.destroy() });
     lent.show(computer);
   }
+
+  // A device's own tool in portrait: a page over the tool in use.
+  function showDeviceTool({ tool, computer }) {
+    const content = h('div', { class: 'layer-device-tool' });
+    const release = source.use(computer);
+    const view = deviceTool({ tool, computer, link: () => source.link(computer), area: content, problem, showDesktop: () => openDesktop(computer) });
+    layer.open({ kind: tool, icon: ICONS[DEVICE_TOOLS[tool].icon], computer, name: getComputer(computer)?.name ?? '', place: toolName(tool), content,
+      refresh: view.refresh, closed() { view.destroy(); release?.(); } });
+    view.show();
+  }
+
   const tools = {
     desktop: desktopTool({ source, filter, area: areas.desktop, go, problem, dropFiles: toDownloads }),
     files: filesTool({ source, filter, area: areas.files, files, go, problem, computerName: (id) => getComputer(id)?.name ?? '', changed: () => workspace.refresh() }),
@@ -614,6 +645,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // Every move goes through here: the place changes, is kept, and the page follows it.
   function go(event, options) {
+    if (isDeviceTool(event.tool)) {
+      const showing = here();
+      if (!isPortrait() && showing.tool !== event.tool) entry = visitOver({ place, entry, showing });
+      openResource(event);
+      return true;
+    }
     const before = place;
     if (!event.windowChecked && event.computer && ['computer', 'open'].includes(event.type)
         && (event.tool ?? place.tool) === 'desktop') {
@@ -637,6 +674,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // The switch selects an overview or the last terminal without replacing the current tab.
   function openResource(move) {
+    if (isDeviceTool(move?.tool)) return isPortrait() ? showDeviceTool(move) : views.open(move);
     if (isPortrait() || !move || !['open', 'computer', 'tool'].includes(move.type)) return;
     const tool = move.tool ?? place.tool;
     if (tool !== 'terminal') views.open({ ...move, tool });
@@ -696,6 +734,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     files.refresh();
     portrait.refresh();
     tools[place.tool]?.refresh();
+    layer.view?.refresh?.();
     showWanted();
     if (root.parentElement === $app) bar.update({ tool: place.tool, attention: toHandle(source.rows), signedIn: true });
     drawPortrait();
@@ -775,16 +814,12 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     root.style.setProperty('--tool-visible-height', `${h}px`);
     root.style.setProperty('--tool-visible-top', `${y}px`);
     input.layout();
-    tools.desktop.layout();
   }
   barsBuilt = true;
   workspace.initialize();
   signal.addEventListener('abort', onWindows(workspace.refresh), { once: true });
   viewport();
-  window.addEventListener('resize', viewport, { signal });
-  window.visualViewport?.addEventListener('resize', viewport, { signal });
-  window.visualViewport?.addEventListener('scroll', viewport, { signal });
-  navigator.virtualKeyboard?.addEventListener('geometrychange', viewport, { signal });
+  onVisibleArea(viewport, signal);
   // Back goes through the workspace's own steps first; past them it is the page before.
   let leaving = false;
   // Back closes the layer first, then what the page has open.
@@ -812,7 +847,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   }
   const unobserve = source.onChange(refresh);
   const unoffer = source.onOffer((link, message) => files.fileOffer(link, message));
-  apply(undefined, move);
+  apply(undefined, start);
   openResource(move);
   want(move);
   windowControlsOverlay.addEventListener('change', () => { align(); workspace.relabel(); }, { signal });
@@ -835,8 +870,18 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
   const settingsContent = $('settings');
   const settingsHere = h('div', { hidden: true }, settingsContent);
   root.append(settingsHere);
+  // A named layout restores as the saved workspace does on a reload: a resource that is gone or offline keeps its pane
+  // as the vacancy it would show then. Portrait keeps its own view and shows the layout on the way back to landscape.
+  function useLayout(named) {
+    landscape = views.adopt(named);
+    retainLayout(landscape);
+    layoutState = appliedTo(layoutState, { layout: landscape, views: views.snapshot(landscape) });
+    if (!portraitMode) workspace.switchLayout(landscape);
+    save();
+  }
+
   // The hidden workspace stays in the document so its parts can find each other by id.
-  return { signal, move: go, settings: {
+  return { signal, move: go, useLayout, settings: {
     el: settingsContent, relabel,
     shown() { workspace.settingsShown(); },
     left() { workspace.settingsLeft(); settingsHere.append(settingsContent); },

@@ -129,7 +129,7 @@ fn failed(error: AiError) -> ToolError {
         AiError::Refused(reason) => ToolError::new(reason.as_str(), format!("the terminals are unavailable: {}", reason.as_str()), match reason {
             wire::types::Reason::Locked => "The computer is locked; AI clients cannot use its terminals until a person unlocks it.",
             wire::types::Reason::ViewOnly => "This computer is view only.",
-            _ => "Call computer_info to see what the computer allows now.",
+            _ => "Call device_info to see what the computer allows now.",
         }),
         AiError::Gone => ToolError::new("not_found", "no such terminal now", "Call terminal_list: it ended, or Deskway restarted and numbered its terminals again."),
         AiError::Held(name) => ToolError::new("held", format!("{name} has this terminal open"), "Pass take to take it over. If they took it from you, leave it to them for at least 20 seconds."),

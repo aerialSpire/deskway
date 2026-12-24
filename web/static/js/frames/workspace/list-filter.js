@@ -2,7 +2,7 @@ import { setText } from '../../ui/dom-update.js';
 import { dropdown, menuSeparator } from '../../ui/menu.js';
 import { h, svg } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { computerIcon, iconButton, ICONS } from '../../ui/controls.js';
+import { deviceIcon, iconButton, ICONS } from '../../ui/controls.js';
 import { toolName } from './tools.js';
 import { headingAction } from '../../ui/page-bar.js';
 import { rowState, updateState } from '../../ui/computer-status.js';
@@ -36,7 +36,7 @@ export function listFilter({ computers, changed }) {
       const subset = active();
       const choice = (key, name, computer) => item(name, () => toggle(key), {
         key, stayOpen: true, attrs: { 'data-filter-choice': true }, pressed: computer ? subset && shows(key) : !subset,
-        leading: svg(computerIcon(computer)),
+        leading: svg(deviceIcon(computer)),
         side: computer && ((slot, fallback) => updateState(slot, rowState(computer, { compact: false, fallback }))),
       });
       return [choice(all, t('terminal.allComputers')), ...computers().map(c => choice(c.id, c.name, c))];

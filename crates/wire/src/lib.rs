@@ -17,6 +17,7 @@ pub mod crypto;
 pub mod file;
 pub mod file_content;
 pub mod file_manager;
+pub mod inspect;
 pub mod file_transfer;
 pub mod host_key;
 pub mod mcp;
@@ -32,7 +33,7 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 17;
+pub const PROTOCOL_VERSION: u32 = 18;
 
 /// Number of data-only sessions a host can admit.
 pub const MAX_WORKSPACES: usize = 16;
@@ -51,10 +52,16 @@ pub const LATENCY_BARS_MS: [u64; 3] = [100, 180, 260];
 /// Capability names. A capability exists only while some peer of the current protocol may
 /// leave it out (docs/protocol.md, "Versions and capabilities").
 pub mod caps {
-    /// The host takes input and files; a view-only host leaves it out.
+    /// The host takes input; a view-only host leaves it out.
     pub const INPUT: &str = "input";
-    /// The host has a desktop: the picture, clipboard, displays and input desktop.
+    /// The host has a desktop: the picture, displays and input desktop.
     pub const DESK: &str = "desk";
+    /// The desk's clipboard can be shared with the browser that controls it.
+    pub const CLIPBOARD: &str = "clipboard";
+    /// The desk takes files and pictures sent to it; a view-only host leaves it out.
+    pub const FILES: &str = "files";
+    /// The desk takes several fingers at once (a phone or tablet).
+    pub const TOUCH: &str = "touch";
     /// The host sends its sound (its setting).
     pub const AUDIO: &str = "audio";
     /// Both sides support interactive shell settings on the live control link.
@@ -65,12 +72,14 @@ pub mod caps {
     pub const FILE_BROWSER: &str = "file-browser";
     /// The host offers the browser workspace: terminals and files.
     pub const WORKSPACE: &str = "workspace";
+    /// The browser may ask for the device's apps, elements, log and notifications (`inspect`).
+    pub const INSPECT: &str = "inspect";
     /// The host reports load when asked.
     pub const VITALS: &str = "vitals";
     /// The host starts its bandwidth estimate afresh when asked.
     pub const REPROBE: &str = "reprobe";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, REPROBE];
+    pub const ALL: &[&str] = &[INPUT, DESK, CLIPBOARD, FILES, TOUCH, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, FILE_BROWSER, VITALS, INSPECT, REPROBE];
 
 }
 

@@ -1,4 +1,4 @@
-// Home: the account's computers, with their previews and vitals.
+// Home: the account's computers and the phones and tablets it turned on, with their previews and vitals.
 import { $app } from '../core/page-roots.js';
 import { h } from '../core/dom.js';
 import { emptyState } from '../ui/controls.js';
@@ -6,7 +6,7 @@ import { holdToOpen } from '../ui/hold-menu.js';
 import { t } from '../core/i18n.js';
 import { state, navigate } from '../frames/app/state.js';
 import { allAiNames } from '../ui/ai-names.js';
-import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, hereTag } from './common.js';
+import { aiSessions, aiUsing, statusLine, holderText, thumbFor, thumbPlaceholder, hereTag, linkTag } from './common.js';
 import { openWorkspace } from '../frames/workspace/open.js';
 import { pageComputers } from '../session/computers.js';
 import { toHandle } from '../tools/ai/attention.js';
@@ -43,7 +43,7 @@ function card(d, row) {
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },
-          name, hereTag(d)),
+          name, hereTag(d), linkTag(d)),
         menu.el),
       statusLine(d, (status) => name.setAttribute('aria-label', t('list.card', { name: d.name, status }))),
       vitalsBars(d)));

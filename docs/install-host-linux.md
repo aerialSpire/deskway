@@ -3,6 +3,7 @@
 English · [简体中文](zh-Hans/install-host-linux.md) · [繁體中文](zh-Hant/install-host-linux.md) · [日本語](ja/install-host-linux.md) · [Deutsch](de/install-host-linux.md) · [Español](es/install-host-linux.md) · [Português (Brasil)](pt-BR/install-host-linux.md)
 
 Deskway Host runs as a headless service on Linux. Use the browser for terminal and file access, or an approved AI client for commands, files and tunnels.
+It can also run an optional [virtual desktop](#virtual-desktop-optional) of its own.
 
 ## What you need
 
@@ -145,6 +146,102 @@ the computer and manage its AI access in the browser.
 AI commands use `$SHELL -lc` or `/bin/sh -lc` if `SHELL` is unset. Deskway appends the
 directories the host user's interactive shell adds to PATH. A login profile that resets PATH,
 as Debian's does, drops them.
+
+## Virtual desktop (optional)
+
+The host can run one graphical desktop of its own, for programs that need a screen. It does not
+show or take over a desktop the computer already has. Once its packages are installed, the
+computer's page shows a screen like any desktop computer's, and approved AI clients get the
+tools for the screen, windows, apps and their controls. The desktop starts when a device opens
+its screen, or an AI client opens an app or sends input, and keeps running when nobody is
+connected, so programs stay open between visits. A preview or an AI screenshot never starts it.
+While nobody watches, nothing is captured or encoded.
+
+The host itself needs no graphics packages. The desktop needs a display server, a window manager
+and a few programs. The release archive includes a script that installs them with apt. Run it
+once as an administrator:
+
+```sh
+sudo sh install-linux-desktop.sh
+```
+
+The script lists the packages it installs and skips those already present. It installs Xvfb,
+Openbox, a terminal (LXTerminal), a file manager (PCManFM), a text editor (Mousepad), Firefox
+ESR, fonts that include Chinese, Japanese and Korean, fcitx5 with Pinyin input, and AT-SPI, which
+lets programs describe their controls to AI tools. On Debian, Firefox ESR comes from Debian.
+Ubuntu ships Firefox only as a snap, which does not run under a system service, so there the
+script adds Mozilla's package repository (`/etc/apt/sources.list.d/deskway-mozilla.sources`)
+with Mozilla's signing key. Then restart the service so the host offers the desktop:
+
+```sh
+sudo systemctl restart deskway-host.service
+```
+
+Without these packages the host offers terminals and files only, as before.
+
+The desktop's picture is encoded with Cisco's OpenH264 library. Deskway does not include it:
+the first time the desktop starts, the host downloads Cisco's build for the computer's
+processor from `ciscobinary.openh264.org` (about 0.7 MB), checks it against the checksum
+recorded in Deskway, and keeps it in the desktop's folder. Later starts check the saved copy
+again. If it cannot be downloaded, for example without internet access, the desktop does not
+start and the host reports why. The host's proxy settings (`HTTPS_PROXY`) apply to the
+download. Cisco's binary is used only while the virtual desktop runs. Stop the desktop to stop
+using it, and delete the `openh264` folder to remove it. Cisco's licence for the binary is in
+`third_party/openh264/BINARY_LICENSE.txt` in the source code.
+
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+On the desktop:
+
+- The Dock at the bottom centre holds the terminal, the file manager, the browser and the editor,
+  then the other apps that have windows open. Click an icon to start the app, switch to its window
+  or minimize it. With several windows open, a click lists them. Right-click for a new window, or
+  to minimize or close the app's windows.
+- **Super+Space**, or the first button of the Dock, searches open windows and installed apps. Type
+  part of a name in any language the app has one in and press **Enter**.
+- **Alt+Tab** switches windows. Drag a title bar to move a window and its edges to resize it.
+- **Ctrl+Space** switches between the keyboard layout and Pinyin when fcitx5 is installed.
+
+The screen is 1920×1080 unless another size is set, up to 3840×2160 in steps of 8 pixels. It can
+also follow the size of the browser window that controls the desktop, after that size has
+settled. Open windows stay when the size changes.
+
+The desktop's clipboard is shared with the controlling browser as text. Files sent to the
+desktop go to the host user's Downloads folder (`XDG_DOWNLOAD_DIR` when set, in the environment or
+in `~/.config/user-dirs.dirs`). The desktop has no sound and no lock screen.
+
+### The desktop command
+
+Run these as the host user, with the same state directory as the service:
+
+```sh
+sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
+```
+
+| Command | What it does |
+|---|---|
+| `desktop status` | Says whether the desktop is stopped, starting or running, and at which size. |
+| `desktop start` | Starts the desktop now, without waiting for a device or an AI client. |
+| `desktop stop` | Stops the desktop and closes its programs. It starts again when its screen is opened, or an AI client opens an app or sends input. |
+| `desktop restart` | Stops and starts the desktop. |
+| `desktop resolution 1600x900` | Sets the screen size, now and for later starts. |
+| `desktop adaptive on` or `off` | Turns following the controlling browser window's size on or off. |
+| `desktop diagnose` | Lists missing packages, Chinese input, the encoder download and the end of the desktop's log. It works while the service is stopped. |
+
+`start`, `stop` and `restart` need the service to be running. `resolution` and `adaptive` are
+saved while it is stopped and apply when it starts.
+
+If the display server stops unexpectedly, the host starts the desktop again after a pause that
+grows from one second to one minute, and the programs that were open close. If the window
+manager, the Dock or the input method stops, only that program starts again and the windows stay
+open. Stopping or restarting the host service ends the desktop and its programs.
+
+The display server listens only on a local socket, never on the network, and accepts only
+programs that present the desktop's key. The host creates a new key at each start, readable
+only by the host user. The desktop's configuration, key and log are kept in the `desktop` folder
+of the host's state directory, for example `~/.local/state/deskway/desktop`. The desktop's
+programs write to `desktop.log` there, and Cisco's library is in its `openh264` folder. Programs on the desktop run as the host user, like
+terminals and AI commands.
 
 ## Stop AI control locally
 

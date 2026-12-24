@@ -73,6 +73,13 @@ function popup(url, name, pane) {
 
 const pageUrl = () => new URL(location.pathname, location.origin);
 
+// The page as the window of one computer's desktop.
+export function desktopUrl(computer) {
+  const url = pageUrl();
+  url.searchParams.set('computer', computer);
+  return url.href;
+}
+
 // Seed only the new window. Folder paths and terminal identities stay out of URLs.
 export function openCardWindow(pane, key, saved, historyKey) {
   const child = popup('about:blank', '_blank', pane);
@@ -96,11 +103,9 @@ export function openWindow(d, { pane, fallback, onOpen } = {}) {
   if (appLayout.get() !== 'landscape' || !canOpenWindows()) return false;
   if (!pane && !separateDesktops() && !windowOpen(d.id)) return false;
   const id = 'computer:' + d.id;
-  const url = pageUrl();
-  url.searchParams.set('computer', d.id);
   const front = () => channel?.postMessage({ t: 'front', id, view: 'desktop' });
   const launch = () => {
-    const openedWindow = popup(url.href, 'deskway-' + id, pane);
+    const openedWindow = popup(desktopUrl(d.id), 'deskway-' + id, pane);
     if (!openedWindow) return false;
     opened.set(id, openedWindow);
     said();

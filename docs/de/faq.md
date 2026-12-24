@@ -14,7 +14,7 @@ Ja. Deskway ist Open Source unter der AGPL-3.0 und kostenlos nutzbar.
 
 ## Können Claude Code oder Codex einen anderen Computer steuern als den, auf dem sie laufen?
 
-Ja. Über MCP mit Deskway verbunden, können sie jeden Computer des Kontos nutzen, auf dem die KI-Steuerung aktiviert ist. [KI-Clients](ai-clients.md)
+Ja. Über MCP mit Deskway verbunden, können sie jeden Computer des Kontos nutzen, auf dem die KI-Steuerung aktiviert ist, und die daran angeschlossenen [Smartphones, Tablets, Emulatoren und Simulatoren](devices.md). [KI-Clients](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -26,13 +26,13 @@ Claude Code, Codex, ChatGPT und andere MCP-Clients. Ein Client auf einem Compute
 
 ## Was kann die KI auf einem Computer tun?
 
-Unter Windows und macOS kann sie den Bildschirm sehen, Maus und Tastatur bedienen, Befehle ausführen, Dateien lesen und schreiben sowie Apps öffnen und beenden. Ein Linux-Host unterstützt Befehle, Dateien und Port-Tunnel.
+Sie kann den Bildschirm sehen, Maus und Tastatur bedienen, Befehle ausführen, Dateien lesen und schreiben sowie Apps öffnen und beenden. Unter Linux gibt es Bildschirm und Apps mit dem optionalen [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional). Wie viel davon erlaubt ist, bestimmt die KI-Stufe des Geräts. [Zugriff](devices.md#access)
 
 <a name="how-is-the-ai-kept-under-control"></a>
 
 ## Wie behalte ich die Kontrolle über die KI?
 
-Die KI-Steuerung ist auf jedem Computer deaktiviert, bis sie eingeschaltet wird. Jeder KI-Client muss in einem angemeldeten Browser genehmigt werden. Bis zu acht KI-Geräte können einen Computer gleichzeitig nutzen. Im Host-Panel lässt sich eine einzelne KI-Sitzung trennen oder die gesamte KI-Steuerung beenden. Jeder Computer protokolliert, welche Tools die KI-Clients aufrufen und mit welchem Ergebnis.
+Die KI-Steuerung ist auf jedem Gerät deaktiviert, bis Sie sie auf der gewählten Stufe einschalten. Jeder KI-Client muss in einem angemeldeten Browser genehmigt werden. Bis zu acht KI-Geräte können einen Computer gleichzeitig nutzen. Im Browser können Sie eine KI-Sitzung anhalten oder beenden. Im Host-Panel lässt sich eine einzelne trennen oder die gesamte KI-Steuerung beenden. Jeder Computer protokolliert, welche Tools die KI-Clients aufrufen und mit welchem Ergebnis.
 
 <a name="do-i-need-a-domain-or-a-public-server"></a>
 
@@ -46,13 +46,19 @@ Befinden sich die Geräte in einem gemeinsamen [virtuellen LAN](self-hosting.md#
 
 ## Kann ich mich verbinden, wenn niemand am Computer sitzt?
 
-Ein registrierter Computer ist unbeaufsichtigt erreichbar, solange er online und der Fernzugriff aktiviert ist. Unter Windows funktioniert der Desktopzugriff auch auf dem Sperrbildschirm, solange das Host-Panel des Benutzers verbunden ist. Unter macOS startet der Host – sofern aktiviert – bei der Anmeldung und ist danach auch auf dem Sperrbildschirm erreichbar. Ein systemd-Dienst unter Linux bietet Terminal- und Dateizugriff.
+Ein registrierter Computer ist unbeaufsichtigt erreichbar, solange er online und der Fernzugriff aktiviert ist. Unter Windows funktioniert der Desktopzugriff auch auf dem Sperrbildschirm, solange das Host-Panel des Benutzers verbunden ist. Unter macOS startet der Host – sofern aktiviert – bei der Anmeldung und ist danach auch auf dem Sperrbildschirm erreichbar. Ein systemd-Dienst unter Linux bietet Terminal- und Dateizugriff und, falls installiert, einen eigenen [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional).
 
 <a name="do-i-need-to-install-an-app-to-connect"></a>
 
 ## Muss ich eine App installieren, um mich zu verbinden?
 
 Nein. Öffnen Sie die Serveradresse in einem Browser auf einem Smartphone, Tablet oder Computer. Die Installation als App (PWA) ist optional. Nur die zu steuernden Computer benötigen Deskway Host.
+
+<a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
+
+## Kann ich ein Smartphone, einen Emulator oder einen Simulator steuern?
+
+Ja. Schließen Sie das Gerät an einen Computer mit Deskway Host an und schalten Sie es unter **Meine Geräte** ein. Auf einem Android-Smartphone kann auch die Deskway-App laufen, dann braucht es keinen Computer. [Geräte](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -64,7 +70,7 @@ Bildschirm, Desktopton und Eingaben sind Ende-zu-Ende-verschlüsselt. Sie werden
 
 ## Worin unterscheidet sich Deskway von RustDesk?
 
-Deskway und RustDesk lassen sich selbst hosten; Chrome Remote Desktop läuft über den Dienst von Google. Deskway hat MCP integriert, mit Zugriffskontrolle für KI und einem Aktivitätsprotokoll. RustDesk unterstützt mehr Host-Plattformen, darunter Linux-Desktops und Android. [Vollständiger Vergleich](comparison.md)
+Deskway und RustDesk lassen sich selbst hosten; Chrome Remote Desktop läuft über den Dienst von Google. Deskway hat MCP integriert, mit Zugriffskontrolle für KI und einem Aktivitätsprotokoll. RustDesk zeigt auch den Desktop, den ein Linux-Computer bereits hat. Deskway betreibt unter Linux einen eigenen virtuellen Desktop. [Vollständiger Vergleich](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 

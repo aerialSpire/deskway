@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Deskway</string>
+    <string name="channel_status">Status</string>
+
+    <string name="sign_in_title">Sign in to your Deskway server</string>
+    <string name="field_server">Server address</string>
+    <string name="field_user">Account</string>
+    <string name="field_password">Password</string>
+    <string name="field_name">Name of this phone</string>
+    <string name="action_sign_in">Sign in</string>
+    <string name="sign_in_failed">Sign-in failed</string>
+    <string name="remote_access">Remote access</string>
+    <string name="remote_access_hint">Allow devices of this account to connect</string>
+
+    <string name="status_online">Online</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_restarting">Restarting…</string>
+    <string name="action_start">Start</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="licences">Open-source licences</string>
+
+    <string name="cap_interactive">Control</string>
+    <string name="cap_interactive_hint">Taps, gestures, typing and navigation. Needs the Deskway accessibility service.</string>
+    <string name="cap_screenshots">Screenshots</string>
+    <string name="cap_screenshots_hint">Comes with control. Protected screens stay black.</string>
+    <string name="cap_live">Live view</string>
+    <string name="cap_live_hint">Screen recording. Android asks each time it starts.</string>
+    <string name="cap_notifications">Notifications</string>
+    <string name="cap_notifications_hint">Read and reply to notifications.</string>
+    <string name="files_title">Files</string>
+    <string name="files_hint">Files you add go to Downloads in the host\'s home folder.</string>
+    <string name="files_added">Added: %1$d</string>
+    <string name="files_failed">Couldn’t add: %1$s</string>
+    <string name="action_add">Add</string>
+    <string name="bg_notification">Status notification</string>
+    <string name="bg_notification_hint">Shows the status and a Stop button.</string>
+    <string name="bg_battery">Unrestricted battery use</string>
+    <string name="bg_battery_hint">Keeps the connection while the phone is idle.</string>
+
+    <string name="accessibility_label">Deskway control</string>
+    <string name="accessibility_description">Lets devices of your Deskway account tap, type, navigate, take screenshots and read what is on screen, only while the Deskway host runs. Turn it off here at any time.</string>
+</resources>

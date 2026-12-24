@@ -128,8 +128,7 @@ export class Video {
   }
 
   // The on-screen video rectangle, taking letterboxing and zoom into account.
-  rect() {
-    const box = this.frame();
+  rect(box = this.frame()) {
     const { vw, vh, fit } = this.fit(box.width, box.height);
     const w = vw * fit * this.zoom.s;
     const hh = vh * fit * this.zoom.s;
@@ -169,6 +168,8 @@ export class Video {
     const dy = frame.top - stage.top + y;
     const transform = s !== 1 || dx || dy ? `translate(${dx}px, ${dy}px) scale(${s})` : '';
     this.el.style.transform = transform;
+    const image = this.rect(frame);
+    this.s.marks.place({ left: image.left - stage.left, top: image.top - stage.top, width: image.w, height: image.h });
   }
 
   // The picture's size and its letterboxed scale on a stage of w x h.

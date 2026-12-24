@@ -9,14 +9,14 @@ desactualizado o es incorrecto, abre una incidencia con un enlace a la fuente.
 | | Deskway | RustDesk | Escritorio remoto de Chrome |
 |---|---|---|---|
 | Control por IA mediante MCP | Integrado | Proyectos de la comunidad; la compatibilidad integrada se propuso en una solicitud de incorporación de cambios al proyecto original que no se ha fusionado [1](#source-1) [2](#source-2) | No [6](#source-6) |
-| Control de acceso de la IA | Aprobación de cada cliente de IA y, después, permiso por equipo | Propuesto en la misma solicitud de incorporación de cambios sin fusionar; los proyectos de la comunidad ofrecen, como mucho, inicio de sesión con token o confirmación por herramienta [2](#source-2) [3](#source-3) | No [6](#source-6) |
+| Control de acceso de la IA | Aprobación de cada cliente de IA y, después, permiso por dispositivo en uno de tres niveles | Propuesto en la misma solicitud de incorporación de cambios sin fusionar; los proyectos de la comunidad ofrecen, como mucho, inicio de sesión con token o confirmación por herramienta [2](#source-2) [3](#source-3) | No [6](#source-6) |
 | Persona e IA en un mismo equipo | Sesiones independientes simultáneas | Propuesto en la solicitud de incorporación de cambios sin fusionar: una persona observa y puede tomar el control [2](#source-2) | No [6](#source-6) |
 | Registro de las acciones de la IA | Cada llamada a una herramienta queda registrada en el equipo | No; los registros de auditoría de Server Pro cubren las conexiones [4](#source-4) | No [6](#source-6) |
 | Señalización y retransmisión | Tu servidor: conexión directa o su relé TURN integrado | Servidores públicos de forma predeterminada, o servidores de ID y de retransmisión autoalojados [5](#source-5) | Servicio de Google [7](#source-7) |
 | Cliente web | Lo sirve tu servidor | Cliente web autoalojado en los planes de Server Pro a partir de cierto tamaño [4](#source-4) | Lo proporciona Google en remotedesktop.google.com [6](#source-6) |
 | Cuentas | Administradas en tu servidor | ID de dispositivo y contraseña; cuentas de usuario, inicio de sesión único OIDC y LDAP en Server Pro [4](#source-4) | Cuenta de Google [7](#source-7) |
 | Dispositivo de control | Navegadores de escritorio y móviles | Clientes de escritorio, móviles y web [5](#source-5) | Navegador web en un equipo, aplicaciones móviles [6](#source-6) |
-| Equipos controlados | Windows, macOS, Linux (terminal, archivos y herramientas de IA) | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Dispositivos controlados | Windows, macOS, Linux (terminal, archivos y herramientas de IA, con un escritorio virtual opcional); Android, iPhone, iPad y sus emuladores y simuladores a través de un equipo; Android con la aplicación Deskway | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 En las filas de IA, “No” para Escritorio remoto de Chrome significa que su documentación no describe ninguna función de ese tipo.
 

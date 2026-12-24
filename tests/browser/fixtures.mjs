@@ -18,6 +18,7 @@ export async function serveFixtures() {
     ['/terminal-fixture.mjs', fileURLToPath(new URL('./terminal-fixture.mjs', import.meta.url))],
     ['/touch-terminal-double.mjs', fileURLToPath(new URL('./touch-terminal-double.mjs', import.meta.url))],
     ['/controller-shell-fixture.mjs', fileURLToPath(new URL('./controller-shell-fixture.mjs', import.meta.url))],
+    ['/inspected-devices.mjs', fileURLToPath(new URL('./inspected-devices.mjs', import.meta.url))],
     ['/connection-fakes.mjs', fileURLToPath(new URL('../unit/connection-fakes.mjs', import.meta.url))],
     ['/proto/password-unicode.js', fileURLToPath(new URL('../../proto/password-unicode.js', import.meta.url))],
   ]);

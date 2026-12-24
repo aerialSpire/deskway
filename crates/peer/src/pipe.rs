@@ -32,7 +32,9 @@ pub enum PipeEvent {
 
 struct Pipe {
     to_socket: Sender<Vec<u8>>,
-    socket: TcpStream,
+    /// Shared with its threads: a duplicate made after a `connect_timeout` can say on Windows that
+    /// it is not connected, and then ends nothing.
+    socket: Arc<TcpStream>,
     paused: Arc<AtomicBool>,
     /// The connection has closed: its channel closes once what waits has gone.
     closing: bool,
@@ -48,7 +50,8 @@ pub struct Pipes {
 impl Pipes {
     /// Joins `socket` to channel `id`, which is open: its bytes go to `events`.
     pub fn add<E: From<PipeEvent> + Send + 'static>(&mut self, id: ChannelId, socket: TcpStream, events: Sender<E>) -> std::io::Result<()> {
-        let (mut reader, mut writer) = (socket.try_clone()?, socket.try_clone()?);
+        let socket = Arc::new(socket);
+        let (reader, writer) = (socket.clone(), socket.clone());
         let paused = Arc::new(AtomicBool::new(false));
         let wait = paused.clone();
         std::thread::Builder::new().name("pipe-read".into()).spawn(move || {
@@ -57,7 +60,7 @@ impl Pipes {
                 while wait.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(10));
                 }
-                match reader.read(&mut buf) {
+                match (&*reader).read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         if events.send(PipeEvent::Data(id, buf[..n].to_vec()).into()).is_err() {
@@ -71,7 +74,7 @@ impl Pipes {
         let (to_socket, from_channel) = channel::<Vec<u8>>();
         std::thread::Builder::new().name("pipe-write".into()).spawn(move || {
             for data in from_channel {
-                if writer.write_all(&data).is_err() {
+                if (&*writer).write_all(&data).is_err() {
                     break;
                 }
             }
@@ -132,8 +135,9 @@ impl Pipes {
 
     /// What waits goes as the channels take it; connections paused while their channel was
     /// full read again once it has drained, and closed ones close their channel once empty.
-    pub fn drained(&mut self, rtc: &mut Rtc) {
-        self.outbox.flush(rtc);
+    /// True when that gave the connection something to send.
+    pub fn drained(&mut self, rtc: &mut Rtc) -> bool {
+        let sent = self.outbox.flush(rtc);
         let mut done = Vec::new();
         for (id, p) in &self.pipes {
             if p.closing && self.outbox.waiting(*id) == 0 {
@@ -142,9 +146,11 @@ impl Pipes {
                 p.paused.store(false, Ordering::Relaxed);
             }
         }
+        let closed = !done.is_empty();
         for id in done {
             self.close(rtc, id);
         }
+        sent || closed
     }
 
     fn close(&mut self, rtc: &mut Rtc, id: ChannelId) {
@@ -152,6 +158,13 @@ impl Pipes {
             let _ = p.socket.shutdown(Shutdown::Both);
             self.outbox.forget(id);
             rtc.direct_api().close_data_channel(id);
+        }
+    }
+
+    /// Every connection ends now, and its channel closes, while the session goes on.
+    pub fn end_all(&mut self, rtc: &mut Rtc) {
+        for id in self.pipes.keys().copied().collect::<Vec<_>>() {
+            self.close(rtc, id);
         }
     }
 

@@ -14,7 +14,7 @@ Sim. O Deskway é de código aberto, sob a licença AGPL-3.0, e de uso gratuito.
 
 ## O Claude Code ou o Codex podem controlar um computador diferente daquele em que estão rodando?
 
-Sim. Conectado ao Deskway via MCP, ele pode usar todos os computadores da conta em que o controle por IA estiver ativado. [Clientes de IA](ai-clients.md)
+Sim. Conectado ao Deskway via MCP, ele pode usar todos os computadores da conta em que o controle por IA estiver ativado e os [celulares, tablets, emuladores e simuladores](devices.md) conectados a eles. [Clientes de IA](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -26,13 +26,13 @@ Claude Code, Codex, ChatGPT e outros clientes MCP. Um cliente instalado em um co
 
 ## O que a IA pode fazer em um computador?
 
-No Windows e no macOS, ela pode ver a tela, usar o mouse e o teclado, executar comandos, ler e gravar arquivos e abrir ou encerrar aplicativos. Um host Linux oferece comandos, arquivos e túneis de porta.
+Ela pode ver a tela, usar o mouse e o teclado, executar comandos, ler e gravar arquivos e abrir ou encerrar aplicativos. No Linux, a tela e os aplicativos dependem da [área de trabalho virtual](install-host-linux.md#virtual-desktop-optional) opcional. O que é permitido depende do nível de IA do dispositivo. [Acesso](devices.md#access)
 
 <a name="how-is-the-ai-kept-under-control"></a>
 
 ## Como a IA é mantida sob controle?
 
-O controle por IA fica desativado em todos os computadores até ser ativado. Cada cliente de IA precisa ser aprovado em um navegador conectado. Até oito dispositivos de IA podem usar um computador ao mesmo tempo. O painel do host pode desconectar uma sessão de IA ou interromper todo o controle por IA. Cada computador registra as ferramentas que os clientes de IA chamam e os resultados.
+O controle por IA fica desativado em todos os dispositivos até você ativá-lo, no nível que escolher. Cada cliente de IA precisa ser aprovado em um navegador conectado. Até oito dispositivos de IA podem usar um computador ao mesmo tempo. No navegador, você pode pausar ou encerrar uma sessão de IA. O painel do host pode desconectar uma ou interromper todo o controle por IA. Cada computador registra as ferramentas que os clientes de IA chamam e os resultados.
 
 <a name="do-i-need-a-domain-or-a-public-server"></a>
 
@@ -46,13 +46,19 @@ Se os dispositivos compartilham uma [LAN virtual](self-hosting.md#virtual-lan), 
 
 ## Posso me conectar quando não há ninguém no computador?
 
-Um computador registrado pode ser acessado sem ninguém presente enquanto estiver online e com o acesso remoto ativado. No Windows, o acesso à área de trabalho funciona na tela de bloqueio com o painel do usuário conectado. No macOS, o Host abre ao iniciar sessão, se essa opção estiver ativada, e pode ser acessado na tela de bloqueio depois que o usuário inicia sessão. Um serviço systemd no Linux oferece acesso ao terminal e a arquivos.
+Um computador registrado pode ser acessado sem ninguém presente enquanto estiver online e com o acesso remoto ativado. No Windows, o acesso à área de trabalho funciona na tela de bloqueio com o painel do usuário conectado. No macOS, o Host abre ao iniciar sessão, se essa opção estiver ativada, e pode ser acessado na tela de bloqueio depois que o usuário inicia sessão. Um serviço systemd no Linux oferece acesso ao terminal e a arquivos, e também à própria [área de trabalho virtual](install-host-linux.md#virtual-desktop-optional), quando instalada.
 
 <a name="do-i-need-to-install-an-app-to-connect"></a>
 
 ## Preciso instalar um aplicativo para me conectar?
 
 Não. Abra o endereço do servidor em um navegador, no celular, no tablet ou no computador. Instalá-lo como aplicativo (PWA) é opcional. Somente os computadores a serem controlados precisam do Deskway Host.
+
+<a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
+
+## Posso controlar um celular, um emulador ou um simulador?
+
+Sim. Conecte-o a um computador com o Deskway Host e ative-o em **Meus dispositivos**. Um celular Android também pode usar o app Deskway e, nesse caso, não precisa de computador. [Dispositivos](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -64,7 +70,7 @@ Tela, som da área de trabalho e entrada são criptografados de ponta a ponta. E
 
 ## Qual a diferença entre o Deskway e o RustDesk?
 
-O Deskway e o RustDesk podem ser auto-hospedados; a Área de Trabalho Remota do Chrome roda no serviço do Google. O Deskway tem MCP integrado, com controle de acesso da IA e registro de atividades. O RustDesk abrange mais plataformas de host, incluindo áreas de trabalho Linux e Android. [Comparação completa](comparison.md)
+O Deskway e o RustDesk podem ser auto-hospedados; a Área de Trabalho Remota do Chrome roda no serviço do Google. O Deskway tem MCP integrado, com controle de acesso da IA e registro de atividades. O RustDesk também mostra a área de trabalho que um computador Linux já tem. No Linux, o Deskway executa uma área de trabalho virtual própria. [Comparação completa](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 

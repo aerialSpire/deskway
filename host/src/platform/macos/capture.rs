@@ -857,7 +857,7 @@ fn screenshot(content: &SCShareableContent, display: &SCDisplay, max: usize) -> 
     nv12_still(buffer)
 }
 
-pub(super) fn new_nv12(w: usize, h: usize) -> Result<CFRetained<CVPixelBuffer>> {
+pub(crate) fn new_nv12(w: usize, h: usize) -> Result<CFRetained<CVPixelBuffer>> {
     let empty = CFDictionary::<CFType, CFType>::empty();
     unsafe {
         let attrs = CFDictionary::from_slices(

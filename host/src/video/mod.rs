@@ -7,12 +7,22 @@ use std::time::{Duration, Instant};
 use crate::display::DisplayInfo;
 use crate::platform::{Bytes, Desk, PlatformEvent};
 
+// The capturers that deliver BGRA, and proxied devices' stills, share its conversion.
+pub mod bgra;
+pub mod annexb;
 pub mod size;
 pub use crate::platform::{Constraints, CursorShape};
 pub use size::{FPS, MAX_FPS};
 pub(crate) const SHARP_FPS: u32 = 2;
 
-const THUMB_WIDTH: usize = 480;
+#[cfg(desktop_host)]
+use crate::audio::Pcm;
+/// A host without the sound pipeline (the Linux virtual desktop): no capture is ever given an
+/// audio output.
+#[cfg(not(desktop_host))]
+pub enum Pcm {}
+
+pub(crate) const THUMB_WIDTH: usize = 480;
 const THUMB_EVERY: Duration = Duration::from_secs(3);
 /// After the screen stops changing the last image is encoded a few more times.
 /// Each pass refines it, then output stops completely so a static screen costs nothing.
@@ -68,7 +78,7 @@ pub trait Capturer: Sized {
     fn wait(&mut self, context: &mut Self::Context, timeout: Duration) -> anyhow::Result<CaptureChanges>;
     fn has_frame(&self) -> bool;
     /// Some native streams also own the system audio output.
-    fn audio(&mut self, _output: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>) {}
+    fn audio(&mut self, _output: Option<std::sync::mpsc::SyncSender<Pcm>>) {}
     /// A still of `display` (this capture's or another), at most `max_width` wide, given to
     /// `done` now or from a thread of its own; `None` when there is nothing to see (a secure
     /// desktop through a path that cannot read it). Previews and AI clients' screenshots.
@@ -121,7 +131,7 @@ pub enum Command {
     Stop,
     /// Changes the audio output of a native screen stream.
     #[allow(dead_code, reason = "constructed by platforms whose screen stream delivers audio")]
-    Audio(Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>),
+    Audio(Option<std::sync::mpsc::SyncSender<Pcm>>),
     Keyframe,
     Bitrate(u32),
     /// The network is behind: encoding waits (the screen's changes are kept, not encoded) until
@@ -179,15 +189,15 @@ pub(crate) fn fit(w: usize, h: usize, max: usize) -> Option<(usize, usize)> {
     Some((tw, (h * tw / w).max(1)))
 }
 
-fn jpeg(s: &Still, quality: u8) -> Option<Vec<u8>> {
+pub(crate) fn jpeg(s: &Still, quality: u8) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     jpeg_encoder::Encoder::new(&mut out, quality).encode(&s.rgb, s.w as u16, s.h as u16, jpeg_encoder::ColorType::Rgb).ok()?;
     Some(out)
 }
 
 /// Previews are small and soft; a screenshot an AI client reads text from is sharper.
-const THUMB_QUALITY: u8 = 70;
-const SNAPSHOT_QUALITY: u8 = 82;
+pub(crate) const THUMB_QUALITY: u8 = 70;
+pub(crate) const SNAPSHOT_QUALITY: u8 = 82;
 
 /// Where a still taken for `what` goes: encoded off the capture thread, sent as its event.
 fn deliver(out: Sender<PlatformEvent>, what: Wanted) -> Done {
@@ -307,7 +317,7 @@ struct Pipeline<C: Capturer, E: Encoder<Frame = C::Frame>> {
     /// Screenshots asked for: id, display (`None`: the primary), most width.
     snapshots: Vec<(String, Option<String>, usize)>,
     dup: Option<C>,
-    audio: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>,
+    audio: Option<std::sync::mpsc::SyncSender<Pcm>>,
     enc: Option<E>,
     selected: Option<String>,
     announce: bool,
@@ -403,7 +413,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
         }
     }
 
-    fn audio(&mut self, output: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>) {
+    fn audio(&mut self, output: Option<std::sync::mpsc::SyncSender<Pcm>>) {
         if self.audio.is_none() && output.is_none() {
             return;
         }

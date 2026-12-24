@@ -50,8 +50,10 @@ type Server struct {
 	displays map[string]json.RawMessage // device id -> its attached displays, while online
 	// Latest preview per device and display, in memory only. A computer is asked for a refresh
 	// only when someone looks and these are older than previewMaxAge.
-	previews map[string]map[string]preview
-	asked    map[string]time.Time // device id -> when it was last asked for previews and vitals
+	previews  map[string]map[string]preview
+	asked     map[string]time.Time // device id -> when it was last asked for previews and vitals
+	held      map[string]hold      // linked device id -> the session that holds it (devicelinks.go)
+	linkRound uint64
 	// Notifications (notify.go): what each computer's terminals last asked, waits shorter than
 	// waitingDelay, when each terminal last notified, and room for web pushes in flight.
 	attention map[string]map[uint64]string
@@ -92,15 +94,21 @@ type conn struct {
 	// Hosts: the current list's probe and the latest reported timings. Guarded by Server.mu.
 	relayProbe string
 	relayRTTs  map[string]int
-	// Hosts: the session holding its desk seat and its AI seat, and what AI clients may do there,
-	// from its latest status; nil: nobody.
+	// Hosts: the session holding its desk seat and its AI sessions, and what AI clients may do
+	// there and do now, by device, from its latest status; nil: nobody.
 	holder     *proto.Holder
 	aiSessions []proto.Holder
 	aiState    string
 	aiResume   string
+	aiLevels   map[string]string
+	aiInput    []string
+	// Hosts: how the other entry of each linked device is used, as last sent (devicelinks.go).
+	linkedUse map[string]string
 	// Why the browser workspace is unavailable, and the running terminals, from the latest status.
 	workspaceAccess string
 	terminals       []proto.TerminalStatus
+	// Hosts: the devices it proxies, from its latest status. Guarded by Server.mu.
+	proxied []proto.ProxiedDevice
 	// Browsers and AI clients: where they run (locate), the id computers answer it and auditreq
 	// by, and the computers that said they are where it runs (here.go, audit.go).
 	direct bool // Accept local path reports from this page’s sessions.
@@ -152,6 +160,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		displays:  map[string]json.RawMessage{},
 		previews:  map[string]map[string]preview{},
 		asked:     map[string]time.Time{},
+		held:      map[string]hold{},
 		attention: map[string]map[uint64]string{},
 		waits:     map[attentionKey]*time.Timer{},
 		notified:  map[notificationKey]time.Time{},
@@ -262,10 +271,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("PUT /api/push", s.requireLogin(s.handlePush))
 	mux.HandleFunc("DELETE /api/push", s.requireLogin(s.handlePush))
-	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
-	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
-	mux.HandleFunc("GET /api/computers/{id}/ai", s.requireLogin(s.handleSwitchPlan))
-	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleKeySwitch))
+	mux.HandleFunc("PATCH /api/devices/{id}", s.requireLogin(s.handleDeviceRename))
+	mux.HandleFunc("PUT /api/devices/{id}", s.requireLogin(s.handleDeviceEnable))
+	mux.HandleFunc("DELETE /api/devices/{id}", s.requireLogin(s.handleDeviceRemove))
+	mux.HandleFunc("PUT /api/devices/{id}/auto-enable", s.requireLogin(s.handleAutoEnable))
+	mux.HandleFunc("PUT /api/devices/{id}/link", s.requireLogin(s.handleDeviceLink))
+	mux.HandleFunc("DELETE /api/devices/{id}/link", s.requireLogin(s.handleDeviceLink))
+	mux.HandleFunc("GET /api/devices/{id}/switch", s.requireLogin(s.handleSwitchPlan))
+	mux.HandleFunc("POST /api/devices/{id}/switch", s.requireLogin(s.handleKeySwitch))
 	mux.HandleFunc("POST /api/host/enroll", s.handleHostEnrollment)
 	mux.HandleFunc("GET /api/host/sync", s.handleHostSync)
 	mux.HandleFunc("POST /api/host/ack", s.handleHostAck)
@@ -326,11 +339,11 @@ func storeError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, errNameTaken), errors.Is(err, errStale), errors.Is(err, errKeyConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay), errors.Is(err, errNoBrowser):
+	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay), errors.Is(err, errNoBrowser), errors.Is(err, errNoDevice):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, errTooMany):
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
-	case errors.Is(err, errComputers):
+	case errors.Is(err, errComputers), errors.Is(err, errProxiedQuota):
 		http.Error(w, err.Error(), http.StatusForbidden)
 	default:
 		http.Error(w, "save failed", http.StatusInternalServerError)

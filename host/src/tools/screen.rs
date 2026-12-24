@@ -1,13 +1,15 @@
 //! `screenshot` and `wait_for`, and the pointer and keys in a screenshot's coordinates:
-//! `click`, `move`, `drag`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this caller took;
+//! `click`, `move`, `drag`, `gesture`, `scroll`, `key`, `type`. Positions are pixels of the latest screenshot this caller took;
 //! they become a display and a place on it (0..1 each way), which is what the computer's input
 //! takes (`Platform`, the AI client's hand: `platform::local`).
 
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use wire::types::TouchPoint;
 
-use crate::tools::{Ctx, Output, Shot};
+use crate::platform::PlatformEvent;
+use crate::tools::{Ctx, Mark, Output, Shot};
 use crate::mcp::gate::{Granted, ToolError};
 
 impl Ctx<'_> {
@@ -25,10 +27,13 @@ const WAIT: Duration = Duration::from_secs(15);
 fn display(ctx: &Ctx, args: &Value) -> Result<crate::display::DisplayInfo, ToolError> {
     let facts = ctx.facts();
     let want = args["display"].as_str();
+    if facts.displays.is_empty() {
+        return Err(ToolError::new("unavailable", "no display is on now", "On Linux, open an app with app_open: that starts the virtual desktop. Elsewhere, try again once a display is connected."));
+    }
     crate::display::choose(&facts.displays, want)
         .filter(|d| want.is_none_or(|w| w == d.id))
         .cloned()
-        .ok_or_else(|| ToolError::new("not_found", format!("no display {}", want.unwrap_or_default()), "Call computer_info for the displays."))
+        .ok_or_else(|| ToolError::new("not_found", format!("no display {}", want.unwrap_or_default()), "Call device_info for the displays."))
 }
 
 /// A picture of `display` at most `max` pixels wide: JPEG, width, height.
@@ -37,10 +42,10 @@ fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result
     let answer = ctx.replies.expect(&id);
     ctx.platform().snapshot(id.clone(), Some(display.id.clone()), max as u32);
     match answer.recv_timeout(WAIT) {
-        Ok(crate::platform::PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
+        Ok(PlatformEvent::Snapshot { jpeg, w, h, .. }) => Ok((jpeg.0, w, h)),
         _ => {
             ctx.replies.forget(&id);
-            Err(ToolError::new("unavailable", "the screen could not be captured now", "Check computer_info: a secure prompt or no display may be showing; try again."))
+            Err(ToolError::new("unavailable", "the screen could not be captured now", "Check device_info: a secure prompt or no display may be showing; try again."))
         }
     }
 }
@@ -48,7 +53,7 @@ fn capture(ctx: &Ctx, display: &crate::display::DisplayInfo, max: u64) -> Result
 pub fn screenshot(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let display = display(ctx, args)?;
     let (jpeg, w, h) = capture(ctx, &display, args["max_width"].as_u64().unwrap_or(DEFAULT_WIDTH).clamp(160, MAX_WIDTH))?;
-    *ctx.shot.lock().unwrap() = Some(Shot { display: display.clone(), w, h });
+    ctx.seen.lock().unwrap().shot = Some(Shot { display: display.clone(), w, h });
     let about = json!({ "display": display.id, "width": w, "height": h, "scale": display.w as f64 / w.max(1) as f64 });
     Ok(Output::Image { jpeg, about })
 }
@@ -114,8 +119,8 @@ impl Watch {
 }
 
 /// A place of the latest screenshot as a display and a place on it.
-fn place(ctx: &Ctx, x: &Value, y: &Value) -> Result<(crate::display::DisplayInfo, f64, f64), ToolError> {
-    let shot = ctx.shot.lock().unwrap().clone().ok_or_else(|| ToolError::new("invalid_args", "no screenshot yet: positions are its pixels", "Take a screenshot first."))?;
+fn place(ctx: &Ctx, x: &Value, y: &Value) -> Result<Place, ToolError> {
+    let shot = ctx.seen.lock().unwrap().shot.clone().ok_or_else(|| ToolError::new("invalid_args", "no screenshot yet: positions are its pixels", "Take a screenshot first."))?;
     let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else { return Err(ToolError::new("invalid_args", "x and y are numbers", "Pass the position as pixels of the screenshot.")) };
     if !(0.0..=shot.w as f64).contains(&x) || !(0.0..=shot.h as f64).contains(&y) {
         return Err(ToolError::new("invalid_args", format!("({x}, {y}) is outside the screenshot ({}×{})", shot.w, shot.h), "Pass a position inside it."));
@@ -134,10 +139,18 @@ fn button(v: &Value) -> u8 {
 /// Moves the pointer to a place of the latest screenshot.
 fn point(ctx: &Ctx, x: &Value, y: &Value) -> Result<(), ToolError> {
     let (display, nx, ny) = place(ctx, x, y)?;
-    ctx.platform().pointer_display(&ctx.session, display);
-    ctx.platform().mouse_move(&ctx.session, nx, ny, 0);
+    ctx.mark(&display.id, Mark::Paths(vec![vec![(nx, ny)]]), Duration::ZERO);
+    point_at(ctx, &(display, nx, ny));
     Ok(())
 }
+
+fn point_at(ctx: &Ctx, (display, x, y): &Place) {
+    ctx.platform().pointer_display(&ctx.session, display.clone());
+    ctx.platform().mouse_move(&ctx.session, *x, *y, 0);
+}
+
+/// A display and a place on it, 0..1 each way.
+type Place = (crate::display::DisplayInfo, f64, f64);
 
 fn done(what: &str) -> Result<Output, ToolError> {
     Ok(Output::Data(json!({ "done": what })))
@@ -150,31 +163,78 @@ pub fn click(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> 
         ctx.platform().mouse_button(&ctx.session, b, true);
         ctx.platform().mouse_button(&ctx.session, b, false);
     }
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("clicked")
 }
 
 pub fn pointer_move(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     point(ctx, &args["x"], &args["y"])?;
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("moved")
 }
+
+const DRAG_STEPS: u32 = 8;
+const DRAG_STEP: Duration = Duration::from_millis(15);
 
 pub fn drag(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     // Both places are checked before anything is pressed.
     let (from, to) = (place(ctx, &args["x"], &args["y"])?, place(ctx, &args["to_x"], &args["to_y"])?);
-    point(ctx, &args["x"], &args["y"])?;
+    ctx.mark(&from.0.id, Mark::Paths(vec![vec![(from.1, from.2), (to.1, to.2)]]), DRAG_STEP * DRAG_STEPS);
+    point_at(ctx, &from);
     let b = button(&args["button"]);
     ctx.platform().mouse_button(&ctx.session, b, true);
     // A few steps on the way: some applications start a drag only once the pointer moves.
-    for i in 1..=8 {
-        let t = i as f64 / 8.0;
+    for i in 1..=DRAG_STEPS {
+        let t = f64::from(i) / f64::from(DRAG_STEPS);
         ctx.platform().mouse_move(&ctx.session, from.1 + (to.1 - from.1) * t, from.2 + (to.2 - from.2) * t, 0);
-        std::thread::sleep(Duration::from_millis(15));
+        std::thread::sleep(DRAG_STEP);
     }
     ctx.platform().mouse_button(&ctx.session, b, false);
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("dragged")
+}
+
+/// How many fingers and places a gesture may have, and how often its fingers move.
+const FINGERS: usize = 10;
+const PLACES: usize = 100;
+const STEP: Duration = Duration::from_millis(16);
+
+/// Several fingers at once, each along its own path in the same time.
+pub fn gesture(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+    let paths = args["fingers"].as_array().filter(|f| (1..=FINGERS).contains(&f.len())).ok_or_else(|| ToolError::new("invalid_args", format!("fingers is 1 to {FINGERS} paths"), "Pass one list of [x, y] places for each finger."))?;
+    // Every place is checked before a finger goes down.
+    let mut display = String::new();
+    let paths = paths.iter().map(|path| {
+        let places = path.as_array().filter(|p| (1..=PLACES).contains(&p.len())).ok_or_else(|| ToolError::new("invalid_args", format!("a finger's path is 1 to {PLACES} places"), "Pass each place as [x, y]."))?;
+        places.iter().map(|at| place(ctx, &at[0], &at[1]).map(|(on, x, y)| {
+            display = on.id;
+            (x, y)
+        })).collect::<Result<Vec<_>, _>>()
+    }).collect::<Result<Vec<_>, _>>()?;
+    let duration = Duration::from_millis(args["duration_ms"].as_u64().unwrap_or(400).min(10_000));
+    ctx.mark(&display, Mark::Paths(paths.clone()), duration);
+    let steps = (duration.as_millis() / STEP.as_millis()) as u32;
+    for step in 0..=steps {
+        let t = if steps == 0 { 1.0 } else { step as f64 / steps as f64 };
+        let points = paths.iter().enumerate().map(|(i, path)| {
+            let (x, y) = along(path, t);
+            TouchPoint { id: i as u8, x, y }
+        }).collect();
+        ctx.platform().touch(&ctx.session, points);
+        std::thread::sleep(STEP);
+    }
+    ctx.platform().touch(&ctx.session, Vec::new());
+    // Some devices play a gesture only once its last finger is up.
+    carried_out(ctx, duration)?;
+    done("gestured")
+}
+
+/// Where on `path` a finger is after `t` (0 to 1) of the gesture, its places at even times.
+fn along(path: &[(f64, f64)], t: f64) -> (f64, f64) {
+    let at = t * (path.len() - 1) as f64;
+    let (from, part) = (at as usize, at.fract());
+    let (a, b) = (path[from], path[(from + 1).min(path.len() - 1)]);
+    (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part)
 }
 
 pub fn scroll(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
@@ -182,7 +242,7 @@ pub fn scroll(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError>
     // The computer's input takes a browser's wheel deltas: about 100 a notch.
     let (down, right) = (args["down"].as_i64().unwrap_or(0), args["right"].as_i64().unwrap_or(0));
     ctx.platform().wheel(&ctx.session, (right * 100) as f64, (down * 100) as f64);
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("scrolled")
 }
 
@@ -209,6 +269,13 @@ fn code(name: &str) -> Option<String> {
         "pageup" => "PageUp",
         "pagedown" => "PageDown",
         "insert" => "Insert",
+        // A phone's or tablet's own keys, as the codes keyboards have for them.
+        "back" => "BrowserBack",
+        "home_screen" => "BrowserHome",
+        "recents" => "LaunchApp1",
+        "power" => "Power",
+        "volume_up" => "AudioVolumeUp",
+        "volume_down" => "AudioVolumeDown",
         _ => "",
     };
     if !named.is_empty() {
@@ -235,17 +302,20 @@ fn presses(keys: &str) -> Result<Vec<(String, bool)>, String> {
 }
 
 /// Waits until the input sent so far has been carried out on the computer: a call that says
-/// done is then done, and a screenshot right after shows it. At most a few seconds.
-fn carried_out(ctx: &Ctx) -> Result<(), ToolError> {
+/// done is then done, and a screenshot right after shows it. At most a few seconds, and for as
+/// long as the input itself may take a device (`playing`).
+fn carried_out(ctx: &Ctx, playing: Duration) -> Result<(), ToolError> {
     let id = format!("{}-{}", ctx.session, wire::crypto::hex(&wire::crypto::random::<6>()));
     let answer = ctx.replies.expect(&id);
     ctx.platform().input_done(&ctx.session, id.clone());
-    if answer.recv_timeout(Duration::from_secs(5)).is_err() {
-        ctx.replies.forget(&id);
-        ctx.platform().release_all(&ctx.session);
-        return Err(ToolError::new("unavailable", "the computer did not confirm the input", "Take a new screenshot to check what happened."));
-    }
-    Ok(())
+    let why = match answer.recv_timeout(Duration::from_secs(5) + playing) {
+        Ok(PlatformEvent::InputFailed { .. }) => "not all of the input could be carried out",
+        Ok(_) => return Ok(()),
+        Err(_) => "the computer did not confirm the input",
+    };
+    ctx.replies.forget(&id);
+    ctx.platform().release_all(&ctx.session);
+    Err(ToolError::new("unavailable", why, "Take a new screenshot to check what happened."))
 }
 
 pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
@@ -254,14 +324,17 @@ pub fn key(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     for (code, down) in presses {
         ctx.platform().key(&ctx.session, code, down);
     }
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::ZERO)?;
     done("pressed")
 }
+
+/// Characters a second that every device types at least: an iPhone gets them key by key.
+const SLOWEST_TYPING: u64 = 40;
 
 pub fn type_text(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let text = args["text"].as_str().unwrap_or_default();
     ctx.platform().text(&ctx.session, text.to_string());
-    carried_out(ctx)?;
+    carried_out(ctx, Duration::from_secs(text.chars().count() as u64 / SLOWEST_TYPING))?;
     done("typed")
 }
 
@@ -293,6 +366,15 @@ mod tests {
     }
 
     #[test]
+    fn a_finger_reaches_its_places_at_even_times() {
+        let path = [(0.0, 0.0), (0.4, 0.0), (0.4, 1.0)];
+        for (t, want) in [(0.0, (0.0, 0.0)), (0.25, (0.2, 0.0)), (0.5, (0.4, 0.0)), (0.75, (0.4, 0.5)), (1.0, (0.4, 1.0))] {
+            assert_eq!(along(&path, t), want, "at {t}");
+        }
+        assert_eq!(along(&path[..1], 0.5), (0.0, 0.0), "a finger that stays");
+    }
+
+    #[test]
     fn key_names_become_presses_modifiers_first_and_up_in_reverse() {
         let p = |k: &str| presses(k).map(|v| v.iter().map(|(c, d)| format!("{c}{}", if *d { "↓" } else { "↑" })).collect::<Vec<_>>().join(" "));
         assert_eq!(p("ctrl+shift+t").unwrap(), "ControlLeft↓ ShiftLeft↓ KeyT↓ KeyT↑ ShiftLeft↑ ControlLeft↑");
@@ -301,6 +383,9 @@ mod tests {
         assert_eq!(p("alt+F4").unwrap(), "AltLeft↓ F4↓ F4↑ AltLeft↑");
         assert_eq!(p("cmd+space").unwrap(), "MetaLeft↓ Space↓ Space↑ MetaLeft↑");
         assert_eq!(p("7").unwrap(), "Digit7↓ Digit7↑");
+        assert_eq!(p("back").unwrap(), "BrowserBack↓ BrowserBack↑", "a phone's keys");
+        assert_eq!(p("recents").unwrap(), "LaunchApp1↓ LaunchApp1↑");
+        assert_eq!(p("home").unwrap(), "Home↓ Home↑", "home stays the editing key");
         for bad in ["ctrl+", "hyper+x", "F13", "ab"] {
             assert!(p(bad).is_err(), "{bad}");
         }

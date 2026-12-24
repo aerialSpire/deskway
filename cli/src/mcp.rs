@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use wire::tools::ToolSpec;
 
-pub const INSTRUCTIONS: &str = "Each tool acts on one Deskway computer of the account: call `computers` first to see their names, which are online and where AI is allowed, then pass `computer` to the others. A computer allows AI only after a person turns on Allow AI control for it in My devices; errors say what to do next. Other AI clients and the person may work on the same computer. Files and the clipboard are shared. On `screen_changed`, take a new screenshot and decide again.";
+pub const INSTRUCTIONS: &str = "Each tool acts on one Deskway device of the account: a computer, or a phone, tablet, emulator or simulator a computer reaches. Call `devices` first to see their ids, which are online and where AI is allowed and at which level, then pass `device` to the others. A device allows AI only after a person turns on AI control for it in My devices; errors say what to do next. Other AI clients and the person may work on the same device. Files and the clipboard are shared. On `screen_changed`, take a new screenshot and decide again.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -21,10 +21,10 @@ impl Access {
 fn tool_list(access: Access) -> Vec<Value> {
     wire::tools::catalog().filter(|t| access.allows(t)).map(|t| {
         let mut input = t.input.clone();
-        if t.name != "computers" {
-            input["properties"]["computer"] = json!({ "type": "string", "description": "The computer: its name or id, as `computers` lists it." });
+        if t.name != "devices" {
+            input["properties"]["device"] = json!({ "type": "string", "description": "The device: its id, or its name when no other device has it, as `devices` lists it." });
             let mut required = input["required"].as_array().cloned().unwrap_or_default();
-            required.insert(0, json!("computer"));
+            required.insert(0, json!("device"));
             input["required"] = Value::Array(required);
         }
         if t.name == "tunnel" {
@@ -79,18 +79,26 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                 }
             }
             let mut args = m["params"]["arguments"].clone();
-            let computer = args["computer"].as_str().unwrap_or_default().to_string();
+            let mut device = args["device"].as_str().unwrap_or_default().to_string();
+            // These make several calls, all to the entry the name stands for now.
+            if matches!(name, "tunnel" | "copy_to" | "copy_from") && !device.is_empty() {
+                match ask(json!({ "op": "find", "device": device })) {
+                    Ok(found) if found["isError"] == true => return Some(reply(&id, found)),
+                    Ok(found) => device = found["id"].as_str().unwrap_or_default().to_string(),
+                    Err(e) => return Some(fail(e)),
+                }
+            }
             match name {
-                "computers" => ask(json!({ "op": "computers" })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
-                "release" => ask(json!({ "op": "release", "computer": computer })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
-                _ if computer.is_empty() => reply(&id, crate::link::error_result("invalid_args", "which computer: `computer` is missing", "Call computers, then pass one of their names.")),
+                "devices" => ask(json!({ "op": "devices" })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
+                "release" => ask(json!({ "op": "release", "device": device })).map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
+                _ if device.is_empty() => reply(&id, crate::link::error_result("invalid_args", "which device: `device` is missing", "Call devices, then pass one of their ids.")),
                 "tunnel" => {
-                    // The computer allows the port first (its gate, its audit log); then this end
-                    // listens for it.
+                    // The device's host allows the port first (its gate, its audit log); then
+                    // this end listens for it.
                     let request = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "tunnel", "arguments": { "port": args["port"] } } });
-                    match ask(json!({ "op": "call", "computer": computer, "request": request })) {
+                    match ask(json!({ "op": "call", "device": device, "request": request })) {
                         Ok(a) if a["result"]["isError"] == true => a,
-                        Ok(_) => match ask(json!({ "op": "tunnel", "computer": computer, "port": args["port"], "local_port": args["local_port"] })) {
+                        Ok(_) => match ask(json!({ "op": "tunnel", "device": device, "port": args["port"], "local_port": args["local_port"] })) {
                             Ok(v) => reply(&id, text_result(&v)),
                             Err(e) => fail(e),
                         },
@@ -98,10 +106,10 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                     }
                 }
                 "copy_to" | "copy_from" => {
-                    // The computer's own tools, called one by one: their data, or their error.
+                    // The device's own tools, called one by one: their data, or their error.
                     let call = |tool: &str, a: Value| -> std::result::Result<Value, crate::copy::Fail> {
                         let request = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": tool, "arguments": a } });
-                        let answer = ask(json!({ "op": "call", "computer": computer, "request": request })).map_err(|e| crate::copy::Fail::new("proxy", format!("{e:#}"), "Check `deskway login`."))?;
+                        let answer = ask(json!({ "op": "call", "device": device, "request": request })).map_err(|e| crate::copy::Fail::new("proxy", format!("{e:#}"), "Check `deskway login`."))?;
                         let r = &answer["result"]["structuredContent"];
                         if answer["result"]["isError"] == true {
                             let s = |k: &str| r[k].as_str().unwrap_or_default().to_string();
@@ -115,10 +123,10 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                 }
                 _ => {
                     if let Some(o) = args.as_object_mut() {
-                        o.remove("computer");
+                        o.remove("device");
                     }
                     let request = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
-                    ask(json!({ "op": "call", "computer": computer, "request": request })).unwrap_or_else(fail)
+                    ask(json!({ "op": "call", "device": device, "request": request })).unwrap_or_else(fail)
                 }
             }
         }
@@ -131,14 +139,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_tool_names_its_computer_and_the_two_of_its_own_are_there() {
+    fn every_tool_names_its_device_and_the_two_of_its_own_are_there() {
         let tools = tool_list(Access::Local);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert!(names.contains(&"computers") && names.contains(&"release") && names.contains(&"computer_info"));
-        for t in tools.iter().filter(|t| t["name"] != "computers") {
-            assert_eq!(t["inputSchema"]["required"][0], "computer", "{}", t["name"]);
-            assert!(t["inputSchema"]["properties"]["computer"].is_object(), "{}", t["name"]);
+        assert!(names.contains(&"devices") && names.contains(&"release") && names.contains(&"device_info"));
+        for t in tools.iter().filter(|t| t["name"] != "devices") {
+            assert_eq!(t["inputSchema"]["required"][0], "device", "{}", t["name"]);
+            assert!(t["inputSchema"]["properties"]["device"].is_object(), "{}", t["name"]);
         }
+    }
+
+    /// A copy is many calls: a name that comes to stand for another entry meanwhile changes nothing.
+    #[test]
+    fn a_tool_of_several_calls_stays_with_the_device_its_name_stood_for() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let call = |device: &str| handle(&json!({ "id": 1, "method": "tools/call", "params": { "name": "tunnel", "arguments": { "device": device, "port": 80 } } }), Access::Local, |m| {
+            asked.borrow_mut().push((m["op"].as_str().unwrap().to_string(), m["device"].as_str().unwrap().to_string()));
+            Ok(match (m["op"].as_str().unwrap(), device) {
+                ("find", "Pixel") => json!({ "id": "A" }),
+                ("find", _) => crate::link::error_result("not_found", "no device", "Call devices."),
+                _ => json!({ "result": {} }),
+            })
+        }).unwrap();
+        call("Pixel");
+        assert_eq!(asked.take(), [("find", "Pixel"), ("call", "A"), ("tunnel", "A")].map(|(op, d)| (op.to_string(), d.to_string())));
+        assert_eq!(call("Nokia")["result"]["structuredContent"]["error"], "not_found");
+        assert_eq!(asked.take().len(), 1);
     }
 
     #[test]

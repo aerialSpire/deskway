@@ -104,7 +104,7 @@ type pushTarget struct {
 
 // notify tells every browser of the computer's owner, as described above.
 func (s *Server) notify(key attentionKey, state string) {
-	owner, _ := s.store.DeviceOwner(key.device)
+	owner, _ := s.store.HostOwner(key.device)
 	prefs := s.store.notificationPrefs(owner)
 	if owner == "" || s.ctx.Err() != nil || !prefs.Notifications || prefs.Muted[state] {
 		return
@@ -178,7 +178,7 @@ func (s *Server) notify(key attentionKey, state string) {
 func (s *Server) attentionCountLocked(owner string) int {
 	count := 0
 	for id, host := range s.hosts {
-		if o, _ := s.store.DeviceOwner(id); o != owner {
+		if o, _ := s.store.HostOwner(id); o != owner {
 			continue
 		}
 		for _, t := range host.terminals {

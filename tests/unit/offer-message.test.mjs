@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { offerMessage, workspaceActions } from '../../web/static/js/models/offer-message.js';
+import { failedMessage, offerMessage, workspaceActions } from '../../web/static/js/models/offer-message.js';
 
 const t = (key) => key;
 const syncing = { action: 'retry', title: 'session.notConnected', text: 'session.syncPending' };
@@ -36,6 +36,19 @@ for (const [reason, details, desktop, terminal, files = terminal, context = {}] 
     });
   }
 }
+
+test('a failed link says how its connection ended, and otherwise that none was made', () => {
+  const none = 'session.notConnected';
+  for (const [reason, ended, title] of [
+    ['failed', undefined, none],
+    ['gone', { established: false, via: 'bye' }, none],
+    ['failed', { established: true, cause: 'network' }, 'session.failedTitle'],
+    ['failed', { established: true, cause: 'host' }, 'session.offlineTitle'],
+    ['ended', { established: true, via: 'bye' }, 'session.restartedTitle'],
+    ['ended', { established: true, via: 'end' }, 'session.endedTitle'],
+    ['stale', { established: false, via: 'bye' }, none],
+  ]) assert.equal(failedMessage({ state: 'failed', reason, ended }, { view: 'desktop', t }).title, title, reason);
+});
 
 test('the detail page disables unavailable actions and keeps the lock notice in place', () => {
   for (const [online, workspace_access, notice, available, disabled] of [

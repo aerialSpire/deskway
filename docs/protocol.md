@@ -19,6 +19,7 @@ which defines every signed or MACed string. The Go
 | `move` | browser and host | data channel `move`: unordered, no retransmits | `t` |
 | `file` | browser and host | data channel `file`: reliable; text = messages, binary = bytes of the one transfer active in that direction | `t` |
 | `file-transfer` | browser and host | reliable, ordered data channel `file-transfer` for regular file uploads and downloads | `t` |
+| `inspect` | browser and host | reliable, ordered requests about a device's apps, elements, log and notifications | `t` |
 | `file-manager` | browser and host | reliable, ordered file metadata and job requests | `t` |
 | `file-content` | browser and host | reliable, ordered reads from open file handles, using file-transfer framing | `t` |
 | `terminal` | browser and host, or host and local window | reliable ordered data channel `terminal` or local stream. Text carries JSON and binary carries raw PTY bytes | `t` |
@@ -32,15 +33,19 @@ The server relays signaling between a browser and a host. It sets identity itsel
 `from` come from the login, never from the browser) and never reads `auth`: the host and the
 browser verify the offer and answer end to end.
 
+A session is for one device: `challenge` and `offer` carry `device` when it is one the host
+provides besides itself ([Devices](devices.md)). Without it the session is for the host's own device,
+whose id is the host's. `thumb.device` says the same of a preview.
+
 A type name has the same meaning everywhere. When the same name appears on two channels
 (`hello`, `bye`, `offer`), it is the same message as seen on each leg.
 
 ## Versions and capabilities
 
-- **Protocol 17, in lockstep.** The server requires the current version on both signaling
+- **Protocol 18, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
-  server. No peer carries code for another protocol version: no fallback, no compatibility
-  field, no migration. A change an older peer cannot follow raises the protocol version, and
+  server. No peer carries code for another protocol version: no fallback and no compatibility
+  field. What a server or computer saved before an upgrade is converted once when it is read. A change an older peer cannot follow raises the protocol version, and
   so does any change to what the AI client uses from the server, whether HTTP API or signaling.
 
 - Each connection exchanges `hello {version, caps}`. On the host signaling socket, the server
@@ -48,9 +53,9 @@ A type name has the same meaning everywhere. When the same name appears on two c
   The host closes revoked seats and discards their staged transfers before fetching the HTTP key
   queue. Admission remains closed until synchronization succeeds. Live `host-revocation` messages
   apply immediately.
-- The host's signaling hello adds `app` (the installed host program version) and `machine`
-  (CPU model, physical cores, logical threads and total memory in bytes). The server saves
-  the reported protocol version and `app` for offline display. It uses the protocol version
+- The host's signaling hello adds `app` (the installed host program version), `machine`
+  (CPU model, physical cores, logical threads and total memory in bytes) and, on a phone or
+  tablet, `form`. The server saves the reported protocol version, `app` and `form` for offline display. It uses the protocol version
   for `upgrade-check`. The online list reports the current connection's `version`, `caps` and
   `machine` once its hello arrives. The server checks the protocol at signaling upgrade and in hello. The browser also checks the host's authoritative
   control-channel `hello`. The browser waits for that `hello` before handling other host messages,
@@ -59,13 +64,17 @@ A type name has the same meaning everywhere. When the same name appears on two c
   `caps` and never infers support from the OS name, the browser, timing or a missing reply:
   | Cap | Who | Without it |
   |---|---|---|
-  | `input` | host | view only: no input or files are sent, input controls are hidden |
-  | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
+  | `input` | host | view only: no input is sent, input controls are hidden |
+  | `desk` | host | no desktop: no picture, display switching or lock-screen note |
+  | `clipboard` | host | no shared clipboard: a device whose clipboard its host cannot reach |
+  | `files` | host | no files or pictures are sent to the desk: a view-only host, or a phone or tablet |
+  | `touch` | host | fingers become pointer moves and presses. With it, `touch{points}` names every finger on the picture now, at most 10: a new one goes down, a known one moves and one no longer named is lifted |
   | `audio` | host | no audio transceiver offered, sound control hidden |
   | `workspace` | host | no browser Terminal or Files. Desktop-capable hosts also grant a desktop seat on the same control channel |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
+  | `inspect` | host | no **Apps**, **Elements**, **Log** or **Notifications** beside the screen |
   | `reprobe` | host | no **Measure speed again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
@@ -143,7 +152,9 @@ learns who asked.
 
 The client opens signaling with its authenticated login and asks the computer for a single-use nonce. The nonce expires after 60 seconds. The computer checks the local switch, enrollment and offer MAC before accepting the offer. The browser verifies the answer MAC before applying the answer. Both MACs use the [authenticated transcripts](#authenticated-transcripts).
 
-An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
+An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and at least one device whose switch allows AI. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
+
+A browser is admitted to a device only while that device's switch allows browsers.
 
 The client verifies the answer before applying SDP. ICE restart keeps both DTLS fingerprints.
 A replacement connection uses a fresh proof and can reuse the signed page handle for retained
@@ -191,7 +202,8 @@ host                       server (restarted)                 browser
 ```
 
 - A host's `status` names the desk session in `holder`, AI sessions in `ai_sessions`, and
-  browser sessions in `workspaces`. Each holder gives the session ID, device credential,
+  browser sessions in `workspaces`. `proxied` lists the devices it provides (`ProxiedDevice`), each
+  with the `holder` of its own screen. Each holder gives the session ID, device credential,
   device name, account and establishment state. The host sends status after each connect and
   when its status changes. The server keeps the session records (`internal/server/sessions.go`).
   Every session it names is live and can be routed after a server restart. A live session
@@ -504,6 +516,23 @@ HTTP(S) URLs with a host, no credentials or control characters, and at most 4 Ki
 through the active workspace user and sends `open-terminal-url-result{seq, ok}`.
 The result indicates whether the operating system accepted the dispatch.
 
+## Beside the screen: inspect and AI marks
+
+A session whose hello has the `inspect` cap may open the `inspect` channel, on a computer while its
+workspace is open and on a proxied device at any time. `ask{r, op}` is one request of the
+device's workspace: `op.op` is the name of a tool in `proto/tools.json` and the other fields are its
+arguments. The session's device lists its tools, and only those listed work. Requests are carried
+out one at a time, in order. The host answers with `answer{r, part, more}` messages of at most
+48 KiB, whose parts together are the JSON text of `{result}` or `{error: {code, message, next}}`.
+Requests that change something (`app_open`, `app_quit`, `app_uninstall`, `ui_act`, and acting on a
+notification) need the session to hold the device's desktop seat and a host that is not view-only;
+others are answered `denied`. Installing an app, commands and files are not asked for here.
+
+While an AI client acts on a screen, the host sends `ai-act{display, points?, area?, ms}` to the
+session that holds that screen's seat, as the action begins. The browser draws it over the picture
+for a moment. It is not part of the picture, so no screenshot or recording has it, and a message that
+finds the control channel full is left out.
+
 ## File manager and content
 
 The browser opens the `file-manager` and `file-content` channels after the control hello
@@ -725,16 +754,28 @@ design is described in [architecture.md](architecture.md), "AI control".
 - **Reasons.** `ai_off` means AI is disabled or was stopped at the computer. `idle` means no
   call was awaiting its reply and no tool call, reply or tunnel traffic passed for 10 minutes.
   The proxy connects again on the next call.
-- **Status.** The host sends `ai_sessions` (a list of holders) and `ai_state`
-  (`off | on | stopped`). The server validates each holder and ignores a status over the cap.
-  In the device list, `controller` describes the desk and `ai.sessions` gives each AI device's
-  `name` and `since` in Unix seconds. `tools` holds the tool names from the computer's hello.
+- **Status.** The host sends `ai_sessions` (a list of holders), `ai_state`
+  (`off | on | stopped`), `ai_levels` (the level of each device AI clients may use) and `ai_input`
+  (the devices an AI client acted on in the last 30 seconds). The server validates each holder and
+  ignores a status over the cap. In the device list, `controller` describes the desk and `ai` the
+  access: `state`, `level`, `browser`, `admin` and `sessions`, each with its `id`, `name`, `since` in
+  Unix seconds and `paused`. `tools` holds the tool names of the device.
+- **Pausing.** A browser sends `ai-control{device, session, action}` with `pause`, `resume` or `end`.
+  The server passes it to the host. A paused session stays connected and its calls are refused
+  with `paused`. The pause belongs to the AI client: sessions it opens later are paused too, until
+  `resume`, `end` or a restart of the host. After `end` the client can connect again while the switch allows it.
+- **Linked entries.** When two entries of one phone are linked, the server tells each host how the
+  other entry is used: `linked-use{device, use}` with `free`, `ai` or `held` (a person has its screen).
+  While it is not `free`, AI input through this entry is refused with `in_use`. When a person takes
+  the phone over through one entry, the host of the other gets `release{device, by}` and ends the
+  session on its screen as in any takeover.
 - **MCP.** The computer answers `tools/list`, `tools/call` and `ping`. The client process
   answers `initialize` and reads the tool list from `proto/tools.json`. The proxy stamps each
-  forwarded `tools/call` with a top-level `caller` (32 hex characters). It sends a
+  forwarded `tools/call` with a top-level `caller` (32 hex characters), and with a top-level `device`
+  when the call is for a device the host provides besides itself. It sends a
   `caller/left` notification with that ID when the caller leaves. The ID is internal to the
   link. A call with a missing or invalid ID gets JSON-RPC error −32600. Tool errors include
-  a code such as `ai_off`, `full`, `screen_changed`, `secure_desktop`, `no_user_session`,
+  a code such as `ai_off`, `not_allowed`, `paused`, `in_use`, `offline`, `not_found`, `full`, `screen_changed`, `secure_desktop`, `no_user_session`,
   `view_only`, `invalid_args`, `unsupported`, `too_large` or `elevation_off`, with what
   happened and what to do next. An unanswered call sent before a disconnect may have taken effect.
 - **Sign-in.** A new client signs in with `POST /api/login/ai {user}`, which works only while the
@@ -759,17 +800,26 @@ capability needs one call, one event and two implementations. The host's proto t
 
 ## Authenticated transcripts
 
-The browser offer transcript starts with `offer-v4`, followed by account ID, computer ID,
-password epoch as decimal text, login ID, session ID, host nonce, signed page handle and
-the raw SHA-256 digest of the offer SDP. The answer uses `answer-v4` and appends the answer
+The browser offer transcript starts with `offer-v5`, followed by account ID, computer ID,
+password epoch as decimal text, login ID, session ID, host nonce, signed page handle, device ID and
+the raw SHA-256 digest of the offer SDP. The answer uses `answer-v5` and appends the answer
 digest. The AI `offer-v3` transcript keeps its existing fields. Each field is prefixed with its
 32-bit big-endian byte length. [Host key vectors](../proto/host-key-vectors.json)
 
-Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge applied updates after writing them durably.
+Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the device switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge applied updates after writing them durably.
 
-The AI switch transcript starts with `ai-switch`, followed by the account ID, computer ID,
-password epoch, update ID, counter, allow bit, admin bit, and resume nonce (an empty string when
-absent). A local Stop generates a random 16-byte base64url nonce for the new enable generation.
+The device switch says who may use one device: the computer's own, or one it provides. Its transcript
+starts with `device-switch`, followed by the account ID, computer ID, password epoch, update ID,
+counter, device ID, allow bit, level (`view`, `basic` or `full`, an empty string while AI is off),
+browser bit, admin bit, and resume nonce (an empty string when absent). The admin bit is valid only
+for the computer's own device while AI is allowed there. Each device has its own counter.
+
+`ai-switch` is the computer's one switch from before protocol 18. Nothing signs it any more. A
+computer still reads one that was saved or queued before its upgrade and applies it as its own
+device's switch: AI on becomes `full`, and browsers may open it.
+
+A local Stop generates a random 16-byte base64url nonce for the new enable generation.
 The host advertises it as `ai_resume` in status, including after AI is enabled again. Every
 subsequent signed enable must include the current nonce. The host acknowledges an enable that
-fails this check without changing the switch or its counter.
+fails this check and applies only what it takes away. The enable that lifts a Stop leaves AI off for
+the host's other devices.

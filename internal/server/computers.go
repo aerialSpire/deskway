@@ -1,22 +1,18 @@
 package server
 
 import (
-	"deskway/internal/proto"
+	"cmp"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
-	"unicode/utf8"
+
+	"deskway/internal/proto"
 )
 
 // Computers: enrolling with the account password or an admin link, leaving with their own token, and what their
 // owner changes from a browser. Every browser of an account sees the list of its computers
 // (deviceList), sent again on every change (broadcastDevices).
-
-// maxComputersPerUser is how many computers an account may have, waiting ones included
-// (docs/accounts.md, Limits). An enrollment beyond it is refused with 403, which the host
-// tells as such.
-const maxComputersPerUser = 10
 
 func (s *Server) deviceTokenOK(id string, r *http.Request) bool {
 	return s.store.DeviceTokenOK(id, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
@@ -39,53 +35,13 @@ func (s *Server) handleLeave(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleComputerRename renames a computer the account owns. The new name shows everywhere at once.
-func (s *Server) handleComputerRename(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-	}
-	if !decodeBody(w, r, 1024, &body) {
-		return
-	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" || utf8.RuneCountInString(name) > maxDeviceName {
-		http.Error(w, "invalid name", http.StatusBadRequest)
-		return
-	}
-	found, err := s.store.RenameDevice(userOf(r), r.PathValue("id"), name)
-	if !found {
-		http.Error(w, "no such computer", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	s.broadcastDevices()
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// handleComputerRemove takes a computer off the account: its token stops working, its
-// connection closes, and it disappears from every list. The program on it is not touched.
-func (s *Server) handleComputerRemove(w http.ResponseWriter, r *http.Request) {
-	user := userOf(r)
-	id := r.PathValue("id")
-	found, err := s.store.RemoveDevice(user, id)
-	if !found {
-		http.Error(w, "no such computer", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	log.Printf("server: %s removed computer %.8s", user, id)
-	s.dropComputer(id)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // forgetHostLocked drops what the server knows about a computer only while it is connected.
 func (s *Server) forgetHostLocked(id string) {
+	if h := s.hosts[id]; h != nil {
+		for _, d := range h.proxied {
+			s.clearPreviewsLocked(d.ID)
+		}
+	}
 	delete(s.hosts, id)
 	delete(s.displays, id)
 	s.clearPreviewsLocked(id)
@@ -95,6 +51,12 @@ func (s *Server) forgetHostLocked(id string) {
 func (s *Server) clearPreviewsLocked(id string) {
 	delete(s.previews, id)
 	delete(s.asked, id)
+}
+
+func (s *Server) forgetPreviews(device string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clearPreviewsLocked(device)
 }
 
 // dropComputer ends everything live of a computer that was removed: its socket, its state and
@@ -110,11 +72,12 @@ func (s *Server) dropComputer(id string) {
 	s.broadcastDevices()
 }
 
-// deviceList is the computers of browser c's account with what the live connections add:
-// online, who holds them (as this browser sees it), their displays, hello and vitals.
+// deviceList is the devices of browser c's account with what the live connections add:
+// online, who holds them (as this browser sees it), their displays, hello and vitals; proxied
+// devices follow their host's latest status (proxied.go). Sorted by name, then id.
 func (s *Server) deviceList(c *conn) []proto.Device {
 	s.mu.Lock()
-	list := s.store.DevicesFor(c.user)
+	list, records := s.store.DevicesFor(c.user)
 	holders := make([]*proto.Holder, len(list))
 	for i := range list {
 		d := &list[i]
@@ -126,12 +89,26 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 				d.Terminals = h.terminals
 				d.WorkspaceAccess = h.workspaceAccess
 			}
-			d.AI = aiView(d.AI, h.aiState, h.aiSessions)
+			d.AI = h.aiView(d.ID, d.AI, c.ai)
 		}
 		d.Displays = s.displays[d.ID]
 		d.Here = c.here[d.ID]
 	}
+	proxied, proxiedHolders := s.proxiedDevicesLocked(c, records)
+	list, holders = append(list, proxied...), append(holders, proxiedHolders...)
 	s.mu.Unlock()
+	order := make([]int, len(list))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Or(cmp.Compare(list[a].Name, list[b].Name), cmp.Compare(list[a].ID, list[b].ID))
+	})
+	sorted, sortedHolders := make([]proto.Device, len(list)), make([]*proto.Holder, len(list))
+	for i, j := range order {
+		sorted[i], sortedHolders[i] = list[j], holders[j]
+	}
+	list, holders = sorted, sortedHolders
 	for i, h := range holders {
 		if h != nil {
 			list[i].Controller = s.controllerFor(c, h)
@@ -148,23 +125,36 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 	return list
 }
 
-// aiView is AI clients on an online computer as its account sees it: the switch the server
-// keeps (signed), with what the computer itself says it allows now (stopped there, or a switch
-// it has not taken) and the AI devices using it alongside the desk controller.
-func aiView(sw *proto.AiView, state string, holders []proto.Holder) *proto.AiView {
-	if sw == nil && state == "" && len(holders) == 0 {
+// aiView is AI clients on one of an online host's devices as its account sees it: the switch the
+// server keeps (signed), with what the host itself allows on that device now (stopped there, or
+// a switch it has not taken), and the AI sessions using the host. An AI client sees no session ids.
+func (h *conn) aiView(device string, sw *proto.AiView, forAI bool) *proto.AiView {
+	if sw == nil && h.aiState == "" && len(h.aiSessions) == 0 {
 		return nil
 	}
-	v := proto.AiView{State: proto.AIOff}
+	// Never switched: its host lets browsers open its own device only (Store.browserMayOpen).
+	v := proto.AiView{State: proto.AIOff, Browser: device == h.deviceID}
 	if sw != nil {
 		v = *sw
 	}
-	if state != "" {
-		v.State = state
+	if h.aiState != "" {
+		level, allowed := h.aiLevels[device]
+		switch {
+		case allowed:
+			v.State, v.Level = proto.AIOn, level
+		case v.State == proto.AIOn && h.aiState == proto.AIStopped:
+			v.State = proto.AIStopped
+		default:
+			v.State, v.Level, v.Admin = proto.AIOff, "", false
+		}
 	}
-	v.Sessions = make([]proto.AiSession, 0, len(holders))
-	for _, h := range holders {
-		v.Sessions = append(v.Sessions, proto.AiSession{Name: h.Name, Since: h.Since})
+	v.Sessions = make([]proto.AiSession, 0, len(h.aiSessions))
+	for _, a := range h.aiSessions {
+		session := proto.AiSession{ID: a.Session, Name: a.Name, Since: a.Since, Paused: a.Paused}
+		if forAI {
+			session.ID = ""
+		}
+		v.Sessions = append(v.Sessions, session)
 	}
 	return &v
 }

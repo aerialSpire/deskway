@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { click, drag, hover } from '../browser-input.mjs';
+import { click, clickSteady, drag, hover } from '../browser-input.mjs';
 import { centre } from '../e2e/harness.mjs';
 import { activate, capture, emulateTitleBar, insets, launch, settle, visible } from './harness.mjs';
 
@@ -148,7 +148,7 @@ test('two folders share one host connection and an expired shell leaves a reusab
   assert.deepEqual(page.errors, []);
 });
 
-test('each desktop keeps its collapsed keyboard in its own pane across splits and resizing', { timeout: 45000 }, async t => {
+test('each desktop keeps its keyboard and panels in its own pane across splits and resizing', { timeout: 45000 }, async t => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1440, 900);
   await loadTerminalTool('en');
@@ -177,6 +177,31 @@ test('each desktop keeps its collapsed keyboard in its own pane across splits an
   await check();
   await page.metrics(1200, 760);
   await check();
+  // The system's keyboard covers the page from below: the open keyboard and its picture end above it, and come back.
+  const pane = 'document.activeElement.closest(".session")';
+  const bottoms = async height => {
+    await page.eval(`(() => {
+      if (${height}) Object.defineProperty(visualViewport, 'height', { value: ${height}, configurable: true });
+      else delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event('resize'));
+    })()`);
+    return page.eval(`[${pane}.querySelector('.keypad').getBoundingClientRect().bottom,
+      ${pane}.querySelector('.desktop-surface').getBoundingClientRect().bottom - ${pane}.querySelector('.keypad').getBoundingClientRect().top]`);
+  };
+  await clickSteady(page, "document.querySelector('.split .session .kb-expand')");
+  await clickSteady(page, "document.querySelector('.split .session .kb-ime')");
+  await page.until("document.activeElement.matches('.typer')", 'the input method’s text box');
+  assert.deepEqual(await bottoms(460), [460, 0]);
+  assert.equal((await bottoms(null))[0], 760);
+  // A panel stays inside its own desktop where that is narrower than the panel.
+  await page.metrics(1000, 760);
+  await page.eval("import('/js/frames/app/state.js').then(({ liveDesktop }) => liveDesktop().clip.ui.button.click())");
+  await page.until(visible('.panel.clip'), 'the clipboard panel');
+  const [room, left, right] = await page.eval(`(() => {
+    const panel = document.querySelector('.panel.clip'), pane = panel.closest('.session').getBoundingClientRect(), box = panel.getBoundingClientRect();
+    return [pane.width, box.left - pane.left, pane.right - box.right];
+  })()`);
+  assert.ok(room < 440 && left >= 0 && right >= 0, JSON.stringify([room, left, right]));
   assert.deepEqual(page.errors, []);
 });
 

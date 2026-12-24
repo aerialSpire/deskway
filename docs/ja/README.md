@@ -17,6 +17,7 @@
 ## 使い方
 
 - [AI クライアント](ai-clients.md)
+- [デバイス](devices.md)
 - [アカウント](accounts.md)
 - [ホストのリソース使用量](host-resources.md)
 - [よくある質問](faq.md)

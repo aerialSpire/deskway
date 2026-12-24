@@ -72,6 +72,24 @@ function pointer() {
   return { p, moves, sent };
 }
 
+test('a locked pointer follows the latest report, whatever moves are under way', () => {
+  const { p } = pointer();
+  Object.assign(p, { locked: true, moveSeq: 9, lastReportSeq: 0 });
+  for (const [s, x, v, shown, why] of [
+    [7, 0.35, true, [0.35, true], 'a report behind the latest move counts'],
+    [8, 0.65, true, [0.65, true], 'so does the next'],
+    [7, 0.2, false, [0.65, true], 'one that comes late does not'],
+    [9, 0.65, false, [0.65, false], 'the computer hides its pointer'],
+    [9, 0.65, true, [0.65, true], 'and shows it again'],
+  ]) {
+    p.onPos({ x, y: 0.6, v, s });
+    assert.deepEqual([p.cursor.x, p.remote.visible], shown, why);
+  }
+  Object.assign(p, { locked: false });
+  p.onPos({ x: 0.1, y: 0.1, v: true, s: 8 });
+  assert.equal(p.cursor.x, 0.65, 'not locked, a report behind the latest move is stale');
+});
+
 test('a move goes as it happens, and moves closer together than the gap go once it has passed', (t) => {
   const time = fakeTime();
   t.after(() => time.restore());

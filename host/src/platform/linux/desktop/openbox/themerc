@@ -1,0 +1,61 @@
+# Deskway's dark surfaces (docs/design.md): flat faces, a 1 px edge.
+border.width: 1
+padding.width: 8
+padding.height: 6
+window.handle.width: 0
+window.client.padding.width: 0
+window.client.padding.height: 0
+window.label.text.justify: left
+
+window.*.border.color: #4a5058
+window.*.title.separator.color: #2b3037
+window.active.title.bg: flat solid
+window.active.title.bg.color: #2b3037
+window.active.label.bg: parentrelative
+window.active.label.text.color: #f1f3f6
+window.active.button.*.bg: parentrelative
+window.active.button.*.image.color: #b9c1cb
+window.active.button.hover.bg: flat solid
+window.active.button.hover.bg.color: #434950
+window.active.button.hover.image.color: #ffffff
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #555b62
+window.active.button.pressed.image.color: #ffffff
+
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #24282d
+window.inactive.label.bg: parentrelative
+window.inactive.label.text.color: #8994a1
+window.inactive.button.*.bg: parentrelative
+window.inactive.button.*.image.color: #8994a1
+window.inactive.button.hover.bg: flat solid
+window.inactive.button.hover.bg.color: #434950
+window.inactive.button.hover.image.color: #ffffff
+
+menu.border.width: 1
+menu.border.color: #4a5058
+menu.title.bg: flat solid
+menu.title.bg.color: #2b3037
+menu.title.text.color: #b9c1cb
+menu.items.bg: flat solid
+menu.items.bg.color: #2b3037
+menu.items.text.color: #f1f3f6
+menu.items.disabled.text.color: #8994a1
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #434950
+menu.items.active.text.color: #ffffff
+
+osd.border.width: 1
+osd.border.color: #4a5058
+osd.bg: flat solid
+osd.bg.color: #2b3037
+osd.label.bg: parentrelative
+osd.active.label.bg: flat solid
+osd.active.label.bg.color: #434950
+osd.active.label.text.color: #ffffff
+osd.inactive.label.bg: parentrelative
+osd.inactive.label.text.color: #b9c1cb
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #8badff
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #434950

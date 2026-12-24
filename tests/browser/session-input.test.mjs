@@ -470,6 +470,8 @@ test('desktop restores the picture on one visual viewport event even if Compose 
     assert.equal(after.videoHeight, after.height);
     assert.ok(after.height > during.height);
     if (input.startsWith('.compose-box')) await assertTypingFocus(page, input);
+    // Folding away the system's keyboard leaves its text box, and the shortcut row stays.
+    else assert.deepEqual(await page.eval(`[document.activeElement.matches('.typer'), !!document.querySelector('.kb-quick').offsetParent]`), [false, true]);
   }
 });
 

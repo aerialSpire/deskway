@@ -6,6 +6,36 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+**Upgrading.** This release uses protocol 18. Update the server, every Deskway Host and every AI
+client together, and reinstall the AI clients with the install prompt. The server converts its saved
+state once when it starts and keeps the old file beside it as `state.json.format-2`. AI control that
+was on stays on, as **Full**. The AI tools `computers` and `computer_info` are now `devices` and
+`device_info`, and their `computer` argument is `device`. The old names no longer work.
+
+- A computer brings in the phones, tablets, emulators and simulators it can reach: Android over ADB,
+  iPhones, iPads and iOS simulators over WebDriverAgent. Turn each one on in **My devices**, or let a
+  computer turn on new ones of the kinds you choose. [Devices](docs/devices.md)
+- Deskway for Android makes a phone with Android 11 or later a device of its own, without root or a
+  computer. The release has it as an unsigned APK to sign with your own key.
+- A Linux computer can run an optional virtual desktop with a Dock, an app and window search and
+  Pinyin input. It opens in the browser, and AI clients get the tools for the screen, windows and apps.
+- Every device has its own access: **Allow browser access**, and **Allow AI control** at the level
+  **View**, **Basic** or **Full**. A change applies to open sessions at once.
+- Link the two entries of one phone, choose which one is used first and let the other stand in while
+  that one is offline.
+- Touch a phone's screen with several fingers, and use its Back, Home and Recents keys in the toolbar.
+- **Apps**, **Elements**, **Log** and **Notifications** show what is on a device beside its screen.
+- Marks on the screen show where an AI client acts. Pause, resume or end one AI session from the
+  toolbar or the device's page.
+- New AI tools for phones and simulators: `gesture`, `app_install`, `app_uninstall`, `logs`,
+  `notifications` and `virtual_devices`. The AI record names the device each call was for.
+- `deskway` has short commands (`screenshot`, `run`, `open`, `install`, `type`, `key`, `copy-to`,
+  `copy-from`), and `deskway call --save` writes a screenshot to a file.
+- `deskway-host android` and `deskway-host ios` set up what a computer needs to reach phones, and say
+  what is missing.
+- Save the landscape layout under a name in the account menu and open it again.
+- The server's limits are options: `-max-hosts` computers per account (10) and `-max-proxied` devices
+  turned on per computer (32).
 - Outside full screen, the desktop's picture starts below its toolbar, so the top of the remote screen is
   no longer covered.
 - Back returns to the terminal, folder or list that opened another tool, in portrait and landscape.

@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
+Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。接入电脑的手机、平板和模拟器也用同样的方式打开。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
 
 <p align="center"><img src="docs/images/workspace-zh-hans.png" width="860" alt="左侧是远程桌面，右侧上方是终端，下方是项目文件"></p>
 
@@ -56,8 +56,9 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 
 - **AI 远程操控**　通过 MCP 接入 AI 客户端，一台电脑最多可同时供八个 AI 设备和你使用。
 - **远程办公**　在手机、平板或电脑的浏览器中打开远程桌面、终端或文件。
-- **跨平台远程控制**　Windows 和 macOS 支持完整的远程桌面。Linux 支持终端、文件和 AI 操作。电脑在线时，已登录的浏览器可在无人值守的情况下连接。
-- **私有化部署与权限管理**　账号、网页端和中继运行在自建服务器上。电脑和浏览器使用账号密码登录，AI 按电脑逐台授权，AI 操作留有记录。
+- **跨平台远程控制**　Windows 和 macOS 支持完整的远程桌面。Linux 支持终端、文件和 AI 操作，可选装虚拟桌面。电脑在线时，已登录的浏览器可在无人值守的情况下连接。
+- **手机和模拟器**　电脑可以接入 Android 设备、iPhone、iPad 和模拟器。Android 手机也可以安装 Deskway 应用。[设备](docs/zh-Hans/devices.md)
+- **私有化部署与权限管理**　账号、网页端和中继运行在自建服务器上。电脑和浏览器使用账号密码登录，AI 按设备逐台授权，分三个权限级别，AI 操作留有记录。
 
 ## 快速开始
 
@@ -86,6 +87,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 | [macOS 主机端](docs/zh-Hans/install-host-macos.md) | 安装应用并授予 macOS 权限。 |
 | [Linux 主机端](docs/zh-Hans/install-host-linux.md) | 注册无桌面主机并用 systemd 运行。 |
 | [AI 客户端](docs/zh-Hans/ai-clients.md) | 接入本地 MCP 客户端或远程应用。 |
+| [设备](docs/zh-Hans/devices.md) | 手机、平板和模拟器的启用、访问权限和记录关联。 |
 | [终端状态规则](docs/zh-Hans/terminal-status-rules.md) | 了解终端状态识别规则，配置 Web Push 和 Webhook 提醒。 |
 | [账号](docs/zh-Hans/accounts.md) | 邀请成员、管理登录及恢复账号。 |
 | [主机资源占用](docs/zh-Hans/host-resources.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |

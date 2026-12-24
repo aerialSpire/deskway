@@ -5,19 +5,23 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
 export const CAPS = Object.freeze({
   INPUT: 'input',
   DESK: 'desk',
+  CLIPBOARD: 'clipboard',
+  FILES: 'files',
+  TOUCH: 'touch',
   AUDIO: 'audio',
   WORKSPACE: 'workspace',
   SHELLS: 'shells',
   REPLAY_GZIP: 'replay-gzip',
   FILE_BROWSER: 'file-browser',
   VITALS: 'vitals',
+  INSPECT: 'inspect',
   REPROBE: 'reprobe',
 });
 
@@ -31,6 +35,7 @@ export const CHANNEL = Object.freeze({
   FILE_MANAGER: 'file-manager',
   FILE_CONTENT: 'file-content',
   FILE_TRANSFER: 'file-transfer',
+  INSPECT: 'inspect',
 });
 
 const FORMAT = 's:text|html|image|files';
@@ -56,16 +61,18 @@ export const TYPES = Object.freeze({
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
-  Device: { key_status: 's:ready|sign_in_again?', id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
+  Device: { key_status: 's:ready|sign_in_again?', id: 's', host: 's', name: 's', os: 's', form: 's:computer|phone|tablet|emulator|simulator', access: 's:native|adb|wda', enabled: 'b?', problem: 's:unauthorized|offline|needs_setup|failed|indistinct?', link: 'DeviceLink?', auto_enable: '[s]?', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
   Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]' },
-  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', sessions: '[AiSession]' },
-  AiSession: { name: 's', since: 'i' },
+  ProxiedDevice: { id: 's', name: 's', os: 's:android|ios|ipados', form: 's:phone|tablet|emulator|simulator', access: 's:adb|wda', online: 'b', problem: 's:unauthorized|offline|needs_setup|failed|indistinct?', caps: '[s]', tools: '[s]', displays: '[Display]', holder: 'Holder?' },
+  AiView: { state: 's:off|on|stopped', level: 's:view|basic|full?', browser: 'b', admin: 'b', ts: 'i', sessions: '[AiSession]' },
+  AiSession: { id: 's?', paused: 'b?', name: 's', since: 'i' },
+  DeviceLink: { device: 's', preferred: 'b', auto: 'b' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
-  AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
-  AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
+  AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', target: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
+  AuditCall: { at: 'i', client: 's', device: 's', session: 's', target: 's', access: 's:native|adb|wda', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', created: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
@@ -82,11 +89,13 @@ export const TYPES = Object.freeze({
   TerminalProgress: { state: 's:working|waiting|done', plugin: 's', reason: 's:permission|question|auth|error?', unread: 'b?' },
   TerminalNotice: { text: 's', at: 'i' },
   ShellChoice: { id: 's', name: 's' },
-  Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
+  Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?', paused: 'b?' },
   Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },
+  Area: { x: 'n', y: 'n', w: 'n', h: 'n' },
+  TouchPoint: { i: 'i', x: 'n', y: 'n' },
   Mods: { shift: 'b', ctrl: 'b', alt: 'b', meta: 'b' },
   Locks: { caps: 'b', num: 'b', scroll: 'b' },
   Item: { n: 's', s: 'i' },
@@ -111,6 +120,7 @@ export const CHANNELS = Object.freeze({
       notify: msg(S2B, { device: 's', terminal: 'i', number: 'i', state: 's:waiting|done|failed', count: 'i' }),
       locate: msg(B2S, { where: '[s]' }),
       auditreq: msg(B2S, { device: 's', query: 'AuditQuery', probe: 's?' }),
+      'ai-control': msg(B2S, { device: 's', session: 's', action: 's:pause|resume|end' }),
       audit: msg(S2B, { device: 's', page: 'AuditPage', probe: 's?' }),
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
@@ -136,6 +146,7 @@ export const CHANNELS = Object.freeze({
       sync: msg(B2H, { locks: 'Locks', mods: 'Mods' }),
       b: msg(B2H, { b: 'i', d: 'b', x: 'n', y: 'n' }),
       w: msg(B2H, { dx: 'n', dy: 'n' }),
+      touch: msg(B2H, { points: '[TouchPoint]' }),
       m: msg(B2H, { x: 'n', y: 'n', s: 'i' }),
       mr: msg(B2H, { dx: 'n', dy: 'n', s: 'i' }),
       lc: msg(B2H, { on: 'b' }),
@@ -153,6 +164,7 @@ export const CHANNELS = Object.freeze({
       'desk-opened': msg(H2B, {}),
       'desk-closed': msg(H2B, { reason: 's:held|left|taken|ended', by: 's?' }),
       'desk-refused': msg(H2B, { why: 's:active|no_desktop|permissions|no_user_session', holder: 'Holder?' }),
+      'ai-act': msg(H2B, { display: 's', points: '[TouchPoint]?', area: 'Area?', ms: 'i' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
       'rate-strategy': msg(B2H, { strategy: 's:standard|steady|loss' }),
       reprobe: msg(B2H),
@@ -199,6 +211,13 @@ export const CHANNELS = Object.freeze({
       fin: msg(H2B, { id: 's' }),
       cancel: msg(`${B2H},${H2B}`, { id: 's' }),
       err: msg(H2B, { id: 's', why: 's:big|locked|io|gone|unsupported|timeout|size|image' }),
+    }),
+  },
+  [CHANNEL.INSPECT]: {
+    discriminator: 't',
+    messages: Object.freeze({
+      ask: msg(B2H, { r: 'i', op: 'o' }),
+      answer: msg(H2B, { r: 'i', part: 's', more: 'b' }),
     }),
   },
   [CHANNEL.FILE_MANAGER]: {
@@ -297,16 +316,16 @@ export const Signal = Object.freeze({
   HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', PASSWORD_CHANGED: 'password-changed', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
   CHALLENGE: 'challenge', NONCE: 'nonce', OFFER: 'offer', ANSWER: 'answer', RESTART: 'restart',
   CANDIDATE: 'candidate', ATTACH: 'attach', ATTACHED: 'attached', PRESENCE: 'presence', BYE: 'bye',
-  LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit', VISIBLE: 'visible', NOTIFY: 'notify',
+  LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit', AI_CONTROL: 'ai-control', VISIBLE: 'visible', NOTIFY: 'notify',
 });
 export const Control = Object.freeze({
   HELLO: 'hello', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
-  BUTTON: 'b', WHEEL: 'w', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
+  BUTTON: 'b', WHEEL: 'w', TOUCH: 'touch', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', FILES_VIEW: 'files-view', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
+  TERMINAL_LIST: 'terminal-list', DESK_OPEN: 'desk-open', FILES_VIEW: 'files-view', DESK_CLOSE: 'desk-close', DESK_OPENED: 'desk-opened', DESK_CLOSED: 'desk-closed', DESK_REFUSED: 'desk-refused', AI_ACT: 'ai-act', SEND_RATE: 'send-rate', RATE_STRATEGY: 'rate-strategy', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
   TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',

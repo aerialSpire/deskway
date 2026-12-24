@@ -60,6 +60,10 @@ function moved(place, move) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const remember = (at, tool, computer, value) => ({ ...at, [tool]: { ...at[tool], [computer]: value } });
 
+// A view opened over the tool in use that is no place itself, such as a device's apps: the place stays, and Back from
+// there returns to what showed.
+export const visitOver = ({ place, entry, showing }) => ({ tool: place.tool, computer: scopeOf(place), view: 'tool', origin: showing, previous: entry });
+
 // The page owns browser history. Here both Back sources ask for the same
 // destination after transient controls have had their turn. An omitted filter
 // keeps the live subset, null means all computers.

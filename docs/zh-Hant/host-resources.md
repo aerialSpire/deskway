@@ -2,7 +2,7 @@
 
 [English](../host-resources.md) · [简体中文](../zh-Hans/host-resources.md) · 繁體中文 · [日本語](../ja/host-resources.md) · [Deutsch](../de/host-resources.md) · [Español](../es/host-resources.md) · [Português (Brasil)](../pt-BR/host-resources.md)
 
-資料採集於 2026-11-27，使用提交 `c3c6867` 的發布建置，只統計主機端。伺服器和瀏覽器同時執行，其資源占用未計入。
+資料採集於 2026-11-27，使用提交 `c3c6867` 的發布建置，只統計主機端。伺服器和瀏覽器同時執行，其資源占用未計入。當時還沒有 Linux 虛擬桌面和[由電腦帶入的裝置](devices.md)，數據不包含這兩項。
 
 <a name="how-it-was-measured"></a>
 

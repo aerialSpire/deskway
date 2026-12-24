@@ -38,6 +38,9 @@
 .host-panel .status-row { margin-top: var(--s3); }
 .host-panel #local-status > .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host-panel #local-status.bad > .text { white-space: normal; }
+/* With the hub password's button there are three: the words keep the first line, the buttons go under them. */
+.host-panel #local-status:has(> #hub-sign-in:not([hidden])) { flex-wrap: wrap; justify-content: flex-end; }
+.host-panel #local-status:has(> #hub-sign-in:not([hidden])) > .text { flex-basis: calc(100% - var(--s5)); }
 .host-panel #local-confirm .spinner, .host-panel #submit .spinner { width: 12px; height: 12px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
 .host-panel .dn { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
 .host-panel .dn b { font-size: var(--fs-small); font-weight: 400; }

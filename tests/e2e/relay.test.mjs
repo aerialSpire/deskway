@@ -2,11 +2,9 @@
 // (started with DESKWAY_TEST_RELAY) offers only relays. For TLS, silently drop the
 // host's traffic to the server's UDP and TCP TURN port. Opt-in, and run alone
 // (`--areas relay`) against a server with no regional relay node online (a session gets the
-// main relay and the nearest node, and the TLS check counts the host's relay candidates): set
-// up a member with a password, enroll the host, and have the admin issue a fresh reset link.
-// Pass the link and password in files.
+// main relay and the nearest node, and the TLS check counts the host's relay candidates).
 import { clickSteady } from '../browser-input.mjs';
-import { SCREENS, SCREEN_SELECTOR, lit, redeemSetup } from './harness.mjs';
+import { SCREENS, SCREEN_SELECTOR, lit, signIn } from './harness.mjs';
 
 export async function openRelayComputer(p) {
   // The enrolled host may already be connected by the time its card appears.
@@ -20,7 +18,7 @@ export const area = {
   name: 'relay',
   needs: [],
   async run(h) {
-    const { url, setupLink, password, relayTLS } = h.opts;
+    const { url, relayTLS } = h.opts;
     const address = new URL(url);
     if (relayTLS && address.protocol !== 'https:') throw new Error('--relay-tls needs an HTTPS --url');
     const tlsURL = relayTLS ? `turns:${address.hostname}:${address.port || 443}?transport=tcp` : null;
@@ -42,8 +40,9 @@ export const area = {
       };
       window.RTCPeerConnection.prototype = P.prototype;
     }` });
-    if (!setupLink) throw new Error('relay requires --setup-link-file for its member account');
-    await redeemSetup(p, setupLink, { password });
+    await p.send('Page.navigate', { url });
+    await p.until("!!document.querySelector('form.login')", 'login form');
+    await signIn(p, h.opts);
     await openRelayComputer(p);
     const t0 = Date.now();
     await clickSteady(p, `document.querySelector(${lit(SCREEN_SELECTOR)})`);

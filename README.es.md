@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway es una solución de control remoto de código abierto y autoalojada, con MCP integrado. Desde un navegador compatible puedes abrir un escritorio remoto en Windows o macOS y acceder al terminal y a los archivos en Windows, macOS y Linux. Los clientes de IA como Claude Code, Codex y ChatGPT se conectan mediante MCP.
+Deskway es una solución de control remoto de código abierto y autoalojada, con MCP integrado. Desde un navegador compatible puedes abrir un escritorio remoto en Windows o macOS y acceder al terminal y a los archivos en Windows, macOS y Linux. Los teléfonos, tabletas, emuladores y simuladores conectados a un equipo se abren igual. Los clientes de IA como Claude Code, Codex y ChatGPT se conectan mediante MCP.
 
 <p align="center"><img src="docs/images/workspace-es.png" width="860" alt="Escritorio remoto a la izquierda; terminal y archivos del proyecto apilados a la derecha"></p>
 
@@ -56,8 +56,9 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 
 - **Control remoto para IA.** Conecta clientes de IA mediante MCP. Hasta ocho dispositivos de IA pueden trabajar en un equipo a la vez que tú.
 - **Trabajo remoto.** Abre un escritorio, un terminal o los archivos en el navegador de un teléfono, una tableta o un equipo.
-- **Hosts multiplataforma.** Windows y macOS ofrecen control completo del escritorio. Linux ofrece terminal, archivos y herramientas de IA. Los navegadores con la sesión iniciada pueden conectarse a los hosts en línea que tengan activado el acceso remoto.
-- **Autoalojamiento y control de acceso.** Las cuentas, la aplicación web y la retransmisión se ejecutan en un servidor autoalojado. Los equipos y navegadores inician sesión con la contraseña de la cuenta. El acceso de la IA se concede equipo por equipo y su actividad queda registrada.
+- **Hosts multiplataforma.** Windows y macOS ofrecen control completo del escritorio. Linux ofrece terminal, archivos y herramientas de IA, con un escritorio virtual opcional. Los navegadores con la sesión iniciada pueden conectarse a los hosts en línea que tengan activado el acceso remoto.
+- **Teléfonos y simuladores.** Un equipo incorpora los dispositivos Android, iPhone, iPad, emuladores y simuladores a los que puede acceder. Un teléfono Android también puede usar la aplicación Deskway. [Dispositivos](docs/es/devices.md)
+- **Autoalojamiento y control de acceso.** Las cuentas, la aplicación web y la retransmisión se ejecutan en un servidor autoalojado. Los equipos y navegadores inician sesión con la contraseña de la cuenta. El acceso de la IA se concede por dispositivo, en uno de tres niveles, y su actividad queda registrada.
 
 ## Inicio rápido
 
@@ -86,6 +87,7 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 | [Host en macOS](docs/es/install-host-macos.md) | Instala la aplicación y concede los permisos de macOS. |
 | [Host en Linux](docs/es/install-host-linux.md) | Registra un host sin interfaz gráfica y ejecútalo con systemd. |
 | [Clientes de IA](docs/es/ai-clients.md) | Conecta un cliente MCP local o una aplicación remota. |
+| [Dispositivos](docs/es/devices.md) | Activa teléfonos, tabletas, emuladores y simuladores, configura su acceso y vincula dos entradas. |
 | [Reglas de estado del terminal](docs/es/terminal-status-rules.md) | Cómo se detecta el estado del terminal y se configuran los avisos por Web Push y webhook. |
 | [Cuentas](docs/es/accounts.md) | Invita a miembros, gestiona los inicios de sesión y recupera el acceso. |
 | [Uso de recursos del host](docs/es/host-resources.md) | Consumo medido de memoria y CPU en Windows, macOS y Linux. |

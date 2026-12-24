@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
+import { CAPS, CHANNEL, Control, MIN_VERSION, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/core/proto.js';
 import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
 import { Connection } from '../../web/static/js/session/connection.js';
 import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
@@ -26,13 +26,13 @@ function fakeEnvironment() {
     socket: { send: (message) => sent.push(message), isOpen: () => true }, sign: async (offer) => ({ page: offer.page }),
   };
   const signal = (connection, message) => connections.onSignal({ session: connection.id, ...message });
-  const open = async (connection, access = {}) => {
+  const open = async (connection, access = {}, caps = [CAPS.WORKSPACE, CAPS.SHELLS]) => {
     signal(connection, { type: Signal.ICE, ice: [], epoch: 0 });
     signal(connection, { type: Signal.NONCE, nonce: 'nonce' });
     await settle();
     const input = connection.channels.input;
     input.open();
-    input.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+    input.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
     input.message({ t: Control.WORKSPACE_ACCESS, ...access });
     return input;
   };
@@ -124,6 +124,39 @@ test('registry routes signaling and socket changes while each connection lives',
   two.stop();
 });
 
+test('a device is asked on its one connection: a computer once its workspace is open, a phone at once, and anew after a reconnect', async () => {
+  for (const [device, caps, locked] of [
+    [pc('asked'), [CAPS.WORKSPACE, CAPS.INSPECT], true],
+    [{ id: 'phone', online: true, form: 'phone', access: 'adb', caps: [CAPS.DESK, CAPS.INSPECT] }, [CAPS.DESK, CAPS.INSPECT], false],
+    [{ id: 'old', online: true, form: 'phone', access: 'adb', caps: [CAPS.DESK] }, [CAPS.DESK], undefined],
+  ]) {
+    const env = fakeEnvironment();
+    const link = new WorkspaceLink({ device, deps: env.deps });
+    link.start();
+    const input = await env.open(link.connection, locked ? { reason: 'locked' } : {}, caps);
+    link.connection.pc.set('connected');
+    if (locked === undefined || locked) await assert.rejects(link.inspector.ask({ op: 'windows' }), { code: 'unavailable' }, device.id);
+    assert.equal(link.connection.pc.channels[CHANNEL.INSPECT], undefined);
+    if (locked === undefined) { link.stop(); continue; }
+    if (locked) input.message({ t: Control.WORKSPACE_ACCESS });
+    assert.equal(link.inspectable, true, device.id);
+    const asked = link.inspector.ask({ op: 'windows' });
+    assert.ok(link.connection.pc.channels[CHANNEL.INSPECT]);
+    link.connection.end('failed');
+    await assert.rejects(asked, { code: 'unavailable' });
+    assert.equal(link.inspectable, false);
+    env.timers.advance(1000);
+    await env.open(link.connection, {}, caps);
+    link.connection.pc.set('connected');
+    const again = link.inspector.ask({ op: 'windows' });
+    const channel = link.connection.pc.channels[CHANNEL.INSPECT];
+    channel.open();
+    channel.message({ t: 'answer', r: channel.sent[0].r, part: '{"result":[]}', more: false });
+    assert.deepEqual(await again, []);
+    link.stop();
+  }
+});
+
 test('workspace retries on schedule and cancels or accelerates a pending retry', async () => {
   const env = fakeEnvironment();
   const device = pc('retry');
@@ -198,7 +231,7 @@ test('a stopped retry waits for a deliberate retry or a server online transition
   link.start();
   const first = link.connection;
   first.end('failed');
-  assert.deepEqual(link.status, { state: 'failed', reason: 'failed' });
+  assert.deepEqual([link.status.state, link.status.reason], ['failed', 'failed']);
   link.networkChanged();
   env.timers.advance(TIMING.retry.at(-1));
   assert.equal(link.connection, undefined);
@@ -455,6 +488,16 @@ test('terminal input resumes on the same peer and goes to the draft on readmissi
   replacement.message({ t: 'opened', id: 1, number: 1 });
   assert.deepEqual(sent(replacement), []);
   terminal.close();
+});
+
+test('a link the restarted computer no longer names keeps how it ended in its status', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('restarted'), deps: env.deps });
+  link.start();
+  await env.open(link.connection);
+  env.signal(link.connection, { type: Signal.BYE, reason: 'ended' });
+  const { state, reason, ended } = link.status;
+  assert.deepEqual([state, reason, ended.established, ended.via], ['failed', 'ended', true, 'bye']);
 });
 
 test('a terminal revision that orders a missing row leaves the last list intact', async () => {
@@ -762,6 +805,15 @@ test('terminal lists publish progress without creating any terminal channel', as
   assert.deepEqual(source.rows.map((row) => terminalProgress(row, (key) => key).tone), ['warn', 'working', 'ok', 'accent', 'accent', 'danger']);
   for (const connection of [first, second]) assert.equal(connection.pc.channels.terminal, undefined);
   source.stop();
+});
+
+test('a hello older than this page ends the connection, and nothing before a hello says anything', () => {
+  const ends = [];
+  const channel = new WorkspaceChannel({ on() {}, channels: {}, end: (reason) => ends.push(reason) });
+  assert.equal(channel.receive(JSON.stringify({ t: 'cp', x: 0.5, y: 0.5, v: true, s: 0 })), undefined);
+  assert.deepEqual(ends, []);
+  channel.receive(JSON.stringify({ t: Control.HELLO, version: MIN_VERSION - 1, caps: [] }));
+  assert.deepEqual([ends, channel.caps], [['old'], undefined]);
 });
 
 test('gzip replay requires both workspace hellos', (t) => {

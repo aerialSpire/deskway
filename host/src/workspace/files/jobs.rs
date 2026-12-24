@@ -67,7 +67,7 @@ impl From<BoundDir> for Directory {
 impl Directory {
     pub fn path(&self) -> Result<PathBuf, Error> {
         let path = native::pinned_path(&self.file).map_err(io_error)?;
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         {
             let pin = native::pin_directory(&path).map_err(io_error)?;
             if native::identity(&pin).map_err(io_error)? != self.identity {

@@ -7,7 +7,8 @@ import { t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
 import { computerRows } from '../../ui/computer-row.js';
 import { offline } from '../../ui/computer-status.js';
-import { noDesktop, thumbFor, thumbPlaceholder } from '../../pages/common.js';
+import { noDesktop, noWorkspace, thumbFor, thumbPlaceholder } from '../../pages/common.js';
+import { screenRatio } from '../../models/device-kind.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
 import { desktopPlace } from './place.js';
@@ -21,7 +22,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   const single = singleView(), slot = single.card;
   area.append(wall, single.el);
   // Disconnect: the desk given up, the screens again.
-  const place = desktopPlace({ source, slot, linkProblem, dropFiles, end: () => go({ type: 'all' }) });
+  const place = desktopPlace({ source, slot, linkProblem, dropFiles, end: () => go({ type: 'all' }), instead: (id) => go({ type: 'computer', computer: id, instead: true }) });
   let shown, visible = false;
   const device = (id) => state.devices.find((d) => d.id === id);
   const live = () => (place.remote && !place.problem() ? place.remote : undefined);
@@ -51,19 +52,23 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   }
 
   // Only the chooser and monitor list own local commands. The live picture forwards buttons to the host.
+  // A phone or tablet has its desktop only.
   function screenItems(item, id, screen) {
+    const d = device(id);
     return [
       item(t('terminal.viewDesktop'), () => openScreen(id, screen)),
-      item(t('terminal.viewFiles'), () => go({ type: 'open', tool: 'files', computer: id })),
-      item(t('terminal.viewTerminals'), () => go({ type: 'open', tool: 'terminal', computer: id })),
+      ...d && noWorkspace(d) ? [] : [
+        item(t('terminal.viewFiles'), () => go({ type: 'open', tool: 'files', computer: id })),
+        item(t('terminal.viewTerminals'), () => go({ type: 'open', tool: 'terminal', computer: id }))],
     ];
   }
 
   function screenCard(d, screen, index, only) {
     const src = state.screenThumbs[`${d.id}|${screen.id}`] ?? (only || screen.primary ? state.thumbs[d.id] : undefined);
     const name = t('display.name', { i: index + 1 });
+    const ratio = screenRatio(d, screen);
     const card = h('div', { class: 'card' },
-      h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner' },
+      h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner', 'data-ratio': ratio ? '' : null, style: ratio ? `--screen-ratio: ${ratio}` : null },
         h('img', { alt: '', src: src ?? null, hidden: !src, 'data-screen-thumb': `${d.id}|${screen.id}` }))),
       h('div', { class: 'card-body' }, h('div', { class: 'card-head' }, h('div', { class: 'card-name' },
         h('button', { class: 'card-open', type: 'button', 'aria-label': `${d.name}, ${name}`, onclick: () => openScreen(d.id, screen.id) }, name), h('small', { class: 'screen-size' }, `${screen.w}×${screen.h}`)))));
@@ -108,7 +113,6 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
     refresh,
     portrait: () => shown ? { leaf: true, title: device(shown)?.name ?? '', named: true }
       : { title: toolName('desktop'), filter },
-    layout: () => place.remote?.layout(),
     // The layer shows this computer's desktop: the tool's own gives its desk up first, and takes it again when shown.
     lend(computer) { if (place.computer === computer) place.drop(); },
     slot: {

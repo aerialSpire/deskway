@@ -1,6 +1,6 @@
 import { h, svg } from '../core/dom.js';
 import { agoText, t } from '../core/i18n.js';
-import { computerIcon, ICONS, spinner } from './controls.js';
+import { deviceIcon, ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
 import { setAttr, setText, syncChildren } from './dom-update.js';
@@ -34,7 +34,7 @@ export function statusDot(status, active) {
 
 // A list keeps one line for a signal or the words that stand in its place.
 export function computerModel(computer, options) {
-  return { device: computer, name: computer.name, icon: computerIcon(computer), state: rowState(computer, options) };
+  return { device: computer, name: computer.name, icon: deviceIcon(computer), state: rowState(computer, options) };
 }
 
 function sidebarStatus({ state, reason }) {

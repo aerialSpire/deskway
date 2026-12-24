@@ -2,7 +2,8 @@
 //!
 //! [`Platform`] is what a session asks of the computer; [`PlatformEvent`] is what the computer
 //! reports back. [`Local`] carries it out in this process (the macOS app, the Windows agent);
-//! [`Remote`] forwards it over the agent pipe (the Windows network service). Every method is
+//! [`Remote`] forwards it over the agent pipe (the Windows network service); on Android,
+//! `android::Device` forwards it to the app over its bridge. Every method is
 //! declared once, in the list below, which also makes its [`Call`] variant and the proxy's
 //! forwarding: a new capability is one line here, one event, and its `Local` side.
 //!
@@ -12,15 +13,18 @@
 //! computer, so an ended or replaced session's last acts never reach its successor, however
 //! late they arrive.
 
+use std::sync::mpsc::Sender;
+
 use serde::{Deserialize, Serialize};
-use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
+use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods, TouchPoint};
 
 use crate::display::DisplayInfo;
 
 mod features;
-#[cfg(desktop_host)]
 pub(crate) use features::DeskParams;
 pub use features::{WorkspaceSession, DesktopFeatures, Features, WorkspaceState};
+mod router;
+pub(crate) use router::Router;
 pub(crate) mod pty;
 pub(crate) mod shells;
 // Linux and macOS name their volumes' kinds; tests cover it everywhere.
@@ -31,22 +35,27 @@ pub use pty::Pty;
 #[cfg(all(test, desktop_host))]
 pub const TEST_DESKTOP: DesktopFeatures = DESKTOP;
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "android")))]
 pub const TEST_DESKTOP: DesktopFeatures = DesktopFeatures {
     // Desktop-independent signaling tests use a stand-in for the session thread.
     caps: |_| vec![wire::caps::DESK.into()],
     ai_awake: |_| {},
+    tools: None,
+    form: None,
 };
 
 #[cfg(desktop_host)]
-pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active };
+pub const DESKTOP: DesktopFeatures = DesktopFeatures { caps: crate::session::desk::caps, ai_awake: crate::power::ai_active, tools: None, form: None };
 
 #[cfg(desktop_host)]
 pub use crate::power::prevent_sleep;
 
 #[cfg(desktop_host)]
+use crate::power::session as keep_awake;
+// The Linux virtual desktop's pieces are in `linux::desk`; the Android app has its own platform.
+#[cfg(any(desktop_host, target_os = "linux"))]
 mod local;
-#[cfg(desktop_host)]
+#[cfg(any(desktop_host, target_os = "linux"))]
 pub use local::Local;
 
 #[cfg(unix)]
@@ -57,10 +66,13 @@ pub use unix::without_echo;
 #[cfg(any(target_os = "macos", test))]
 mod lock_wait;
 
-#[cfg(target_os = "linux")]
+// Android runs the Linux host's core; its own part is the bridge to the app (tested everywhere).
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub use linux::*;
+#[cfg(any(target_os = "android", test))]
+pub mod android;
 
 /// The OS power state relevant to the keep-awake setting.
 #[cfg(desktop_host)]
@@ -211,6 +223,8 @@ platform! {
     fn mouse_move_by(dx: f64, dy: f64, seq: u64) => MouseMoveBy;
     fn mouse_button(button: u8, down: bool) => MouseButton;
     fn wheel(dx: f64, dy: f64) => Wheel;
+    /// Every finger on a touch screen now (`input::touches`); empty when all are lifted.
+    fn touch(points: Vec<TouchPoint>) => Touch;
     /// A key by its position (`KeyboardEvent.code`).
     fn key(code: String, down: bool) => Key;
     /// One character, typed with this computer's layout, with these modifiers held.
@@ -277,9 +291,105 @@ impl Call {
     pub fn is_input(&self) -> bool {
         matches!(
             self,
-            Call::MouseMove { .. } | Call::MouseMoveBy { .. } | Call::MouseButton { .. } | Call::Wheel { .. } | Call::Key { .. } | Call::Char { .. } | Call::Text { .. } | Call::PointerDisplay { .. } | Call::ReleaseAll { .. } | Call::InputDone { .. }
+            Call::MouseMove { .. } | Call::MouseMoveBy { .. } | Call::MouseButton { .. } | Call::Wheel { .. } | Call::Touch { .. } | Call::Key { .. } | Call::Char { .. } | Call::Text { .. } | Call::PointerDisplay { .. } | Call::ReleaseAll { .. } | Call::InputDone { .. }
         )
     }
+}
+
+/// Who sends the input. The AI callers share one hand because the MCP layer serializes
+/// their actions. Each hand keeps its held keys and buttons and its display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Hand {
+    Person,
+    Ai,
+}
+
+/// Who holds the computer: `session` takes it; true if another one held it before.
+pub(crate) fn take(owner: &mut Option<String>, session: String) -> bool {
+    let replaced = owner.as_deref().is_some_and(|o| o != session);
+    *owner = Some(session);
+    replaced
+}
+
+/// The AI sessions whose input a platform carries out now, and which of them the hand they share
+/// works for: MCP lets one act at a time.
+#[derive(Default)]
+pub(crate) struct AiHand {
+    sessions: Vec<String>,
+    acting: Option<Acting>,
+    /// The session stopped part-way through a call: the rest of that call is refused too, up to
+    /// its `InputDone`, also when the session may act again by then.
+    cut: Option<String>,
+}
+
+/// The session whose input came last: what the hand holds, and still has to do, is its.
+struct Acting {
+    session: String,
+    /// Input came since its last `InputDone`: a call of it is under way.
+    midway: bool,
+    /// The id of its last `InputDone`, when nothing came after.
+    asked: Option<String>,
+}
+
+impl AiHand {
+    /// From now on only `sessions` may act. Answers the one whose input ends by that, if any: the
+    /// platform lets go of what the hand holds and drops what it still has to do. Its client is
+    /// told here that not all was done.
+    pub fn allow(&mut self, sessions: Vec<String>, events: &Sender<PlatformEvent>) -> Option<String> {
+        self.sessions = sessions;
+        let Acting { session, midway, asked } = self.acting.take_if(|a| !self.sessions.contains(&a.session))?;
+        if midway {
+            self.cut = Some(session.clone());
+        }
+        if let Some(id) = asked {
+            // Nobody waits for it any more if it was answered.
+            let _ = events.send(PlatformEvent::InputFailed { id });
+        }
+        Some(session)
+    }
+
+    /// Whether a session has the hand now: it had it for its last call and may still act.
+    pub fn in_use(&self) -> bool {
+        self.acting.is_some()
+    }
+
+    fn takes(&mut self, session: &str, call: &Call) -> bool {
+        if self.cut.as_deref() == Some(session) {
+            self.cut.take_if(|_| matches!(call, Call::InputDone { .. }));
+            return false;
+        }
+        if !self.sessions.iter().any(|id| id == session) {
+            return false;
+        }
+        if self.acting.as_ref().is_none_or(|a| a.session != session) {
+            self.acting = Some(Acting { session: session.to_owned(), midway: false, asked: None });
+        }
+        let acting = self.acting.as_mut().expect("just set");
+        match call {
+            Call::InputDone { id, .. } => (acting.midway, acting.asked) = (false, Some(id.clone())),
+            Call::ReleaseAll { .. } => {}
+            _ => (acting.midway, acting.asked) = (true, None),
+        }
+        true
+    }
+}
+
+/// Whose `call` it is (for every platform in this process: `Local`, proxied devices), when it is
+/// carried out: a session's act only from the session holding the computer, or input from the AI
+/// client's; what concerns the whole computer always (as the person's, which has no effect for
+/// calls that are no one's). A session that asks whether its input was done, when it is not
+/// obeyed, is told here that it was not.
+pub(crate) fn obeyed(owner: Option<&str>, ai: &mut AiHand, call: &Call, events: &Sender<PlatformEvent>) -> Option<Hand> {
+    match call.held_by() {
+        None => return Some(Hand::Person),
+        Some(s) if owner == Some(s) => return Some(Hand::Person),
+        Some(s) if call.is_input() && ai.takes(s, call) => return Some(Hand::Ai),
+        Some(_) => {}
+    }
+    if let Call::InputDone { id, .. } = call {
+        let _ = events.send(PlatformEvent::InputFailed { id: id.clone() });
+    }
+    None
 }
 
 /// Answers the platform gives under an id (an AI client's screenshot), each to the one that
@@ -294,7 +404,6 @@ impl Replies {
         rx
     }
 
-    #[cfg(desktop_host)]
     pub fn forget(&self, id: &str) {
         self.0.lock().unwrap().remove(id);
     }
@@ -302,7 +411,8 @@ impl Replies {
     /// Hands `e` to whoever expects it; gives it back when it is no answer anyone waits for.
     pub fn answer(&self, e: PlatformEvent) -> Option<PlatformEvent> {
         let id = match &e {
-            PlatformEvent::Snapshot { id, .. } | PlatformEvent::SnapshotFailed { id } | PlatformEvent::InputDone { id } => id.clone(),
+            PlatformEvent::Snapshot { id, .. } | PlatformEvent::SnapshotFailed { id }
+            | PlatformEvent::InputDone { id } | PlatformEvent::InputFailed { id } => id.clone(),
             _ => return Some(e),
         };
         if let Some(tx) = self.0.lock().unwrap().remove(&id) {
@@ -388,6 +498,8 @@ pub enum PlatformEvent {
     SnapshotFailed { id: String },
     /// The input sent before `input_done(id)` has been carried out.
     InputDone { id: String },
+    /// Not all of it could be.
+    InputFailed { id: String },
     ServerRootSynced { error: Option<String> },
     /// Every display attached.
     DisplaysChanged(Vec<DisplayInfo>),
@@ -433,6 +545,15 @@ impl Desk {
             Desk::Other => "other",
         }
     }
+}
+
+/// Sound as sessions send it: Opus at 48 kHz, which `PlatformEvent::Audio` counts its samples in.
+pub const AUDIO_RATE: u32 = 48_000;
+pub const AUDIO_BITRATE: u32 = 64_000;
+
+/// How many samples at `AUDIO_RATE` a duration is.
+pub fn audio_samples(duration: std::time::Duration) -> u64 {
+    (duration.as_nanos() * u128::from(AUDIO_RATE) / 1_000_000_000) as u64
 }
 
 /// Binary data (video frames, file chunks): raw bytes on the agent pipe, never a list of numbers.

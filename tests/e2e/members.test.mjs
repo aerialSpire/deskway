@@ -33,7 +33,7 @@ export const area = {
     await a.until(`document.querySelector('.dialog h2')?.textContent === ${q('members.createdTitle')}`, 'created: invitation dialog');
     // The one "Copy", with this device's clipboard watched instead of written.
     await a.eval(`(() => { window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; })()`);
-    await a.clickText('.dialog button', t('members.copy'), { exact: true });
+    await a.clickText('.dialog button', t('common.copy'), { exact: true });
     await a.until(`window.__copied.length === 1`, 'copied');
     const copied = await a.eval(`window.__copied[0]`);
     const link = copied.match(/https?:\/\/\S+/)?.[0];
@@ -80,17 +80,15 @@ export const area = {
     await m.until(`document.querySelector('.setup .error')?.textContent.includes(${q('pw.mismatch')})`, 'mismatch refused');
     await submitSetup(m, { password });
     await m.until(`document.querySelector('.page > .empty h2')?.textContent === ${q('list.emptyTitle')}`, 'the member\'s empty computer list');
-    h.check('after choosing, the member sees the empty state centred below the heading', await m.eval(`(() => {
+    h.check('after choosing, the member sees the empty card where its computers would start', await m.eval(`(() => {
       const empty = document.querySelector('.page > .empty');
-      const title = empty.querySelector('h2').getBoundingClientRect();
+      const card = empty.getBoundingClientRect();
       const text = empty.querySelector('p').getBoundingClientRect();
-      const page = empty.parentElement;
-      // Centred in the room under the app bar.
+      const page = empty.parentElement.getBoundingClientRect();
       const controls = document.querySelector('.app-bar').getBoundingClientRect();
-      const bottom = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
       return !document.querySelector('.card') && empty.querySelector('p').textContent === ${q('list.emptyText')}
-        && Math.abs(text.left + text.width / 2 - innerWidth / 2) < 1
-        && Math.abs((title.top + text.bottom) / 2 - (controls.bottom + bottom) / 2) < 1;
+        && Math.abs(text.left + text.width / 2 - page.left - page.width / 2) < 1
+        && card.top >= controls.bottom && card.top - controls.bottom < 64;
     })()`));
     h.check('a member\'s menu has no Members', !(await menuHas(m, t('members.title'))));
     await m.v(`d.show('members')`);
@@ -98,8 +96,8 @@ export const area = {
 
     // ---- the admin removes the member: its page is signed out ----
     await a.v(`d.show('members')`);
-    await a.until(`!!${memberRow}?.querySelector('.more')`, 'the member\'s ⋯');
-    await a.eval(`${memberRow}.querySelector('.more').click()`);
+    await a.until(`!!${memberRow}?.querySelector('.dropdown > button')`, 'the member\'s ⋯');
+    await a.eval(`${memberRow}.querySelector('.dropdown > button').click()`);
     await a.clickText('.menu-item', t('members.remove'), { exact: true });
     await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('members.removeTitle'))})`, 'remove confirmation');
     h.check('the confirmation says what goes', await a.eval(`document.querySelector('.dialog p').textContent === ${q('members.removeText', { n: 0 })}`));

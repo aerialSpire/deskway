@@ -107,7 +107,7 @@ mod tests {
         for (name, args, with_admin, without) in cases {
             for (admin, want) in [(true, with_admin), (false, without)] {
                 let host = test_session(admin);
-                let ctx = Ctx { host: &host, shot: &Default::default() };
+                let ctx = Ctx { host: &host, seen: &Default::default() };
                 let g = crate::mcp::gate::Granted::for_test(name);
                 let call = features.tool(name).unwrap();
                 let Ok(Output::Data(v)) = call(&g, &args, &ctx) else { panic!("{name}") };
@@ -116,7 +116,7 @@ mod tests {
         }
         let g = crate::mcp::gate::Granted::for_test("proc_list");
         let host = test_session(true);
-        let ctx = Ctx { host: &host, shot: &Default::default() };
+        let ctx = Ctx { host: &host, seen: &Default::default() };
         let Ok(Output::Data(v)) = work(&g, &json!({}), &ctx) else { panic!() };
         let list = v.as_array().unwrap();
         let expected = [(3, true, "Before rename", json!(10)), (admin_id, false, "Claude", Value::Null)];
@@ -147,16 +147,11 @@ mod tests {
             "starter": { "device": "c2", "name": "Claude" }
         }]);
         crate::tools::Session {
-            facts: Default::default(),
             platform: Some(std::sync::Arc::new(Still)),
             client: std::sync::Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }),
-            session: "s1".into(),
-            replies: Default::default(),
             workspace: Some(std::sync::Arc::new(Named("user", user_programs))),
-            tunnels: Default::default(),
-            audit: std::sync::Arc::new(crate::audit::Audit::new(None)),
             admin: admin.then(|| std::sync::Arc::new(Named("admin", admin_programs)) as std::sync::Arc<dyn Workspace>),
-            terminals: None,
+            ..crate::tools::Session::testing("s1")
         }
     }
 

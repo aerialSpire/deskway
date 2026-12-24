@@ -31,6 +31,8 @@ use gate::{Gate, ToolError};
 /// status changes); the gate and the tools read it.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Facts {
+    /// The host's id: its own device's.
+    pub id: String,
     /// The computer's name, as its account sees it.
     pub name: String,
     pub os: String,
@@ -48,6 +50,9 @@ pub struct Facts {
     pub user_session: bool,
     /// The computer may be watched, not controlled (`deskway-host net --view-only`): no input.
     pub view_only: bool,
+    /// How the host reaches the device these facts are of: native for its own.
+    #[serde(skip)]
+    pub access: &'static str,
 }
 
 pub type SharedFacts = Arc<RwLock<Facts>>;
@@ -93,10 +98,10 @@ fn fitting(id: &Value, result: &Result<Output, ToolError>) -> String {
     reply(id, call_result(&Err(e)))
 }
 
-/// One-line summary of a result, for the audit log.
-fn summary(o: &Output) -> String {
+/// One-line summary of a tool's result, for the audit log.
+fn summary(tool: &str, o: &Output) -> String {
     match o {
-        Output::Data(v) => v.to_string(),
+        Output::Data(v) => gate::outline(tool, v),
         Output::Image { jpeg, about } => format!("{} bytes JPEG {about}", jpeg.len()),
     }
 }
@@ -107,19 +112,78 @@ struct Mcp {
     session: Session,
     screen: Arc<Screen>,
     active: Arc<AtomicBool>,
+    /// Told the device an AI client is about to act on.
+    acting: Acting,
     out: Sender<SessionEvent>,
 }
 
+/// Told each time an AI client is about to act on a device's screen, by the device's id.
+pub type Acting = Box<dyn Fn(&str) + Send + Sync>;
+
+/// The callers known at each device's screen, by the device's id and the caller's.
+type Callers = HashMap<(String, String), Arc<Caller>>;
+
 impl Mcp {
+    /// What this caller has seen of a device's screen. A device that came back has another
+    /// screen, of which it has seen nothing. One AI may not use leaves nothing behind.
+    fn caller(&self, callers: &mut Callers, device: &str, screen: &Arc<Screen>, id: &str) -> Arc<Caller> {
+        let key = (device.to_string(), id.to_string());
+        if let Some(known) = callers.get(&key).filter(|c| c.is_at(screen)) {
+            return known.clone();
+        }
+        let caller = Arc::new(screen.caller(id));
+        if self.gate.may_use(device) {
+            callers.insert(key, caller.clone());
+        }
+        caller
+    }
+
+    /// One call through the gate to its tool, on the host's own device or (`tools`: what it has)
+    /// a proxied one.
+    fn call(&self, name: &str, args: &Value, session: &Session, caller: &Caller, tools: Option<&[&str]>) -> Result<Output, ToolError> {
+        let ctx = Ctx { host: session, seen: &caller.shown };
+        let facts = ctx.facts();
+        let call = match tools {
+            None => self.features.tool(name),
+            Some(tools) => tools.contains(&name).then(|| crate::tools::function(name)).flatten(),
+        };
+        self.gate.check(name, args, &facts, |_| call.is_some()).and_then(|g| {
+            let turn = || {
+                if !self.active.load(Ordering::Acquire) {
+                    return Err(ToolError::new("ended", "the AI session ended", "Reconnect and look at the screen again."));
+                }
+                self.gate.still(&g, args, &ctx.facts())?;
+                (self.acting)(&facts.id);
+                Ok(())
+            };
+            let ready = session.ready(name).and_then(|()| self.gate.still(&g, args, &ctx.facts()));
+            let r = ready.and_then(|()| caller.call(g.tool(), &ctx, turn, || call.expect("the gate lets only offered tools through")(&g, args, &ctx)));
+            self.gate.done(&g, &r.as_ref().map(|o| summary(name, o)).map_err(Clone::clone));
+            r
+        })
+    }
+
+    /// A call for a proxied device that cannot be used now, refused. The record names a device
+    /// the host knows, or the host itself when it knows no such device.
+    fn unreachable(&self, device: String, name: &str, args: &Value) -> ToolError {
+        let known = self.session.devices.as_ref().and_then(|all| all.report().into_iter().find(|d| d.id == device));
+        let (target, e) = match known {
+            Some(d) => (gate::Where { device, access: d.access.as_str() }, ToolError::new("offline", format!("{} is not reachable from this computer now", d.name), "Call devices to see which are online.")),
+            None => (gate::Where { device: self.gate.host(), access: "native" }, ToolError::new("not_found", format!("this computer provides no device {device}"), "Call devices for the devices there are.")),
+        };
+        self.gate.refused(&target, name, args, &e);
+        e
+    }
+
     /// Calls answer from their worker thread, while notifications need no answer.
-    fn handle(self: &Arc<Self>, text: &str, callers: &mut HashMap<String, Arc<Caller>>) -> Option<String> {
+    fn handle(self: &Arc<Self>, text: &str, callers: &mut Callers) -> Option<String> {
         let Ok(m) = serde_json::from_str::<Value>(text) else { return Some(error(&Value::Null, PARSE_ERROR, "not JSON")) };
         let id = m.get("id").cloned();
         let method = m["method"].as_str();
         let caller = m["caller"].as_str().filter(|id| wire::mcp::valid_caller(id));
         if method == Some(wire::mcp::CALLER_LEFT) && id.is_none() {
             if let Some(id) = caller {
-                callers.remove(id);
+                callers.retain(|(_, caller), _| caller != id);
             }
             return None;
         }
@@ -133,19 +197,30 @@ impl Mcp {
             "tools/call" => {
                 let (name, args) = (m["params"]["name"].as_str().unwrap_or_default().to_string(), m["params"].get("arguments").cloned().unwrap_or(json!({})));
                 let Some(caller) = caller else { return Some(error(&id, INVALID_REQUEST, "missing or invalid caller")) };
-                let caller = callers.entry(caller.into()).or_insert_with(|| Arc::new(self.screen.caller(caller))).clone();
+                // A call names a device this host proxies, or none for the host's own.
+                let device = match m.get("device") {
+                    None => None,
+                    Some(Value::String(d)) if d.len() == 32 && d.bytes().all(|b| b.is_ascii_hexdigit()) => Some(d.clone()),
+                    Some(_) => return Some(error(&id, INVALID_REQUEST, "invalid device")),
+                };
                 let mcp = self.clone();
+                // Runs one call and gives its result, once its device and caller are known here.
+                type Run = Box<dyn FnOnce(&Mcp, &str, &Value) -> Result<Output, ToolError> + Send>;
+                let run: Run = match device {
+                    None => {
+                        let caller = self.caller(callers, &self.gate.host(), &self.screen, caller);
+                        Box::new(move |mcp, name, args| mcp.call(name, args, &mcp.session, &caller, None))
+                    }
+                    Some(device) => match self.session.devices.as_ref().and_then(|all| all.open(&device)) {
+                        Some(proxied) => {
+                            let caller = self.caller(callers, &device, &proxied.screen, caller);
+                            Box::new(move |mcp, name, args| mcp.call(name, args, &mcp.session.for_device(&proxied), &caller, Some(proxied.tools)))
+                        }
+                        None => Box::new(move |mcp, name, args| Err(mcp.unreachable(device, name, args))),
+                    },
+                };
                 let spawned = std::thread::Builder::new().name("tool".into()).spawn(move || {
-                    let ctx = Ctx { host: &mcp.session, shot: &caller.shot };
-                    let facts = ctx.facts();
-                    let call = mcp.features.tool(&name);
-                    let result = mcp.gate.check(&name, &args, &facts, |_| call.is_some()).and_then(|g| {
-                        let r = mcp.screen.call(&name, &ctx, &caller, &mcp.active, || {
-                            call.expect("the gate lets only offered tools through")(&g, &args, &ctx)
-                        });
-                        mcp.gate.done(&g, &r.as_ref().map(summary).map_err(Clone::clone));
-                        r
-                    });
+                    let result = run(&mcp, &name, &args);
                     let _ = mcp.out.send(SessionEvent::Mcp(fitting(&id, &result)));
                 });
                 spawned.err().map(|_| error(&m["id"], -32000, "could not start the call"))
@@ -178,14 +253,14 @@ impl Drop for Requests {
 }
 
 /// Serves requests independently of the session thread.
-pub fn spawn(features: Features, gate: Gate, session: Session, screen: Arc<Screen>, out: Sender<SessionEvent>) -> Requests {
+pub fn spawn(features: Features, gate: Gate, session: Session, screen: Arc<Screen>, acting: Acting, out: Sender<SessionEvent>) -> Requests {
     let (tx, rx) = channel::<String>();
     let active = Arc::new(AtomicBool::new(true));
-    let mcp = Arc::new(Mcp { features, gate, session, screen, active: active.clone(), out });
+    let mcp = Arc::new(Mcp { features, gate, session, screen, active: active.clone(), acting, out });
     std::thread::Builder::new()
         .name("mcp".into())
         .spawn(move || {
-            let mut callers = HashMap::new();
+            let mut callers = Callers::new();
             for text in rx {
                 if !mcp.active.load(Ordering::Acquire) { break; }
                 if let Some(answer) = mcp.handle(&text, &mut callers) {
@@ -202,15 +277,21 @@ mod tests {
     use super::*;
     use crate::audit::Audit;
     use crate::auth::ClientIdentity;
+    use crate::workspace::{Op, WorkError, Workspace};
     use std::time::Duration;
 
     fn server(features: Features) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
-        let client = Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() });
-        let gate = Gate { audit: Arc::new(Audit::new(None)), client: client.clone(), session: "s1".into() };
-        let facts = Facts { name: "Desk".into(), os: "windows".into(), ..Facts::default() };
-        let ctx = Session { facts: Arc::new(RwLock::new(facts)), platform: None, client, session: "s1".into(), replies: Arc::default(), workspace: None, tunnels: Default::default(), admin: None, audit: Arc::new(Audit::new(None)), terminals: None };
+        serving(features, |_| None)
+    }
+
+    /// A server with the workspace `workspace` makes of what AI clients may do there.
+    fn serving(features: Features, workspace: impl FnOnce(gate::SharedAccess) -> Option<Arc<dyn Workspace>>) -> (Requests, std::sync::mpsc::Receiver<SessionEvent>) {
+        let access = Arc::new(RwLock::new(gate::Access { host: "pc".into(), levels: [("pc".to_string(), wire::types::Level::Full)].into(), ..Default::default() }));
+        let gate = Gate::new(Arc::new(Audit::new(None)), Arc::new(ClientIdentity { device: "c1".into(), name: "Claude".into() }), "s1".into(), access.clone());
+        let facts = Facts { id: "pc".into(), name: "Desk".into(), os: "windows".into(), ..Facts::default() };
+        let ctx = Session { facts: Arc::new(RwLock::new(facts)), workspace: workspace(access), ..Session::testing("s1") };
         let (out, rx) = channel();
-        (spawn(features, gate, ctx, Arc::default(), out), rx)
+        (spawn(features, gate, ctx, Arc::default(), Box::new(|_| {}), out), rx)
     }
 
     fn answer(rx: &std::sync::mpsc::Receiver<SessionEvent>) -> Value {
@@ -253,16 +334,32 @@ mod tests {
         }
     }
 
+    /// A device can take minutes to start: what a person changed meanwhile counts.
+    #[test]
+    fn a_call_that_waited_for_its_device_asks_again_before_it_acts() {
+        struct Starts(gate::SharedAccess);
+        impl Workspace for Starts {
+            fn ready(&self, _: &str) -> Result<(), WorkError> {
+                self.0.write().unwrap().paused.insert("c1".into());
+                Ok(())
+            }
+            fn call(&self, _: Op) -> crate::workspace::Answer { panic!("carried out for a paused client") }
+        }
+        let (tx, rx) = serving(Features { work: true, ..Features::default() }, |access| Some(Arc::new(Starts(access))));
+        tx.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"run","arguments":{"command":"test"}}}"#.into());
+        assert_eq!(answer(&rx)["result"]["structuredContent"]["error"], "paused");
+    }
+
     #[test]
     fn requests_are_answered_and_calls_go_through_the_gate() {
         let (tx, rx) = server(Features::default());
         // (request, what the answer holds)
         let cases: [(&str, fn(&Value) -> bool); 7] = [
             (r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#, |a| a["result"] == json!({})),
-            (r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, |a| a["result"]["tools"].as_array().is_some_and(|t| t.contains(&json!("computer_info")))),
-            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"computer_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
+            (r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, |a| a["result"]["tools"].as_array().is_some_and(|t| t.contains(&json!("device_info")))),
+            (r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"device_info","arguments":{}}}"#, |a| a["result"]["structuredContent"]["name"] == "Desk" && a["result"]["isError"] == false),
             (r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","caller":"00000000000000000000000000000001","params":{"name":"nothing"}}"#, |a| a["result"]["isError"] == true && a["result"]["structuredContent"]["error"] == "not_found"),
-            (r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"computer_info"}}"#, |a| a["error"]["code"] == INVALID_REQUEST),
+            (r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"device_info"}}"#, |a| a["error"]["code"] == INVALID_REQUEST),
             (r#"{"jsonrpc":"2.0","id":5,"method":"resources/list"}"#, |a| a["error"]["code"] == NO_METHOD),
             (r#"not json"#, |a| a["error"]["code"] == PARSE_ERROR),
         ];

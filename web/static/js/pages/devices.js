@@ -1,23 +1,23 @@
-// My devices: every device on the account, in two groups: the ones used to control (this phone,
-// a laptop) and the computers being controlled, each group one card. A device's actions are
-// under its ⋯. Each computer row opens its page.
+// My devices: every device on the account, in groups: the ones used to control (this phone, a laptop), the computers
+// being controlled and the phones and tablets, each group one card. A device's actions are under
+// its ⋯. Each computer, phone or tablet row opens its page; one its computer only found has Turn on instead.
 import { redrawPage } from '../frames/app/page-scroll.js';
 import { $app } from '../core/page-roots.js';
 import { h, svg } from '../core/dom.js';
-import { computerIcon, iconButton, ICONS, emptyState, listRow } from '../ui/controls.js';
+import { deviceIcon, iconButton, ICONS, emptyState, listRow } from '../ui/controls.js';
 import { t, agoText, currentLang } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
-import { bindComputerStatus, statusOf, pageHead } from './common.js';
+import { bindComputerStatus, hostName, problemText, statusOf, pageHead, viaText } from './common.js';
 import { aiPermissions } from '../tools/ai/tool.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { aiDeviceTag } from '../core/mcp-approval.js';
-import { failedCard, waitingCard } from '../ui/waiting.js';
-
-const controllerIcon = (name) => svg(/iPhone|iPad|Android/.test(name || '') ? ICONS.phone : ICONS.laptop);
+import { busy, failedCard, waitingCard } from '../ui/waiting.js';
+import { toast } from '../ui/toast.js';
+import { controllerGlyph, isComputer } from '../models/device-kind.js';
 
 // Opened, the page says it is loading. Already showing, it only brings its contents up to date:
 // it stays as it is while the new contents load, keeps its scroll position, and is left alone
@@ -47,7 +47,8 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, d.os, statusOf(d), d.ai?.state, d.ai?.admin]), currentLang(), state.me.display]);
+  const now = JSON.stringify([rows, [...state.devices, ...state.discovered].map((d) => [d.id, d.name, d.os, d.form, d.host, d.enabled,
+    d.problem, d.link, d.online, statusOf(d), d.ai?.state, d.ai?.level, d.ai?.browser, d.ai?.admin]), currentLang(), state.me.display]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -69,19 +70,21 @@ export async function renderDevices() {
         })),
         item(label, () => confirmRemove(r, name), { danger: true }),
       ]);
-    return row(controllerIcon(name), name,
+    return row(svg(ICONS[controllerGlyph(name)]), name,
       [ai ? [t(ai), 'accent'] : null, r.current ? [t('devices.tagThis'), ''] : null].filter(Boolean),
       r.current ? t('devices.inUse') : t('devices.lastUsed', { when: agoText(r.last_seen) || t('devices.longAgo') }),
       menu.el);
   });
-  const computers = state.devices.map((d) => {
+  const opened = (d) => {
     const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
     const status = h('span');
     bindComputerStatus(status, d, (_, { text, dot }) => {
-      status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), text);
+      status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), [text, viaText(d)].filter(Boolean).join(' · '));
     });
-    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: computerIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
-  });
+    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: deviceIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
+  };
+  const computers = state.devices.filter(isComputer).map(opened);
+  const handhelds = [...state.devices.filter((d) => !isComputer(d)).map(opened), ...state.discovered.map(found)];
 
   page(
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
@@ -90,7 +93,29 @@ export async function renderDevices() {
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
       computers.length ? h('div', { class: 'list' }, computers) : emptyState(t('devices.noComputers')),
-      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))), computers.length ? aiPermissions(state.devices) : null);
+      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))),
+    computers.length || handhelds.length ? h('section', { 'data-section': 'handhelds' },
+      h('h2', { class: 'section-title' }, t('devices.handhelds'), h('span', {}, t('devices.handheldsSub'))),
+      handhelds.length ? h('div', { class: 'list' }, handhelds) : emptyState(t('devices.noHandhelds')),
+      h('p', { class: 'hint add-hint' }, t('devices.addHandheld'))) : null,
+    state.devices.length ? aiPermissions(state.devices) : null);
+}
+
+// A phone, tablet, emulator or simulator a computer found: what it is, why it cannot be reached if it cannot, the
+// computer it is on, and the one way on, Turn on. Turning it on lets nobody in by itself (its access switch does).
+function found(d) {
+  const on = h('button', { class: 'btn compact', type: 'button', 'data-turn-on': d.id }, t('devices.turnOn'));
+  on.onclick = () => busy(on, async () => {
+    try {
+      const res = await api('PUT', `/api/devices/${encodeURIComponent(d.id)}`);
+      if (res.status === 403) toast(t('devices.limit', { name: hostName(d) }));
+      else if (!res.ok) throw new Error('refused');
+    } catch (e) {
+      if (!signedOut(e)) toast(t('devices.notChanged'));
+    }
+  });
+  const sub = [problemText(d) || t(d.online ? 'status.idle' : 'status.offline'), viaText(d)].filter(Boolean).join(' · ');
+  return listRow({ attrs: { 'data-page-focus': 'found-' + d.id }, icon: deviceIcon(d), name: d.name, sub, end: on });
 }
 
 function confirmRemove(r, name) {

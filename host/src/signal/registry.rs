@@ -79,7 +79,7 @@ pub(super) struct Current<T> {
 impl<T> Current<T> {
     pub(super) fn holder(&self) -> Holder {
         let e = &self.entry;
-        Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since) }
+        Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since), paused: None }
     }
 }
 
@@ -89,10 +89,8 @@ const RECENT_INPUT: Duration = Duration::from_secs(10);
 pub(crate) struct DeskActivity(Arc<Mutex<Option<Instant>>>);
 
 impl DeskActivity {
-    #[cfg(any(desktop_host, test))]
     pub fn record(&self, now: Instant) { *self.0.lock().unwrap() = Some(now); }
 
-    #[cfg(desktop_host)]
     pub fn clear(&self) { *self.0.lock().unwrap() = None; }
 
     pub fn recent(&self, now: Instant) -> bool {
@@ -149,6 +147,9 @@ impl<T> Registry<T> {
         self.current = None;
         true
     }
+
+    #[cfg(test)]
+    pub fn activity(&self) -> DeskActivity { self.activity.clone() }
 
     pub fn holder(&self) -> Option<Holder> {
         self.current.as_ref().map(Current::holder)

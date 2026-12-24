@@ -35,7 +35,7 @@ func (s *Server) sendAccount(user string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, c := range s.hosts {
-		if owner, _ := s.store.DeviceOwner(id); owner == user {
+		if owner, _ := s.store.HostOwner(id); owner == user {
 			c.send(m)
 		}
 	}

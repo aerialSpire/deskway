@@ -85,7 +85,6 @@ mod archive;
 pub(super) mod transfer;
 
 /// The desktop's Send files names its partial files as the Files uploads do.
-#[cfg(desktop_host)]
 pub(crate) use engine::new_partial_name;
 
 #[derive(Default)]

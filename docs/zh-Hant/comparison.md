@@ -7,14 +7,14 @@
 | | Deskway | RustDesk | Chrome 遠端桌面 |
 |---|---|---|---|
 | 透過 MCP 進行 AI 遠端操作 | 內建 | 有社群專案，上游也有尚未合併的內建 MCP 提案 [1](#source-1) [2](#source-2) | 無 [6](#source-6) |
-| AI 權限管理 | 先核准各 AI 用戶端，再逐台授權 | 上游提案尚未合併。社群專案最多提供權杖登入或逐項工具確認 [2](#source-2) [3](#source-3) | 無 [6](#source-6) |
+| AI 權限管理 | 先核准各 AI 用戶端，再依裝置授權，分三個等級 | 上游提案尚未合併。社群專案最多提供權杖登入或逐項工具確認 [2](#source-2) [3](#source-3) | 無 [6](#source-6) |
 | 人與 AI 使用同一台電腦 | 各自使用獨立工作階段，可同時連線 | 尚未合併的提案允許讓使用者觀看並接手控制 [2](#source-2) | 無 [6](#source-6) |
 | AI 操作紀錄 | 每次工具呼叫均記錄在遠端電腦上 | 無。Server Pro 的稽核紀錄涵蓋連線 [4](#source-4) | 無 [6](#source-6) |
 | 訊號與中繼 | 由你自己的伺服器提供。裝置直連，或經內建 TURN 中繼轉發 | 預設使用公用伺服器，也可自行架設 ID 伺服器和中繼伺服器 [5](#source-5) | Google 的服務 [7](#source-7) |
 | 網頁端 | 由你自己的伺服器提供 | 達到規模門檻的 Server Pro 方案支援自行架設網頁端 [4](#source-4) | 由 Google 在 remotedesktop.google.com 提供 [6](#source-6) |
 | 帳號 | 由你自己的伺服器管理 | 使用裝置 ID 和密碼。Server Pro 支援使用者帳號、OIDC 單一登入和 LDAP [4](#source-4) | Google 帳號 [7](#source-7) |
 | 控制端 | 桌面和行動裝置上的瀏覽器 | 桌面、行動及網頁用戶端 [5](#source-5) | 電腦瀏覽器及行動應用程式 [6](#source-6) |
-| 被控端 | Windows、macOS、Linux（終端機、檔案及 AI 工具） | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
+| 被控端 | Windows、macOS、Linux（終端機、檔案及 AI 工具，可選裝虛擬桌面）；由電腦帶入的 Android、iPhone、iPad 及其模擬器；安裝 Deskway App 的 Android | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
 
 Chrome 遠端桌面的 AI 項標為「無」，表示其文件未列出相應功能。
 

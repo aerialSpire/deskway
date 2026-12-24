@@ -9,12 +9,10 @@ use serde_json::Value;
 
 use crate::auth::ClientIdentity;
 
-#[cfg(desktop_host)]
 pub mod apps;
-#[cfg(desktop_host)]
 pub mod elements;
-#[cfg(desktop_host)]
 mod desktop;
+pub(crate) mod mobile;
 mod files;
 pub(crate) mod terminal_path;
 mod local;
@@ -23,10 +21,11 @@ pub mod procs;
 pub mod remote;
 
 pub use local::Local;
-#[cfg(desktop_host)]
 pub(crate) use files::new_partial_name;
-#[cfg(desktop_host)]
-pub use desktop::{DesktopOp, UiAction, WindowAction};
+pub use desktop::{DesktopOp, UiAction};
+#[cfg(desktop_tools)]
+pub use desktop::WindowAction;
+pub use mobile::{MobileOp, NotificationAction};
 
 /// How long `run` waits by default.
 const WAIT_DEFAULT: u64 = 30_000;
@@ -187,6 +186,12 @@ impl WorkError {
 
 pub type Answer = Result<Value, WorkError>;
 
+/// What a workspace answers for a kind of request it does not carry out. The tools behind them
+/// are not offered there, so only a confused caller sees it.
+pub(crate) fn unsupported() -> WorkError {
+    WorkError::new(Code::Failed, "this device does not do that", "Call devices to see which tools it has.")
+}
+
 pub type ManageFiles = Arc<dyn Fn(wire::file_manager::Request, &dyn Fn() -> bool) -> wire::file_manager::Reply + Send + Sync>;
 pub type ReadContent = Arc<dyn Fn(&str, u64, usize, &dyn Fn() -> bool) -> Result<Vec<u8>, wire::file_manager::Error> + Send + Sync>;
 
@@ -300,12 +305,43 @@ pub struct BrowserUser {
     pub(crate) _lease: Option<Arc<dyn Send + Sync>>,
 }
 
+/// Ends every program AI clients started in a workspace. Its answer may take a while, so not on
+/// the caller's thread.
+pub fn stop_programs(workspace: Arc<dyn Workspace>) {
+    std::thread::spawn(move || {
+        if let Err(e) = workspace.call(Op::StopAll) {
+            eprintln!("cannot stop programs: {:?}", e.message);
+        }
+    });
+}
+
 /// Carries out requests with the workspace user's rights.
 pub trait Workspace: Send + Sync {
     fn call(&self, op: Op) -> Answer;
 
-    #[cfg(desktop_host)]
-    fn desktop(&self, op: DesktopOp) -> Answer;
+    /// Starts what the tool `name` needs first (a phone's WebDriverAgent, a virtual desktop) and
+    /// waits for it, which can take minutes. Requests do not wait for that themselves, so who
+    /// calls can ask in between whether the tool may still act.
+    fn ready(&self, name: &str) -> Result<(), WorkError> {
+        let _ = name;
+        Ok(())
+    }
+
+    /// What concerns the person's desktop: windows, apps, the accessibility tree, the
+    /// clipboard. A workspace without one (an Android phone's) refuses it.
+    fn desktop(&self, op: DesktopOp) -> Answer {
+        let _ = op;
+        Err(unsupported())
+    }
+
+    /// What only phones, tablets, emulators and simulators do (`crate::devices`).
+    fn mobile(&self, op: MobileOp) -> Answer {
+        let _ = op;
+        Err(unsupported())
+    }
+
+    /// What `device_info` says of the device beyond what the host knows: fields and values.
+    fn facts(&self) -> serde_json::Map<String, serde_json::Value> { Default::default() }
 
     /// The workspace can carry requests out (the Windows worker is connected).
     fn clear_account(&self) -> Answer { self.call(Op::ClearAccount) }

@@ -99,7 +99,14 @@ func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	if _, _, err := s.enrollHost(first, "first", now, false); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i < maxComputersPerUser; i++ {
+	if err := s.EnableProxied("account", first.ID, phone(hexID(100), "Phone")); err != nil {
+		t.Fatal(err)
+	}
+	asPhone := hostEnrollment{loginCredential: login, ID: hexID(100), TokenHash: hashToken("phone")}
+	if _, _, err := s.enrollHost(asPhone, "phone", now, false); !errors.Is(err, errKeyConflict) {
+		t.Fatalf("a computer under a proxied device's id: %v", err)
+	}
+	for i := 1; i < DefaultLimits.HostsPerAccount; i++ {
 		other := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken(randomHex(32))}
 		if _, _, err := s.enrollHost(other, "", now, false); err != nil {
 			t.Fatal(err)
@@ -152,7 +159,7 @@ func TestEnrollmentChecksCredentialAndEpochBeforeCommitting(t *testing.T) {
 	}
 	request.Login = proof.Login
 	binding, _, err := s.enrollHost(request, "token", now, true)
-	if err != nil || s.Devices[request.ID] != nil {
+	if err != nil || s.Hosts[request.ID] != nil {
 		t.Fatalf("valid preflight wrote enrollment or failed: %v", err)
 	}
 	request.Epoch = binding.Epoch
@@ -320,7 +327,7 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 	if _, _, err = s.enrollHost(hostEnrollment{loginCredential: credential, ID: host, TokenHash: hashToken(token)}, "", now, false); err != nil {
 		t.Fatal(err)
 	}
-	s.Devices[host].KeyUpdates = []proto.KeyUpdate{{Kind: proto.UpdateSwitch, Epoch: 2}}
+	s.Hosts[host].KeyUpdates = []proto.KeyUpdate{{Kind: proto.UpdateSwitch, Epoch: 2}}
 	link, err = IssueAdminLink(s.path)
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +485,7 @@ func TestAIApprovalCatchUpRemovalAndPasswordWithdrawal(t *testing.T) {
 		grantChanges{Epoch: 1, Updates: map[string]proto.KeyUpdate{first: grant, later: grant}}, now); err != nil {
 		t.Fatalf("retry committed approval: %v", err)
 	}
-	sw := proto.KeyUpdate{Kind: proto.UpdateSwitch, ID: id(4), Epoch: 1, Allow: true, Counter: 1, MAC: tag}
+	sw := proto.KeyUpdate{Kind: proto.UpdateSwitch, ID: id(4), Epoch: 1, Device: later, Allow: true, Level: proto.LevelFull, Browser: true, Counter: 1, MAC: tag}
 	if err := s.setKeySwitch("account", login.Login, later, []proto.KeyUpdate{grant}, sw); err != nil {
 		t.Fatal(err)
 	}

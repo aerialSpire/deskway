@@ -10,15 +10,16 @@ Como o Deskway protege contas, computadores, sessões e clientes de IA: derivaç
 
 A senha de uma conta concede acesso a essa conta. Entre no computador para registrá-lo e em um navegador para controlá-lo. Escolha uma senha de pelo menos oito caracteres, com letras e números. Cada conta tem um salt aleatório fixo. O cliente normaliza a senha para NFC, codifica-a em UTF-8 e deriva as chaves com 600.000 iterações de PBKDF2-HMAC-SHA256 e rótulos HKDF distintos. O login envia a prova para a origem autenticada. O endpoint HTTPS de loopback de um hub usa o nome `.local` fixado pela autoridade certificadora TLS desse hub. O Host verifica a impressão digital raiz do hub e a conexão TLS antes de enviar a prova. O servidor armazena o verificador SHA-256 dela.
 
-Cada computador armazena a própria chave, derivada da raiz de host da conta e dos IDs da conta e do computador. Ele também armazena o token de registro e a chave que usa para se identificar perante os clientes MCP. Um navegador guarda as raízes de host e de IA da conta como chaves não extraíveis, vinculadas ao login e à época da senha. Uma página que carregou essas chaves pode encerrar esse login usando o próprio identificador de revogação, inclusive quando detecta que os dados armazenados do site foram apagados.
+Cada computador armazena a própria chave, derivada da raiz de host da conta e dos IDs da conta e do computador. Ele também armazena o token de registro e a chave que usa para se identificar perante os clientes MCP. Os celulares e simuladores que um computador oferece não têm chave própria: são protegidos pela chave do computador e pelas permissões assinadas. Um navegador guarda as raízes de host e de IA da conta como chaves não extraíveis, vinculadas ao login e à época da senha. Uma página que carregou essas chaves pode encerrar esse login usando o próprio identificador de revogação, inclusive quando detecta que os dados armazenados do site foram apagados.
 
 <a name="session-admission"></a>
 
 ## Admissão de sessões
 
 O computador verifica primeiro a opção local de acesso remoto e o status do registro. O MAC
-`offer-v4` do navegador abrange a conta, o computador, a época da senha, o login, a sessão, o nonce de uso único do host,
-o identificador da página e o digest do SDP da oferta. O `answer-v4` do computador acrescenta o digest da resposta.
+`offer-v5` do navegador abrange a conta, o computador, a época da senha, o login, a sessão, o nonce de uso único do host,
+o identificador da página, o dispositivo e o digest do SDP da oferta. O `answer-v5` do computador acrescenta o digest da resposta.
+O computador só aceita um navegador em um dispositivo enquanto a permissão desse dispositivo aceitar navegadores.
 Cada lado verifica a prova antes de confiar no outro. O controle da área de trabalho só pode ser concedido
 dentro dessa sessão autenticada, depois que o navegador o solicita no canal de controle.
 Desativar o acesso remoto, remover um dispositivo ou alterar a senha encerra todo o acesso afetado ao
@@ -53,7 +54,7 @@ Alterar a senha revoga os logins de navegador e retira os clientes de IA. Um com
 
 ## Clientes de IA
 
-Uma pessoa digita o código de 16 caracteres exibido por um cliente de IA local ou aprova um aplicativo MCP remoto via OAuth em um navegador conectado. O navegador autentica a aprovação e cria autorizações por computador. Uma sessão de IA exige uma autorização ativa, uma assinatura da chave P-256 do cliente e **Permitir controle por IA** ativado no computador. O acesso de administrador é uma permissão separada. Os clientes MCP verificam a chave de transporte do computador com fixação no primeiro contato.
+Uma pessoa digita o código de 16 caracteres exibido por um cliente de IA local ou aprova um aplicativo MCP remoto via OAuth em um navegador conectado. O navegador autentica a aprovação e cria autorizações por computador. Uma sessão de IA exige uma autorização ativa, uma assinatura da chave P-256 do cliente e **Permitir controle por IA** ativado em pelo menos um dispositivo do computador. Depois, cada chamada é conferida com a permissão e o nível do dispositivo indicado: Ver, Básico ou Completo. O acesso de administrador é uma permissão separada, só para computadores. Os clientes MCP verificam a chave de transporte do computador com fixação no primeiro contato.
 
 Para um cliente local, o navegador vincula a aprovação à chave que recebeu primeiro e compara o
 código digitado com os primeiros 80 bits do hash SHA-256 com separação de domínio dessa chave. Se a chave mudar,
@@ -72,6 +73,16 @@ Quando alguém interrompe o controle por IA no computador, o host cria e salva u
 Toda ativação assinada precisa incluir esse nonce até que a próxima interrupção o substitua. Se não for possível
 salvá-lo, o host mantém a IA interrompida na memória, exibe um aviso no painel e tenta novamente quando o status mudar.
 
+Cada dispositivo tem as próprias permissões: acesso pelo navegador, nível de IA e, em um computador, privilégios de
+administrador. Um navegador as assina com a chave do computador, e o computador as confere. Assim, o servidor não pode ativar
+nada. Um dispositivo que um computador oferece não aceita ninguém até essa permissão chegar. Encontrar e ativar um dispositivo
+não concede nada. O computador dá a esses dispositivos IDs de aparência aleatória e nunca envia ao servidor um número de
+série, UDID ou endereço.
+
+**Completo** em um computador equivale às permissões do usuário que executa o Deskway Host. Isso inclui qualquer servidor ADB e
+o WebDriverAgent nesse computador. Por isso, **Completo** ali alcança os celulares conectados a ele, sejam quais forem as
+permissões deles. **Básico** pode usar qualquer coisa que esteja na tela, inclusive uma janela de terminal.
+
 <a name="limits"></a>
 
 ## Limitações
@@ -80,7 +91,8 @@ salvá-lo, o host mantém a IA interrompida na memória, exibe um aviso no paine
 - Quem tem a senha antiga e uma alteração de chave pendente consegue derivar a nova chave daquele computador. Quando alguém conhece a senha antiga, a rotação automática depende de o servidor gravar e entregar a atualização correta.
 - O MCP remoto mantém as chaves privadas da IA no servidor. Um servidor comprometido que tenha uma dessas chaves pode reutilizar um registro de aprovação removido, dentro do escopo dessa autorização.
 - No modo de serviço local, o servidor pode ler o estado do computador em que é executado. Um servidor independente mantém esse estado em outro computador.
-- Os nomes dos computadores, as prévias de 480 pixels e os registros de auditoria da IA podem ser lidos pelo servidor. As provas de senha e as chaves dos computadores protegem a admissão de sessões, mas o servidor continua controlando o roteamento e pode interromper o acesso.
+- Os nomes, tipos e estados dos dispositivos, as prévias de 480 pixels e os registros de auditoria da IA podem ser lidos pelo servidor. As provas de senha e as chaves dos computadores protegem a admissão de sessões, mas o servidor continua controlando o roteamento e pode interromper o acesso.
+- Enquanto o WebDriverAgent está em execução, qualquer programa nesse computador pode controlar o iPhone, o iPad ou o simulador por ele. Ele só escuta no loopback. O mesmo vale para um servidor ADB e os dispositivos Android conectados a ele.
 - No Windows, um administrador autoriza o login do Host. O instalador não é assinado.
 - Para enviar notificações, o servidor fica sabendo quais terminais aguardam uma resposta ou têm um resultado não lido, pelo ID, nunca pelo nome ou pela saída. Com **Também com o Deskway fechado** ativado, a notificação passa pelo serviço de push do navegador, que vê o endereço do servidor, o horário e uma mensagem criptografada para aquele navegador. O Web Push usa apenas os serviços push do Google, da Apple, da Mozilla e da Microsoft.
 - Se configurar um webhook, o servidor enviará o número e o estado do terminal ao endereço HTTPS público que você escolher. O nome e a saída do terminal ficam de fora. Proteja o arquivo de estado do servidor e os backups, pois contêm a URL do webhook e as chaves de push.

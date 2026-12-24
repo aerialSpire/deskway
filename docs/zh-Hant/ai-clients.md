@@ -2,7 +2,7 @@
 
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · 繁體中文 · [日本語](../ja/ai-clients.md) · [Deutsch](../de/ai-clients.md) · [Español](../es/ai-clients.md) · [Português (Brasil)](../pt-BR/ai-clients.md)
 
-Deskway 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作電腦的工具。AI 可以查看螢幕、操作滑鼠和鍵盤、執行指令、讀寫檔案，以及開啟或退出應用。支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
+Deskway 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作[裝置](devices.md)的工具。裝置包括電腦、手機、平板和模擬器。AI 可以查看螢幕、操作滑鼠、鍵盤和觸控、執行指令、讀寫檔案，以及開啟或結束應用程式。支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
 
 開啟「我的裝置」→「新增 AI 用戶端」，選擇 AI 應用程式的連線方式。
 
@@ -17,11 +17,11 @@ Codex 支援這兩種方式。
 
 ## 權限管控
 
-變更密碼會撤銷本機及遠端 AI 用戶端的授權。以新密碼登入後，重新核准用戶端。電腦會檢查用戶端的授權及本機的「允許 AI 控制」開關。
+變更密碼會撤銷本機及遠端 AI 用戶端的授權。以新密碼登入後，重新核准用戶端。電腦會檢查用戶端的授權，以及所呼叫裝置的存取權限。
 
 本機 AI 用戶端用自己的裝置金鑰登入。在已登入的瀏覽器輸入用戶端顯示的 16 字元確認碼，再核准請求。點選「複製安裝提示詞」後，伺服器只在接下來的 10 分鐘內接受新的本機 AI 登入。遠端應用程式使用下文所述的瀏覽器授權流程。
 
-每台電腦預設關閉 AI 控制。核准 AI 用戶端後，還需要在「我的裝置」的「權限」中，或在電腦詳細資料頁的 AI 卡片中，為各台電腦開啟「允許 AI 控制」。一台電腦可同時接受八個 AI 裝置。可在主機面板中中斷個別 AI 工作階段，也可停止所有 AI 控制。每台電腦都會記錄 AI 呼叫的工具及結果，可在電腦詳細資料頁查看，也可用 `audit_read` 工具讀取。
+每台裝置預設關閉 AI 控制。核准 AI 用戶端後，還需要在「我的裝置」的「權限」中，或在裝置詳細資料頁的 AI 卡片中，為各台裝置開啟「允許 AI 控制」。同一處的「AI 權限」決定 AI 用戶端能做什麼：「檢視」、「基本」或「完整」（[各級允許的操作](devices.md#access)）。每次呼叫都會依此檢查，已開啟的工作階段也一樣。一台電腦可同時接受八個 AI 裝置。可在主機面板中中斷個別 AI 工作階段，也可停止所有 AI 控制。每台電腦都會記錄 AI 呼叫的工具及結果，包括對它帶入的手機和模擬器的呼叫。可在裝置詳細資料頁查看，也可用 `audit_read` 工具讀取。
 
 管理員權限可透過「允許使用管理員權限」單獨設定。在 Windows 上，已登入的系統使用者必須是管理員。在 Mac 上，每次使用時都需要有人在 Mac 上確認。Linux 主機以執行主機服務的使用者身分執行指令和檔案操作，不允許提權。Linux 上的 `run` 和帶指令的 `proc_start` 使用 `$SHELL -lc`。互動式 `proc_start` 使用 `$SHELL -l`。未設定 `SHELL` 時預設使用 `/bin/sh`。執行指令時，Deskway 會將主機使用者的互動式 shell 新增的目錄追加到 PATH。Debian 等系統的登入設定若重設 PATH，這些目錄會被清除。
 
@@ -41,7 +41,7 @@ Codex 支援這兩種方式。
 2. 點選「複製安裝提示詞」，把提示詞貼到 AI 用戶端。接下來 10 分鐘內可以發起新的本機 AI 登入。
 3. AI 用戶端依照提示詞操作。它從你的伺服器下載適用系統的 `deskway` 程式，驗證 SHA-256 後執行 `deskway login`。該指令會顯示確認碼。隨後，用戶端將 `deskway mcp` 新增為 MCP 伺服器。
 4. 瀏覽器顯示「AI 用戶端「Claude Code」請求加入」等加入請求時，輸入 AI 用戶端顯示的確認碼，相符後即可核准。
-5. 在「我的裝置」的「權限」中，為 AI 可以使用的每台電腦開啟「允許 AI 控制」。
+5. 在「我的裝置」的「權限」中，為 AI 可以使用的每台裝置開啟「允許 AI 控制」，並選擇「AI 權限」。
 
 連線成功後，用戶端會在「我的裝置」中標示為「本機 AI 用戶端」。若要手動設定，選擇「本機安裝」，展開「不用提示詞，手動接入」。這裡會列出各系統的下載連結和下文所述的指令。
 
@@ -103,7 +103,7 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 { "command": "/full/path/to/deskway", "args": ["mcp"] }
 ```
 
-執行 `deskway computers` 檢查設定。它會列出該帳號的電腦，以及其中哪些已允許 AI 控制。
+執行 `deskway devices` 檢查設定。它會列出該帳號的裝置，以及每台裝置是否開啟 AI 控制和對應的權限等級。
 
 <a name="commands"></a>
 
@@ -116,8 +116,16 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 | `deskway mcp` | 由 AI 用戶端啟動的 MCP 伺服器，使用 stdio。 |
 | `deskway gateway --listen IP:PORT` | 在回送位址上透過 HTTP 向遠端 AI 用戶端提供 MCP。 |
 | `deskway gateway --listen unix:PATH` | 在 Linux 和 macOS 上透過私有 Unix 套接字提供 HTTP MCP。 |
-| `deskway computers` | 列出帳號的電腦及其 AI 控制權限。 |
-| `deskway call COMPUTER TOOL [JSON]` | 以 AI 用戶端的方式呼叫一次工具。 |
+| `deskway devices` | 以 JSON 列出帳號的裝置：類型、所屬主機、存取權限、AI 權限等級，以及缺少的工具。 |
+| `deskway call DEVICE TOOL [JSON] [--save FILE]` | 以 AI 用戶端的方式呼叫一次工具。`--save` 把截圖存成檔案。 |
+| `deskway screenshot DEVICE FILE` | 儲存截圖。 |
+| `deskway run DEVICE COMMAND` | 執行指令。 |
+| `deskway open DEVICE APP` | 開啟應用程式。 |
+| `deskway install DEVICE PATH` | 在手機或模擬器上安裝 App。 |
+| `deskway type DEVICE TEXT`、`deskway key DEVICE KEYS` | 輸入文字或按鍵。 |
+| `deskway copy-to DEVICE FROM TO`、`deskway copy-from DEVICE FROM TO` | 將檔案複製到裝置，或從裝置複製出來。 |
+
+裝置指令是 `deskway call` 的簡寫，呼叫失敗時結束代碼為 1。以手機為例的完整流程，以及每個路徑指哪台機器，請參閱[裝置](devices.md#from-the-command-line)。
 
 預設情況下，使用同一個 Deskway 設定的 AI 用戶端會共用一個代理，並對每台正在使用的電腦共用一條連線。以 `--own-proxy` 啟動的閘道器使用自己的代理和連線。
 
@@ -169,20 +177,25 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 
 | 工具 | 時間及結果大小 |
 |---|---|
-| `computers`、`computer_info` | 清單和電腦資訊不等待指定時間。結果大小隨電腦或螢幕數量增加。 |
+| `devices`、`device_info` | 清單和裝置資訊不等待指定時間。結果大小隨裝置或螢幕數量增加。 |
 | `release` | 代理釋放連線並傳回一條簡短確認。 |
 | `audit_read` | 讀取有大小上限的稽核紀錄。單頁可能超過結果限制。減小 `limit`，用 `offset` 繼續讀取。 |
 | `screenshot` | 擷取最多等待 15 秒。Base64 在新增 JSON 欄位前就會比 JPEG 大約多三分之一。細節多的截圖可能超過上限，可減小 `max_width`。 |
 | `wait_for` | 最多等待 60 秒，另加一次輪詢與擷取。傳回少量狀態和計時資訊。 |
 | `click`、`move`、`drag`、`scroll`、`key`、`type` | 傳送輸入並傳回簡短確認。 |
-| `run`、`proc_read`、`proc_start` | `run` 最多等 600 秒，`proc_read` 最多等 30 秒。可縮短 `wait_ms`。`proc_start` 會短暫等待初始輸出。三者都可能傳回大量資料，可將輸出重定向到檔案，再用 `fs_read` 分段讀取。 |
+| `gesture` | 最多 10 根手指，每根 1 到 100 個點。依 `duration_ms` 播放，預設 400 毫秒，最長 10 秒。 |
+| `run`、`proc_read`、`proc_start` | `run` 最多等 600 秒，`proc_read` 最多等 30 秒。可縮短 `wait_ms`。`proc_start` 會短暫等待初始輸出。三者都可能傳回大量資料，可將輸出重定向到檔案，再用 `fs_read` 分段讀取。透過 ADB 連接的 Android 裝置沒有 `proc_read`，`wait_ms` 時間一到，`run` 就會停止指令。 |
 | `proc_write`、`proc_kill` | 向程式傳送輸入或停止程式。寫入可能需要等程式讀取，停止時最多等 5 秒供程式退出。兩者的傳回結果都很小。 |
 | `proc_list`、`fs_list` | 程式記錄和目錄項目可能超過結果限制。可改為列出內容較少的資料夾。 |
 | `fs_read` | 每次最多讀 256 KiB。文字或 Base64 可能超過限制。可減小 `length`，用 `next` 繼續。 |
 | `fs_stat`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 一般傳回較小的結果。耗時取決於檔案、目錄及儲存裝置。計算雜湊值要讀取整個檔案，遞迴刪除要遍歷目錄樹。 |
 | `clipboard_get`、`clipboard_set` | 讀取會傳回剪貼簿文字，可能超過上限。寫入只傳回簡短確認。 |
 | `windows`、`app_list`、`ui_tree` | 視窗、應用和輔助使用的清單可能超過上限。呼叫 `ui_tree` 時可減少層數或節點數。 |
-| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。 |
+| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。在執行 Deskway App 的手機上，`app_open` 也會等 App 到前景，最多約 5 秒。 |
+| `app_install`、`app_uninstall` | 裝置完成後傳回較小的結果。App 較大時，耗時取決於裝置。 |
+| `logs` | 預設傳回最後 200 行，最多 5,000 行。結果超過上限時使用 `filter`，或減少 `lines`。 |
+| `notifications` | 清單隨顯示的通知增加。回覆通知時傳回較小的結果。 |
+| `virtual_devices` | 建立、啟動和清除模擬器可能需要一分鐘以上。 |
 | `copy_to`、`copy_from`、`tunnel` | 透過 stdio 提供。 |
 
 <a name="updates"></a>
@@ -201,22 +214,40 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 - 在公司工作站上開啟影象應用，產生一張藍色山景。
 - 如果你的 AI 用戶端支援定時任務，可以讓它每天上午 9 點整理 MacBook 上前一天的工作筆記。
 
-工具在 [`proto/tools.json`](../../proto/tools.json) 中定義。每台電腦會回報自己支援的工具。Linux 主機提供下表的電腦、指令與程式、檔案及網路工具。Linux 的 `computer_info` 會為執行主機的使用者回報 `os: "linux"`、空螢幕清單及 `signed_in: true`。AI 用戶端也可以對 Linux 主機使用 `copy_to` 和 `copy_from`。
+工具在 [`proto/tools.json`](../../proto/tools.json) 中定義。`devices` 會列出帳號的裝置，並在 `missing_tools` 中列出同類裝置可以有、但這台裝置沒有的工具。所有提供檔案工具的裝置都能使用 `copy_to` 和 `copy_from`。
 
-| 類別 | 工具 |
-|---|---|
-| 電腦 | `computer_info`、`audit_read` |
-| 螢幕 | `screenshot`、`wait_for` |
-| 滑鼠與鍵盤 | `click`、`move`、`drag`、`scroll`、`key`、`type` |
-| 指令與程式 | `run`、`proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` |
-| Deskway 終端機 | `terminal_list`、`terminal_read`、`terminal_write` |
-| 檔案 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` |
-| 剪貼簿 | `clipboard_get`、`clipboard_set` |
-| 視窗與應用 | `windows`、`window_act`、`app_list`、`app_open`、`app_quit` |
-| 輔助使用樹 | `ui_tree`、`ui_act` |
-| 網路 | `tunnel`（從執行 AI 的電腦存取遠端電腦回送位址上的連接埠） |
+| 類別 | 工具 | 權限 | 裝置 |
+|---|---|---|---|
+| 裝置 | `device_info` | 檢視 | 全部 |
+| 紀錄 | `audit_read` | 檢視 | 主機 |
+| 螢幕 | `screenshot`、`wait_for` | 檢視 | 所有有螢幕的裝置 |
+| 滑鼠與鍵盤 | `click`、`move`、`drag`、`scroll`、`key`、`type` | 基本 | 所有有螢幕的裝置 |
+| 觸控 | `gesture`（最多 10 根手指） | 基本 | 手機 |
+| 視窗與應用程式 | `windows`、`app_list` | 檢視 | 所有有螢幕的裝置 |
+| | `app_open`、`app_quit` | 基本 | 所有有螢幕的裝置 |
+| | `window_act` | 基本 | 電腦 |
+| 輔助使用樹 | `ui_tree` | 檢視 | 所有有螢幕的裝置 |
+| | `ui_act` | 基本 | 所有有螢幕的裝置 |
+| 指令 | `run` | 完整 | iOS 以外的所有裝置 |
+| 程式 | `proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` | 完整 | 主機 |
+| Deskway 終端機 | `terminal_list`、`terminal_read`、`terminal_write` | 完整 | 主機 |
+| 檔案 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 完整 | 全部 |
+| 剪貼簿 | `clipboard_get`、`clipboard_set` | 完整 | 所有有螢幕的裝置 |
+| 安裝 App | `app_install`、`app_uninstall` | 完整 | 手機 |
+| 日誌 | `logs` | 完整 | 手機 |
+| 通知 | `notifications`（列出、回覆） | 完整 | 執行 Deskway App 的手機 |
+| 模擬器 | `virtual_devices`（列出、建立、啟動、停止、清除、刪除） | 完整 | 裝有 Xcode 的 Mac |
+| 網路 | `tunnel`（從執行 AI 的電腦存取裝置回送位址上的連接埠） | 完整 | 主機 |
 
-`computers` 的 `in_use_by` 列出正在使用各台電腦的 AI 裝置。各呼叫端共用檔案和剪貼簿，並各自保留最近一次截圖。如果其他呼叫端在 `screenshot`、`ui_tree` 或 `windows` 開始之後操作過畫面，滑鼠和鍵盤工具會傳回 `screen_changed`。請重新截圖再決定下一步。滑鼠工具使用截圖中的位置，因此必須重新截圖才能繼續。指定視窗、介面元素或應用程式的操作仍可執行。
+「主機」是自己執行 Deskway 的電腦和手機。「手機」包括手機、平板和模擬器。有些裝置缺少所屬類別的部分工具：
+
+- **Linux 電腦**安裝[虛擬桌面](install-host-linux.md#virtual-desktop-optional)後才有螢幕類工具。安裝前，`device_info` 會回報空的螢幕清單。對執行主機的使用者，`signed_in` 為 `true`。
+- **Deskway Android App** 不能讀取剪貼簿、結束 App、安裝 App 或讀取日誌。指令和檔案只限 App 自己的資料夾。
+- **iPhone 和 iPad 實機**沒有 `run`、檔案、剪貼簿和日誌工具。模擬器只缺 `run`。
+
+「基本」權限下，`app_open` 接受應用程式名稱或 `http`、`https` 網址；傳入路徑或引數需要「完整」。`app_install` 讀取的是提供該裝置的電腦上的檔案，因此那台電腦也需要「完整」權限。請先用 `copy_to` 把檔案複製過去。呼叫遭拒絕時，錯誤訊息和紀錄都會寫明原因：`ai_off`（未開啟 AI 控制）、`not_allowed`（權限等級不足）、`paused`（有人暫停了工作階段）或 `in_use`（有人正透過[另一筆項目](devices.md#two-entries-of-one-phone)使用這支手機）。
+
+`devices` 的 `in_use_by` 列出正在使用各台裝置的 AI 裝置。各呼叫端共用檔案和剪貼簿，並各自保留最近一次截圖。如果其他呼叫端在 `screenshot`、`ui_tree` 或 `windows` 開始之後操作過畫面，滑鼠、觸控和鍵盤工具會傳回 `screen_changed`。請重新截圖再決定下一步。滑鼠工具使用截圖中的位置，因此必須重新截圖才能繼續。指定視窗、介面元素或應用程式的操作仍可執行。
 
 `proc_list` 只列仍有記錄的 AI 用戶端所啟動的程式。每條記錄含 `started_by`（啟動者名稱）和 `mine`（是否由目前使用的同一個 AI 用戶端裝置啟動）。仍在執行的程式還會以秒為單位回報 `running_for`。所有 AI 用戶端都可讀取或停止其中任意程式。
 
@@ -235,6 +266,8 @@ Deskway 終端機是使用者在 Shell 視窗或瀏覽器中開啟的終端機�
 | `invalid_client` 提到用戶端中繼資料文件 | 應用程式使用用戶端中繼資料文件（CIMD）表明身分。Deskway 無法取得該文件，或文件未列出 Deskway 接受的回呼位址。Deskway 接受 `https` 回呼，以及 `http://127.0.0.1` 或 `http://[::1]` 的本機回呼。`localhost` 回呼會略過。如果應用程式提供動態用戶端註冊（DCR），請改用該方式。 |
 | `invalid_request` 指出 `resource` 重複 | 查看 `error_description`。授權要求只能送出一次 `resource`，值須為以 `/mcp` 結尾的完整 MCP 位址。如果應用程式已自動加入這個參數，請移除重複的設定。 |
 | SHA-256 不相符 | 先不要執行檔案。從伺服器重新下載一次。如果還是不一致，請聯絡伺服器管理員。 |
-| `computers` 能列出電腦，但拒絕工具呼叫 | 在「我的裝置」的「權限」中為這台電腦開啟「允許 AI 控制」。如果有人在電腦前停止了 AI 控制，在此處重新開啟開關。 |
-| 工具不受支援 | 這台電腦不提供該工具。呼叫 `computers` 查看這台電腦缺少哪些工具。 |
+| `devices` 能列出裝置，但呼叫遭拒絕並傳回 `ai_off` | 在「我的裝置」的「權限」中為這台裝置開啟「允許 AI 控制」。如果有人在電腦前停止了 AI 控制，在此處重新開啟開關。 |
+| `not_allowed` | 該工具需要更高的「AI 權限」，請在同一處調整。 |
+| `offline` | 無法連線到裝置或它所屬的電腦。如果同一支手機連結了另一筆項目，錯誤訊息會寫出它的名稱。 |
+| 工具不受支援 | 這台裝置不提供該工具。呼叫 `devices` 查看它缺少哪些工具。 |
 | 檔案操作被拒絕 | 確認工作區使用者對該路徑有相應權限。 |

@@ -222,7 +222,7 @@ impl Settings {
         self.apply_saved()
     }
 
-    #[cfg(any(desktop_host, target_os = "linux", test))]
+    #[cfg(any(desktop_host, target_os = "linux", target_os = "android", test))]
     pub(crate) fn apply_saved(&self) -> Result<()> {
         self.apply(Applied::of(&self.load()?))
     }

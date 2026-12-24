@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_status">状态</string>
+
+    <string name="sign_in_title">登录到你的 Deskway 服务器</string>
+    <string name="field_server">服务器地址</string>
+    <string name="field_user">账号</string>
+    <string name="field_password">密码</string>
+    <string name="field_name">这台手机的名称</string>
+    <string name="action_sign_in">登录</string>
+    <string name="sign_in_failed">登录失败</string>
+    <string name="remote_access">远程访问</string>
+    <string name="remote_access_hint">允许本账号的设备连接</string>
+
+    <string name="status_online">在线</string>
+    <string name="status_connecting">正在连接…</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_restarting">正在重新启动…</string>
+    <string name="action_start">启动</string>
+    <string name="action_stop">停止</string>
+    <string name="action_allow">允许</string>
+    <string name="action_sign_out">退出登录</string>
+    <string name="licences">开源许可</string>
+
+    <string name="cap_interactive">操控</string>
+    <string name="cap_interactive_hint">点按、手势、输入和导航。需要开启 Deskway 无障碍服务。</string>
+    <string name="cap_screenshots">截图</string>
+    <string name="cap_screenshots_hint">随操控一起开启。受保护的画面显示为黑色。</string>
+    <string name="cap_live">实时画面</string>
+    <string name="cap_live_hint">屏幕录制。每次开始时系统都会询问。</string>
+    <string name="cap_notifications">通知</string>
+    <string name="cap_notifications_hint">读取和回复通知。</string>
+    <string name="files_title">文件</string>
+    <string name="files_hint">添加的文件会放在主机主目录的 Downloads 中。</string>
+    <string name="files_added">已添加：%1$d</string>
+    <string name="files_failed">无法添加：%1$s</string>
+    <string name="action_add">添加</string>
+    <string name="bg_notification">状态通知</string>
+    <string name="bg_notification_hint">显示运行状态和停止按钮。</string>
+    <string name="bg_battery">不限制电池用量</string>
+    <string name="bg_battery_hint">手机闲置时保持连接。</string>
+
+    <string name="accessibility_label">Deskway 操控</string>
+    <string name="accessibility_description">仅在 Deskway 主机运行时，允许你 Deskway 账号中的设备点按、输入、导航、截图并读取屏幕内容。可随时在此关闭。</string>
+</resources>

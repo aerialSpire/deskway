@@ -1,6 +1,6 @@
 import { closeDialogs, dialogOpen } from '../../../ui/page-dialogs.js';
 import { h, svg } from '../../../core/dom.js';
-import { computerIcon, ICONS } from '../../../ui/controls.js';
+import { deviceIcon, ICONS } from '../../../ui/controls.js';
 import { t } from '../../../core/i18n.js';
 import { iconOf, terminalAppIcon, terminalIconStack, terminalNumber, terminalTitle as titleOf } from '../../../ui/terminal/shell/card.js';
 import { groupSections } from '../../../ui/terminal/terminal-groups.js';
@@ -100,7 +100,7 @@ export function portraitPages({ root, source, computerFilter, files, getWorkspac
       titleIcon.update(iconOf(row));
       titleText.replaceChildren(
         h('bdi', { class: 'tip-text' }, titleOf(row)),
-        host && h('small', { class: 'tip-text' }, group && group.name + ' · ', svg(computerIcon(host)), host.name));
+        host && h('small', { class: 'tip-text' }, group && group.name + ' · ', svg(deviceIcon(host)), host.name));
       const rows = switchRows();
       switcher.el.hidden = !rows.length;
       icons.update(rows.map((entry) => iconOf(entry)));

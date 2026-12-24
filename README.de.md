@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway ist eine quelloffene, selbst gehostete Lösung für die Fernsteuerung mit integriertem MCP. In einem unterstützten Browser öffnen Sie einen Remotedesktop unter Windows oder macOS und greifen unter Windows, macOS und Linux auf Terminal und Dateien zu. KI-Clients wie Claude Code, Codex und ChatGPT verbinden sich über MCP.
+Deskway ist eine quelloffene, selbst gehostete Lösung für die Fernsteuerung mit integriertem MCP. In einem unterstützten Browser öffnen Sie einen Remotedesktop unter Windows oder macOS und greifen unter Windows, macOS und Linux auf Terminal und Dateien zu. Smartphones, Tablets, Emulatoren und Simulatoren an einem Computer öffnen sich genauso. KI-Clients wie Claude Code, Codex und ChatGPT verbinden sich über MCP.
 
 <p align="center"><img src="docs/images/workspace-de.png" width="860" alt="Links der Remotedesktop, rechts übereinander Terminal und Projektdateien"></p>
 
@@ -56,8 +56,9 @@ Funktioniert mit Claude Code, Codex, ChatGPT und anderen MCP-Clients.
 
 - **Fernsteuerung für KI.** Verbinden Sie KI-Clients über MCP. Bis zu acht KI-Geräte können parallel zu Ihnen an einem Computer arbeiten.
 - **Arbeiten aus der Ferne.** Öffnen Sie Desktop, Terminal oder Dateien im Browser – auf dem Smartphone, Tablet oder Computer.
-- **Plattformübergreifende Hosts.** Windows und macOS bieten volle Desktop-Steuerung. Linux bietet Terminal, Dateien und KI-Tools. Angemeldete Browser können sich mit Hosts verbinden, die online sind und Fernzugriff zulassen.
-- **Selbst hosten und Zugriff kontrollieren.** Konten, Web-App und Relay laufen auf einem selbst gehosteten Server. Computer und Browser melden sich mit dem Kontopasswort an. KI-Zugriff wird pro Computer freigegeben, und KI-Aktivität wird protokolliert.
+- **Plattformübergreifende Hosts.** Windows und macOS bieten volle Desktop-Steuerung. Linux bietet Terminal, Dateien und KI-Tools, optional mit einem virtuellen Desktop. Angemeldete Browser können sich mit Hosts verbinden, die online sind und Fernzugriff zulassen.
+- **Smartphones und Simulatoren.** Ein Computer bringt die Android-Geräte, iPhones, iPads, Emulatoren und Simulatoren mit, die er erreicht. Auf einem Android-Smartphone kann auch die Deskway-App laufen. [Geräte](docs/de/devices.md)
+- **Selbst hosten und Zugriff kontrollieren.** Konten, Web-App und Relay laufen auf einem selbst gehosteten Server. Computer und Browser melden sich mit dem Kontopasswort an. KI-Zugriff wird pro Gerät auf einer von drei Stufen freigegeben, und KI-Aktivität wird protokolliert.
 
 ## Schnellstart
 
@@ -86,6 +87,7 @@ Funktioniert mit Claude Code, Codex, ChatGPT und anderen MCP-Clients.
 | [Host unter macOS](docs/de/install-host-macos.md) | App installieren und macOS-Berechtigungen erteilen. |
 | [Host unter Linux](docs/de/install-host-linux.md) | Einen Host ohne Desktop registrieren und mit systemd betreiben. |
 | [KI-Clients](docs/de/ai-clients.md) | Einen lokalen MCP-Client oder eine Remote-Anwendung verbinden. |
+| [Geräte](docs/de/devices.md) | Smartphones, Tablets, Emulatoren und Simulatoren einschalten, Zugriff festlegen und zwei Einträge verknüpfen. |
 | [Regeln für den Terminalstatus](docs/de/terminal-status-rules.md) | Terminalstatus erkennen und Meldungen per Web Push und Webhook einrichten. |
 | [Konten](docs/de/accounts.md) | Mitglieder einladen, Anmeldungen verwalten und den Zugang wiederherstellen. |
 | [Ressourcenbedarf des Hosts](docs/de/host-resources.md) | Gemessener Arbeitsspeicher- und CPU-Bedarf unter Windows, macOS und Linux. |

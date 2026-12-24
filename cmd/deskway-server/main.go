@@ -84,6 +84,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	store.SetLimits(o.limits)
 	defer store.Close()
 	if !o.local && !store.HasAdmin() {
 		log.Printf("no admin yet, run admin-link as the service user, e.g. sudo -u deskway deskway-server admin-link -data %q -url https://YOUR_DOMAIN", o.dataPath)
@@ -331,6 +332,7 @@ type options struct {
 	turnHost, publicIP, stun, dataPath, clients                      string
 	local, supervised, remoteMCP, turnPriv                           bool
 	turnPort, turnMin, turnMax, relayMbps                            int
+	limits                                                           server.Limits
 }
 
 func parseOptions(args []string, output io.Writer) (options, error) {
@@ -366,6 +368,8 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 	flags.BoolVar(&o.turnPriv, "turn-allow-private-for-tests", false, "let TURN reach private addresses; for tests on one machine only")
 	flags.StringVar(&o.stun, "stun", "", "comma-separated STUN URLs when TURN is off")
 	flags.IntVar(&o.relayMbps, "relay-account-mbps", 30, "each account's share of the TURN relay, both directions together, in Mbit/s")
+	flags.IntVar(&o.limits.HostsPerAccount, "max-hosts", server.DefaultLimits.HostsPerAccount, "computers an account may have")
+	flags.IntVar(&o.limits.ProxiedPerHost, "max-proxied", server.DefaultLimits.ProxiedPerHost, "phones, tablets, emulators and simulators a computer may have turned on")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return o, err
@@ -373,6 +377,9 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 		return o, errUsage
 	}
 	o.dataPath, o.clients = *dataPath, *clients
+	if o.limits.HostsPerAccount < 1 || o.limits.ProxiedPerHost < 0 {
+		return o, errors.New("-max-hosts must be at least 1 and -max-proxied at least 0")
+	}
 	if flags.NArg() != 0 {
 		flags.Usage()
 		return o, errUsage

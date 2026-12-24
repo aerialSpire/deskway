@@ -1,0 +1,12 @@
+Libraries of the Deskway Android app (Kotlin side)
+
+The app also contains the Deskway host program; its notices, including OpenSSL's, follow this
+list. Each library below is licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), whose text is among the notices that follow.
+
+- AndroidX Core, Activity, Lifecycle, SavedState, Collection, Annotation and the other AndroidX
+  libraries they depend on. Copyright The Android Open Source Project.
+- Jetpack Compose (UI, Foundation, Runtime, Animation, Material 3).
+  Copyright The Android Open Source Project.
+- Kotlin standard library and Kotlin coroutines. Copyright JetBrains s.r.o. and contributors.
+

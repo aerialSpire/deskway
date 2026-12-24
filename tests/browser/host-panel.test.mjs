@@ -333,6 +333,22 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
     }
   });
 
+  await t.test('the running local service shows its whole line and keeps its buttons inside, in each language', async () => {
+    const state = { phase: 'running', enabled: true, available: true, own: true, has_data: true, address: 'https://deskway.local:8443' };
+    for (const lang of LANGS) {
+      await loadHost('panel', lang, 340, 700);
+      await mountPanel({ local: { state } });
+      assert.deepEqual(await page.eval(`(() => {
+        const line = $('local-line'), row = $('local-status').getBoundingClientRect();
+        const outside = ['local-open', 'hub-sign-in', 'local-stop'].filter((id) => {
+          const button = $(id).getBoundingClientRect();
+          return !button.width || button.left < row.left || button.right > row.right;
+        });
+        return { text: line.textContent, cut: line.scrollWidth > line.clientWidth, outside };
+      })()`), { text: HOST_TEXTS[lang]['local.running'], cut: false, outside: [] }, lang);
+    }
+  });
+
   await t.test('panel and setup menus dismiss without moving focus', async () => {
     for (const { load } of surfaces.filter(({ name }) => ['panel', 'setup'].includes(name))) {
       await load();

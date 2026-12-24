@@ -127,6 +127,9 @@ wire_struct! {
         /// Unix seconds: since when it holds the computer.
         #[serde(skip_serializing_if = "Option::is_none")]
         "since" since: Option<u64>,
+        /// An AI session a person paused.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "paused" paused: Option<bool>,
     }
 }
 
@@ -307,9 +310,98 @@ wire_values! {
     pub enum AiState { "off" => Off, "on" => On, "stopped" => Stopped }
 }
 
+wire_values! {
+    /// What AI clients may do on a device while AI is on (docs/devices.md, Access): view the
+    /// picture, screenshots and UI; basic adds input, gestures and starting apps; full is all.
+    pub enum Level { "view" => View, "basic" => Basic, "full" => Full }
+}
+
+impl Level {
+    /// Whether this level includes everything `needed` allows.
+    pub fn allows(self, needed: Level) -> bool {
+        self.min(needed) == needed
+    }
+
+    /// The level that allows less.
+    pub fn min(self, other: Level) -> Level {
+        let rank = |level| match level {
+            Level::View => 0,
+            Level::Basic => 1,
+            Level::Full => 2,
+        };
+        if rank(self) < rank(other) { self } else { other }
+    }
+}
+
+wire_values! {
+    /// What a browser of the account does to one AI session.
+    pub enum AiAction { "pause" => Pause, "resume" => Resume, "end" => End }
+}
+
+wire_values! {
+    /// How a device is used through the other entry of its link (docs/devices.md, Linking).
+    pub enum LinkUse { "free" => Free, "ai" => Ai, "held" => Held }
+}
+
+wire_values! {
+    /// What kind of device a proxied device is.
+    pub enum Form { "phone" => Phone, "tablet" => Tablet, "emulator" => Emulator, "simulator" => Simulator }
+}
+
+wire_values! {
+    /// How a host proxies a device.
+    pub enum Access { "adb" => Adb, "wda" => Wda }
+}
+
+wire_values! {
+    /// Why a host cannot use a proxied device now.
+    pub enum Problem {
+        "unauthorized" => Unauthorized, "offline" => Offline, "needs_setup" => NeedsSetup, "failed" => Failed,
+        // It gives no serial number of its own, or the same one as another connected device.
+        "indistinct" => Indistinct,
+    }
+}
+
+wire_values! {
+    pub enum ProxiedOs { "android" => Android, "ios" => Ios, "ipados" => Ipados }
+}
+
+wire_struct! {
+    /// A device the host proxies for its account besides itself (docs/devices.md).
+    pub struct ProxiedDevice {
+        "id" id: String,
+        "name" name: String,
+        "os" os: ProxiedOs,
+        "form" form: Form,
+        "access" access: Access,
+        "online" online: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "problem" problem: Option<Problem>,
+        "caps" caps: Vec<String>,
+        "tools" tools: Vec<String>,
+        "displays" displays: Vec<Display>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "holder" holder: Option<Holder>,
+    }
+}
+
 impl Default for Role {
     fn default() -> Role {
         Role::Browser
+    }
+}
+
+wire_struct! {
+    /// A part of a display.
+    pub struct Area { "x" x: f64, "y" y: f64, "w" w: f64, "h" h: f64 }
+}
+
+wire_struct! {
+    /// One finger on the picture.
+    pub struct TouchPoint {
+        "i" id: u8,
+        "x" x: f64,
+        "y" y: f64,
     }
 }
 

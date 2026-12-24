@@ -12,6 +12,7 @@ import { t } from '../../core/i18n.js';
 import { Control } from '../../core/proto.js';
 import { draggable, PortraitPanel } from '../../ui/floating.js';
 import { toolButton } from '../../ui/tool-button.js';
+import { isHandheld } from '../../models/device-kind.js';
 
 const CHOICE = 'deskway.mousepad';
 
@@ -160,8 +161,9 @@ export class MousePad extends PortraitPanel {
     store.set(CHOICE, show ? '1' : '0');
   }
 
+  // A phone or tablet is touched where it is shown: its panel opens only when asked for.
   get canOpenByItself() {
-    return !HAS_MOUSE() && store.get(CHOICE) !== '0';
+    return !HAS_MOUSE() && store.get(CHOICE) !== '0' && !isHandheld(this.s.device);
   }
 
   show(show) {

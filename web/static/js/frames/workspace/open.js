@@ -48,6 +48,12 @@ export async function openWorkspace(move) {
 
 export function closeWorkspace() { page?.closeWorkspace(); }
 
+// A named layout: the workspace is entered where it was, then shows the layout's tabs.
+export async function openLayout(named) {
+  await openWorkspace();
+  page?.useLayout(named);
+}
+
 // The one settings page (pages/settings.js), from wherever the app bar or a menu opens it.
 export async function openSettings() {
   await entry(async current => {

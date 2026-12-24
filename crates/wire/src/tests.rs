@@ -95,7 +95,7 @@ fn sample(def: &Value, field: &Value, full: bool) -> Value {
         "boolean" => json!(true),
         "any" | "object" => json!({}),
         "array" => json!([of(&field["items"])]),
-        "map" => json!({ "KeyA": of(&field["values"]) }),
+        "map" => json!({ "KeyA": sample(def, &json!({ "type": field["values"], "enum": field["value_enum"] }), full) }),
         name => {
             let t = &def["types"][name];
             assert!(t.is_object(), "unknown type {name}");
@@ -198,7 +198,7 @@ fn signaling_host_matches_the_definition() {
     round_trip::<Signal>("terminal left at the computer", &json!({
         "type": "status",
         "displays": [],
-        "ai_sessions": [],
+        "ai_sessions": [], "ai_levels": {},
         "terminals": [{ "id": 2, "number": 1, "since": 123, "attached": false, "name": "This computer", "left": 456, "here": true }],
     }));
 }
@@ -256,6 +256,20 @@ fn file_content_matches_the_definition() {
     assert_eq!(channel["max_bytes"], super::file_transfer::FRAME);
     assert_eq!(channel["header_bytes"], super::file_transfer::HEADER);
     assert_eq!(channel["window_bytes"], super::file_transfer::WINDOW);
+}
+
+#[test]
+fn inspect_matches_the_definition() {
+    use super::inspect::*;
+    let def = def();
+    let channel = &def["channels"][CHANNEL];
+    assert_eq!(channel["max_bytes"], MAX_BYTES);
+    for (types, message) in [(Request::TYPES, &channel["messages"][0]), (Reply::TYPES, &channel["messages"][1])] {
+        assert_eq!(types.iter().map(|(name, _)| json!(name)).collect::<Vec<_>>(), [message["type"].clone()]);
+        let mut value = object(&def, &message["fields"], true);
+        value["t"] = message["type"].clone();
+        if types == Request::TYPES { round_trip::<Request>("ask", &value); } else { round_trip::<Reply>("answer", &value); }
+    }
 }
 
 #[test]
@@ -334,6 +348,7 @@ fn shared_types_match_the_definition() {
     check_struct::<OfferAuth>("OfferAuth", OfferAuth::FIELDS);
     check_struct::<AnswerAuth>("AnswerAuth", AnswerAuth::FIELDS);
     check_struct::<Holder>("Holder", Holder::FIELDS);
+    check_struct::<ProxiedDevice>("ProxiedDevice", ProxiedDevice::FIELDS);
     check_struct::<TerminalStatus>("TerminalStatus", TerminalStatus::FIELDS);
     check_struct::<Mods>("Mods", Mods::FIELDS);
     check_struct::<Locks>("Locks", Locks::FIELDS);
@@ -368,6 +383,12 @@ fn value_sets_match_the_definition() {
     assert_eq!(AuthKind::VALUES, values(&t("OfferAuth", "k")));
     assert_eq!(AiState::VALUES, values(field(&def, "signaling.host", "status", "ai_state")));
     assert_eq!(AiState::VALUES, values(&t("AiView", "state")));
+    assert_eq!(Level::VALUES, values(&t("AiView", "level")));
+    assert_eq!(Form::VALUES, values(&t("ProxiedDevice", "form")));
+    assert_eq!(Access::VALUES, values(&t("ProxiedDevice", "access")));
+    assert_eq!(Problem::VALUES, values(&t("ProxiedDevice", "problem")));
+    assert_eq!(Problem::VALUES, values(&t("Device", "problem")));
+    assert_eq!(ProxiedOs::VALUES, values(&t("ProxiedDevice", "os")));
 }
 
 #[test]

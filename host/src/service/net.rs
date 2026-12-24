@@ -209,7 +209,7 @@ fn run_host(
     let workspace = Some(workspace);
     let desktop = Some(signal::DesktopParams { features: crate::platform::DESKTOP, platform, events: platform_events, can_host: Box::new(|| true) });
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
-    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence, workspace_verifier };
+    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence, workspace_verifier, devices: crate::config::dir().ok() };
     if !STOPPING.load(Ordering::Acquire) {
         if let Err(error) = signal::run(params, control_rx) {
             eprintln!("host stopped: {error:#}");

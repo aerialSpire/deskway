@@ -1,4 +1,6 @@
-//! The Linux host runs in the foreground or under systemd, with an in-process workspace.
+//! The Linux host runs in the foreground or under systemd, with an in-process workspace. The
+//! Android host is the same program, run by the Deskway app (`android`).
+#[cfg(target_os = "linux")]
 use std::cell::RefCell;
 use std::env;
 use std::fs::File;
@@ -16,9 +18,25 @@ use crate::i18n::t;
 use crate::settings::Settings;
 use crate::signal::{self, Control};
 use crate::wake::Wake;
+#[cfg(target_os = "linux")]
 use crate::workspace::Local;
 
 mod programs;
+// The optional virtual desktop is a Linux computer's; the Android app has its own screen.
+#[cfg(target_os = "linux")]
+pub(crate) mod desktop;
+#[cfg(target_os = "linux")]
+pub mod apps;
+#[cfg(target_os = "linux")]
+mod desk;
+#[cfg(target_os = "linux")]
+pub mod elements;
+#[cfg(target_os = "linux")]
+pub use desk::*;
+#[cfg(target_os = "linux")]
+pub(crate) mod encoder;
+#[cfg(target_os = "linux")]
+pub(crate) mod openh264;
 pub(crate) mod file_metadata;
 mod lock;
 use super::unix::{open_host_lock, try_lock_host};
@@ -94,17 +112,51 @@ fn stop() -> Result<bool> {
 
 /// Saves the switch and asks a running host to reload it.
 pub fn remote_access(on: bool) -> Result<()> {
-    let dir = config::dir()?;
-    Config::update_in(&dir, |c| c.remote_access = on)?;
-    let file = open_host_lock(&dir, true)?;
+    Config::update_in(&config::dir()?, |c| c.remote_access = on)?;
+    reload_host()
+}
+
+/// The lock file of the host running in this state directory; none when no host runs.
+fn running_host() -> Result<Option<File>> {
+    let file = open_host_lock(&config::dir()?, true)?;
     match try_lock_host(&file) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => lock::signal_host(&file, libc::SIGHUP).map_err(Into::into),
+        Ok(()) => Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(Some(file)),
         Err(e) => Err(e.into()),
     }
 }
 
+/// Asks the running host, if any, to take what a command saved (SIGHUP).
+fn reload_host() -> Result<()> {
+    match running_host()? {
+        Some(file) => lock::signal_host(&file, libc::SIGHUP).map_err(Into::into),
+        None => Ok(()),
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub fn run() -> Result<()> {
+    let problem = RefCell::new(None);
+    serve(Box::new(move |status| {
+        if *problem.borrow() != status.problem {
+            if let Some(message) = status.problem.as_deref() {
+                eprintln!("{message}");
+            }
+            problem.replace(status.problem);
+        }
+    }), None, Arc::new(Local::default()), |_| {})
+}
+
+/// Runs the host until it is told to quit: `notify` hears its status, `desktop` and `workspace`
+/// are what sessions and AI tools reach (the Android app's phone; on Linux, None: the virtual
+/// desktop when it is installed),
+/// and `attach` gets the channel that controls it (the app's bridge stops the host through it).
+pub(crate) fn serve(
+    notify: signal::Notifier,
+    desktop: Option<signal::DesktopParams>,
+    workspace: Arc<dyn crate::workspace::Workspace>,
+    attach: impl FnOnce(Wake<Control>),
+) -> Result<()> {
     let (control, requests) = signal::control_channel();
     // Whoever finds this process through the lock file may signal it at once.
     let signals = block_signals()?;
@@ -115,19 +167,36 @@ pub fn run() -> Result<()> {
     let (settings, awake) = Settings::start(config::dir()?, &cfg, None, control.clone());
     awake?;
     let settings = Arc::new(settings);
-    receive_signals(signals, control, settings.clone())?;
-    let problem = RefCell::new(None);
-    signal::run(signal::Params {
-        cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
-        notify: Box::new(move |status| {
-            if *problem.borrow() != status.problem {
-                if let Some(message) = status.problem.as_deref() {
-                    eprintln!("{message}");
-                }
-                problem.replace(status.problem);
+    attach(control.clone());
+    #[cfg(target_os = "linux")]
+    let virtual_desktop = desk::virtual_desktop()?;
+    // A Linux computer's own desktop is its optional virtual desktop.
+    #[cfg(target_os = "linux")]
+    let desktop = desktop.or_else(|| virtual_desktop.as_ref().map(desk::desk_params));
+    #[cfg(target_os = "linux")]
+    let workspace = match &virtual_desktop {
+        Some(desktop) => Arc::new(desk::DesktopWorkspace { user: workspace, desktop: desktop.clone() }),
+        None => workspace,
+    };
+    let reload = {
+        let settings = settings.clone();
+        #[cfg(target_os = "linux")]
+        let virtual_desktop = virtual_desktop.clone();
+        move || {
+            if let Err(e) = settings.apply_saved() {
+                eprintln!("{e:#}");
             }
-        }),
-        settings, workspace: Some(Arc::new(Local::default())), admin: None,
+            #[cfg(target_os = "linux")]
+            if let Some(desktop) = &virtual_desktop {
+                desktop.apply_saved();
+            }
+        }
+    };
+    receive_signals(signals, control, reload)?;
+    signal::run(signal::Params {
+        cfg, view_only: false, desktop, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
+        // A phone running the app reaches no other devices.
+        notify, settings, workspace: Some(workspace), admin: None, devices: if cfg!(target_os = "linux") { config::dir().ok() } else { None },
     }, requests)
 }
 
@@ -155,8 +224,9 @@ fn block_signals() -> io::Result<libc::sigset_t> {
     Ok(signals)
 }
 
-/// Receives the host's blocked signals synchronously.
-fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, settings: Arc<Settings>) -> io::Result<()> {
+/// Receives the host's blocked signals synchronously. SIGHUP: a command saved settings
+/// (`reload` takes them).
+fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, reload: impl Fn() + Send + 'static) -> io::Result<()> {
     std::thread::Builder::new().name("signals".into()).spawn(move || {
         let mut received = 0;
         loop {
@@ -167,11 +237,7 @@ fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, settings: Ar
             }
             match received {
                 libc::SIGUSR1 if control.send(Control::StopAi).is_ok() => {}
-                libc::SIGHUP => {
-                    if let Err(e) = settings.apply_saved() {
-                        eprintln!("{e:#}");
-                    }
-                }
+                libc::SIGHUP => reload(),
                 _ => break,
             }
         }

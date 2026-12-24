@@ -63,14 +63,13 @@ func (s *Server) handleDeviceRemoval(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSwitchPlan(w http.ResponseWriter, r *http.Request) {
-	host := r.PathValue("id")
-	plan, err := s.store.keySwitchPlan(userOf(r), host)
+	plan, err := s.store.keySwitchPlan(userOf(r), r.PathValue("id"))
 	if err != nil {
 		storeError(w, err)
 		return
 	}
 	s.mu.Lock()
-	if online := s.hosts[host]; online != nil {
+	if online := s.hosts[plan.host]; online != nil {
 		plan.Resume = online.aiResume
 	}
 	s.mu.Unlock()
@@ -86,10 +85,13 @@ func (s *Server) handleKeySwitch(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginJSON(w, r) || !decodeBody(w, r, 32<<10, &body) {
 		return
 	}
-	account := userOf(r)
-	if err := s.store.setKeySwitch(account, browserOf(r), r.PathValue("id"), body.Grants, body.Switch); err != nil {
+	account, device := userOf(r), r.PathValue("id")
+	if err := s.store.setKeySwitch(account, browserOf(r), device, body.Grants, body.Switch); err != nil {
 		storeError(w, err)
 		return
+	}
+	if !body.Switch.Browser {
+		s.forgetPreviews(device)
 	}
 	s.pushKeyState(account)
 	s.broadcastDevices()

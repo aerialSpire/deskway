@@ -6,7 +6,7 @@ use str0m::format::Codec;
 use str0m::media::{Frequency, MediaTime, Mid, Pt};
 use str0m::Rtc;
 
-use crate::audio::{self, RATE};
+use crate::platform::{audio_samples, AUDIO_BITRATE, AUDIO_RATE as RATE};
 
 pub(super) struct Sound {
     pub wanted: bool,
@@ -49,7 +49,7 @@ impl Sound {
             return None;
         }
         self.clock = enabled.then(|| CaptureClock {
-            offset: audio::samples(elapsed),
+            offset: audio_samples(elapsed),
             last_pts: None,
         });
         Some(enabled)
@@ -57,7 +57,7 @@ impl Sound {
 
     pub fn bitrate(&self) -> u32 {
         if self.clock.is_some() {
-            audio::BITRATE
+            AUDIO_BITRATE
         } else {
             0
         }
@@ -86,7 +86,7 @@ impl CaptureClock {
     fn time(&mut self, pts: u64, elapsed: Duration) -> MediaTime {
         if let Some(last) = self.last_pts.filter(|&last| pts <= last) {
             // The Windows agent can reconnect and start capture afresh within this session.
-            self.offset = audio::samples(elapsed).max(self.offset + last + 1) - pts;
+            self.offset = audio_samples(elapsed).max(self.offset + last + 1) - pts;
         }
         self.last_pts = Some(pts);
         media_time(self.offset + pts)
@@ -169,10 +169,6 @@ mod tests {
                     }
                 }
             }
-            self.session.role.after_output(&mut Cx {
-                rtc: &mut self.host,
-                peer: &mut self.session.peer,
-            });
             loop {
                 match self.browser.poll_output().unwrap() {
                     Output::Timeout(_) => break,
@@ -329,7 +325,7 @@ mod tests {
         let role = Browser::new("desk".into(), None, std::sync::mpsc::channel().0,
             vec![Control::Hello { version: wire::PROTOCOL_VERSION, caps: vec![wire::caps::AUDIO.into()] }],
             Some(DeskParams { session: "desk".into(), offer: text.clone(), platform: capture.clone(),
-                view_only: false, sound: true, share }));
+                view_only: false, takes_files: true, sound: true, share: Some(share) }), None);
         let peer = Peer {
             session: "desk".into(),
             out: out.clone(),
@@ -369,6 +365,7 @@ mod tests {
         (link, capture, control)
     }
 
+    #[cfg(desktop_host)]
     fn opus_packet() -> Vec<u8> {
         let mut encoder = opusic_c::Encoder::new(
             opusic_c::Channels::Stereo,
@@ -384,6 +381,7 @@ mod tests {
         packet[..size].to_vec()
     }
 
+    #[cfg(desktop_host)]
     #[test]
     fn separate_opus_stream_sends_only_while_the_browser_wants_it() {
         let (mut link, capture, control) = connect();
@@ -438,6 +436,7 @@ mod tests {
         assert!(matches!(link.desk_replies.as_slice(), [Control::DeskClosed { reason: wire::control::DeskCloseReason::Taken, .. }]));
     }
 
+    #[cfg(desktop_host)]
     #[test]
     fn holding_the_desk_stops_capture_and_resume_rejects_old_frames() {
         let (mut link, capture, control) = connect();

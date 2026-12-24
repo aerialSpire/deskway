@@ -1,12 +1,16 @@
-// A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
-// displays, where they sit), followed by the available actions, vitals, and AI: the permissions and the record.
+// A device's page: its name with the way back and its ⋯, its status, and its picture (or its displays, where they
+// sit), followed by the available actions, vitals, the entry of the same phone or tablet it is linked to, and AI: the
+// access settings and the record.
 import { $app } from '../core/page-roots.js';
-import { h } from '../core/dom.js';
+import { h, svg } from '../core/dom.js';
 import { syncChildren } from '../ui/dom-update.js';
-import { notice as statusNotice } from '../ui/controls.js';
+import { ICONS, notice as statusNotice, settingRow } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
-import { state, device, setView } from '../frames/app/state.js';
-import { statusLine, thumbFor, thumbPlaceholder, pageHead, hereTag, needsComputerUpdate } from './common.js';
+import { api, signedOut } from '../core/net.js';
+import { state, device, navigate, setView } from '../frames/app/state.js';
+import { statusLine, thumbFor, thumbPlaceholder, noScreen, pageHead, hereTag, linkTag, needsComputerUpdate } from './common.js';
+import { dropdown, menuSeparator } from '../ui/menu.js';
+import { toast } from '../ui/toast.js';
 import { computerMenu } from './computer.js';
 import { openWorkspace } from '../frames/workspace/open.js';
 import { workspaceActions } from '../models/offer-message.js';
@@ -16,6 +20,8 @@ import { vitalsBars } from '../ui/vitals.js';
 import { aiCard } from './ai-control.js';
 import { aiRecord } from '../tools/ai/record.js';
 import { pendingPicture, relabelPending, waitingCard } from '../ui/waiting.js';
+import { isProxied } from '../models/device-kind.js';
+import { linkedTo } from '../models/device-link.js';
 
 const previews = new WeakMap();
 // The page's AI record, kept across its redraws: what is open and loaded stays.
@@ -36,7 +42,8 @@ export function renderDetail() {
   const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
-    ...pageHead(d.name, { back: true, beside: hereTag(d), end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
+    ...pageHead(d.name, { back: true, beside: [hereTag(d), linkTag(d, { open: (other) => navigate('detail', other.id) })],
+      end: computerMenu(d, { removable: true }).el, sub: statusLine(d) }),
   ].filter(Boolean);
   const below = [
     notice ? h('div', { class: 'terminal-kept' }, statusNotice(notice, { tag: 'p' })) : null,
@@ -46,6 +53,8 @@ export function renderDetail() {
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
+    LINKABLE.has(d.form) ? h('div', { class: 'list device-link' }, linkSetting(d))
+      : findsDevices(d) ? h('div', { class: 'list device-link' }, turnOnSetting(d)) : null,
   ].filter(Boolean);
   // The record belongs to this computer, even when a placeholder replaces its preview.
   const previous = $app.firstElementChild;
@@ -57,6 +66,51 @@ export function renderDetail() {
   previews.set(page, cached);
   records.set(page, record);
   record.refresh();
+}
+
+// A setting of the device whose choices are in a menu: its button says what is chosen.
+function choiceRow(d, name, label, sub, chosen, items) {
+  const button = h('button', { class: 'btn compact picker', type: 'button', [`data-${name}`]: d.id, 'aria-label': `${label}: ${d.name}` },
+    h('span', { class: 'tip-text' }, chosen), svg(ICONS.chevron));
+  return settingRow(label, sub, dropdown(`${name}:${d.id}`, button, items, { keyboard: true, className: 'menu-scroll' }).el);
+}
+
+async function change(d, method, path, body) {
+  try {
+    const res = await api(method, `/api/devices/${encodeURIComponent(d.id)}/${path}`, body);
+    if (!res.ok) throw new Error(String(res.status));
+  } catch (e) {
+    if (!signedOut(e)) toast(t('devices.notChanged'));
+  }
+}
+
+// A phone or tablet can be listed twice (reached by USB from a computer, and running Deskway itself): the person says
+// which entries are the same device, which of them comes first, and whether the other stands in while that one is
+// offline. Each keeps its own switch and record.
+const LINKABLE = new Set(['phone', 'tablet']);
+function linkSetting(d) {
+  const others = state.devices.filter(({ id, form }) => id !== d.id && LINKABLE.has(form));
+  const { link } = d, current = linkedTo(d, others);
+  // The entry in the path is the preferred one.
+  const set = (first, other, auto) => change(first, 'PUT', 'link', { other: other.id, auto });
+  return choiceRow(d, 'device-link', t('device.link'), t('device.linkSub'), current?.name ?? t('device.notLinked'), (item) => [
+    item(t('device.notLinked'), () => { if (current) change(d, 'DELETE', 'link'); }, { checked: !current }),
+    ...others.map((other) => item(other.name, () => { if (other !== current) set(d, other, !!link?.auto); }, { checked: other === current, key: other.id })),
+    current && menuSeparator(),
+    current && item(t('device.preferred'), () => link.preferred ? set(current, d, link.auto) : set(d, current, link.auto), { pressed: link.preferred }),
+    current && item(t('device.standsIn'), () => link.preferred ? set(d, current, !link.auto) : set(current, d, !link.auto), { pressed: !!link.auto }),
+  ]);
+}
+
+// What a computer finds is turned on by the person, or by itself for the kinds chosen here. Offered where it found some.
+const FORMS = ['phone', 'tablet', 'emulator', 'simulator'];
+const findsDevices = (d) => d.auto_enable?.length > 0 || [...state.devices, ...state.discovered].some((x) => isProxied(x) && x.host === d.id);
+function turnOnSetting(d) {
+  const chosen = d.auto_enable ?? [];
+  const toggled = (form) => chosen.includes(form) ? chosen.filter((x) => x !== form) : [...chosen, form];
+  return choiceRow(d, 'auto-enable', t('device.autoEnable'), t('device.autoEnableSub'),
+    chosen.length ? FORMS.filter((form) => chosen.includes(form)).map((form) => t(`device.form.${form}`)).join(' · ') : t('device.autoEnableNone'),
+    (item) => FORMS.map((form) => item(t(`device.form.${form}`), () => change(d, 'PUT', 'auto-enable', { forms: toggled(form) }), { pressed: chosen.includes(form) })));
 }
 
 function recordFor(page, d) {
@@ -74,7 +128,7 @@ function previewFor(d, previous) {
   const lang = currentLang();
   const displays = clickable ? orderedDisplays(d.displays) : [];
   const chosen = clickable ? chosenDisplay(d.id) : null;
-  const key = JSON.stringify(clickable ? [d.id, chosen,
+  const key = JSON.stringify(clickable ? [d.id, chosen, noScreen(d) && lang,
     displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])] : [d.id, placeholder, lang]);
   const reuse = previous?.key === key;
   const node = reuse ? previous.node : drawPreview(d, placeholder, clickable, displays, chosen);

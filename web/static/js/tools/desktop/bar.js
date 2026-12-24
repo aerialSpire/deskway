@@ -6,12 +6,16 @@ import { t } from '../../core/i18n.js';
 import { nameTool, toolButton } from '../../ui/tool-button.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
 import { aiNames, allAiNames } from '../../ui/ai-names.js';
+import { aiSessionsMenu } from '../../ui/ai-sessions.js';
 import { FloatingBar } from '../../ui/floating-bar.js';
 import { latency, linkMark } from '../../ui/computer-status.js';
 import { toast } from '../../ui/toast.js';
 
+// How a device's own keys look (models/device-kind.js, systemKeys).
+const SYSTEM_KEYS = { BrowserBack: [ICONS.navBack, 'tb.back'], BrowserHome: [ICONS.navHome, 'tb.home'], LaunchApp1: [ICONS.navRecents, 'tb.recents'] };
+
 export class DesktopBar {
-  constructor({ screen, stage, end }) {
+  constructor({ deviceId, screen, stage, end }) {
     Object.assign(this, { screen, stage, isFull: false, panelKind: null, builders: {}, buttons: {} });
     this.panels = h('div', { class: 'panels' });
     this.full = toolButton({ icon: ICONS.fullScreen, label: 'tb.full', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() });
@@ -21,7 +25,8 @@ export class DesktopBar {
     } });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
     this.aiName = h('span');
-    this.ai = h('span', { class: 'tag accent desktop-ai', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
+    this.ai = h('button', { class: 'tag accent desktop-ai', type: 'button', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
+    this.aiMenu = aiSessionsMenu(`desktop-ai:${deviceId}`, this.ai, { device: deviceId, sessions: () => this.aiSessions });
     this.tabs = keyedViews((id) => h('button', { type: 'button', class: 'display-tab', role: 'tab', 'data-keyboard-focus': true, onclick: () => this.displays.choose(id) }));
     this.lifetime = new AbortController();
     const { signal } = this.lifetime;
@@ -29,18 +34,24 @@ export class DesktopBar {
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.isFull) this.applyFull(false); }, { signal });
   }
 
-  use({ displays, buttons, picture }) {
+  // `keys`: the codes of the device's own keys, none for a computer; `press(code)` presses one.
+  // `tools`: opens the panel of the tools beside such a screen (tools/device/panel.js).
+  use({ displays, buttons, picture, keys, press, tools }) {
     this.displays = displays;
-    this.remote = [picture, ...Object.values(buttons)].filter(Boolean);
+    const phone = keys.map((code) => {
+      const [icon, label] = SYSTEM_KEYS[code];
+      return toolButton({ icon, label, 'data-phone-key': code, onclick: () => press(code) });
+    });
+    this.remote = [picture, ...Object.values(buttons), ...phone].filter(Boolean);
     const input = [buttons.touch, buttons.mouse].filter(Boolean);
     const hands = [buttons.keyboard, buttons.clipboard].filter(Boolean);
-    const actions = [picture, buttons.sound, this.full, this.end].filter(Boolean);
+    const actions = [picture, buttons.sound, tools, this.full, this.end].filter(Boolean);
     for (const button of input) button.classList.add('seg');
-    for (const button of [...input, ...hands, ...actions]) button.classList.add('on-dark');
+    for (const button of [...input, ...phone, ...hands, ...actions]) button.classList.add('on-dark');
     this.mark = linkMark();
     this.connection = h('span', { class: 'desktop-connection' });
-    this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', {}, ...hands),
-      h('div', {}, this.connection, ...actions), this.tabsEl, this.ai);
+    this.el = h('div', { class: 'toolbar' }, h('div', {}, ...input), h('div', { class: 'phone-keys' }, ...phone), h('div', {}, ...hands),
+      h('div', {}, this.connection, ...actions), this.tabsEl, this.aiMenu.el);
     // Only changes of mode need an explanation beyond the visible controls.
     for (const button of [buttons.touch, picture]) {
       button?.addEventListener('click', () => requestAnimationFrame(() => {
@@ -81,6 +92,8 @@ export class DesktopBar {
     setAttr(this.ai, 'title', allAiNames(sessions) || null);
     const before = this.aiSessions;
     this.aiSessions = sessions;
+    if (name) this.aiMenu.refresh();
+    else this.aiMenu.close();
     if (!before) return;
     const named = (list) => new Set(list.map(({ name }) => name));
     const was = named(before), now = named(sessions);

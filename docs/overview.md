@@ -2,7 +2,7 @@
 
 English · [简体中文](zh-Hans/overview.md) · [繁體中文](zh-Hant/overview.md) · [日本語](ja/overview.md) · [Deutsch](de/overview.md) · [Español](es/overview.md) · [Português (Brasil)](pt-BR/overview.md)
 
-Deskway is open-source, self-hosted remote control with built-in MCP. You and your AI agents can work on the same computers. Run the server on a public Linux machine or on your own network in local mode. Install Deskway Host on each computer you want to reach.
+Deskway is open-source, self-hosted remote control with built-in MCP. You and your AI agents can work on the same computers, and on the [phones, tablets, emulators and simulators](devices.md) connected to them. Run the server on a public Linux machine or on your own network in local mode. Install Deskway Host on each computer you want to reach.
 
 ## Parts
 
@@ -10,7 +10,8 @@ Deskway is open-source, self-hosted remote control with built-in MCP. You and yo
 |---|---|---|
 | Server (`deskway-server`) | A Linux server you run, or a computer on your local network | Accounts, computer enrollment, signaling, the TURN relay and the web client, in one Go binary |
 | Web client | A supported browser | Where you sign in, manage devices and control computers. Can be installed as an app (PWA) |
-| Deskway Host | Windows, macOS and Linux computers | Desktop access on Windows and macOS. Terminal, files and AI tools on all three |
+| Deskway Host | Windows, macOS and Linux computers | Desktop access on Windows and macOS. Terminal, files and AI tools on all three. An optional virtual desktop on Linux |
+| Deskway for Android | An Android 11 or later phone | Makes the phone a device of the account without a computer. See [the app](devices.md#the-deskway-app-for-android) |
 | `deskway` | The machine running an AI client | Connects MCP clients such as Claude Code to your computers. Windows, macOS and Linux |
 
 Video and input go directly between the browser and the computer over WebRTC when the network
@@ -37,6 +38,10 @@ being verified, so it can try them as soon as that answer is applied.
   sessions end. macOS desktop viewing requires Screen Recording. A Mac without a monitor can
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
   and [macOS](install-host-macos.md) guides.
+- A Linux computer can run a [virtual desktop](install-host-linux.md#virtual-desktop-optional) of its
+  own that opens in the browser like the others.
+- A computer brings in the Android devices, iPhones, iPads, emulators and simulators it can reach.
+  Turn each on in **My devices**, then open its screen like a computer's. See [Devices](devices.md).
 - **Settings** (the gear in the bar at the top, or the account menu) is a page like the others: **General**
   (language, appearance, layout), **Desktop** (picture, sound, full screen on taking control, separate desktop windows
   in landscape), the terminal's shell, text and sidebar, and the shortcuts. Back returns to where you opened it.
@@ -239,12 +244,14 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 ### AI control
 
 - Local AI clients connect through `deskway mcp` without an account password. Enter the 16-character code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
-- AI control is off until you turn it on for a computer. Up to eight AI devices can use the
-  computer alongside you. The browser and desktop host show their names. In the host panel
-  you can disconnect one client or stop all AI control. Each host logs AI tool calls and their
+- AI control is off until you turn it on for a device, at the level **View**, **Basic** or **Full**
+  ([Access](devices.md#access)). Up to eight AI devices can use a computer alongside you. The browser
+  and desktop host show their names. In the browser you can pause or end one session, and in the
+  host panel disconnect one client or stop all AI control. Each host logs AI tool calls and their
   results.
 - The tools cover the screen, mouse and keyboard, commands and programs, files, the clipboard,
-  windows and apps, the accessibility tree, and port tunnels. See [AI clients](ai-clients.md).
+  windows and apps, the accessibility tree, port tunnels, and for phones gestures, app installs, logs
+  and notifications. See [AI clients](ai-clients.md).
 
 ### Operation
 
@@ -267,16 +274,19 @@ The full model is in [Security](security.md).
 |---|---|
 | Server | Linux with systemd (x86-64 or ARM64). Builds anywhere Go 1.26+ runs |
 | Web client | Current Chrome, Edge and Safari, on desktop and mobile. Other browsers with WebRTC and H.264 may work. The automated tests use Chrome |
-| Deskway Host | Windows 10 and 11 (x64), macOS 15 or later (Apple silicon and Intel), Debian 12 or Ubuntu 22.04 and later (x86-64 and ARM64, terminal, files and AI workspace) |
+| Deskway Host | Windows 10 and 11 (x64), macOS 15 or later (Apple silicon and Intel), Debian 12 or Ubuntu 22.04 and later (x86-64 and ARM64: terminal, files and AI tools, with an optional virtual desktop) |
+| Deskway for Android | Android 11 and later |
+| Devices through a computer | Android over ADB, iPhones and iPads over USB, Android emulators. iOS simulators need a Mac with Xcode |
 | `deskway` (AI clients) | Windows (x64, ARM64); macOS (Apple silicon, Intel); Linux (x86-64, ARM64) |
 
-Linux supports terminal, files and AI tools. For desktop viewing and control, use a Windows or macOS host. Deskway is designed for unattended access to your own enrolled computers. Use another tool for Android host access or one-off support on someone else’s computer. Public hosting requires a Linux server and a domain. Local mode runs on your own network.
+Deskway does not show the desktop a Linux computer already has: its virtual desktop is a separate one. Deskway is designed for unattended access to your own devices. Use another tool for one-off support on someone else’s computer. Public hosting requires a Linux server and a domain. Local mode runs on your own network.
 
 ## Where to go next
 
 - To run your own server, see [Self-hosting](self-hosting.md).
 - To install the host, see [Windows](install-host-windows.md), [macOS](install-host-macos.md)
   or [Linux](install-host-linux.md).
+- To add phones, emulators and simulators, see [Devices](devices.md).
 - To connect an AI client, see [AI clients](ai-clients.md).
 - [Accounts](accounts.md) explains account sign-in and device management.
 - [Architecture](architecture.md), [Protocol](protocol.md) and

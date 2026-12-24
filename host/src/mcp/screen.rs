@@ -1,11 +1,12 @@
 //! Serializes AI actions and tracks which of them each caller has seen.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::auth::ClientIdentity;
-use crate::tools::{Ctx, Output, Shot};
+use crate::tools::{Ctx, Output, Seen};
 use super::gate::ToolError;
+use wire::tools::ToolSpec;
 
 #[derive(Default)]
 pub struct Screen {
@@ -26,12 +27,15 @@ struct Action {
     client: Arc<ClientIdentity>,
 }
 
+/// One caller at one device's screen.
 pub(super) struct Caller {
     id: String,
+    screen: Arc<Screen>,
     /// When it last looked at the screen in any way, and when at a picture, which positions are pixels of.
     seen: AtomicU64,
     pictured: AtomicU64,
-    pub shot: Mutex<Option<Shot>>,
+    /// What positions and element ids of its calls are of.
+    pub shown: Mutex<Seen>,
 }
 
 impl Action {
@@ -45,35 +49,42 @@ impl Screen {
         self.clock.load(Ordering::Acquire)
     }
 
-    pub(super) fn caller(&self, id: &str) -> Caller {
-        Caller { id: id.into(), seen: AtomicU64::new(self.moment()), pictured: AtomicU64::new(self.moment()), shot: Mutex::default() }
+    pub(super) fn caller(self: &Arc<Self>, id: &str) -> Caller {
+        Caller { id: id.into(), screen: self.clone(), seen: AtomicU64::new(self.moment()), pictured: AtomicU64::new(self.moment()), shown: Mutex::default() }
+    }
+}
+
+impl Caller {
+    pub(super) fn is_at(&self, screen: &Arc<Screen>) -> bool {
+        Arc::ptr_eq(&self.screen, screen)
     }
 
+    /// Runs a tool for this caller. One that acts waits until the actions before it are done;
+    /// `turn` is asked then whether it still may.
     pub(super) fn call(
-        &self, name: &str, ctx: &Ctx, caller: &Caller, active: &AtomicBool,
-        run: impl FnOnce() -> Result<Output, ToolError>,
+        &self, tool: &ToolSpec, ctx: &Ctx,
+        turn: impl FnOnce() -> Result<(), ToolError>, run: impl FnOnce() -> Result<Output, ToolError>,
     ) -> Result<Output, ToolError> {
-        let pointer = matches!(name, "click" | "move" | "drag" | "scroll");
+        let name = tool.name.as_str();
+        let pointer = matches!(name, "click" | "move" | "drag" | "scroll" | "gesture");
         let input = pointer || matches!(name, "key" | "type");
         let targeted = matches!(name, "window_act" | "ui_act" | "app_open" | "app_quit");
         if !input && !targeted {
-            let before = self.moment();
+            let before = self.screen.moment();
             let result = run();
             if result.is_ok() && matches!(name, "screenshot" | "windows" | "ui_tree") {
-                caller.seen.fetch_max(before, Ordering::Release);
-                if name == "screenshot" { caller.pictured.fetch_max(before, Ordering::Release); }
+                self.seen.fetch_max(before, Ordering::Release);
+                if name == "screenshot" { self.pictured.fetch_max(before, Ordering::Release); }
             }
             return result;
         }
 
-        let mut actions = self.actions.lock().unwrap_or_else(|e| e.into_inner());
-        if !active.load(Ordering::Acquire) {
-            return Err(ToolError::new("ended", "the AI session ended", "Reconnect and look at the screen again."));
-        }
+        let mut actions = self.screen.actions.lock().unwrap_or_else(|e| e.into_inner());
+        turn()?;
         if input {
-            let looked = if pointer { &caller.pictured } else { &caller.seen };
+            let looked = if pointer { &self.pictured } else { &self.seen };
             let seen = looked.load(Ordering::Acquire);
-            let other = actions.last.iter().chain(&actions.previous).find(|a| !a.is_by(ctx, caller));
+            let other = actions.last.iter().chain(&actions.previous).find(|a| !a.is_by(ctx, self));
             if let Some(other) = other.filter(|a| a.number > seen) {
                 let name = if other.client.device == ctx.client.device {
                     format!("another window of {}", other.client.name)
@@ -88,11 +99,11 @@ impl Screen {
         // A targeted operation may have changed the desktop before reporting an error.
         // Invalid pointer or keyboard arguments are checked before sending anything.
         if targeted || !matches!(&result, Err(e) if e.code == "invalid_args") {
-            if actions.last.as_ref().is_some_and(|a| !a.is_by(ctx, caller)) {
+            if actions.last.as_ref().is_some_and(|a| !a.is_by(ctx, self)) {
                 actions.previous = actions.last.take();
             }
-            let number = self.clock.fetch_add(1, Ordering::AcqRel) + 1;
-            actions.last = Some(Action { number, session: ctx.session.clone(), caller: caller.id.clone(), client: ctx.client.clone() });
+            let number = self.screen.clock.fetch_add(1, Ordering::AcqRel) + 1;
+            actions.last = Some(Action { number, session: ctx.session.clone(), caller: self.id.clone(), client: ctx.client.clone() });
         }
         result
     }
@@ -107,6 +118,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use crate::mcp::{Facts, gate::Granted};
+    use wire::tools::get;
     use crate::platform::{Bytes, Call, Forward, PlatformEvent, Replies, DESKTOP};
     use crate::tools::Session;
 
@@ -143,22 +155,24 @@ mod tests {
         }).collect();
         Session {
             facts: Arc::new(std::sync::RwLock::new(Facts { displays, ..Facts::default() })),
-            platform: Some(desktop.clone()), client: Arc::new(ClientIdentity { device: name.into(), name: name.into() }),
-            session: name.into(), replies: desktop.replies.clone(), workspace: None, tunnels: Default::default(),
-            admin: None, audit: Arc::new(crate::audit::Audit::new(None)), terminals: None,
+            platform: Some(desktop.clone()), replies: desktop.replies.clone(), ..Session::testing(name)
         }
     }
 
-    fn run(screen: &Screen, ctx: &Ctx, caller: &Caller, name: &str, args: Value) -> Result<Output, ToolError> {
+    fn call(ctx: &Ctx, caller: &Caller, name: &str, run: impl FnOnce() -> Result<Output, ToolError>) -> Result<Output, ToolError> {
+        caller.call(&get(name).unwrap().spec, ctx, || Ok(()), run)
+    }
+
+    fn run(ctx: &Ctx, caller: &Caller, name: &str, args: Value) -> Result<Output, ToolError> {
         let features = crate::platform::Features { desktop: Some(DESKTOP), ..Default::default() };
         let tool = features.tool(name).unwrap();
-        screen.call(name, ctx, caller, &AtomicBool::new(true), || tool(&Granted::for_test(name), &args, ctx))
+        call(ctx, caller, name, || tool(&Granted::for_test(name), &args, ctx))
     }
 
     #[test]
     fn callers_keep_their_own_display_and_must_look_after_someone_else_acts() {
         let desktop = Arc::new(Desktop::default());
-        let screen = Screen::default();
+        let screen = Arc::new(Screen::default());
         let claude = session(&desktop, "Claude");
         let cursor = session(&desktop, "Cursor");
         let a = screen.caller("a");
@@ -182,12 +196,12 @@ mod tests {
             (0, "key", json!({"keys":"Escape"}), Some("Cursor")),
         ] {
             let (caller, host) = actors[i];
-            let ctx = Ctx { host, shot: &caller.shot };
+            let ctx = Ctx { host, seen: &caller.shown };
             let before = desktop.calls.lock().unwrap().len();
             let result = if ["windows", "ui_tree"].contains(&name) {
-                screen.call(name, &ctx, caller, &AtomicBool::new(true), || Ok(Output::Data(json!([]))))
+                call(&ctx, caller, name, || Ok(Output::Data(json!([]))))
             } else {
-                run(&screen, &ctx, caller, name, args)
+                run(&ctx, caller, name, args)
             };
             if let Some(actor) = error {
                 let Err(e) = result else { panic!("{i} {name} should be refused") };
@@ -208,42 +222,58 @@ mod tests {
     #[test]
     fn a_look_that_starts_before_an_action_is_stale_and_targeted_tools_still_work() {
         let desktop = Arc::new(Desktop::default());
-        let screen = Screen::default();
+        let screen = Arc::new(Screen::default());
         let host = session(&desktop, "Claude");
         let a = screen.caller("a");
         let b = screen.caller("b");
-        let input = AtomicBool::new(true);
-        let (ca, cb) = (Ctx { host: &host, shot: &a.shot }, Ctx { host: &host, shot: &b.shot });
-        assert!(screen.call("screenshot", &ca, &a, &input, || {
-            run(&screen, &cb, &b, "key", json!({"keys":"Escape"}))
+        let (ca, cb) = (Ctx { host: &host, seen: &a.shown }, Ctx { host: &host, seen: &b.shown });
+        assert!(call(&ca, &a, "screenshot", || {
+            run(&cb, &b, "key", json!({"keys":"Escape"}))
         }).is_ok());
         for action in ["window_act", "ui_act", "app_open", "app_quit"] {
-            assert!(screen.call(action, &ca, &a, &input, || Ok(Output::Data(json!({})))).is_ok());
+            assert!(call(&ca, &a, action, || Ok(Output::Data(json!({})))).is_ok());
         }
         for (caller, ctx) in [(&a, &ca), (&b, &cb)] {
-            let Err(e) = run(&screen, ctx, caller, "key", json!({"keys":"Escape"})) else { panic!("stale") };
+            let Err(e) = run(ctx, caller, "key", json!({"keys":"Escape"})) else { panic!("stale") };
             assert_eq!(e.code, "screen_changed");
         }
-        assert!(screen.call("windows", &ca, &a, &input, || Ok(Output::Data(json!([])))).is_ok());
+        assert!(call(&ca, &a, "windows", || Ok(Output::Data(json!([])))).is_ok());
         for _ in 0..2 {
-            assert!(run(&screen, &ca, &a, "key", json!({"keys":"Escape"})).is_ok());
+            assert!(run(&ca, &a, "key", json!({"keys":"Escape"})).is_ok());
         }
+    }
+
+    /// A call that waited its turn is asked again before it acts; looking needs no turn.
+    #[test]
+    fn a_call_that_lost_its_leave_while_waiting_does_not_act() {
+        let desktop = Arc::new(Desktop::default());
+        let screen = Arc::new(Screen::default());
+        let host = session(&desktop, "Claude");
+        let a = screen.caller("a");
+        let ctx = Ctx { host: &host, seen: &a.shown };
+        let refused = || Err(ToolError::new("not_allowed", "", ""));
+        for (name, acts) in [("key", true), ("app_open", true), ("screenshot", false), ("ui_tree", false)] {
+            let mut ran = false;
+            let result = a.call(&get(name).unwrap().spec, &ctx, refused, || { ran = true; Ok(Output::Data(json!({}))) });
+            assert_eq!((result.is_err(), ran), (acts, !acts), "{name}");
+        }
+        assert_eq!(screen.moment(), 0, "nothing acted");
     }
 
     #[test]
     fn input_keeps_the_lock_until_the_platform_confirms_it() {
         let desktop = Arc::new(Desktop::default());
-        let screen = Screen::default();
+        let screen = Arc::new(Screen::default());
         let host = session(&desktop, "Claude");
         let a = screen.caller("a");
-        let ctx = Ctx { host: &host, shot: &a.shot };
+        let ctx = Ctx { host: &host, seen: &a.shown };
         let (done, pending) = channel();
         *desktop.pending_input.lock().unwrap() = Some(done);
         std::thread::scope(|threads| {
-            let first = threads.spawn(|| run(&screen, &ctx, &a, "key", json!({"keys":"ctrl+a"})));
+            let first = threads.spawn(|| run(&ctx, &a, "key", json!({"keys":"ctrl+a"})));
             let id = pending.recv_timeout(Duration::from_secs(2)).unwrap();
             assert!(screen.actions.try_lock().is_err());
-            let next = threads.spawn(|| run(&screen, &ctx, &a, "key", json!({"keys":"ctrl+b"})));
+            let next = threads.spawn(|| run(&ctx, &a, "key", json!({"keys":"ctrl+b"})));
             desktop.replies.answer(PlatformEvent::InputDone { id });
             assert!(first.join().unwrap().is_ok());
             assert!(next.join().unwrap().is_ok());

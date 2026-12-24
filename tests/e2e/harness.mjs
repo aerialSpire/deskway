@@ -3,7 +3,7 @@
 // Tests read and drive the client through `window.__deskway` (web/static/js/frames/app/test-api.js) and
 // its elements. Reports video metrics only; it never saves screen frames.
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readlinkSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { connect as pipeConnect } from 'node:net';
@@ -11,34 +11,15 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { waitFor } from '../browser-input.mjs';
+import { freePort } from '../ports.mjs';
 
-export { centre, click, hover, keyboardOf, pickLang, settled, swipe, tap, touch, waitFor } from '../browser-input.mjs';
+export { centre, click, hover, keyboardOf, pickLang, settle, settled, swipe, tap, touch, waitFor } from '../browser-input.mjs';
 
 export { sleep };
 
 // Clicks the element under `selector` whose text is exactly `label`.
 export async function clickLabel(p, selector, label) {
   if (!await p.clickText(selector, label, { exact: true })) throw new Error(`could not click ${label}`);
-}
-
-// A program of the build under test, its stderr kept for failure messages.
-export function startProgram(exe, args, env = process.env) {
-  const child = spawn(exe, args, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-  let log = '';
-  child.stderr.setEncoding('utf8').on('data', (text) => { log += text; });
-  child.on('error', (error) => { log += error.message; });
-  const closed = new Promise((done) => child.once('close', done));
-  return {
-    get log() { return log; },
-    async stop() { child.kill(); await closed; },
-  };
-}
-
-// A fresh server on the port of `url`, with its state in `stateFile`, once it answers.
-export async function freshServer(serverExe, url, stateFile) {
-  const server = startProgram(serverExe, ['-listen', `127.0.0.1:${new URL(url).port}`, '-data', stateFile]);
-  await waitFor(async () => server.log.includes('listening on') && (await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null))?.ok, 'the fresh server');
-  return server;
 }
 
 export { LANGS } from '../../web/static/js/core/language.js';
@@ -91,6 +72,18 @@ const SCREEN = `document.querySelector(${lit(SCREEN_SELECTOR)})`;
 export const SCREENS = `!!${SCREEN}`;
 export const TAKE_OVER = `${SCREEN}.click()`;
 
+// What a desktop says in place of its picture: its state card over the tool's place
+// (frames/workspace/notice.js), in the workspace or in the computer's own window.
+export const NOTICE_TITLE = `document.querySelector('.empty[data-over] h2')?.textContent || ''`;
+export const pressNotice = (p, label) => clickLabel(p, '.empty[data-over] .empty-actions button', label);
+
+// A page shows its start view with the account's computers. Before that nothing can be pressed: what is
+// opened while the page still enters its start view gives way to it.
+export const STARTED = `d?.view() !== 'login' && d.devices().length > 0`;
+
+// The ⋯ at the end of a computer's page title.
+export const COMPUTER_MORE = '[data-page=detail] .heading-end .dropdown > button';
+
 // The detail page has either one preview button or a map with a button for each display.
 export function detailPreview(displays) {
   const buttons = displays.length > 1 ? `.display-map button${DISPLAY_TILE}` : `button${SINGLE_PREVIEW}`;
@@ -121,7 +114,6 @@ export function options(argv = process.argv) {
     url: need('url').replace(/\/$/, ''),
     user: arg('user'),
     password: arg('password-file') ? readFileSync(arg('password-file'), 'utf8').trim() : undefined,
-    setupLink: arg('setup-link-file') ? readFileSync(arg('setup-link-file'), 'utf8').trim() : undefined,
     hostExe: arg('host-exe'),
     hostHome: arg('home'),
     outDir: arg('out'),
@@ -164,9 +156,14 @@ export class Page {
   }
 
   // Page functions run without their Node closure. Pass data as a single JSON argument list.
-  async eval(code, ...args) {
+  eval(code, ...args) { return this.evaluate(code, args); }
+
+  // As a person's press, without which a page may not go full screen or float a picture.
+  pressed(code, ...args) { return this.evaluate(code, args, { userGesture: true }); }
+
+  async evaluate(code, args, options) {
     if (typeof code === 'function') code = `(${code})(...${lit(args)})`;
-    const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
+    const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, ...options });
     if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
     return r.result?.result?.value;
   }
@@ -179,7 +176,8 @@ export class Page {
   async until(expr, label, ms = 15000) {
     await waitFor(() => this.v(expr).catch(() => false), async () => {
       const body = await this.eval('document.body.innerText.slice(0, 300)');
-      return `${label}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`;
+      const at = await this.v('JSON.stringify({ view: d?.view(), session: s?.info(), history: history.state, dialogs: [...document.querySelectorAll("dialog[open]")].map((e) => e.innerText) })').catch((e) => e.message);
+      return `${label}\nat: ${at}\npage: ${body}\nerrors: ${this.errors.join(' | ')}`;
     }, ms);
   }
 
@@ -206,22 +204,23 @@ export class Page {
     await this.eval(`document.querySelectorAll(${lit(remote)}).forEach((e) => { e.style.visibility = ''; })`);
     if (this.h.opts.outDir) writeFileSync(join(this.h.opts.outDir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
   }
-
-  // A platform authenticator that always passes user verification, like Touch ID that says yes.
-
 }
 
 // Pages start in a known language (English unless asked) with the test API on, both
 // set before the client loads: most checks read the page's words. Set again on every load.
 // Sessions use a caps double so the input and file interfaces are exercised on any desktop
-// host. The lifecycle area also checks the real desktop hello against the advertised caps.
-export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
-const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
+// host: all a computer can have, so not the touch screen of a phone or tablet. The lifecycle
+// area also checks the real desktop hello against the advertised caps.
+const COMPUTER_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host' && c.name !== 'touch').map((c) => c.name);
+const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(COMPUTER_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
+
+// Runs `code` with the test API as `d` as soon as the page `p` loads next has it, before it signs in or connects.
+export const atStart = (p, code) => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, '__deskway', {
+  configurable: true, set(d) { Object.defineProperty(window, '__deskway', { value: d }); ${code}; } });` });
 
 // Presses a desktop tool on the picture by the name in its tip (an icon has no words).
-export const pressTool = (p, label) => p.eval((name) => {
-  const button = [...document.querySelectorAll('.terminal-tool .toolbar button[aria-label]')]
-    .find((item) => item.getAttribute('aria-label') === name);
+export const pressTool = (p, label) => p.pressed((name) => {
+  const button = [...document.querySelectorAll('.terminal-tool .toolbar button')].find((item) => item.dataset.tip === name);
   button?.click();
   return !!button;
 }, label);
@@ -249,19 +248,6 @@ export const signIn = (p, { user, password }) => p.eval(`(() => {
   u.value = ${lit(user)}; pw.value = ${lit(password)};
   document.querySelector('.login button[type="submit"]').click();
 })()`);
-
-// A new device's first step on the waiting screen of `p`: its name (`name`, or the one filled
-// in), then "Continue". Returns the name it was given.
-export async function nameThisDevice(p, name) {
-  await p.until(`!!document.querySelector('.name-step input')`, 'the new device asks for its name');
-  return p.eval(`(() => {
-    const input = document.querySelector('.name-step input');
-    ${name ? `input.value = ${lit(name)};` : ''}
-    const given = input.value;
-    document.querySelector('.name-step button').click();
-    return given;
-  })()`);
-}
 
 const runCommand = promisify(execFile);
 
@@ -433,6 +419,7 @@ export class Harness {
     this.results = [];
     this.skips = [];
     this.pages = [];
+    this.programs = [];
     this.devtools = `http://127.0.0.1:${opts.port}`;
   }
 
@@ -459,25 +446,74 @@ export class Harness {
       '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
       '--touch-events=disabled',
     ]);
-    for (let i = 0; i < 50; i++) {
+    // The first start on a busy machine reads the whole browser from the disk.
+    for (let i = 0; i < 150 && this.browser.exitCode === null; i++) {
       try { await fetch(`${this.devtools}/json/version`); return; } catch { await sleep(200); }
     }
-    throw new Error(`no browser on DevTools port ${this.opts.port}`);
+    throw new Error(`no browser on DevTools port ${this.opts.port}${this.browser.exitCode === null ? '' : `: it ended with ${this.browser.exitCode}`}`);
   }
 
   async shutdown() {
-    this.stopTestHost();
-    if (this.server) { try { this.server.kill(); } catch { /* gone */ } }
+    this.stopMacHost();
+    for (const program of this.programs.reverse()) await program.stop();
     if (this.browser) this.browser.kill();
     await sleep(500);
     try { rmSync(this.profile, { recursive: true, force: true }); } catch { /* the browser may still hold files */ }
   }
 
+  // ---- programs of the build under test, stopped with the run ----
+
+  // Starts one, its stderr kept for failure messages.
+  start(exe, args, env = process.env) {
+    const child = spawn(exe, args, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let log = '';
+    child.stderr.setEncoding('utf8').on('data', (text) => { log += text; });
+    child.on('error', (error) => { log += error.message; });
+    const closed = new Promise((done) => child.once('close', done));
+    const program = {
+      get log() { return log; },
+      async stop() { child.kill(); await closed; },
+    };
+    this.programs.push(program);
+    return program;
+  }
+
+  // A server of an area's own at `url`, with its state in `stateFile`, once it answers.
+  async freshServer(stateFile) {
+    const port = await freePort(), url = `http://localhost:${port}`;
+    const server = this.start(resolve(this.opts.serverExe), ['-listen', `127.0.0.1:${port}`, '-data', stateFile]);
+    await waitFor(async () => server.log.includes('listening on') && (await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null))?.ok, 'the fresh server');
+    return { url, get log() { return server.log; }, stop: server.stop };
+  }
+
+  // A host with its state in `home`: on Windows its connection, and its desktop in this person's session.
+  startHost(home) {
+    const run = (...args) => this.start(resolve(this.opts.hostExe), args, { ...process.env, DESKWAY_HOME: home });
+    if (process.platform !== 'win32') return run();
+    const net = run('net', '--dev'), agent = run('agent', '--dev');
+    return { get log() { return net.log; }, stop: () => Promise.all([agent.stop(), net.stop()]) };
+  }
+
+  // The test computer's own host, for the area that restarts it. On a Mac this run starts it; a Linux
+  // computer's runs already and is found by the lock file it writes its process id to.
+  startTestHost() {
+    if (process.platform === 'linux') this.startHost(this.opts.hostHome);
+    else this.startMacHost();
+  }
+
+  // Kills it, as a crash would.
+  stopTestHost() {
+    if (process.platform !== 'linux') return this.stopMacHost();
+    const pid = Number(readFileSync(join(this.opts.hostHome, 'host.lock'), 'utf8'));
+    if (readlinkSync(`/proc/${pid}/exe`) !== resolve(this.opts.hostExe)) throw new Error('the lock file names another program');
+    process.kill(pid, 'SIGKILL');
+  }
+
   // A Mac app gets its existing privacy grants when opened by Launch Services. The launcher
   // returns only the new instance's PID. The installed instance can keep running independently.
-  startTestHost() {
+  startMacHost() {
     const { hostExe, hostHome, url } = this.opts;
-    if (process.platform !== 'darwin' || !hostExe || !hostHome || new URL(url).hostname !== 'localhost') {
+    if (!hostExe || !hostHome || new URL(url).hostname !== 'localhost') {
       throw new Error('host-restart needs a Mac test app, --host-exe, --home, and a localhost server');
     }
     const config = JSON.parse(readFileSync(join(hostHome, 'host.json'), 'utf8'));
@@ -507,12 +543,12 @@ export class Harness {
     if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error('invalid test host PID');
     const identity = processIdentity(pid);
     if (!identity?.endsWith(` ${exe}`)) throw new Error('the new test host exited or ran from another path');
-    this.testHost = { pid, identity };
+    this.macHost = { pid, identity };
   }
 
-  stopTestHost() {
-    const host = this.testHost;
-    this.testHost = null;
+  stopMacHost() {
+    const host = this.macHost;
+    this.macHost = null;
     if (!host || processIdentity(host.pid) !== host.identity) return;
     try { process.kill(host.pid, 'SIGKILL'); }
     catch (error) { if (error.code !== 'ESRCH') throw error; }
@@ -535,11 +571,18 @@ export class Harness {
 
   // The second tab of the first device (`h.a`), on the computer list. Made once, on first use.
   async secondPage() {
-    if (this.b) return this.b;
-    const b = await this.newPage();
-    this.b = b;
+    const b = this.b ??= await this.newPage();
+    // An area before left it elsewhere, and a new page starts where this browser's last one was.
+    await b.until(STARTED, 'second page started');
+    await b.v(`d.view() !== 'list' && d.show('list')`);
     await b.until(`!!document.querySelector('.card')`, 'second browser device card');
     return b;
+  }
+
+  // Closes it, for an area that ends the sign-in it shares: the next area to need it gets a new one.
+  async dropSecondPage() {
+    if (this.b) await this.closePage(this.b);
+    this.b = undefined;
   }
 
   async closePage(p) {
@@ -557,10 +600,10 @@ export class Harness {
   }
 
   // A tab with its own cookies and storage, as if on another device. Not navigated yet;
-  // `lang` null leaves the language to the browser's own choice.
-  async contextPage({ lang = 'en' } = {}) {
+  // `lang` null leaves the language to the browser's own choice; `context` is an earlier one's, for another tab beside it.
+  async contextPage({ lang = 'en', context } = {}) {
     const root = await this.browserPage();
-    const { browserContextId } = (await root.send('Target.createBrowserContext')).result;
+    const browserContextId = context ?? (await root.send('Target.createBrowserContext')).result.browserContextId;
     const { targetId } = (await root.send('Target.createTarget', { url: 'about:blank', browserContextId })).result;
     await sleep(300);
     const listed = await (await fetch(`${this.devtools}/json/list`)).json();
@@ -674,16 +717,16 @@ export class Harness {
       for (const pid of new Set(listening)) process.kill(Number(pid), 'SIGKILL');
     }
     await sleep(500);
-    this.server = spawn(this.opts.serverExe, ['-listen', `127.0.0.1:${port}`, '-data', this.opts.serverState], { stdio: 'ignore', windowsHide: true });
+    this.start(this.opts.serverExe, ['-listen', `127.0.0.1:${port}`, '-data', this.opts.serverState]);
   }
 
   // ---- sessions ----
 
   // Ends every session open on this run's pages; with `watcher`, waits until the computer is
-  // free as the server tells it.
+  // free as the server tells it: a desktop left holds its seat for 30 s.
   async freeComputer(watcher) {
     for (const p of this.pages.filter((x) => !x.gone)) await p.v('s && s.leave()').catch(() => {});
-    if (watcher) await watcher.until(`d.devices()[0] && !d.devices()[0].controller`, 'the computer is free', 30000);
+    if (watcher) await watcher.until(`d.devices()[0] && !d.devices()[0].controller`, 'the computer is free', 35000);
   }
 
   // A session on `p`, connected and with a picture: the one open, or a new one taking over.
@@ -692,7 +735,7 @@ export class Harness {
     await p.send('Page.bringToFront');
     if (await p.v(`!!s && s.info().connection === 'connected'`)) return;
     for (const o of this.pages.filter((x) => !x.gone && x !== p)) await o.v('s && s.leave()').catch(() => {});
-    await p.until(`d.devices().length > 0`, 'computers listed');
+    await p.until(STARTED, 'computers listed');
     await p.v(`d.open(d.devices()[0].id)`);
     await p.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.info().input === 'open'`, 'session up', 30000);
   }

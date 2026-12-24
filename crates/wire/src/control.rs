@@ -1,6 +1,6 @@
 //! `control`: the reliable, ordered data channel.
 
-use super::types::{Display, Format, FormatKind, Holder, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalGroupOp, TerminalPresentation, View};
+use super::types::{Area, Display, Format, FormatKind, Holder, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalGroupOp, TerminalPresentation, TouchPoint, View};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -73,6 +73,7 @@ wire_enum! {
         "sync" => Sync { "locks" locks: Locks, "mods" mods: Mods },
         "b" => Button { "b" button: u8, "d" down: bool, "x" x: f64, "y" y: f64 },
         "w" => Wheel { "dx" dx: f64, "dy" dy: f64 },
+        "touch" => Touch { "points" points: Vec<TouchPoint> },
         "lc" => LocalCursor { "on" on: bool },
         "view" => View { "w" w: u32, "h" h: u32, "maxW" max_w: u32, "maxH" max_h: u32, "fps" fps: u32 },
         "display" => ChooseDisplay { "v" id: String },
@@ -104,6 +105,12 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")] "by" by: Option<String> },
         "desk-refused" => DeskRefused { "why" why: DeskRefusal,
             #[serde(skip_serializing_if = "Option::is_none")] "holder" holder: Option<Holder> },
+        "ai-act" => AiAct {
+            "display" display: String,
+            #[serde(skip_serializing_if = "Option::is_none")] "points" points: Option<Vec<TouchPoint>>,
+            #[serde(skip_serializing_if = "Option::is_none")] "area" area: Option<Area>,
+            "ms" ms: u32,
+        },
         "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
         "rate-strategy" => RateStrategy { "strategy" strategy: RateStrategy },
         "reprobe" => Reprobe {},

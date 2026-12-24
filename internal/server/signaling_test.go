@@ -157,7 +157,7 @@ func (f *fixture) hostSocket(url, id string) *peer {
 func TestHostReconnectStartsWithCurrentCloseOnlyAuthority(t *testing.T) {
 	f := signalingFixture(t)
 	account := f.id("me")
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: account, Name: "PC", TokenHash: hashToken("tok-pc1"), KeyStatus: hostReady})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: account, Name: "PC", TokenHash: hashToken("tok-pc1"), KeyStatus: hostReady})
 	b := f.signedIn("me")
 	login := mcpJSON[loginBinding](t, f.do(b, "GET", "/api/me", nil), http.StatusOK).Login
 	old := f.hostSocket(f.srv.URL, "pc1")
@@ -183,7 +183,7 @@ func TestHostReconnectStartsWithCurrentCloseOnlyAuthority(t *testing.T) {
 // signalingFixture: account "me" owns computer "pc1".
 func signalingFixture(t *testing.T) *fixture {
 	f := newFixture(t)
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC", TokenHash: hashToken("tok-pc1")})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), Name: "PC", TokenHash: hashToken("tok-pc1")})
 	return f
 }
 
@@ -252,7 +252,7 @@ func TestHellosCarryVersionAndHostCaps(t *testing.T) {
 	if err := readState(f.data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if got := saved.Devices["pc1"].Version; got != current {
+	if got := saved.Hosts["pc1"].Version; got != current {
 		t.Fatalf("saved version: %d; want %d", got, current)
 	}
 
@@ -303,7 +303,7 @@ func TestSessionsAreRoutedOnlyBetweenTheirEnds(t *testing.T) {
 
 func TestAHostSpeaksOnlyOnItsOwnSessions(t *testing.T) {
 	f := signalingFixture(t)
-	f.s.store.putDevice("pc2", &DeviceRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
+	f.s.store.putDevice("pc2", &HostRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
 	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	h := f.hostSocket(f.srv.URL, "pc1")
 	h2 := f.hostSocket(f.srv.URL, "pc2")

@@ -96,7 +96,7 @@ fn executable_path(pid: libc::pid_t) -> Option<std::path::PathBuf> {
     (len > 0).then(|| std::ffi::OsStr::from_bytes(&path[..len as usize]).into())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn executable_path(pid: libc::pid_t) -> Option<std::path::PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/exe")).ok()
 }
@@ -111,7 +111,7 @@ fn only_matching_versioned_executables_include_a_path() {
     assert_eq!(program_identity("zsh".into(), || unreachable!()), "zsh");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn program_name(pid: libc::pid_t) -> Option<String> {
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok();
     let name = name.as_deref().map(|name| name.trim_end_matches('\n'));

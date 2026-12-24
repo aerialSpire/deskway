@@ -6,7 +6,7 @@
 .audit-list { display: flex; flex-direction: column; }
 .audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 9em 8em minmax(0, 1fr) 12em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; }
 .audit[data-one] .audit-line { grid-template-columns: 10em 9em 8em minmax(0, 1fr) 12em 5em; }
-.audit[data-one] .col-computer { display: none; }
+.audit[data-one] .col-device { display: none; }
 .audit > .btn { margin-block-start: var(--s3); }
 :where(:root:not([data-touch])) .audit-line:hover { background: var(--hover); }
 .audit-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -22,7 +22,7 @@
   .audit-filters > :is(.input, .dropdown) { flex: 1 1 140px; }
   .audit-line, .audit[data-one] .audit-line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tool when" "result took" "args args"; row-gap: var(--s1); padding: var(--s3); }
   .audit-line .col-when { grid-area: when; }
-  .audit-line :is(.col-client, .col-computer) { display: none; }
+  .audit-line :is(.col-client, .col-device) { display: none; }
   .audit-line .col-tool { grid-area: tool; }
   .audit-line .col-args { grid-area: args; }
   .audit-line .col-result { grid-area: result; }

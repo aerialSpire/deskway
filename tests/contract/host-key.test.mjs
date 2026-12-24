@@ -42,10 +42,10 @@ test('password derivation, offer and answer match the shared vectors', async () 
   assert.equal(await checkMAC(mac, await offerTranscript(v.context, v.offer), v.answer_tag), false);
 });
 
-test('AI switch MACs match the shared vectors with and without the resume nonce', async () => {
+test('device switch MACs match the shared vectors with and without the resume nonce', async () => {
   const { account, host } = v.context;
   const key = decodeKey(v.key, 32);
-  for (const { mac, ...update } of v.ai_switches) {
+  for (const { mac, ...update } of v.device_switches) {
     assert.equal((await macUpdate(key, account, host, update)).mac, mac);
   }
 });

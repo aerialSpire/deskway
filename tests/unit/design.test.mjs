@@ -132,6 +132,7 @@ const BOXES = new Map(Object.entries({
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
   'pad-grip': 'a grip', 'compose-box': 'the compose box',
   'terminal-emulator': 'the xterm viewport and its history slider',
+  'screen-mark-finger': 'where an AI client presses, over the picture (tools/desktop/marks.js)',
   'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
   '#pane-area': 'the recessed Deskway Shell tab view',

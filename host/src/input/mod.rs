@@ -19,6 +19,7 @@ use wire::moves::Move;
 use wire::types::{Locks, Mods};
 
 pub mod keys;
+pub mod touches;
 pub use keys::Key;
 
 /// The capabilities this input module gives a host that takes input, for its `hello` (which
@@ -81,6 +82,11 @@ impl Decoder {
                 p.mouse_button(session, button, down);
             }
             Control::Wheel { dx, dy } if dx.is_finite() && dy.is_finite() => p.wheel(session, dx, dy),
+            Control::Touch { points } => {
+                if let Some(points) = touches::checked(points) {
+                    p.touch(session, points);
+                }
+            }
             Control::Key { code, down } if !code.is_empty() => p.key(session, code, down),
             Control::Char { ch, mods } if ch.chars().count() == 1 => p.char_key(session, ch, mods),
             Control::Text { text } if !text.is_empty() => p.text(session, text),
@@ -306,13 +312,7 @@ pub fn labels(mut translate: impl FnMut(&Key, &Mods) -> Option<Typed>) -> (Label
 
 // ---- the injector ----
 
-/// Who sends the input. The AI callers share one hand because the MCP layer serializes
-/// their actions. Each hand keeps its held keys and buttons and its display.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Hand {
-    Person,
-    Ai,
-}
+pub use crate::platform::Hand;
 
 /// What one hand holds.
 #[derive(Default)]
@@ -590,5 +590,6 @@ pub fn spawn<B: Backend + 'static>(make: fn() -> B, events: Sender<PlatformEvent
     tx
 }
 
-#[cfg(test)]
+// The tests decode browser messages with the desk session's channel parser.
+#[cfg(all(test, desktop_host))]
 mod tests;

@@ -8,24 +8,29 @@ import { ICONS } from '../../ui/controls.js';
 import { WorkspaceAccessCard } from '../../ui/terminal/workspace-access.js';
 import { leaves, reduceLayout } from '../../ui/terminal/shell/layout.js';
 import { TOOLS } from '../../models/place.js';
+import { isDeviceTool } from '../../models/device-tools.js';
 import { terminalIdentity } from '../../models/terminal-ids.js';
 import { displayName } from '../../models/file-listing.js';
 import { windowOpen } from '../app/windows.js';
 import { desktopTool } from '../../tools/desktop/tool.js';
 import { rememberDisplay } from '../../tools/desktop/displays.js';
 import { filesTool } from '../../tools/files/tool.js';
+import { deviceTool } from '../../tools/device/view.js';
 import { toolIcon, toolName } from './tools.js';
 
 function descriptor({ tool, computer = null, type, at }) {
   return { tool, computer, folder: tool === 'files' && !!computer && type === 'open', at };
 }
 
+// The saved descriptors of the shape this version reads.
+const savedViews = (saved) => Object.entries(saved ?? {}).filter(([id, value]) =>
+  id.startsWith('view:') && (TOOLS.includes(value?.tool) || (isDeviceTool(value?.tool) && value.computer))
+  && (value.computer === null || typeof value.computer === 'string')
+  && (value.scope == null || Array.isArray(value.scope))
+  && (value.tool !== 'files' || value.at == null || Array.isArray(value.at)));
+
 export function workspaceViews({ saved, source, files, filter, problem, dropFiles, go, workspace, visible }) {
-  const entries = new Map(Object.entries(saved ?? {}).filter(([id, value]) =>
-    id.startsWith('view:') && TOOLS.includes(value?.tool)
-    && (value.computer === null || typeof value.computer === 'string')
-    && (value.scope == null || Array.isArray(value.scope))
-    && (value.tool !== 'files' || value.at == null || Array.isArray(value.at))));
+  const entries = new Map(savedViews(saved));
   const mounted = new Map();
   const name = id => source.computers.find(d => d.id === id)?.name;
   let draft, opening;
@@ -106,6 +111,8 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
         if (tool === 'desktop') go({ type: 'tool', tool });
         return;
       }
+      // The other entry of the same device takes this pane's place.
+      if (move.instead) workspace().replaceView(pane, resolve({ ...move, tool }));
       go({ tool, ...move });
     } };
     const initial = opening?.id === id ? opening.move : undefined;
@@ -116,7 +123,9 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
           value.at = path;
           label();
           actions.changed();
-        } }) : undefined;
+        } })
+      : isDeviceTool(tool) ? deviceTool({ tool, computer, link: () => source.link(computer), area, problem,
+        showDesktop: () => go({ type: 'open', tool: 'desktop', computer }) }) : undefined;
     let chooser;
     if (!controller) {
       const choose = h('button', { class: 'btn', type: 'button' }, t('terminal.chooseAnother'));
@@ -176,6 +185,17 @@ export function workspaceViews({ saved, source, files, filter, problem, dropFile
   return {
     open, describe, create,
     descriptor: id => entries.get(id),
+    // A named layout's views join the ones shown; those its tabs no longer reach go with the next snapshot. One that
+    // moved on since joins anew, as it was saved. Returns the layout with these views in it.
+    adopt({ layout, views: saved }) {
+      let text = JSON.stringify(layout);
+      for (const [id, value] of savedViews(saved)) {
+        const shown = entries.get(id);
+        if (!shown) entries.set(id, structuredClone(value));
+        else if (JSON.stringify(shown) !== JSON.stringify(value)) text = text.replaceAll(JSON.stringify(id), JSON.stringify(insert(structuredClone(value))));
+      }
+      return JSON.parse(text);
+    },
     overview(tool, duplicate) {
       go({ type: 'all' });
       open({ type: 'tool', tool }, duplicate);

@@ -194,6 +194,7 @@ impl InProcess {
             workspace: Some(workspace.clone()),
             // A Mac's own workspace asks the person there for administrator rights.
             admin: None,
+            devices: crate::config::dir().ok(),
         };
         let thread = std::thread::Builder::new().name("signal".into()).spawn(move || {
             signal::run(params, requests)

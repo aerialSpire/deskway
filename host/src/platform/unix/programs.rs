@@ -165,6 +165,9 @@ fn open_pty(size: libc::winsize) -> io::Result<(File, OwnedFd)> {
 
     #[cfg(target_os = "linux")]
     let slave = unsafe { libc::ioctl(fd, libc::TIOCGPTPEER, flags) };
+    // libc does not declare TIOCGPTPEER for Android; its kernels have it (Linux 4.13+).
+    #[cfg(target_os = "android")]
+    let slave = unsafe { libc::ioctl(fd, 0x5441, flags) };
     #[cfg(target_os = "macos")]
     let slave = {
         // Available since macOS 10.13.4. libc does not declare it on macOS.

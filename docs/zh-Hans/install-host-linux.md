@@ -2,7 +2,7 @@
 
 [English](../install-host-linux.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-linux.md) · [日本語](../ja/install-host-linux.md) · [Deutsch](../de/install-host-linux.md) · [Español](../es/install-host-linux.md) · [Português (Brasil)](../pt-BR/install-host-linux.md)
 
-Deskway Host 在 Linux 上作为无桌面服务运行。你可以用浏览器操作终端和文件，也可以让已批准的 AI 客户端执行命令、处理文件和打开隧道。
+Deskway Host 在 Linux 上作为无桌面服务运行。你可以用浏览器操作终端和文件，也可以让已批准的 AI 客户端执行命令、处理文件和打开隧道。电脑还可以运行一个可选的[虚拟桌面](#virtual-desktop-optional)。
 
 <a name="what-you-need"></a>
 
@@ -93,6 +93,67 @@ Deskway 不限制上传大小。若同名项目是普通文件，比较两份文
 已批准的 AI 客户端也可运行命令、处理文件和打开隧道。在已登录的浏览器中批准 AI 客户端，并管理各台电脑的 AI 权限。
 
 AI 命令使用 `$SHELL -lc`，未设置 `SHELL` 时用 `/bin/sh -lc`。Deskway 会将主机用户的交互式 shell 添加的目录追加到 PATH。Debian 等系统的登录配置若重设 PATH，这些目录会被清除。
+
+<a name="virtual-desktop-optional"></a>
+
+## 虚拟桌面（可选）
+
+主机可以运行一个独立的图形桌面，供需要屏幕的程序使用。它不会显示或接管电脑已有的桌面。安装所需软件包后，电脑页面会像其他桌面电脑一样显示屏幕，已批准的 AI 客户端也能使用屏幕、窗口、应用和界面元素的工具。有设备打开屏幕，或 AI 客户端打开应用、发送输入时，桌面才会启动。没有人连接时桌面继续运行，程序保持打开。预览和 AI 截图不会启动桌面。没有人观看时，不采集也不编码画面。
+
+主机本身不需要图形软件包。桌面需要显示服务器、窗口管理器和几个程序。发布包中附有用 apt 安装它们的脚本，以管理员身份运行一次：
+
+```sh
+sudo sh install-linux-desktop.sh
+```
+
+脚本会列出要安装的软件包，跳过已有的。安装内容包括 Xvfb、Openbox、终端（LXTerminal）、文件管理器（PCManFM）、文本编辑器（Mousepad）、Firefox ESR、包含中日韩文字的字体、带拼音输入的 fcitx5，以及让程序向 AI 工具描述控件的 AT-SPI。在 Debian 上，Firefox ESR 来自 Debian。Ubuntu 只以 snap 提供 Firefox，无法在系统服务下运行，因此脚本会添加 Mozilla 的软件源（`/etc/apt/sources.list.d/deskway-mozilla.sources`）及其签名密钥。然后重启服务，主机就会提供桌面：
+
+```sh
+sudo systemctl restart deskway-host.service
+```
+
+不安装这些软件包时，主机只提供终端和文件。
+
+桌面画面用 Cisco 的 OpenH264 库编码，Deskway 不包含该库。桌面首次启动时，主机从 `ciscobinary.openh264.org` 下载适用于电脑处理器的 Cisco 版本（约 0.7 MB），与 Deskway 中记录的校验值核对后，保存到桌面的目录。以后每次启动都会重新校验。如果无法下载（例如电脑不能上网），桌面不会启动，主机会报告原因。下载遵循主机的代理设置（`HTTPS_PROXY`）。Cisco 的二进制文件只在虚拟桌面运行时使用。停止桌面即停止使用，删除 `openh264` 目录即可移除。它的许可见源代码中的 `third_party/openh264/BINARY_LICENSE.txt`。
+
+OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+桌面上的操作：
+
+- 底部中央的 Dock 依次放置终端、文件管理器、浏览器和编辑器，后面是其他有窗口的应用。点击图标可启动应用、切换到窗口或将其最小化。应用有多个窗口时，点击会列出这些窗口。右键点击可打开新窗口、最小化或关闭该应用的窗口。
+- **Super+空格**或 Dock 的第一个按钮用来搜索已打开的窗口和已安装的应用。输入应用在任一语言中的部分名称，再按**回车**。
+- **Alt+Tab** 切换窗口。拖动标题栏可移动窗口，拖动边缘可调整大小。
+- 安装 fcitx5 后，用 **Ctrl+空格** 在键盘布局和拼音之间切换。
+
+屏幕默认为 1920×1080，可设为其他尺寸，最大 3840×2160，以 8 像素为单位。也可以跟随控制桌面的浏览器窗口，在窗口大小稳定后调整。调整时已打开的窗口会保留。
+
+桌面与控制它的浏览器共享文本剪贴板。发送到桌面的文件保存在主机用户的下载目录（在环境变量或 `~/.config/user-dirs.dirs` 中设置了 `XDG_DOWNLOAD_DIR` 时以它为准）。桌面没有声音，也没有锁屏。
+
+<a name="the-desktop-command"></a>
+
+### desktop 命令
+
+以主机用户身份运行，并使用与服务相同的状态目录：
+
+```sh
+sudo -H -u deskway-host /usr/local/bin/deskway-host desktop status
+```
+
+| 命令 | 作用 |
+|---|---|
+| `desktop status` | 显示桌面已停止、正在启动还是正在运行，以及屏幕尺寸。 |
+| `desktop start` | 立即启动桌面，不等待设备或 AI 客户端。 |
+| `desktop stop` | 停止桌面并关闭其中的程序。有设备打开屏幕，或 AI 客户端打开应用、发送输入时会再次启动。 |
+| `desktop restart` | 停止后重新启动桌面。 |
+| `desktop resolution 1600x900` | 设置屏幕尺寸，立即生效并用于以后的启动。 |
+| `desktop adaptive on` 或 `off` | 开启或关闭跟随浏览器窗口大小。 |
+| `desktop diagnose` | 列出缺少的软件包、中文输入和编码器下载的状态，以及桌面日志的末尾。服务停止时也能运行。 |
+
+`start`、`stop` 和 `restart` 需要服务正在运行。服务停止时，`resolution` 和 `adaptive` 会保存设置，在启动后生效。
+
+如果显示服务器意外停止，主机会重新启动桌面，等待时间从 1 秒逐步增加到 1 分钟，原来打开的程序会关闭。如果停止的是窗口管理器、Dock 或输入法，只会重启该程序，窗口保持打开。停止或重启主机服务会结束桌面及其中的程序。
+
+显示服务器只监听本机套接字，不监听网络，并且只接受出示桌面密钥的程序。主机每次启动都会生成新密钥，只有主机用户可以读取。桌面的配置、密钥和日志保存在主机状态目录的 `desktop` 文件夹中，例如 `~/.local/state/deskway/desktop`。桌面程序的输出写入其中的 `desktop.log`，Cisco 的库在 `openh264` 文件夹中。桌面上的程序和终端、AI 命令一样，以主机用户的身份运行。
 
 <a name="stop-ai-control-locally"></a>
 

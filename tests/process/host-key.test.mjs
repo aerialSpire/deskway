@@ -1,67 +1,24 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { computerKey, passwordKeys, rekeyUpdate } from '../../web/static/js/core/host-key.js';
+import { listen } from '../ports.mjs';
+import { hash, readJSON as read, rig, until, user } from './harness.mjs';
 
-const exec = promisify(execFile);
-const [serverExe, hostExe] = ['DESKWAY_TEST_SERVER', 'DESKWAY_TEST_HOST'].map((name) => process.env[name]);
 const password = 'first process test 42';
 const nextPassword = 'second process test 75';
 const resetPassword = 'reset process test 92';
-const user = 'owner';
-const hash = (value) => createHash('sha256').update(value).digest('hex');
-
-async function listen(server) {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return server.address().port;
-}
-
-async function until(check, description) {
-  for (let i = 0; i < 100; i++) {
-    const value = await check();
-    if (value) return value;
-    await sleep(100);
-  }
-  assert.fail('Timed out waiting for ' + description);
-}
 
 test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }, async (t) => {
-  assert.ok(serverExe && hostExe, 'Set DESKWAY_TEST_SERVER and DESKWAY_TEST_HOST to the built binaries');
-  const dir = mkdtempSync(join(tmpdir(), 'deskway-host-key-process-'));
-  const state = join(dir, 'state.json');
-  const home = join(dir, 'host');
-  const config = join(home, 'host.json');
+  const r = await rig(t);
+  const { backend, config, env, home, post, runHost, runServer, state } = r;
   const staged = join(home, 'enrollment.pending.json');
-  const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-  const env = { ...process.env, DESKWAY_HOME: home };
-  const children = [];
-  const start = (exe, args, vars = process.env) => {
-    const proc = spawn(resolve(exe), args, { env: vars, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
-    const closed = new Promise((done, fail) => {
-      proc.once('close', done);
-      proc.once('error', fail);
-    });
-    let log = '';
-    proc.stderr.setEncoding('utf8').on('data', (chunk) => { log += chunk; });
-    async function stop() { proc.kill(); await closed; }
-    const child = { closed, stop, get log() { return log; } };
-    children.push(child);
-    return child;
-  };
-
-  const portReservation = createServer();
-  const port = await listen(portReservation);
-  await new Promise((done) => portReservation.close(done));
-  const backend = 'http://127.0.0.1:' + port;
   let enrollmentCommitted;
   let ackHeld;
   const sockets = new Set();
@@ -111,35 +68,12 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   });
   const origin = 'http://localhost:' + await listen(proxy);
   t.after(async () => {
-    for (const child of children.reverse()) {
-      await child.stop();
-      if (child.log) t.diagnostic(child.log.trim());
-    }
     for (const socket of sockets) socket.destroy();
     await new Promise((done) => proxy.close(done));
-    rmSync(dir, { recursive: true, force: true });
   });
 
-  const runServer = async () => {
-    const running = start(serverExe, ['-listen', '127.0.0.1:' + port, '-data', state]);
-    await until(async () => (await fetch(backend).catch(() => null))?.ok, 'the server');
-    return running;
-  };
-  const post = (path, body, headers) => fetch(backend + path, {
-    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
-  });
-  const redeem = async (secret, name) => {
-    const { stdout } = await exec(resolve(serverExe), ['admin-link', '-data', state, '-url', origin]);
-    const code = new URLSearchParams(new URL(stdout.trim()).hash.slice(1)).get('c');
-    const details = await (await fetch(backend + '/api/setup?c=' + hash(code))).json();
-    const keys = await passwordKeys(secret, details.salt, origin);
-    const result = await post('/api/setup', { code, name, login: keys.login });
-    assert.equal(result.status, 200);
-    return { ...keys, salt: details.salt, cookie: result.headers.get('set-cookie').split(';')[0] };
-  };
-  const enroll = (secret) => start(hostExe, ['enroll', '--server', origin, '--user', user, '--name', 'Test Host', '--allow-remote'],
-    { ...env, DESKWAY_PASSWORD: secret });
-  const runHost = () => start(hostExe, process.platform === 'win32' ? ['net', '--dev'] : [], env);
+  const redeem = (secret, name) => r.redeem(secret, name, origin);
+  const enroll = (secret) => r.enroll(secret, origin);
   const snapshot = (id, token) => fetch(backend + '/api/host/sync?id=' + id, {
     headers: { authorization: 'Bearer ' + token },
   }).then((res) => res.json());
@@ -170,7 +104,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   assert.equal(id, first.host);
   assert.equal(token, first.token);
   assert.equal(enrollment.epoch, 1);
-  assert.equal(Object.keys(read(state).devices).length, 10);
+  assert.equal(Object.keys(read(state).hosts).length, 10);
 
   const next = await passwordKeys(nextPassword, original.salt, origin);
   const plan = await (await fetch(backend + '/api/password', { headers: { cookie: original.cookie } })).json();
@@ -195,7 +129,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   let running = runHost();
   if (lock) {
     await until(() => running.log.includes('connected'), 'the host to connect while its config is locked');
-    const toggle = start(hostExe, ['remote-access', 'off'], env);
+    const toggle = r.start('HOST', ['remote-access', 'off'], env);
     await sleep(150);
     assert.equal(read(config).enrollment.epoch, 1);
     assert.equal(read(config).remote_access, true);
@@ -212,7 +146,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   server = await runServer();
   running = runHost();
   await until(async () => (await snapshot(id, token)).queue?.length === undefined
-    && read(state).devices[id].key_epoch === 2, 'the retried acknowledgement');
+    && read(state).hosts[id].key_epoch === 2, 'the retried acknowledgement');
   assert.equal(read(config).enrollment.epoch, 2);
   await running.stop();
 
@@ -229,7 +163,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   assert.notEqual(replacement.id, overdue.host);
   assert.equal(replacement.enrollment.epoch, 3);
   assert.equal((await snapshot(overdue.host, overdue.token)).status, 'removed');
-  assert.equal(Object.keys(read(state).devices).length, 10);
+  assert.equal(Object.keys(read(state).hosts).length, 10);
 
   const transportKey = join(home, 'host-key');
   writeFileSync(transportKey, Buffer.alloc(31, 1));

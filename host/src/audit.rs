@@ -19,10 +19,20 @@ const KEEP: u64 = 4 << 20;
 pub struct Record<'a> {
     /// Unix seconds.
     pub at: u64,
-    /// The AI client: its device name, and its credential id.
+    /// The AI client: its device name, and its credential id (written `device`, as records have
+    /// always been).
     pub client: &'a str,
-    pub device: &'a str,
+    #[serde(rename = "device")]
+    pub credential: &'a str,
     pub session: &'a str,
+    /// The call's number in its session: its start and its end have the same. None in records
+    /// from before calls had numbers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<u64>,
+    /// The device the call was for (the host's own id, or one it proxies; empty for the host's
+    /// own) and how the host reached it (`native`, `adb`, `wda`).
+    pub target: &'a str,
+    pub access: &'a str,
     pub tool: &'a str,
     /// "start", "ok" or the error's code.
     pub what: &'a str,
@@ -68,6 +78,8 @@ pub struct Query {
     pub until: Option<u64>,
     pub tool: Option<String>,
     pub client: Option<String>,
+    /// Only calls for this device.
+    pub target: Option<String>,
     pub failed: bool,
     pub offset: usize,
     pub limit: usize,
@@ -78,8 +90,11 @@ pub struct Query {
 pub struct Call {
     pub at: u64,
     pub client: String,
-    pub device: String,
+    #[serde(rename = "device")]
+    pub credential: String,
     pub session: String,
+    pub target: String,
+    pub access: String,
     pub tool: String,
     pub args: String,
     /// "ok", "running", or the error's code.
@@ -91,7 +106,7 @@ pub struct Call {
 }
 
 /// One page of calls, and what it is out of: how many calls fit the query, and every AI
-/// client and tool in the whole record, to choose from.
+/// client and tool in the record of the device asked for, to choose from.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Page {
     pub calls: Vec<Call>,
@@ -105,17 +120,29 @@ pub struct Page {
 struct Line {
     at: u64,
     client: String,
-    device: String,
+    #[serde(rename = "device")]
+    credential: String,
     session: String,
+    call: Option<u64>,
+    /// Absent in records from before devices: those were all the host's own.
+    #[serde(default)]
+    target: String,
+    #[serde(default = "native")]
+    access: String,
     tool: String,
     what: String,
     detail: String,
     ms: Option<u64>,
 }
 
+fn native() -> String {
+    "native".into()
+}
+
 impl Audit {
-    /// The calls `q` asks for, from both files: each start joined to its end.
-    pub fn calls(&self, q: &Query) -> Page {
+    /// The calls `q` asks for, from both files: each start joined to its end. `host` names the
+    /// host's own device, for records from before devices that name none.
+    pub fn calls(&self, q: &Query, host: &str) -> Page {
         let text = match &self.path {
             Some(path) => {
                 let _held = self.lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -123,20 +150,25 @@ impl Audit {
             }
             None => String::new(),
         };
-        let mut open: HashMap<(String, String), VecDeque<Call>> = HashMap::new();
+        // A call's start waits for its end by its session, number and tool: records without
+        // numbers join in order.
+        let mut open: HashMap<(String, Option<u64>, String), VecDeque<Call>> = HashMap::new();
         let mut all = Vec::new();
         for r in text.lines().filter_map(|l| serde_json::from_str::<Line>(l).ok()) {
-            let key = (r.session.clone(), r.tool.clone());
+            let target = if r.target.is_empty() { host.to_string() } else { r.target };
+            let key = (r.session.clone(), r.call, r.tool.clone());
             if r.what == "start" {
-                open.entry(key).or_default().push_back(Call { at: r.at, client: r.client, device: r.device, session: r.session, tool: r.tool, args: r.detail, result: "running".into(), detail: String::new(), ms: None });
+                open.entry(key).or_default().push_back(Call { at: r.at, client: r.client, credential: r.credential, session: r.session, target, access: r.access, tool: r.tool, args: r.detail, result: "running".into(), detail: String::new(), ms: None });
                 continue;
             }
             match open.get_mut(&key).and_then(VecDeque::pop_front) {
                 Some(c) => all.push(Call { result: r.what, detail: r.detail, ms: r.ms, ..c }),
-                None => all.push(Call { at: r.at, client: r.client, device: r.device, session: r.session, tool: r.tool, args: String::new(), result: r.what, detail: r.detail, ms: r.ms }),
+                None => all.push(Call { at: r.at, client: r.client, credential: r.credential, session: r.session, target, access: r.access, tool: r.tool, args: String::new(), result: r.what, detail: r.detail, ms: r.ms }),
             }
         }
         all.extend(open.into_values().flatten());
+        // One device's record says nothing of another, its clients and tools included.
+        all.retain(|c| q.target.as_deref().is_none_or(|t| c.target == t));
         // Newest first; of calls in the same second, the later one first.
         all.reverse();
         all.sort_by(|a, b| b.at.cmp(&a.at));
@@ -174,7 +206,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let a = Audit::new(Some(dir.clone()));
-        let r = Record { at: 1, client: "Claude Code", device: "c1", session: "s1", tool: "run", what: "start", detail: short(&"x".repeat(300), 200), ms: None };
+        let r = Record { at: 1, client: "Claude Code", credential: "c1", session: "s1", call: Some(1), target: "h1", access: "native", tool: "run", what: "start", detail: short(&"x".repeat(300), 200), ms: None };
         a.write(&r);
         a.write(&Record { what: "ok", ms: Some(5), ..r.clone() });
         let text = std::fs::read_to_string(dir.join("audit.jsonl")).unwrap();
@@ -199,7 +231,7 @@ mod tests {
         std::fs::write(dir.join("audit.old.jsonl"), line(1, "Claude", "s1", "run", "start", "npm test") + &line(2, "Claude", "s1", "run", "ok", "exit 0")).unwrap();
         std::fs::write(dir.join("audit.jsonl"), line(3, "Cursor", "s2", "click", "start", "(1, 2)") + &line(4, "Cursor", "s2", "click", "view_only", "no") + &line(5, "Claude", "s3", "run", "start", "sleep") + "not json\n").unwrap();
         let a = Audit::new(Some(dir.clone()));
-        let page = |q: Query| a.calls(&q);
+        let page = |q: Query| a.calls(&q, "h0");
         let at = |q: Query| page(q).calls.iter().map(|c| (c.at, c.result.clone())).collect::<Vec<_>>();
         let all = || Query { limit: 10, ..Query::default() };
         let whole = page(all());
@@ -219,7 +251,37 @@ mod tests {
             assert_eq!(got.iter().map(|(t, r)| (*t, r.as_str())).collect::<Vec<_>>(), want);
         }
         assert_eq!(page(Query { limit: 1, ..all() }).total, 3, "the total is of all that fit, not of the page");
-        assert_eq!(Audit::new(None).calls(&all()), Page { calls: Vec::new(), total: 0, clients: Vec::new(), tools: Vec::new() });
+        assert_eq!(Audit::new(None).calls(&all(), "h0"), Page { calls: Vec::new(), total: 0, clients: Vec::new(), tools: Vec::new() });
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Each call names the device it was for; a record from before devices was the host's own.
+    #[test]
+    fn calls_say_which_device_they_were_for_and_can_be_read_for_one() {
+        let dir = std::env::temp_dir().join(format!("deskway-audit-target-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = Audit::new(Some(dir.clone()));
+        std::fs::write(dir.join("audit.jsonl"), "{\"at\":1,\"client\":\"Claude\",\"device\":\"c1\",\"session\":\"s1\",\"tool\":\"run\",\"what\":\"start\",\"detail\":\"\"}\n").unwrap();
+        let phone = Record { at: 2, client: "Claude", credential: "c1", session: "s1", call: Some(1), target: "p1", access: "adb", tool: "click", what: "start", detail: String::new(), ms: None };
+        a.write(&phone);
+        a.write(&Record { what: "ok", ms: Some(3), ..phone.clone() });
+        let all = a.calls(&Query { limit: 10, ..Query::default() }, "h0");
+        let seen: Vec<(&str, &str, &str)> = all.calls.iter().map(|c| (c.target.as_str(), c.access.as_str(), c.credential.as_str())).collect();
+        assert_eq!(seen, [("p1", "adb", "c1"), ("h0", "native", "c1")]);
+        let one = a.calls(&Query { limit: 10, target: Some("p1".into()), ..Query::default() }, "h0");
+        assert_eq!((one.total, one.calls[0].tool.as_str()), (1, "click"));
+        assert_eq!((one.clients.len(), one.tools.as_slice()), (1, ["click".to_string()].as_slice()), "nothing of the host's own record");
+        // The same tool on two devices at once: each end joins its own start.
+        let run = |call, target| Record { call: Some(call), target, access: "adb", tool: "run", at: 3, ..phone.clone() };
+        for (call, target, what) in [(2, "h0", "start"), (3, "p1", "start"), (3, "p1", "failed"), (2, "h0", "ok")] {
+            a.write(&Record { what, ..run(call, target) });
+        }
+        for (target, result) in [("h0", "ok"), ("p1", "failed")] {
+            let page = a.calls(&Query { limit: 1, target: Some(target.into()), ..Query::default() }, "h0");
+            assert_eq!((page.calls[0].tool.as_str(), page.calls[0].result.as_str()), ("run", result), "{target}");
+        }
+        let json = serde_json::to_value(&one.calls[0]).unwrap();
+        assert_eq!((json["device"].as_str(), json["target"].as_str()), (Some("c1"), Some("p1")), "the credential keeps its name on the wire");
     }
 }

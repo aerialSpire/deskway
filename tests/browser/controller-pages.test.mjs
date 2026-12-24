@@ -5,12 +5,13 @@ import { centre, HOST_TEXTS, LANGS, lit, q, tap, words } from '../e2e/harness.mj
 import { capture, settle, launch, activate, assertTypingFocus, present } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/core/proto.js';
 
+const computer = (id, fields) => ({ id, host: id, form: 'computer', access: 'native', ...fields });
 const devices = [
-  { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1' },
-  { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185 },
-  { id: 'update', name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3' },
-  { id: 'held', name: 'Shared workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1',
-    controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
+  computer('online', { name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1' }),
+  computer('offline', { name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185 }),
+  computer('update', { name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3' }),
+  computer('held', { name: 'Shared workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1',
+    controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } }),
 ];
 
 test('browser sign-in and main pages keep focus in typing places', async (t) => {

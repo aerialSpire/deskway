@@ -5,9 +5,11 @@
 import { sleep, transferCard, endTransferCard, q, lit } from './harness.mjs';
 
 const SIZES = [[320, 640, true], [390, 844, true], [768, 1024, true], [900, 700, false], [1024, 768, false], [1440, 900, false]];
-// An AI client controlling the computer too: the bar says who, on one line.
+// An AI client controlling the computer too: the bar says who, on one line. Every list the server
+// sends from then on says so, or the next real one would take it away.
 const AI_NAME = 'Claude Code with a long device name';
-const AI_ON = `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, sessions: ${lit([{ name: AI_NAME, since: 1 }])} } })) })`;
+const AI_ON = `(d.interceptSignals((m) => m.type === 'devices' ? { ...m, devices: m.devices.map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, sessions: ${lit([{ name: AI_NAME, since: 1 }])} } })) } : m),
+  d.serverSays({ type: 'devices', devices: d.devices() }))`;
 const AI_LINE = `(() => { const a = document.querySelector('.desktop-ai'); return !!a && !a.hidden && a.textContent.includes('${AI_NAME}') && getComputedStyle(a).whiteSpace === 'nowrap' && a.scrollHeight <= a.clientHeight + 1; })()`;
 
 export const area = {
@@ -32,7 +34,7 @@ export const area = {
       await b.v(`s.togglePanel('clip')`);
     }
     await b.metrics(1440, 900);
-    await b.v(`s.leave()`);
+    await b.v(`(d.interceptSignals(null), s.leave())`);
 
     // English is the longest: everything must still fit.
     const L = await h.newPage('en', { beforeNavigate: (page) => page.metrics(390, 844, true) });
@@ -51,7 +53,8 @@ export const area = {
     await h.sessionOn(L);
     const sound = `s.el.soundBtn`;
     const paused = `${sound}.getAttribute('aria-label') === ${q('tb.soundPaused')}`;
-    const playing = `${sound}.getAttribute('aria-label') === ${q('tb.soundOn')} && !!${sound}.querySelector('.dot.ok')`;
+    // Playing is the usual state and has no dot; only the browser's block has one.
+    const playing = `${sound}.getAttribute('aria-label') === ${q('tb.soundOn')} && !${sound}.querySelector('.dot')`;
     const card = `[...s.el.stack.querySelectorAll('.note-card')].find((e) => e.querySelector('.x-name')?.textContent === ${q('sound.paused')})`;
     if (await L.v(`s.info().caps.includes('audio')`)) {
       await L.until(`(${paused}) && !!(${card})`, 'autoplay rejection shows the sound card');
@@ -72,7 +75,7 @@ export const area = {
         await L.v(`${sound}.click()`);
         h.check('Sound turns sound off and saves the browser setting', await L.v(`
           localStorage.getItem('deskway.sound') === '0' && ${sound}.getAttribute('aria-pressed') === 'false'
-          && !${sound}.querySelector('.dot.ok, .dot.warn')`));
+          && !${sound}.querySelector('.dot')`));
         await L.v(`(window.soundPlayback.blocked = true, ${sound}.click())`);
         await L.until(`(${paused}) && !!(${card})`, 'autoplay remains blocked until a gesture');
         await L.v(`window.soundPlayback.blocked = false`);
@@ -94,7 +97,9 @@ export const area = {
       await L.v(`s.togglePanel('clip')`);
       const clip = await L.eval(`(() => {
         const p = document.querySelector('.panel.clip').getBoundingClientRect();
-        const bad = [...document.querySelectorAll('.panel.clip button')].filter((b) => { const r = b.getBoundingClientRect(); return b.scrollWidth > b.clientWidth + 1 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.textContent || b.getAttribute('aria-label'));
+        // A switch has no words to cut off, and a press area reaching past it.
+        const cut = (b) => !b.matches('.switch') && b.scrollWidth > b.clientWidth + 1;
+        const bad = [...document.querySelectorAll('.panel.clip button')].filter((b) => { const r = b.getBoundingClientRect(); return cut(b) || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.textContent || b.getAttribute('aria-label'));
         return { inside: p.left >= 0 && p.right <= innerWidth, bad };
       })()`);
       h.check(`en, clipboard panel at ${w}: inside the window, no button cut off`, clip.inside && !clip.bad.length, JSON.stringify(clip));

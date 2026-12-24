@@ -4,8 +4,9 @@
 // then it waits, and the page asks for the code shown by the named client. Signed out,
 // it signs in again with its key alone; "My devices" tags it AI, and the computer's page
 // has an "Allow AI control" switch, off until the person turns it on. A call
-// before that is refused (ai_off) and after it is answered; the page says the AI client is
-// working; turning the switch off ends it again. What each side decides is tested where it
+// before that is refused (ai_off) and after it is answered, as far as the level goes, which the
+// person raises to Full; the page says the AI client is working, and pauses it; turning the switch
+// off ends it again. What each side decides is tested where it
 // is decided (auth, signal, the server's tests); this area checks only what a person sees and
 // that the pieces meet.
 import { spawn } from 'node:child_process';
@@ -16,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
 import { keyCode } from '../../web/static/js/core/auth-messages.js';
+import { listen } from '../ports.mjs';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
 
@@ -81,7 +83,8 @@ export const area = {
       created: Math.floor(Date.now() / 1000),
       device: { role: 'ai', name: 'AI test', cred: 'test-credential', alg: -7, key: 'first key' },
     };
-    const sendApprovals = (approvals) => a.v(`d.serverSays(${lit({ type: 'approvals', approvals })})`);
+    const saying = (approvals) => `d.serverSays(${lit({ type: 'approvals', approvals })})`;
+    const sendApprovals = (approvals) => a.v(saying(approvals));
     await sendApprovals([pending]);
     await a.until(`!!document.querySelector('.dialog input')`, 'the AI approval dialog');
     const dialogCode = await keyCode(pending.device.key);
@@ -91,11 +94,14 @@ export const area = {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await a.until(`document.querySelector('.dialog button.primary')?.disabled === false`, 'the original key enables approval');
-    await sendApprovals([{ ...pending, device: { ...pending.device, key: 'different key' } }]);
-    await sendApprovals([pending]);
-    h.check('a changed approval key leaves Deny even if the original key comes back', await a.eval(`
-      document.querySelector('.dialog [role="status"]:not([hidden])')?.textContent === ${q('approve.aiChanged')} &&
-      [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')}`));
+    // In one step: the server's own list, without this request, may arrive at any other moment.
+    // And in the open layer: a dialog that closed fades out beside it.
+    const left = await a.v(`(() => {
+      ${saying([{ ...pending, device: { ...pending.device, key: 'different key' } }])};
+      ${saying([pending])};
+      return [...document.querySelectorAll('#dialog-root :is([role="status"]:not([hidden]), button)')].map((e) => e.textContent);
+    })()`);
+    h.check('a changed approval key leaves Deny even if the original key comes back', left.join() === [t('approve.aiChanged'), t('common.deny')].join(), left.join());
     await sendApprovals([]);
 
     await a.until(`!!document.querySelector('button.list-row')`, 'Add an AI client in My devices');
@@ -138,7 +144,7 @@ export const area = {
     const approve = "document.querySelector('.ai-request button.primary')";
     await a.until('!!' + input, 'the AI client asking on the page');
     h.check('the page asks for the AI client by name and requires the code', await a.eval(
-      "document.querySelector('.ai-request').textContent.includes('Claude E2E') && !document.querySelector('.dialog') && " + approve + '.disabled'));
+      "document.querySelector('.ai-request').textContent.includes('Claude E2E') && !document.querySelector('.overlay:not(.dialog-leaving)') && " + approve + '.disabled'));
     const enter = (value) => a.eval(`(() => { const input = ${input}; input.value = ${lit(value)};
       input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await enter('wrong');
@@ -170,13 +176,14 @@ export const area = {
 
     // This AI client runs on the test computer, and its list of computers says which one that is.
     const mine = await waitFor(async () => {
-      const o = await deskway(h, home, ['computers']).done;
-      try { return JSON.parse(JSON.parse(o.text).content[0].text).find((c) => c.this_computer); } catch { return null; }
+      const o = await deskway(h, home, ['devices']).done;
+      try { return JSON.parse(JSON.parse(o.text).content[0].text).find((c) => c.this_device); } catch { return null; }
     }, 'the computer this AI client runs on', 30000);
     h.check("the AI client's computers list marks the one it runs on", mine.name === computer, JSON.stringify(mine));
-    h.check('a computer as new as the AI client lacks none of its tools', !('missing_tools' in mine), JSON.stringify(mine));
+    h.check('a computer as new as the AI client lacks none of its tools, but simulators, which only a Mac runs',
+      (mine.missing_tools ?? []).every((name) => name === 'virtual_devices'), JSON.stringify(mine));
 
-    const call = () => deskway(h, home, ['call', computer, 'computer_info']).done;
+    const call = () => deskway(h, home, ['call', computer, 'device_info']).done;
     let r = await call();
     h.check('before it is turned on, a call is refused as ai_off', r.code !== 0 && r.text.includes('ai_off'), r.text.slice(0, 120));
 
@@ -186,7 +193,8 @@ export const area = {
     await a.shot('web-ai-on-confirm', 1440, 900);
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch on');
-    h.check('the switch turns on once confirmed', true);
+    h.check('the switch turns on once confirmed, and browsers may still open the computer',
+      await a.eval(`document.querySelector('[data-access-browser=${lit(h.hostId)}]')?.getAttribute('aria-checked') === 'true'`));
     await a.shot('web-detail-ai-on', 1440, 900);
     await a.shot('web-detail-ai-on-phone', 390, 844);
     await a.metrics(1440, 900);
@@ -210,6 +218,14 @@ export const area = {
         return { ok: o.code === 0, v: JSON.parse(answer.content[0].text), text: o.text };
       } catch { return { ok: false, v: {}, text: o.text }; }
     };
+    // The level AI starts at takes the screen, not commands; Full does.
+    r = await deskway(h, home, ['run', computer, 'echo x']).done;
+    h.check('at the level AI starts with, a command is refused as not_allowed', r.code !== 0 && r.text.includes('not_allowed'), r.text.slice(0, 160));
+    const level = `document.querySelector('[data-ai-level=${lit(h.hostId)}]')`;
+    await a.eval(`${level}.click()`);
+    await a.clickText('.menu:popover-open [role=menuitemradio]', t('access.level.full'), { exact: true });
+    await a.until(`d.devices().find((c) => c.id === ${lit(h.hostId)}).ai.level === 'full'`, 'the computer at level Full');
+    h.check('the level chosen is shown', await a.eval(`${level}.textContent === ${q('access.level.full')}`));
     // Administrator rights: refused until a person allows them (asked first); then a run as an
     // administrator runs with them, or says there are none to use here (a host not elevated).
     const elevatedRun = { command: win ? 'Write-Output x' : 'echo x', elevated: true };
@@ -275,9 +291,9 @@ export const area = {
     // asked stays open: 3 MB through it, the same bytes; a port nothing listens on is refused.
     const body = Buffer.from(Array.from({ length: 3 << 20 }, (_, i) => (i * 7) % 256));
     const web = createServer((_, res) => res.end(body));
-    await new Promise((res) => web.listen(0, '127.0.0.1', res));
+    const webPort = await listen(web);
     const tunneller = mcpOpen(h, home);
-    const tr = await tunneller.call('tunnel', { computer, port: web.address().port });
+    const tr = await tunneller.call('tunnel', { device: computer, port: webPort });
     const tv = (() => { try { return JSON.parse(tr.result.content[0].text); } catch { return {}; } })();
     h.check("tunnel answers with a local port for the computer's", !tr.result?.isError && Number.isInteger(tv.local_port), JSON.stringify(tr).slice(0, 160));
     const got = Number.isInteger(tv.local_port) ? Buffer.from(await (await fetch(`http://127.0.0.1:${tv.local_port}/`)).arrayBuffer()) : Buffer.alloc(0);
@@ -320,10 +336,12 @@ export const area = {
     h.check('audit_read reads back the calls made here, newest first, a page at a time', recs.length === 2 && res.v.total > 2 && recs.every((x) => x.tool === 'run' && x.client === 'Claude E2E' && x.result) && recs[0].at >= recs[1].at && res.v.tools.includes('screenshot'), res.text.slice(0, 200));
     // ...and in the computer detail page, narrowed by tool.
     await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    await a.until(`!!document.querySelector('.audit .heading-toggle')`, 'the AI activity heading');
+    await a.eval(`document.querySelector('.audit .heading-toggle').click()`);
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
     await a.until(`${rows}.length > 3`, 'the AI record in the computer detail page', 20000);
     h.check('the computer detail page lists the AI calls made on the computer', true, await a.eval(`${rows}.length`));
-    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-permissions button.list-row')?.textContent.includes(${q('devices.addAI')})`));
+    h.check('the permissions show the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && [...document.querySelectorAll('.detail-ai button.list-row')].some((b) => b.textContent.includes(${q('devices.addAI')}))`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);
@@ -347,7 +365,7 @@ export const area = {
     await a.metrics(1440, 900);
     // An AI client at work holds the computer: its MCP server stays open.
     const held = mcpOpen(h, home);
-    const info = await held.call('computer_info', { computer });
+    const info = await held.call('device_info', { device: computer });
     h.check('an AI client kept open holds the computer it called', !info.result?.isError, JSON.stringify(info).slice(0, 160));
     // The page says the AI client is controlling it, beside nobody.
     await a.v(`d.show('list')`);
@@ -364,6 +382,19 @@ export const area = {
     await a.shot('web-session-ai', 1440, 900);
     await a.v(`s.leave()`);
     await a.until(`!s`, 'the session left');
+    // Paused from the device's page, it stays signed in and its calls wait for the person's word.
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    const nowUsing = `document.querySelector('.detail-ai-now')`;
+    for (const [action, want] of [['pause', 'paused'], ['resume', undefined]]) {
+      await a.until(`!!${nowUsing}`, 'the AI client on the page');
+      await a.eval(`${nowUsing}.click()`);
+      await a.clickText('.menu:popover-open .menu-item', t(`ai.session.${action}`), { exact: true });
+      const answer = await waitFor(async () => {
+        const { result } = await held.call('device_info', { device: computer });
+        return result.structuredContent?.error === want && { result };
+      }, `calls after ${action}`, 10000);
+      h.check(`after ${action}, a call is ${want ?? 'answered'}`, !!answer);
+    }
     // The AI client closes (it quit, was closed or crashed): the computer is given up at once,
     // not after 10 idle minutes.
     await held.close();

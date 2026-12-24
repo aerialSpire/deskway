@@ -10,7 +10,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use crate::platform::linux::file_metadata::volume_type;
 #[cfg(target_os = "macos")]
 use crate::platform::macos::file_metadata::volume_type;
@@ -31,10 +31,14 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
 pub fn places() -> Vec<(PlaceKind, PathBuf)> {
     let mut places = vec![(PlaceKind::Drive, PathBuf::from("/"))];
     if let Some(home) = std::env::home_dir() {
+        let downloads = home.join("Downloads");
+        // Where received files go.
+        #[cfg(target_os = "linux")]
+        let downloads = crate::platform::linux::download_folder().unwrap_or(downloads);
         places.splice(0..0, [
             (PlaceKind::Home, home.clone()),
             (PlaceKind::Desktop, home.join("Desktop")),
-            (PlaceKind::Downloads, home.join("Downloads")),
+            (PlaceKind::Downloads, downloads),
             (PlaceKind::Documents, home.join("Documents")),
         ]);
     }
@@ -102,6 +106,8 @@ pub fn read_names(path: &Path, mut visit: impl FnMut(&OsStr, bool) -> io::Result
         let errno = unsafe { libc::__errno_location() };
         #[cfg(target_os = "macos")]
         let errno = unsafe { libc::__error() };
+        #[cfg(target_os = "android")]
+        let errno = unsafe { libc::__errno() };
         let entry = unsafe {
             *errno = 0;
             libc::readdir(dir.0)

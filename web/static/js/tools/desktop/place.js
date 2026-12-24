@@ -2,7 +2,7 @@
 // taken, ended). The desktop tool has one place and the layer may have another; a computer's desktop is
 // live in one of them at a time.
 //
-// Public surface: desktopPlace({ source, slot, changed, linkProblem, layered, end }) → { show(computer), hide(),
+// Public surface: desktopPlace({ source, slot, changed, linkProblem, layered, end, instead }) → { show(computer), hide(),
 // refresh(), drop(), destroy(), get computer, get remote, problem() }.
 import { t } from '../../core/i18n.js';
 import { state } from '../../frames/app/state.js';
@@ -10,13 +10,16 @@ import { frameBar } from '../../frames/app/frame.js';
 import { noDesktop } from '../../pages/common.js';
 import { offerMessage } from '../../models/offer-message.js';
 import { toolNotice } from '../../frames/workspace/notice.js';
+import { toast } from '../../ui/toast.js';
+import { linkedTo, standIn } from '../../models/device-link.js';
 import { RemoteDesktop } from './remote.js';
 
 const device = (id) => state.devices.find((d) => d.id === id);
 
+// `instead(computer)`: goes to the other entry of the same device while this one is offline; without it nothing stands in.
 // `dropFiles(computer, dropped)`: files dropped on its picture. `end()`: the bar's Disconnect, what its owner goes back to.
-export function desktopPlace({ source, slot, changed, linkProblem, layered = false, end, dropFiles }) {
-  let computer, remote, said, asked, visible = false;
+export function desktopPlace({ source, slot, changed, linkProblem, layered = false, end, instead, dropFiles }) {
+  let computer, remote, said, asked, visible = false, leaving = false;
   const notice = toolNotice(slot);
 
   function drop() {
@@ -28,6 +31,8 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
   function problem() {
     const d = device(computer);
     const trouble = linkProblem(computer);
+    const other = instead && standIn(d, state.devices)?.device;
+    if (trouble && other) return { ...trouble, actions: [{ label: t('device.useOther', { name: other.name }), primary: true, run: () => instead(other.id) }] };
     if (trouble || !d) return trouble;
     if (noDesktop(d)) return { title: t('thumb.noDesktop') };
     // Its own picture in itself: asked once.
@@ -37,7 +42,8 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     switch (said.kind) {
       case 'taken': return { title: t('session.takenTitle', { name: said.name }), actions: [{ label: t('session.takeBack'), primary: true, run: again(true) }] };
       case 'ended': return { title: t('session.endedTitle'), text: t('session.endedText'), actions: [{ label: t('session.reconnect'), primary: true, run: again() }] };
-      case 'typing': return { title: t('terminal.in_use', { device: said.name ?? d.name }), text: t('terminal.typing'),
+      // Without a holder here it is used through the device's other entry.
+      case 'typing': return { title: t('terminal.in_use', { device: said.name ?? linkedTo(d, state.devices)?.name ?? d.name }), text: t('terminal.typing'),
         actions: [{ label: t('terminal.use_here'), primary: true, run: again(true) }] };
       default: {
         const { title, text } = offerMessage({ reason: said.reason }, { view: 'desktop', t }) ?? { title: t('session.cantConnect') };
@@ -46,8 +52,22 @@ export function desktopPlace({ source, slot, changed, linkProblem, layered = fal
     }
   }
 
+  // A new session with the other entry, by its own switch; nothing goes back by itself.
+  function goInstead() {
+    leaving = false;
+    const d = device(computer), other = visible && standIn(d, state.devices);
+    if (!other?.auto) return;
+    toast(t('device.switched', { from: d.name, to: other.device.name }), 5000);
+    instead(other.device.id);
+  }
+
   function refresh() {
     if (!visible || !computer) return;
+    if (instead && !leaving && standIn(device(computer), state.devices)?.auto) {
+      // Once the page has drawn what this change of the list brought.
+      leaving = true;
+      queueMicrotask(goInstead);
+    }
     const link = source.link(computer);
     if (remote && remote.link !== link) drop();
     const trouble = problem();

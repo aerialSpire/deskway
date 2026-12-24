@@ -6,7 +6,7 @@
 //!   returns.
 //! - [`RenderWait`]: how a platform's delayed rendering waits for the browser's answer.
 //! - [`Native`]: what each platform's clipboard provides (`platform/windows/clipboard.rs`,
-//!   `platform/macos/clipboard.rs`).
+//!   `platform/macos/clipboard.rs`, `platform/linux/desktop/clipboard.rs`).
 //! - The format model and the conversions that are the same on every platform.
 
 use std::time::Duration;
@@ -19,6 +19,7 @@ mod sync;
 
 #[cfg(windows)]
 pub use render::RenderWait;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub use render::PendingRender;
 pub use sync::{Act, Out, Sync};
 

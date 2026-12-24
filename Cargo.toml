@@ -2,7 +2,7 @@
 # for AI clients, and the crates both use.
 [workspace]
 resolver = "2"
-members = ["crates/wire", "crates/peer", "crates/server", "host", "cli"]
+members = ["crates/artifact", "crates/wire", "crates/peer", "crates/server", "crates/adb", "crates/wda", "host", "cli"]
 
 [workspace.package]
 version = "0.2.0"

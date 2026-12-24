@@ -2,7 +2,7 @@
 
 [English](../overview.md) · [简体中文](../zh-Hans/overview.md) · [繁體中文](../zh-Hant/overview.md) · [日本語](../ja/overview.md) · Deutsch · [Español](../es/overview.md) · [Português (Brasil)](../pt-BR/overview.md)
 
-Deskway ist eine selbst gehostete Open-Source-Lösung für die Fernsteuerung mit integriertem MCP: Sie und Ihre KI-Agenten arbeiten auf denselben Computern. Den Server betreiben Sie auf einem öffentlich erreichbaren Linux-Rechner oder im lokalen Modus in Ihrem eigenen Netzwerk; auf jedem Computer, den Sie erreichen möchten, installieren Sie Deskway Host.
+Deskway ist eine selbst gehostete Open-Source-Lösung für die Fernsteuerung mit integriertem MCP: Sie und Ihre KI-Agenten arbeiten auf denselben Computern und auf den daran angeschlossenen [Smartphones, Tablets, Emulatoren und Simulatoren](devices.md). Den Server betreiben Sie auf einem öffentlich erreichbaren Linux-Rechner oder im lokalen Modus in Ihrem eigenen Netzwerk; auf jedem Computer, den Sie erreichen möchten, installieren Sie Deskway Host.
 
 <a name="parts"></a>
 
@@ -12,7 +12,8 @@ Deskway ist eine selbst gehostete Open-Source-Lösung für die Fernsteuerung mit
 |---|---|---|
 | Server (`deskway-server`) | Einem Linux-Server, den Sie selbst betreiben, oder einem Computer in Ihrem lokalen Netzwerk | Konten, Registrierung der Computer, Signalisierung, TURN-Relay und Web-Client – alles in einer einzigen Go-Binärdatei |
 | Web-Client | Einem unterstützten Browser | Hier melden Sie sich an, verwalten Geräte und steuern Computer. Lässt sich als App (PWA) installieren |
-| Deskway Host | Windows-, macOS- und Linux-Computern | Desktopzugriff unter Windows und macOS. Terminal, Dateien und KI-Tools auf allen drei Systemen |
+| Deskway Host | Windows-, macOS- und Linux-Computern | Desktopzugriff unter Windows und macOS. Terminal, Dateien und KI-Tools auf allen drei Systemen. Unter Linux optional ein virtueller Desktop |
+| Deskway für Android | Einem Smartphone ab Android 11 | Macht das Smartphone ohne Computer zu einem Gerät des Kontos. Siehe [die App](devices.md#the-deskway-app-for-android) |
 | `deskway` | Dem Rechner, auf dem ein KI-Client läuft | Verbindet MCP-Clients wie Claude Code mit Ihren Computern. Windows, macOS und Linux |
 
 Bild und Eingaben gehen per WebRTC direkt zwischen Browser und Computer, sofern das Netzwerk es
@@ -42,6 +43,10 @@ noch geprüft wird, und kann sie so ausprobieren, sobald die Antwort angewendet 
   Remotesitzungen. Für die Desktopanzeige unter macOS ist die Berechtigung „Bildschirmaufnahme“ erforderlich. Ein Mac ohne
   Monitor lässt sich trotzdem steuern, sofern macOS ein Display zum Aufzeichnen bereitstellt. Siehe die Anleitungen für
   [Windows](install-host-windows.md) und [macOS](install-host-macos.md).
+- Ein Linux-Computer kann einen eigenen [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional) betreiben,
+  der sich wie die anderen im Browser öffnet.
+- Ein Computer bringt die Android-Geräte, iPhones, iPads, Emulatoren und Simulatoren mit, die er erreicht. Schalten Sie sie
+  unter **Meine Geräte** einzeln ein und öffnen Sie ihren Bildschirm wie den eines Computers. Siehe [Geräte](devices.md).
 - **Einstellungen** (das Zahnrad in der oberen Leiste oder das Kontomenü) ist eine Seite wie jede andere: **Allgemein**
   (Sprache, Darstellung, Layout), **Desktop** (Bild, Ton, Vollbild bei Übernahme der Steuerung, separate Desktopfenster
   im Querformat), Shell, Schrift und Seitenleiste des Terminals sowie die Tastenkombinationen. „Zurück“ führt dorthin, wo Sie die Seite geöffnet haben.
@@ -258,12 +263,14 @@ Im Terminal-Tool und in Deskway Shell ziehen Sie ein Terminal auf eine Gruppe od
 ### KI-Steuerung
 
 - Lokale KI-Clients verbinden sich über `deskway mcp`, ohne das Kontopasswort zu benötigen. Geben Sie im Browser den vom KI-Client angezeigten 16-stelligen Code ein, um ihn zu genehmigen. Remote-Apps nutzen den HTTPS-Endpunkt des Servers, sofern [Remote-MCP](self-hosting.md#remote-mcp) aktiviert ist.
-- Die KI-Steuerung bleibt deaktiviert, bis Sie sie für einen Computer einschalten. Bis zu acht KI-Geräte können den
-  Computer parallel zu Ihnen nutzen; Browser und Desktop-Host zeigen ihre Namen an. Im Host-Panel
-  können Sie einen einzelnen Client trennen oder die gesamte KI-Steuerung beenden. Jeder Host protokolliert die Tool-Aufrufe der KI und deren
+- Die KI-Steuerung bleibt deaktiviert, bis Sie sie für ein Gerät auf der Stufe **Ansehen**, **Standard** oder **Voll**
+  einschalten ([Zugriff](devices.md#access)). Bis zu acht KI-Geräte können einen
+  Computer parallel zu Ihnen nutzen; Browser und Desktop-Host zeigen ihre Namen an. Im Browser können Sie eine Sitzung
+  anhalten oder beenden. Im Host-Panel können Sie einen einzelnen Client trennen oder die gesamte KI-Steuerung beenden. Jeder Host protokolliert die Tool-Aufrufe der KI und deren
   Ergebnisse.
 - Die Tools umfassen Bildschirm, Maus und Tastatur, Befehle und Programme, Dateien, die Zwischenablage,
-  Fenster und Apps, den Bedienungshilfen-Baum sowie Port-Tunnel. Siehe [KI-Clients](ai-clients.md).
+  Fenster und Apps, den Bedienungshilfen-Baum sowie Port-Tunnel, bei Smartphones auch Gesten, App-Installation,
+  Systemprotokoll und Benachrichtigungen. Siehe [KI-Clients](ai-clients.md).
 
 <a name="operation"></a>
 
@@ -292,10 +299,12 @@ Das vollständige Sicherheitsmodell beschreibt [Sicherheit](security.md).
 |---|---|
 | Server | Linux mit systemd (x86-64 oder ARM64). Lässt sich überall bauen, wo Go 1.26+ läuft |
 | Web-Client | Aktuelle Versionen von Chrome, Edge und Safari auf Desktop und Mobilgeräten. Andere Browser mit WebRTC und H.264 funktionieren möglicherweise. Die automatisierten Tests verwenden Chrome |
-| Deskway Host | Windows 10 und 11 (x64), macOS 15 oder neuer (Apple Silicon und Intel), Debian 12 oder Ubuntu 22.04 und neuer (x86-64 und ARM64; Terminal, Dateien und KI-Arbeitsbereich) |
+| Deskway Host | Windows 10 und 11 (x64), macOS 15 oder neuer (Apple Silicon und Intel), Debian 12 oder Ubuntu 22.04 und neuer (x86-64 und ARM64; Terminal, Dateien und KI-Tools, optional ein virtueller Desktop) |
+| Deskway für Android | Android 11 und neuer |
+| Geräte an einem Computer | Android über ADB, iPhones und iPads über USB, Android-Emulatoren. iOS-Simulatoren brauchen einen Mac mit Xcode |
 | `deskway` (KI-Clients) | Windows (x64, ARM64); macOS (Apple Silicon, Intel); Linux (x86-64, ARM64) |
 
-Unter Linux werden Terminal, Dateien und KI-Tools unterstützt. Für Desktopanzeige und -steuerung verwenden Sie einen Windows- oder macOS-Host. Deskway ist für den unbeaufsichtigten Zugriff auf Ihre eigenen, registrierten Computer konzipiert. Für den Zugriff auf Android-Geräte oder für einmalige Hilfe am Computer einer anderen Person verwenden Sie ein anderes Tool. Öffentliches Hosting erfordert einen Linux-Server und eine Domain; der lokale Modus läuft in Ihrem eigenen Netzwerk.
+Den Desktop, den ein Linux-Computer bereits anzeigt, kann Deskway nicht zeigen. Der virtuelle Desktop ist ein eigener. Deskway ist für den unbeaufsichtigten Zugriff auf Ihre eigenen Geräte konzipiert. Für einmalige Hilfe am Computer einer anderen Person verwenden Sie ein anderes Tool. Öffentliches Hosting erfordert einen Linux-Server und eine Domain; der lokale Modus läuft in Ihrem eigenen Netzwerk.
 
 <a name="where-to-go-next"></a>
 
@@ -304,6 +313,7 @@ Unter Linux werden Terminal, Dateien und KI-Tools unterstützt. Für Desktopanze
 - Um einen eigenen Server zu betreiben, lesen Sie [Selbst hosten](self-hosting.md).
 - Zur Installation des Hosts siehe [Windows](install-host-windows.md), [macOS](install-host-macos.md)
   oder [Linux](install-host-linux.md).
+- Wie Sie Smartphones, Emulatoren und Simulatoren hinzufügen, steht unter [Geräte](devices.md).
 - Um einen KI-Client zu verbinden, lesen Sie [KI-Clients](ai-clients.md).
 - [Konten](accounts.md) erläutert die Kontoanmeldung und die Geräteverwaltung.
 - [Architektur](../architecture.md), [Protokoll](../protocol.md) und

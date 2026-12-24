@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_status">状態</string>
+
+    <string name="sign_in_title">Deskway サーバーにサインイン</string>
+    <string name="field_server">サーバーアドレス</string>
+    <string name="field_user">アカウント</string>
+    <string name="field_password">パスワード</string>
+    <string name="field_name">このスマートフォンの名前</string>
+    <string name="action_sign_in">サインイン</string>
+    <string name="sign_in_failed">サインインできませんでした</string>
+    <string name="remote_access">リモートアクセス</string>
+    <string name="remote_access_hint">このアカウントのデバイスからの接続を許可します</string>
+
+    <string name="status_online">オンライン</string>
+    <string name="status_connecting">接続中…</string>
+    <string name="status_stopped">停止しています</string>
+    <string name="status_restarting">再起動中…</string>
+    <string name="action_start">開始</string>
+    <string name="action_stop">停止</string>
+    <string name="action_allow">許可</string>
+    <string name="action_sign_out">サインアウト</string>
+    <string name="licences">オープンソースライセンス</string>
+
+    <string name="cap_interactive">操作</string>
+    <string name="cap_interactive_hint">タップ、ジェスチャー、文字入力、画面の移動。Deskway のユーザー補助サービスが必要です。</string>
+    <string name="cap_screenshots">スクリーンショット</string>
+    <string name="cap_screenshots_hint">「操作」と一緒に使えるようになります。保護された画面は黒く表示されます。</string>
+    <string name="cap_live">ライブ画面</string>
+    <string name="cap_live_hint">画面の録画です。開始のたびに Android が確認します。</string>
+    <string name="cap_notifications">通知</string>
+    <string name="cap_notifications_hint">通知を読み取り、返信します。</string>
+    <string name="files_title">ファイル</string>
+    <string name="files_hint">追加したファイルは、ホストのホームフォルダーにある Downloads に入ります。</string>
+    <string name="files_added">追加しました: %1$d 件</string>
+    <string name="files_failed">追加できませんでした: %1$s</string>
+    <string name="action_add">追加</string>
+    <string name="bg_notification">状態の通知</string>
+    <string name="bg_notification_hint">状態と停止ボタンを表示します。</string>
+    <string name="bg_battery">バッテリー使用量の制限なし</string>
+    <string name="bg_battery_hint">スマートフォンを使っていない間も接続を保ちます。</string>
+
+    <string name="accessibility_label">Deskway の操作</string>
+    <string name="accessibility_description">Deskway ホストの実行中に限り、あなたの Deskway アカウントのデバイスが、タップ、文字入力、画面の移動、スクリーンショットの撮影、画面の内容の読み取りを行えるようにします。ここでいつでもオフにできます。</string>
+</resources>

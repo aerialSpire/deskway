@@ -1,6 +1,6 @@
 // The desktop leaf's title and view shortcuts. The picture carries the signal.
 import { h, svg } from '../../core/dom.js';
-import { computerIcon, ICONS } from '../../ui/controls.js';
+import { deviceIcon, ICONS } from '../../ui/controls.js';
 import { dropdown } from '../../ui/menu.js';
 import { toolButton } from '../../ui/tool-button.js';
 import { portraitMenu } from './list-filter.js';
@@ -20,7 +20,7 @@ export function portraitBar({ back, items }) {
     const system = named && computer ? computer.os ?? '' : null;
     if (system !== shownOs) {
       shownOs = system;
-      os.replaceChildren(...system === null ? [] : [svg(computerIcon(computer))]);
+      os.replaceChildren(...system === null ? [] : [svg(deviceIcon(computer))]);
     }
     os.hidden = system === null;
   } };

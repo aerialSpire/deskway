@@ -222,6 +222,49 @@ jobs:
           retention-days: 3
           compression-level: 0
 
+  # The Android app, unsigned: its users sign it themselves (android/README.md). The runner's own
+  # JDK 17 and Android SDK are used.
+  android:
+    needs: legal
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-notices
+          path: web/static/legal/
+      - name: Stamp versions from the release tag
+        shell: bash
+        run: sh scripts/set-version.sh "$RELEASE_TAG"
+      - name: Build the host for both ABIs and the unsigned APK
+        shell: bash
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" >/dev/null
+          # The toolchain android/build-host.sh builds with.
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          android/build-host.sh release arm64-v8a x86_64
+          cd android
+          JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleRelease
+          mkdir -p "$RUNNER_TEMP/android"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/android/Deskway-android-unsigned.apk"
+      - name: Verify the APK's version and that it is unsigned
+        shell: bash
+        run: |
+          apk="$RUNNER_TEMP/android/Deskway-android-unsigned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "versionName='${RELEASE_TAG#v}'"
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk" 2>/dev/null; then echo "The APK is signed." >&2; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/android/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
   server:
     needs: [legal, windows, macos, linux-host]
     runs-on: ubuntu-24.04
@@ -287,7 +330,7 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: [legal, windows, macos, linux-host, server]
+    needs: [legal, windows, macos, linux-host, android, server]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -319,6 +362,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/scripts/install-server.sh" .
           files=(install-server.sh DeskwayHost-Setup-windows-x64.exe DeskwayHost-macos-universal.dmg "${client_files[@]}"
             deskway-host-linux-amd64.tar.gz deskway-host-linux-arm64.tar.gz deskway-server-linux-amd64.tar.gz deskway-server-linux-arm64.tar.gz
+            Deskway-android-unsigned.apk
             THIRD-PARTY-NOTICES.txt "deskway-source-$RELEASE_TAG.tar.gz")
           sha256sum -- "${files[@]}" > SHA256SUMS
           assets=("${files[@]}" SHA256SUMS)

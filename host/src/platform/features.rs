@@ -3,21 +3,22 @@ use std::sync::Arc;
 
 use wire::types::Reason;
 
-#[cfg(desktop_host)]
 use super::Platform;
-#[cfg(desktop_host)]
 use crate::wake::Wake;
 use crate::session;
 use crate::tools::{Group, Tool, TOOLS};
 
-#[cfg(desktop_host)]
 pub(crate) struct DeskParams {
     pub session: String,
     pub offer: String,
     pub platform: Arc<dyn Platform>,
     pub view_only: bool,
+    /// Files and pictures sent to it have somewhere to go (`caps::FILES`).
+    pub takes_files: bool,
     pub sound: bool,
-    pub share: Wake<bool>,
+    /// Where the browser's switch of the shared clipboard goes; None for a proxied device, which
+    /// is not the place to change the computer's setting.
+    pub share: Option<Wake<bool>>,
 }
 
 pub struct WorkspaceSession {
@@ -34,6 +35,11 @@ pub struct WorkspaceSession {
 pub struct DesktopFeatures {
     pub caps: fn(bool) -> Vec<String>,
     pub ai_awake: fn(bool),
+    /// The screen, apps and phone-only tools it offers, when not a computer's (None: the screen
+    /// and apps groups whole): the Android app's phone has what its system lets it do.
+    pub tools: Option<&'static [&'static str]>,
+    /// What kind of device the host runs on, when not a computer.
+    pub form: Option<wire::types::Form>,
 }
 
 /// Identity of the current sign-in and whether it accepts browser workspace access.
@@ -73,6 +79,8 @@ pub struct Features {
     pub browser: bool,
     pub work: bool,
     pub view_only: bool,
+    /// The host makes and runs simulators (a Mac with Xcode): `virtual_devices`.
+    pub simulators: bool,
 }
 
 impl Features {
@@ -81,6 +89,9 @@ impl Features {
         let mut caps = (desk.caps)(self.view_only);
         if sound {
             caps.push(wire::caps::AUDIO.into());
+        }
+        if self.tool("app_list").is_some() {
+            caps.push(wire::caps::INSPECT.into());
         }
         caps
     }
@@ -96,11 +107,16 @@ impl Features {
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {
-        TOOLS.iter().filter(move |(group, _, _)| match group {
+        TOOLS.iter().filter(move |(group, name, _)| match group {
             Group::Base => true,
             Group::Work => self.work,
             Group::Terminal => self.browser,
-            Group::Desktop => self.desktop.is_some(),
+            Group::Screen | Group::Apps | Group::Mobile => match self.desktop.map(|d| d.tools) {
+                None => false,
+                Some(None) => !matches!(group, Group::Mobile),
+                Some(Some(only)) => only.contains(name),
+            },
+            Group::Simulators => self.simulators,
         })
     }
 
@@ -124,12 +140,13 @@ mod tests {
 
     #[test]
     fn the_same_features_select_advertised_and_callable_tools() {
-        let base = ["computer_info", "audit_read"];
+        let base = ["device_info", "audit_read"];
         let work = [
             "run", "proc_start", "proc_write", "proc_read", "proc_kill", "proc_list",
             "fs_list", "fs_stat", "fs_read", "fs_write", "fs_hash", "fs_move", "fs_delete",
         ];
-        let screen = ["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+        const SCREEN: &[&str] = &["screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type"];
+        let screen = SCREEN;
         let clipboard = ["clipboard_get", "clipboard_set"];
         let network = ["tunnel"];
         let terminals = ["terminal_list", "terminal_read", "terminal_write"];
@@ -138,18 +155,34 @@ mod tests {
         let desktop_host = DESKTOP.map(|desktop| (Features { desktop: Some(desktop), work: true, browser: true, ..Features::default() }, full.clone()));
         let cases = [
             (Features::default(), base.to_vec()),
+            (Features { simulators: true, ..Features::default() }, [&base[..], &["virtual_devices"]].concat()),
             (Features { work: true, ..Features::default() }, [&base[..], &work, &network].concat()),
             (Features { work: true, browser: true, ..Features::default() }, [&base[..], &work, &terminals, &network].concat()),
+            // A desktop that offers some of the tools: only those.
+            (Features { desktop: Some(DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(SCREEN), form: None }), work: true, ..Features::default() },
+                [&base[..], &screen, &work, &network].concat()),
         ].into_iter().chain(desktop_host);
         for (features, expected) in cases {
             assert_eq!(features.tools().collect::<Vec<_>>(), expected);
-            for name in &full {
+            for name in full.iter().chain(&["virtual_devices"]) {
                 assert!(wire::tools::get(name).is_some(), "{name} is not in proto/tools.json");
                 assert_eq!(features.tool(name).is_some(), expected.contains(name), "{name}");
             }
         }
+        let mobile: Vec<&str> = TOOLS.iter().filter(|(g, _, _)| matches!(g, Group::Mobile)).map(|(_, n, _)| *n).collect();
+        assert_eq!(mobile, ["gesture", "app_install", "app_uninstall", "logs", "notifications"], "only phones and simulators have these");
+        // The Android app's phone offers exactly its own list, a phone-only tool included, in the
+        // table's order.
+        let phone = DesktopFeatures { caps: |_| Vec::new(), ai_awake: |_| {}, tools: Some(crate::platform::android::TOOLS), form: None };
+        let offered: Vec<&str> = Features { desktop: Some(phone), work: true, browser: true, ..Features::default() }.tools().collect();
+        let mut listed = crate::platform::android::TOOLS.to_vec();
+        listed.sort_unstable();
+        let mut sorted = offered.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, listed, "every listed tool, nothing else");
+        assert!(offered.contains(&"notifications") && !offered.contains(&"window_act"));
         for t in wire::tools::all() {
-            assert!(full.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
+            assert!(full.contains(&t.spec.name.as_str()) || mobile.contains(&t.spec.name.as_str()) || t.spec.name == "virtual_devices", "{} has no function", t.spec.name);
         }
     }
 }

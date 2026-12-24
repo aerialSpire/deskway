@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspaceTransition, firstPlace, movePlace, placeAt, restorePlace, scopeOf } from '../../web/static/js/models/place.js';
+import { workspaceTransition, firstPlace, movePlace, placeAt, restorePlace, scopeOf, visitOver } from '../../web/static/js/models/place.js';
 
 const walk = (...moves) => moves.reduce(movePlace, firstPlace());
 
@@ -78,6 +78,13 @@ test('Back from a visit to another tool returns to what opened it, visit by visi
     assert.deepEqual([back.place, back.entry, back.origin], [start.place, start.entry, showing], name);
     assert.ok(go(back, { type: 'back' }, { atEntry: true }).leave, name);
   }
+});
+
+test('Back from a view over the tool in use returns to what showed, with the place as it was', () => {
+  const place = walk({ type: 'open', tool: 'desktop', computer: 'a' }), entry = { tool: 'desktop', computer: 'a', view: 'tool' };
+  const showing = { tool: 'desktop', place, pane: 'p' };
+  const back = workspaceTransition({ place, entry: visitOver({ place, entry, showing }), portrait: false, atEntry: true, shows: () => true }, { type: 'back' });
+  assert.deepEqual([back.place, back.entry, back.origin], [place, entry, showing]);
 });
 
 test('a visit ends from the list once the person moved on inside it, and with another tool chosen', () => {

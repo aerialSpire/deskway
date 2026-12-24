@@ -9,8 +9,7 @@ use opusic_c::{Application, Bitrate, Channels, Encoder, InbandFec, SampleRate};
 
 use crate::platform::{Bytes, PlatformEvent};
 
-pub const RATE: u32 = 48_000;
-pub const BITRATE: u32 = 64_000;
+pub use crate::platform::{audio_samples as samples, AUDIO_BITRATE as BITRATE, AUDIO_RATE as RATE};
 const FRAME: usize = RATE as usize / 50;
 const POLL: Duration = Duration::from_millis(10);
 const RETRY: Duration = Duration::from_millis(250);
@@ -119,10 +118,6 @@ fn run<C: Capturer>(
             }
         }
     }
-}
-
-pub fn samples(duration: Duration) -> u64 {
-    (duration.as_nanos() * u128::from(RATE) / 1_000_000_000) as u64
 }
 
 struct Frames {

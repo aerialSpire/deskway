@@ -36,10 +36,11 @@ pub mod ai;
 pub mod browser;
 mod credit;
 pub mod data;
+mod asked;
 mod file_manager;
+mod inspect;
 pub(crate) mod file_transfer;
 pub mod terminal;
-#[cfg(desktop_host)]
 pub mod desk;
 
 pub enum SessionEvent {
@@ -62,7 +63,12 @@ pub enum SessionEvent {
     DeskGranted { view: wire::types::View, display: Option<String>, clip_share: bool, activity: crate::signal::DeskActivity },
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
-    FileManager { channel: ChannelId, text: Vec<u8> },
+    /// What AI clients may do here changed (`crate::mcp::gate::Access`).
+    AiAccess,
+    /// What the browser asked on a channel of its own was carried out: the answer's messages.
+    Answered { channel: ChannelId, parts: Vec<Vec<u8>> },
+    /// What an AI client did on the screen, for whoever watches it (`Control::AiAct`).
+    AiMark(Control),
     /// A file transfer worker has output for the session.
     TransferReady,
     /// The interactive user's URL opener answered a terminal link action.
@@ -108,6 +114,10 @@ pub enum SessionUpdate {
     DeskHeld(String),
     DeskRelease(String),
     Tools { id: String, terminal: bool, files: bool },
+    /// An AI client acts on this device's screen.
+    AiActing(String),
+    /// Where on this device's screen it acted.
+    AiMark(String, Control),
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.
@@ -167,6 +177,8 @@ pub trait Role: Send + 'static {
     fn clip_share(&mut self, _cx: &mut Cx, _on: bool) {}
     /// The computer changed whether it shares sound.
     fn sound(&mut self, _cx: &mut Cx, _on: bool) {}
+    /// What AI clients may do here changed.
+    fn ai_access_changed(&mut self, _cx: &mut Cx) {}
     /// An answer to an MCP request, to send.
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     #[cfg(desktop_host)]
@@ -174,11 +186,15 @@ pub trait Role: Send + 'static {
     fn shell_reply(&mut self, _channel: ChannelId, _reply: terminal::registry::ShellReply) {}
     #[cfg(desktop_host)]
     fn workspace_unlock_result(&mut self, _result: Control) {}
-    fn file_manager_reply(&mut self, _channel: ChannelId, _text: Vec<u8>) {}
+    fn answered(&mut self, _channel: ChannelId, _parts: Vec<Vec<u8>>) {}
+    /// An AI client's act on the screen this session shows.
+    fn ai_mark(&mut self, _cx: &mut Cx, _mark: Control) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
-    /// After each pass over str0m's output.
-    fn after_output(&mut self, _cx: &mut Cx) {}
+    /// str0m has nothing more to send for now: what waited for room goes; true when any did.
+    fn send_waiting(&mut self, _cx: &mut Cx) -> bool {
+        false
+    }
     /// Before the loop waits, with the bytes waiting to leave: when the role wants to look again.
     /// What it writes goes out before the loop waits, and it is called again if str0m reports
     /// events in return, so it may run more than once between two waits.
@@ -534,12 +550,14 @@ impl<R: Role> Session<R> {
                 }
             }
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
+            SessionEvent::AiAccess => self.role.ai_access_changed(cx!(self, rtc)),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
             SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),
             #[cfg(desktop_host)]
             SessionEvent::WorkspaceUnlock(result) => self.role.workspace_unlock_result(result),
-            SessionEvent::FileManager { channel, text } => self.role.file_manager_reply(channel, text),
+            SessionEvent::Answered { channel, parts } => self.role.answered(channel, parts),
+            SessionEvent::AiMark(mark) => self.role.ai_mark(cx!(self, rtc), mark),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {
@@ -649,7 +667,11 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
     let mut heard = false;
     loop {
         match rtc.poll_output().context("poll rtc")? {
-            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Timeout(deadline) => {
+                if !s.role.send_waiting(cx!(s, rtc)) {
+                    return Ok(Drained::Until { deadline, heard });
+                }
+            }
             Output::Transmit(t) => {
                 if !s.reported_here && net.carries_local_dtls(&t) {
                     let probe = format!("session:{}", s.id);
@@ -664,7 +686,6 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
                 }
             }
         }
-        s.role.after_output(cx!(s, rtc));
         if !rtc.is_alive() {
             s.peer.signal(rtc, Signal::TransportClosed);
             return Ok(Drained::Over);

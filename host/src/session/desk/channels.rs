@@ -74,7 +74,7 @@ fn file_message(data: &[u8], binary: bool) -> Option<File> {
     serde_json::from_slice(data).ok()
 }
 
-/// The answer to a file channel message a view-only host does not take: files and pictures
+/// The answer to a file channel message a desk without `files` does not take: files and pictures
 /// sent to it. Clipboard answers (`put` with `gen`) and their bytes still go through: they
 /// only answer a paste made at this computer. Bytes without an accepted `put` are dropped
 /// by the transfer itself.

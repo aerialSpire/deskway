@@ -32,7 +32,8 @@ use channels::{FileQueue, Incoming};
 /// The desktop capabilities this host announces in both hellos (signaling and control). A
 /// view-only host takes no input and no files.
 pub fn caps(view_only: bool) -> Vec<String> {
-    let caps: &[&str] = if view_only { &[wire::caps::DESK, wire::caps::REPROBE] } else { &[wire::caps::INPUT, wire::caps::DESK, wire::caps::REPROBE] };
+    let caps: &[&str] = if view_only { &[wire::caps::DESK, wire::caps::CLIPBOARD, wire::caps::REPROBE] }
+        else { &[wire::caps::INPUT, wire::caps::DESK, wire::caps::CLIPBOARD, wire::caps::FILES, wire::caps::REPROBE] };
     caps.iter().map(|c| c.to_string()).collect()
 }
 
@@ -190,9 +191,10 @@ struct Desk {
     id: String,
     offer: String,
     display: Option<String>,
-    share: Wake<bool>,
+    share: Option<Wake<bool>>,
     platform: Arc<dyn Platform>,
     view_only: bool,
+    takes_files: bool,
     lossy: Option<ChannelId>,
     file_ch: Option<ChannelId>,
     clip: clipboard::Sync,
@@ -222,7 +224,7 @@ impl Desk {
     fn new(p: &Params, activity: DeskActivity, clip_share: bool, generation: u32) -> Self {
         Self {
             id: p.session.clone(), offer: p.offer.clone(), platform: p.platform.clone(), share: p.share.clone(),
-            view_only: p.view_only, mid: media::video_mid(&p.offer), sound: audio::Sound::new(&p.offer, p.sound),
+            view_only: p.view_only, takes_files: p.takes_files, mid: media::video_mid(&p.offer), sound: audio::Sound::new(&p.offer, p.sound),
             display: None, lossy: None, file_ch: None, clip: clipboard::Sync::new(clip_share),
             input: crate::input::Decoder::default(), files: FileQueue::default(), pt: None, view: (0, 0, 0, 0, 0),
             level: 0, rate: rate::Rate::default(), needs_first_idr: true,
@@ -285,8 +287,8 @@ impl Desk {
             // Clipboard data on its way to the browser stops here too.
             self.files.cancel(&id);
         }
-        // Watching only: nothing but clipboard answers reaches this computer.
-        let refusal = if self.view_only { channels::refuse_file(&d.data, d.binary) } else { None };
+        // Nothing but clipboard answers reaches a computer only watched, or a device that takes no files.
+        let refusal = if !self.takes_files { channels::refuse_file(&d.data, d.binary) } else { None };
         if let Some(refusal) = refusal {
             self.files.push(refusal);
             self.files.flush(rtc, self.file_ch);
@@ -338,7 +340,7 @@ impl Desk {
                     }
                     Incoming::Control(c) => {
                         if matches!(c, Control::Key { .. } | Control::Char { .. } | Control::Text { .. }
-                            | Control::Button { .. } | Control::Wheel { .. }) {
+                            | Control::Button { .. } | Control::Wheel { .. } | Control::Touch { .. }) {
                             self.activity.record(Instant::now());
                         }
                         self.input.control(c, &self.id, &*self.platform);
@@ -389,7 +391,9 @@ impl Desk {
     fn on_clipboard(&mut self, cx: &mut Cx, c: Control) {
         let outs = match c {
             Control::ClipShare { on } => {
-                let _ = self.share.send(on);
+                if let Some(share) = &self.share {
+                    let _ = share.send(on);
+                }
                 Vec::new()
             }
             Control::Clipboard { formats, id, .. } => self.clip.browser_announced(formats.into_iter().map(Into::into).collect(), id),
@@ -405,7 +409,7 @@ impl Desk {
     fn write_frame(&mut self, cx: &mut Cx, data: Vec<u8>) {
         // A capture started before DTLS can still have delta frames on the way when we request
         // the first keyframe. They cannot start a new decoder.
-        if !self.showing() || !cx.rtc.is_connected() || (self.needs_first_idr && !media::has_idr(&data)) {
+        if !self.showing() || !cx.rtc.is_connected() || (self.needs_first_idr && !crate::video::annexb::has_idr(&data)) {
             return;
         }
         let (Some(m), Some(payload)) = (self.mid, self.pt) else { return };

@@ -32,7 +32,7 @@ export class Transfers {
     stage.addEventListener('dragover', (e) => {
       if (!carriesFiles(e)) return;
       e.preventDefault();
-      const ready = this.s.connected && this.s.hasCap(CAPS.INPUT);
+      const ready = this.s.connected && this.s.hasCap(CAPS.FILES);
       e.dataTransfer.dropEffect = ready ? 'copy' : 'none';
       stage.classList.toggle('dropping', ready);
     });
@@ -42,7 +42,7 @@ export class Transfers {
       if (!carriesFiles(e)) return;
       // A drop the computer cannot accept should still never navigate the controller away.
       e.preventDefault();
-      this.s.dropFiles(dropped(e.dataTransfer));
+      if (this.s.hasCap(CAPS.FILES)) this.s.dropFiles(dropped(e.dataTransfer));
     });
   }
 
@@ -65,7 +65,7 @@ export class Transfers {
   // A single picture is clipboard-only. Keep sends in order while decoding it.
   async send(list, { images = true, autoPaste = false } = {}) {
     const files = [...(list || [])];
-    if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.INPUT)) return;
+    if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.FILES)) return;
     const size = files.reduce((n, f) => n + f.size, 0);
     const job = { id: randomId(), kind: 'files', autoPaste, files, done: 0, size, phase: 'waiting',
       request: { name: filesText(files.map(f => f.name)), direction: 'upload', clipboard: true } };

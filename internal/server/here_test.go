@@ -31,14 +31,14 @@ func marked(b *peer, id string) bool {
 // a forged answer, and not after it says it runs somewhere else.
 func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	f := signalingFixture(t)
-	f.s.store.putDevice("pc2", &DeviceRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
+	f.s.store.putDevice("pc2", &HostRecord{Owner: f.id("me"), Name: "PC2", TokenHash: hashToken("tok-pc2")})
 	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	other := f.browserSocket(f.srv.URL, f.signedIn("me"))
 	friend := f.browserSocket(f.srv.URL, f.signedIn("friend"))
 	pc1 := f.hostSocket(f.srv.URL, "pc1")
 	// A computer coming online is asked about every page that already said where it runs. Its first status is
 	// read after that, so from here on pc1 is asked once.
-	pc1.send(proto.Msg{Type: proto.TypeStatus, AIState: "on"})
+	pc1.send(proto.Msg{Type: proto.TypeStatus, AIState: "on", AILevels: map[string]string{"pc1": "full"}})
 	for !aiAllowed(b, "pc1") {
 	}
 

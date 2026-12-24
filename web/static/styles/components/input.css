@@ -19,6 +19,10 @@
 .dialog .password-toggle { --btn-h: var(--h-mini); position: relative; }
 .dialog .password-toggle::after { content: ""; position: absolute; inset: calc((var(--h-mini) - var(--h-compact)) / 2 - 1px); }
 .password-entry { display: grid; gap: var(--s1); }
+/* A search field with its mark at the start (ui/search-field.js). */
+.search-field { position: relative; flex: none; --input-h: var(--h-compact); }
+.search-field > svg { position: absolute; inset-block: 0; inset-inline-start: var(--s2); width: var(--s4); height: 100%; color: var(--quiet); pointer-events: none; }
+.search-field > .input { padding-inline-start: calc(var(--s2) + var(--s5)); font-size: var(--fs-small); }
 /* ---- Form fields: a column of labelled inputs, a checkbox with its words, the error line ---- */
 .fields { display: flex; flex-direction: column; gap: var(--s4); }
 .fields label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-small); }

@@ -1,5 +1,5 @@
 import { h, svg } from '../../core/dom.js';
-import { computerIcon } from '../controls.js';
+import { deviceIcon } from '../controls.js';
 import { rowState } from '../computer-status.js';
 
 export const computerTag = () => h('span', { class: 'tag terminal-shell-tag pane-computer' });
@@ -9,5 +9,5 @@ export function labelComputerTag(tag, computer) {
   const title = computerHint(computer);
   if (tag.title === title) return;
   tag.title = title;
-  tag.replaceChildren(svg(computerIcon(computer)), h('bdi', {}, name));
+  tag.replaceChildren(svg(deviceIcon(computer)), h('bdi', {}, name));
 }

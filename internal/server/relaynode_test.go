@@ -24,7 +24,7 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.stun = []string{"stun:stun.example:3478"}
 	mainAddr := relayAddress(f.s.turn.PublicIP, f.s.turn.Port)
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
 	admin := f.signedIn("me")
 	host := f.hostSocket(f.srv.URL, "pc1")
 	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
@@ -150,7 +150,7 @@ func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
 	f, now := relayFixture(t)
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
 	admin := f.signedIn("me")
 	relay := joinRelay(f, relayToken(f, admin))
 	at := now.Load()

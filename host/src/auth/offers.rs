@@ -35,6 +35,8 @@ pub struct Offer<'a> {
     pub session: &'a str,
     pub from: Option<&'a str>,
     pub sdp: &'a str,
+    /// The device the session is for: the host's own id or one of its proxied devices.
+    pub device: &'a str,
 }
 
 /// Who sent the offer, if its proof holds for this account, computer, key epoch, session and
@@ -45,7 +47,7 @@ pub fn verify(
     pages: &mut HashMap<(String, String), Instant>,
     now: Instant,
 ) -> Result<(Verified, Option<AnswerMac>), Reason> {
-    let Offer { enrollment, authority, auth, user, login, session, from, sdp } = *offer;
+    let Offer { enrollment, authority, auth, user, login, session, from, sdp, device } = *offer;
     if user != enrollment.account {
         return Err(Reason::Auth);
     }
@@ -55,7 +57,7 @@ pub fn verify(
     let grant = auth.grant.as_deref().unwrap_or_default();
     let context = OfferContext {
         account: &enrollment.account, host: &enrollment.host, epoch, login, session,
-        nonce: &auth.nonce, page, ai, grant,
+        nonce: &auth.nonce, page, ai, grant, device: if ai.is_empty() { device } else { "" },
     };
     match auth.k {
         AuthKind::HostMac => {
@@ -65,17 +67,20 @@ pub fn verify(
                 || !enrollment.controller_offer(&context, sdp, auth.mac.as_deref().unwrap_or_default()) {
                 return Err(Reason::Auth);
             }
+            if !enrollment.browser_allowed(device) {
+                return Err(Reason::RemoteOff);
+            }
             pages.retain(|_, until| *until > now);
             if continued == "=" && !pages.contains_key(&(login.to_string(), page_proof.to_string())) {
                 return Err(Reason::Ended);
             }
             let enrollment = enrollment.clone();
-            let (login_owned, session_owned, nonce, page_owned) =
-                (login.to_string(), session.to_string(), auth.nonce.clone(), page.to_string());
+            let (login_owned, session_owned, nonce, page_owned, device_owned) =
+                (login.to_string(), session.to_string(), auth.nonce.clone(), page.to_string(), device.to_string());
             let answer: AnswerMac = Box::new(move |offer, answer| {
                 let context = OfferContext {
                     account: &enrollment.account, host: &enrollment.host, epoch, login: &login_owned,
-                    session: &session_owned, nonce: &nonce, page: &page_owned, ai: "", grant: "",
+                    session: &session_owned, nonce: &nonce, page: &page_owned, ai: "", grant: "", device: &device_owned,
                 };
                 types::AnswerAuth {
                     sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
@@ -89,6 +94,10 @@ pub fn verify(
             Ok((verified, Some(answer)))
         }
         AuthKind::AiV3 => {
+            // AI clients open sessions with the host and name a device on each call.
+            if device != enrollment.host {
+                return Err(Reason::Forbidden);
+            }
             if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
                 return Err(Reason::AiOff);
             }
@@ -125,7 +134,7 @@ mod tests {
         let (login, sdp) = signed;
         let context = OfferContext {
             account: "account", host: "host", epoch: 1, login, session: "s1", nonce: "n1",
-            page, ai: "", grant: "",
+            page, ai: "", grant: "", device: "host",
         };
         OfferAuth {
             k: AuthKind::HostMac, nonce: "n1".into(), key_epoch: 1, page: Some(page.into()),
@@ -158,7 +167,7 @@ mod tests {
             }
             let offer = Offer {
                 enrollment: &enrollment, authority: &authority, auth: &auth, user, login, session: "s1",
-                from: Some("Phone"), sdp,
+                from: Some("Phone"), sdp, device: "host",
             };
             match (verify(&offer, &mut pages, now), want) {
                 (Ok((verified, answer)), Ok(())) => {

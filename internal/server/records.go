@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -16,10 +17,12 @@ import (
 // HTTP answers.
 
 var (
-	errTooMany   = errors.New("too many AI clients waiting for approval")
-	errComputers = errors.New("this account has as many computers as it may have")
-	errStale     = errors.New("a newer AI switch is already set for this computer")
-	errNoBrowser = errors.New("no such browser")
+	errTooMany      = errors.New("too many AI clients waiting for approval")
+	errComputers    = errors.New("this account has as many computers as it may have")
+	errProxiedQuota = errors.New("this computer has as many devices turned on as it may have")
+	errStale        = errors.New("a newer AI switch is already set for this computer")
+	errNoBrowser    = errors.New("no such browser")
+	errNoDevice     = errors.New("no such device")
 )
 
 // ---- accounts ----
@@ -179,7 +182,7 @@ func (s *Store) Members() ([]Member, error) {
 			m.LastActive = b.LastSeen
 		}
 	}
-	for _, d := range s.Devices {
+	for _, d := range s.Hosts {
 		if m := byID[d.Owner]; m != nil {
 			m.Computers++
 		}
@@ -249,7 +252,7 @@ func (s *Store) removeRelay(id string) error {
 func (s *Store) CanAccess(user, device string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[device]
+	d := s.Hosts[device]
 	return d != nil && s.Users[user] != nil && d.Owner == user
 }
 
@@ -257,80 +260,85 @@ func (s *Store) CanAccess(user, device string) bool {
 func (s *Store) DeviceTokenOK(id, token string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rec := s.Devices[id]
+	rec := s.Hosts[id]
 	return rec != nil && subtle.ConstantTimeCompare([]byte(hashToken(token)), []byte(rec.TokenHash)) == 1
 }
 
-// DeviceOwner is the computer's owner and whether it is let in yet.
-func (s *Store) DeviceOwner(id string) (owner string, approved bool) {
+// HostOwner is the host's owner and whether it is let in yet.
+func (s *Store) HostOwner(id string) (owner string, approved bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[id]
+	d := s.Hosts[id]
 	if d == nil {
 		return "", false
 	}
 	return d.Owner, d.KeyStatus != hostReset
 }
 
-// DevicesFor lists the account's computers that are let in, without what only the live
-// connections know (online, controller, displays, capabilities).
-func (s *Store) DevicesFor(user string) []proto.Device {
+// DevicesFor lists the own devices of the account's hosts, without what only the live
+// connections know (online, controller, displays, capabilities), and the account's proxied
+// device records.
+func (s *Store) DevicesFor(user string) ([]proto.Device, map[string]*ProxiedRecord) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list := []proto.Device{}
-	for id, d := range s.Devices {
+	for id, d := range s.Hosts {
 		if d.Owner == user {
-			dev := proto.Device{ID: id, Name: d.Name, OS: d.OS, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus}
-			if d.SwitchCounter > 0 {
-				dev.AI = &proto.AiView{State: proto.AIOff, Admin: d.SwitchAdmin, TS: int64(d.SwitchCounter), Sessions: []proto.AiSession{}}
-				if d.SwitchAllow {
-					dev.AI.State = proto.AIOn
-				}
-
-			}
-			list = append(list, dev)
+			list = append(list, proto.Device{ID: id, Host: id, Name: d.Name, OS: d.OS, Form: cmp.Or(d.Form, proto.FormComputer), Access: proto.AccessNative,
+				Link: s.linkViewLocked(id), AutoEnable: d.AutoEnable, LastSeen: d.LastSeen, Tools: d.Tools, Version: d.Version, App: d.App, KeyStatus: d.KeyStatus, AI: switchView(d.Switch)})
 		}
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-	return list
+	proxied := map[string]*ProxiedRecord{}
+	for id, p := range s.Proxied {
+		if h := s.Hosts[p.Host]; h != nil && h.Owner == user && !p.Disabled {
+			proxied[id] = p
+		}
+	}
+	return list, proxied
 }
 
 func (s *Store) Touch(device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d := s.Devices[device]; d != nil {
+	if d := s.Hosts[device]; d != nil {
 		next := *d
 		next.LastSeen = time.Now().Unix()
-		return s.commitLocked(func() { s.Devices[device] = &next })
+		return s.commitLocked(func() { s.Hosts[device] = &next })
 	}
 	return nil
 }
 
-// SetHostHello keeps the reported versions and AI tools, saving when they change.
-func (s *Store) SetHostHello(device string, version int, app string, tools []string) error {
+// SetHostHello keeps the reported versions, form and AI tools, saving when they change.
+func (s *Store) SetHostHello(device string, version int, app, form string, tools []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[device]
-	if d == nil || (d.Version == version && d.App == app && slices.Equal(d.Tools, tools)) {
+	d := s.Hosts[device]
+	if d == nil || (d.Version == version && d.App == app && d.Form == form && slices.Equal(d.Tools, tools)) {
 		return nil
 	}
 	next := *d
-	next.Version, next.App, next.Tools = version, app, slices.Clone(tools)
-	return s.commitLocked(func() { s.Devices[device] = &next })
+	next.Version, next.App, next.Form, next.Tools = version, app, form, slices.Clone(tools)
+	return s.commitLocked(func() { s.Hosts[device] = &next })
 }
 
 // RenameDevice renames a computer the account owns; false if it owns no such computer.
-func (s *Store) RenameDevice(user, id, name string) (bool, error) {
+func (s *Store) RenameDevice(user, id, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[id]
-	if d == nil || d.Owner != user {
-		return false, nil
+	if !s.ownsDeviceLocked(user, id) {
+		return errNoDevice
 	}
-	next := *d
-	next.Name = name
-	err := s.commitLocked(func() { s.Devices[id] = &next })
-	return err == nil, err
+	return s.commitLocked(func() {
+		if d := s.Hosts[id]; d != nil {
+			next := *d
+			next.Name = name
+			s.Hosts[id] = &next
+		} else {
+			next := *s.Proxied[id]
+			next.Name = name
+			s.Proxied[id] = &next
+		}
+	})
 }
 
 // RemoveDevice takes a computer's record off. With a non-empty owner, only if that account
@@ -338,7 +346,7 @@ func (s *Store) RenameDevice(user, id, name string) (bool, error) {
 func (s *Store) RemoveDevice(owner, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := s.Devices[id]
+	d := s.Hosts[id]
 	if d == nil || (owner != "" && d.Owner != owner) {
 		return false, nil
 	}
@@ -351,7 +359,8 @@ func (s *Store) retireHostLocked(id string) {
 		s.RetiredHosts = make(map[string]bool)
 	}
 	s.RetiredHosts[id] = true
-	delete(s.Devices, id)
+	delete(s.Hosts, id)
+	s.removeHostDevicesLocked(id)
 }
 
 // ---- browsers ----

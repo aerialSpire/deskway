@@ -40,6 +40,8 @@
     <string>@PRODUCT_NAME@ shares this Mac’s screen so that your approved devices can see and control it.</string>
     <key>NSDownloadsFolderUsageDescription</key>
     <string>@PRODUCT_NAME@ saves files sent from your other devices to the Deskway folder in Downloads.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>@PRODUCT_NAME@ shows the screen of an iPhone or iPad connected to this Mac. macOS counts that as using a camera.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

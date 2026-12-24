@@ -16,6 +16,8 @@
   display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: var(--fs-caption);
 }
 .thumb.offline .thumb-inner { background: transparent; color: var(--quiet); }
+/* A phone's or tablet's screen keeps its own shape (models/device-kind.js, screenRatio), centred in the same place. */
+.thumb-inner[data-ratio] { width: auto; max-width: 100%; aspect-ratio: var(--screen-ratio); margin-inline: auto; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .card { --thumb-pad: var(--s3); }
 .thumb-line {
@@ -41,7 +43,7 @@
 }
 .detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
 .detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
-.detail-ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.detail-ai-now { padding: 0; border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
 .vitals-card { container: vitals / inline-size; padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); }
 .vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; align-items: baseline; row-gap: var(--s1); }
@@ -85,3 +87,5 @@
 .computer-status .status > .presence { flex: 0 1 auto; min-width: 0; max-width: 20em; }
 .computer-status .status > .lat { flex: none; }
 .computer-status .status > .ver { flex: 0 1 auto; min-width: 0; max-width: 12em; margin-inline-start: auto; padding-inline-start: var(--s2); }
+/* The computer a proxied device is reached through gives way to its state first. */
+.computer-status .status > .via { flex: 1 1 0; max-width: none; text-align: end; }

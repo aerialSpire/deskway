@@ -22,7 +22,7 @@ pub fn handle(m: &Value, ask: impl Fn(Value) -> Result<Value>) -> Option<Value> 
     mcp::handle(m, Access::Local, ask)
 }
 
-/// One request answered as `deskway mcp` would answer it (`deskway call`, `deskway computers`).
+/// One request answered as `deskway mcp` would answer it (`deskway call`, `deskway devices`).
 pub fn answer(request: &Value) -> Result<Value> {
     let proxy = Proxy::connect(false)?;
     handle(request, |m| proxy.ask(m)).context("no answer")
@@ -40,7 +40,7 @@ pub fn run() -> Result<()> {
             writeln!(out.lock().unwrap(), "{e}")?;
             continue;
         };
-        // Each request on its own: a slow tool on one computer holds up no other.
+        // Each request on its own: a slow tool on one device holds up no other.
         let (proxy, out) = (proxy.clone(), out.clone());
         answering.retain(|t: &std::thread::JoinHandle<()>| !t.is_finished());
         answering.push(std::thread::spawn(move || {

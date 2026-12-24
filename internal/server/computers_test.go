@@ -14,22 +14,22 @@ import (
 func TestOwnerRenamesAndRemovesComputers(t *testing.T) {
 	f := newFixture(t)
 	a := f.signedIn("me")
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "old", TokenHash: hashToken("tok")})
-	f.s.store.putDevice("theirs", &DeviceRecord{Owner: "friend", Name: "x", TokenHash: hashToken("tok2")})
-	want(t, "rename", f.status(a, "PATCH", "/api/computers/pc1", map[string]string{"name": "  书房电脑 "}), http.StatusNoContent)
-	if d := f.s.store.DevicesFor(f.id("me")); len(d) != 1 || d[0].Name != "书房电脑" {
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), Name: "old", TokenHash: hashToken("tok")})
+	f.s.store.putDevice("theirs", &HostRecord{Owner: "friend", Name: "x", TokenHash: hashToken("tok2")})
+	want(t, "rename", f.status(a, "PATCH", "/api/devices/pc1", map[string]string{"name": "  书房电脑 "}), http.StatusNoContent)
+	if d, _ := f.s.store.DevicesFor(f.id("me")); len(d) != 1 || d[0].Name != "书房电脑" {
 		t.Fatalf("names are %+v", d)
 	}
-	want(t, "empty name", f.status(a, "PATCH", "/api/computers/pc1", map[string]string{"name": " "}), http.StatusBadRequest)
-	want(t, "someone else's", f.status(a, "DELETE", "/api/computers/theirs", nil), http.StatusNotFound)
+	want(t, "empty name", f.status(a, "PATCH", "/api/devices/pc1", map[string]string{"name": " "}), http.StatusBadRequest)
+	want(t, "someone else's", f.status(a, "DELETE", "/api/devices/theirs", nil), http.StatusNotFound)
 	host := fakeConn("", "")
 	host.deviceID = "pc1"
 	f.s.mu.Lock()
 	f.s.hosts[host.deviceID] = host
 	f.s.mu.Unlock()
-	f.s.forwardThumb(host, "jpeg", "0")
-	want(t, "remove", f.status(a, "DELETE", "/api/computers/pc1", nil), http.StatusNoContent)
-	if _, approved := f.s.store.DeviceOwner("pc1"); approved {
+	f.s.forwardThumb(host, "", "jpeg", "0")
+	want(t, "remove", f.status(a, "DELETE", "/api/devices/pc1", nil), http.StatusNoContent)
+	if _, approved := f.s.store.HostOwner("pc1"); approved {
 		t.Fatal("still there")
 	}
 	f.s.mu.Lock()

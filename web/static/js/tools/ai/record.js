@@ -1,6 +1,8 @@
-// What AI clients did on the computers, by time (docs/security.md, "AI clients at the computer"): narrowed by time, client,
-// tool and failures; a call is one line and opens in place. The record is folded each time the tool is shown, opened and
-// folded again by its heading. Computers are asked only while it is open.
+// What AI clients did on the devices, by time (docs/security.md, "AI clients at the computer"): narrowed by time, client,
+// tool, device and failures; a call is one line, naming the device it was for and how that device was reached, and opens
+// in place. The record is folded each time the tool is shown, opened and folded again by its heading. A computer keeps
+// the record of the phones and tablets it reaches too: a proxied device's is asked with its own id, and the computer
+// answers with that device's calls only. Devices are asked only while it is open.
 import { h, svg } from '../../core/dom.js';
 import { emptyState, ICONS } from '../../ui/controls.js';
 import { applyTexts, currentLang, t } from '../../core/i18n.js';
@@ -11,10 +13,17 @@ import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.
 import { RANGES, auditQuery } from './record-query.js';
 import { addPage, callKey, mergeCalls } from './record-pages.js';
 import { waitingCard } from '../../ui/waiting.js';
+import { state } from '../../frames/app/state.js';
 
 // New calls appear: the first page is asked for again this often.
 const EVERY = 15000;
-const keeps = (d) => Array.isArray(d.tools) && d.tools.includes('audit_read');
+// The computer that keeps a device's record and answers for it: the device itself, or a proxied device's host.
+const keeper = (d) => state.devices.find(({ id }) => id === d.host) ?? d;
+const keeps = (d) => { const k = keeper(d); return k.online && Array.isArray(k.tools) && k.tools.includes('audit_read'); };
+const deviceName = (id) => state.devices.find((d) => d.id === id)?.name ?? '';
+// How the device was reached, beside its name: a computer's own Deskway goes unsaid.
+const ACCESS = { adb: 'ADB', wda: 'WDA' };
+const target = (call) => [deviceName(call.target || call.computer), ACCESS[call.access]].filter(Boolean).join(' · ');
 
 let listener;
 let sequence = 0;
@@ -41,7 +50,7 @@ const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).
 
 export function aiRecord({ devices }) {
   const asked = new Map(), expired = new Set();
-  const choice = { range: 'all', from: '', to: '', client: '', tool: '', failed: false };
+  const choice = { range: 'all', from: '', to: '', client: '', tool: '', target: '', failed: false };
   let pages = new Map(), open = new Set(), timer, shown = [];
   const filters = h('div', { class: 'audit-filters' }), list = h('div', { class: 'list audit-list' }), none = emptyState(''), loading = waitingCard(t('audit.loading'));
   loading.querySelector('p').dataset.i18n = 'audit.loading';
@@ -124,9 +133,12 @@ export function aiRecord({ devices }) {
   let drawnFilters, names;
   // Read new client and tool names when opening the menu. A reply must
   // never replace a filter under the pointer.
+  // The devices whose calls the shown computers keep: themselves and the phones and tablets they reach.
+  const targets = () => state.devices.filter((d) => shown.some(({ id }) => id === d.id || id === d.host));
   function drawFilters({ clients, tools }) {
     names = { clients, tools };
-    const key = JSON.stringify([choice.range, choice.client, choice.tool, currentLang()]);
+    const several = targets().length > 1;
+    const key = JSON.stringify([choice.range, choice.client, choice.tool, choice.target, several, currentLang()]);
     if (key === drawnFilters) return;
     drawnFilters = key;
     const named = (values) => values.map((value) => [value, value]);
@@ -135,6 +147,7 @@ export function aiRecord({ devices }) {
       choice.range === 'custom' && date(t('audit.from'), 'from'), choice.range === 'custom' && date(t('audit.to'), 'to'),
       filterMenu(t('audit.client'), 'client', () => [['', t('audit.allClients')], ...named(names.clients)]),
       filterMenu(t('audit.tool'), 'tool', () => [['', t('audit.allTools')], ...named(names.tools)]),
+      several && filterMenu(t('audit.device'), 'target', () => [['', t('audit.allDevices')], ...targets().map((d) => [d.id, d.name])]),
       h('label', { class: 'audit-filter' }, h('input', { type: 'checkbox', checked: choice.failed, onchange: (event) => choose({ failed: event.target.checked }) }), t('audit.failedOnly')),
     ].filter(Boolean));
   }
@@ -148,20 +161,20 @@ export function aiRecord({ devices }) {
       draw();
     };
     const line = h('button', { class: 'audit-line', type: 'button', onclick: toggle },
-      ['when', 'client', 'computer', 'tool mono', 'args', 'result', 'took'].map(name => h('span', { class: 'col-' + name })));
+      ['when', 'client', 'device', 'tool mono', 'args', 'result', 'took'].map(name => h('span', { class: 'col-' + name })));
     return { line, el: h('div', { class: 'audit-call', 'data-call': key }, line) };
   });
   function row(call, { el, line }) {
     const expanded = open.has(idOf(call));
-    const computer = shown.find(({ id }) => id === call.computer)?.name ?? '';
+    const device = target(call);
     el.classList.toggle('open', expanded);
     setAttr(line, 'aria-expanded', expanded);
-    const values = [when(call.at), call.client, computer, call.tool, call.args, outcome(call.result), took(call.ms)];
+    const values = [when(call.at), call.client, device, call.tool, call.args, outcome(call.result), took(call.ms)];
     values.forEach((value, i) => setText(line.children[i], value));
     line.querySelector('.col-result').classList.toggle('failed', !ok(call.result));
     const item = (label, value, cls = '') => (value === '' || value == null ? null : [h('dt', {}, label), h('dd', { class: cls }, value)]);
     syncChildren(el, [line, expanded ? h('dl', { class: 'audit-detail' },
-      item(t('audit.when'), when(call.at)), item(t('audit.client'), call.client), item(t('audit.computer'), computer), item(t('audit.tool'), call.tool, 'mono'),
+      item(t('audit.when'), when(call.at)), item(t('audit.client'), call.client), item(t('audit.device'), device), item(t('audit.tool'), call.tool, 'mono'),
       item(t('audit.args'), call.args, 'mono wrap'),
       item(t('audit.result'), ok(call.result) ? outcome(call.result) : `${outcome(call.result)} (${call.result})`, ok(call.result) ? '' : 'failed'),
       item(t('audit.detail'), call.detail, 'wrap'), item(t('audit.took'), took(call.ms)), item(t('audit.session'), call.session, 'mono')) : null]);
@@ -169,16 +182,18 @@ export function aiRecord({ devices }) {
   }
 
   function draw() {
+    // The one device chosen is no longer here: all of them again.
+    if (choice.target && !targets().some(({ id }) => id === choice.target)) return choose({ target: '' });
     const all = merged(), waiting = shown.length && !shown.some(({ id }) => pages.has(id));
     drawFilters(all);
-    el.toggleAttribute('data-one', shown.length < 2);
+    el.toggleAttribute('data-one', targets().length < 2);
     earlier.hidden = !all.older.length;
     list.hidden = !all.calls.length;
     retry.hidden = !expired.size;
     none.hidden = !list.hidden || waiting || !retry.hidden;
     loading.hidden = !list.hidden || !waiting || !retry.hidden;
     // Computers that are online but keep no record have nothing to show; only all of them offline is said so.
-    none.lastElementChild.textContent = t(devices().some(({ online }) => online) ? 'audit.none' : 'audit.offline');
+    none.lastElementChild.textContent = t(devices().some((d) => keeper(d).online) ? 'audit.none' : 'audit.offline');
     filters.hidden = !shown.length;
     const views = rows(all.calls.map(idOf));
     syncChildren(list, all.calls.map(call => row(call, views.get(idOf(call)))));
@@ -211,7 +226,7 @@ export function aiRecord({ devices }) {
       applyTexts(el);
     }
     if (!opened || !active) return;
-    const next = devices().filter((d) => d.online && keeps(d));
+    const next = devices().filter(keeps);
     const before = new Set(shown.map(({ id }) => id));
     // A disconnected computer can no longer answer its outstanding request.
     for (const id of before) if (!next.some(d => d.id === id)) {

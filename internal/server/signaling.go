@@ -99,6 +99,9 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		s.sessions.HostDown(id)
 		s.touch(id)
 		log.Printf("server: host offline: %.8s", id)
+		if owner, _ := s.store.HostOwner(id); owner != "" {
+			s.syncLinkedUse(owner)
+		}
 		s.broadcastDevices()
 	}
 }
@@ -346,6 +349,9 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	case proto.TypeAuditReq:
 		s.onAuditReq(c, m.Device, m.Probe, m.Query)
 		return
+	case proto.TypeAIControl:
+		s.onAIControl(c, m)
+		return
 	}
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {
 		return
@@ -359,23 +365,40 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeChallenge:
-		if !s.store.CanAccess(c.user, m.Device) {
+		host, target, ok := s.sessionTarget(c, m.Device)
+		if !ok {
 			c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "forbidden"})
 			return
 		}
-		s.sessions.Open(c, m)
+		m.Device = host
+		s.sessions.Open(c, m, target)
 	case proto.TypeAttach:
-		if !s.store.CanAccess(c.user, m.Device) {
+		host, target, ok := s.sessionTarget(c, m.Device)
+		if !ok {
 			gone(c, m.Session)
 			return
 		}
-		s.sessions.Attach(c, m.Session, m.Device)
+		s.sessions.Attach(c, m.Session, host, target)
 		s.restoreHere(c, m.Session)
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
 	case proto.TypeICE:
 		s.sessions.RefreshICE(c, m)
 	}
+}
+
+// sessionTarget resolves the device a session of c is for to the host that carries it and, for a
+// proxied device, the device itself. An AI client's sessions are with hosts only: it names a
+// proxied device on each call instead (docs/devices.md).
+func (s *Server) sessionTarget(c *conn, device string) (host, target string, ok bool) {
+	host, ok = s.store.HostOf(c.user, device)
+	if !ok || host != device && c.ai {
+		return "", "", false
+	}
+	if host != device {
+		target = device
+	}
+	return host, target, true
 }
 
 // aiMay allows an AI client's login to send session and locate messages. Offers require a
@@ -424,6 +447,10 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			holders = append(holders, workspace)
 		}
 	}
+	proxied := proxiedReport(m.Proxied)
+	for i := range proxied {
+		holders = append(holders, proxied[i].Holder)
+	}
 	terminals := slices.DeleteFunc(m.Terminals, func(terminal proto.TerminalStatus) bool {
 		return !validTerminal(terminal)
 	})
@@ -440,6 +467,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if _, err := proto.DecodeKey(resume, 16); err != nil {
 		resume = ""
 	}
+	levels := map[string]string{}
+	for device, level := range m.AILevels {
+		if len(levels) <= maxProxiedReport && len(device) <= 64 && proto.ValidLevel(level) {
+			levels[device] = level
+		}
+	}
 	s.mu.Lock()
 	if s.hosts[c.deviceID] != c {
 		s.mu.Unlock()
@@ -449,6 +482,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		s.displays[c.deviceID] = m.Displays
 	}
 	c.holder, c.aiSessions, c.aiState, c.aiResume = holder, ai, state, resume
+	c.aiLevels, c.aiInput = levels, m.AIInput[:min(len(m.AIInput), maxProxiedReport)]
 	takeover := proto.Takeover(c.caps)
 	for i := range terminals {
 		terminal := &terminals[i]
@@ -458,7 +492,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		}
 	}
 	s.onAttentionLocked(c.deviceID, terminals)
-	c.terminals = terminals
+	c.terminals, c.proxied = terminals, proxied
+	for device := range s.previews {
+		if live := c.proxiedByID(device); live != nil && !live.Online {
+			s.clearPreviewsLocked(device)
+		}
+	}
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":
 		c.workspaceAccess = m.WorkspaceAccess
@@ -467,6 +506,12 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	}
 	s.mu.Unlock()
 	s.sessions.Status(c, holders...)
+	if err := s.autoEnable(c.deviceID); err != nil {
+		log.Printf("server: turn on new devices of %.8s: %v", c.deviceID, err)
+	}
+	if owner, _ := s.store.HostOwner(c.deviceID); owner != "" {
+		s.syncLinkedUse(owner)
+	}
 	s.broadcastDevices()
 }
 
@@ -495,11 +540,14 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		if m.Machine != nil && len(m.Machine.CPU) > 256 {
 			m.Machine = nil
 		}
+		if !validProxiedForm(m.Form) {
+			m.Form = ""
+		}
 		first := c.version == 0
 		c.version = max(0, m.Version)
 		c.machine = m.Machine
 		c.caps = m.Caps[:min(len(m.Caps), 64)]
-		err := s.store.SetHostHello(c.deviceID, c.version, m.App, tools)
+		err := s.store.SetHostHello(c.deviceID, c.version, m.App, m.Form, tools)
 		if first {
 			s.requestPreviewLocked(c, time.Now())
 		}
@@ -533,7 +581,7 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		if len(m.Screen) > 64 {
 			return
 		}
-		s.forwardThumb(c, m.Data, m.Screen)
+		s.forwardThumb(c, m.Device, m.Data, m.Screen)
 		return
 	}
 	if len(m.Auth) > proto.MaxAuth {

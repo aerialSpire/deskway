@@ -15,6 +15,10 @@ function workspaceNotice(reason, t) {
   }
 }
 
+// What stands in place of a tool whose link failed (workspace-state.js): how it ended, where that has words of its own.
+export const failedMessage = ({ reason, ended }, options) =>
+  offerMessage({ ...ended, reason }, options) ?? offerMessage({ reason: 'failed' }, options);
+
 export function offerMessage({ reason, established, cause, via }, { view, t }) {
   const endedText = (desktop) => t(view === 'terminal' ? 'terminal.ended' : view === 'files' ? 'files.ended' : desktop);
   switch (reason) {

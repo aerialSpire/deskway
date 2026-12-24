@@ -15,6 +15,7 @@ import { Pointer } from '/js/tools/desktop/pointer.js';
 import { MousePad } from '/js/tools/desktop/mouse-pad.js';
 import { Transfers } from '/js/ui/input/transfer.js';
 import { Video } from '/js/tools/desktop/video.js';
+import { ScreenMarks } from '/js/tools/desktop/marks.js';
 import { WorkspaceChannel } from '/js/session/workspace-channel.js';
 import { liveDesktop, registerPage, state } from '/js/frames/app/state.js';
 import { Keyboard } from '/js/ui/input/keyboard.js';
@@ -277,7 +278,7 @@ window.fixture = {
   },
   launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, desktop = true, name = 'Fixture' } = {}) {
     const live = { ...device, name, online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
+      caps: desktop ? [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
@@ -460,7 +461,7 @@ window.fixture = {
   imageTransfer: () => data.transfers,
   finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
   prepareClipboard(share = true) {
-    for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
+    for (const cap of [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES]) caps.add(cap);
     const clipboard = new Clipboard(s);
     clipboard.tapOnly = true;
     clipboard.share = share;
@@ -490,6 +491,7 @@ window.fixture = {
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
     s.video = new Video(s);
+    s.marks = new ScreenMarks(s);
     s.desktopStage.append(s.video.el);
     stage.prepend(s.desktopStage);
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
@@ -498,8 +500,7 @@ window.fixture = {
     s.pointer.syncCaps();
     s.touch = { reset() {} };
     s.video.el.requestVideoFrameCallback = (callback) => { this.presentDesktopFrame = callback; };
-    s.caps.add(CAPS.DESK);
-    s.caps.add(CAPS.INPUT);
+    for (const cap of [CAPS.DESK, CAPS.INPUT, CAPS.CLIPBOARD, CAPS.FILES]) s.caps.add(cap);
     show('desktop');
     s.layout();
   },

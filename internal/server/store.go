@@ -34,8 +34,8 @@ type User struct {
 	Admin bool `json:"admin,omitempty"`
 }
 
-// DeviceRecord is one enrolled computer. Only a hash of its token is stored.
-type DeviceRecord struct {
+// HostRecord is one enrolled computer. Only a hash of its token is stored.
+type HostRecord struct {
 	Owner           string            `json:"owner"`
 	Name            string            `json:"name"`
 	OS              string            `json:"os"`
@@ -47,9 +47,11 @@ type DeviceRecord struct {
 	AppliedUpdate   string            `json:"applied_update,omitempty"`
 	KeyUpdates      []proto.KeyUpdate `json:"key_updates,omitempty"`
 	Granted         map[string]bool   `json:"granted,omitempty"`
-	SwitchCounter   uint64            `json:"switch_counter,omitempty"`
-	SwitchAllow     bool              `json:"switch_allow,omitempty"`
-	SwitchAdmin     bool              `json:"switch_admin,omitempty"`
+	// Switch is the latest signed switch of the host's own device; nil: never switched.
+	Switch *DeviceSwitch `json:"switch,omitempty"`
+	// AutoEnable lists the forms of newly discovered proxied devices the account turns on by
+	// itself; empty: a person turns each one on.
+	AutoEnable []string `json:"auto_enable,omitempty"`
 	// Tools are the AI tools it carried out when it last connected: whether it takes AI
 	// control shows while it is offline too.
 	Tools []string `json:"tools,omitempty"`
@@ -57,6 +59,36 @@ type DeviceRecord struct {
 	Version int `json:"version,omitempty"`
 	// App is the last reported version of the host program.
 	App string `json:"app,omitempty"`
+	// Form is the kind of device the host last said it runs on; empty: a computer.
+	Form string `json:"form,omitempty"`
+}
+
+// DeviceSwitch is the state the latest signed device switch set (proto.UpdateSwitch): who may
+// use one device. Its host enforces it; the server keeps it to show and to order the next one.
+type DeviceSwitch struct {
+	Counter uint64 `json:"counter"`
+	AI      bool   `json:"ai,omitempty"`
+	Level   string `json:"level,omitempty"` // proto.LevelView, LevelBasic or LevelFull while AI is on
+	Browser bool   `json:"browser,omitempty"`
+	Admin   bool   `json:"admin,omitempty"`
+}
+
+// open says whether the switch lets anyone in.
+func (sw *DeviceSwitch) open() bool { return sw != nil && (sw.AI || sw.Browser) }
+
+// ProxiedRecord is a device a host proxies that the account turned on (docs/devices.md). A
+// discovered device that was never turned on has no record: only its host's status names it.
+type ProxiedRecord struct {
+	Host    string `json:"host"`
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Form    string `json:"form"`
+	Access  string `json:"access"`
+	Created int64  `json:"created"`
+	// Disabled: turned off again. Only its switch counter still matters: a later switch must be
+	// newer than the last one its host applied.
+	Disabled bool          `json:"disabled,omitempty"`
+	Switch   *DeviceSwitch `json:"switch,omitempty"`
 }
 
 // BrowserRecord is one browser an account signs in from. Its key is the hash of the
@@ -97,6 +129,7 @@ type Store struct {
 	path       string
 	lock       *os.File
 	mcpPending map[string]*mcpPendingGrant
+	limits     Limits
 	Format     int `json:"format"`
 
 	CookieKey  string `json:"cookie_key"`
@@ -104,7 +137,9 @@ type Store struct {
 	// PushKey is the VAPID private key (base64url), made on first use (webpush.go).
 	PushKey      string                     `json:"push_key,omitempty"`
 	Users        map[string]*User           `json:"users"` // by account id
-	Devices      map[string]*DeviceRecord   `json:"devices"`
+	Hosts        map[string]*HostRecord     `json:"hosts"`
+	Proxied      map[string]*ProxiedRecord  `json:"proxied,omitempty"` // by device id
+	Links        []LinkRecord               `json:"links,omitempty"`
 	RetiredHosts map[string]bool            `json:"retired_hosts,omitempty"`
 	Browsers     map[string]*BrowserRecord  `json:"browsers"`
 	Relays       []RelayRecord              `json:"relays,omitempty"` // in join order
@@ -119,7 +154,7 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{path: path, lock: lock}
+	s := &Store{path: path, lock: lock, limits: DefaultLimits}
 	if err := s.load(); err != nil {
 		lock.Close()
 		return nil, err
@@ -138,25 +173,37 @@ func OpenStore(path string) (*Store, error) {
 }
 
 func (s *Store) load() error {
+	if err := keepOlderState(s.path); err != nil {
+		return err
+	}
 	if err := readState(s.path, s); errors.Is(err, os.ErrNotExist) {
 		s.Format = stateVersion
 		s.Users = map[string]*User{}
-		s.Devices = map[string]*DeviceRecord{}
+		s.Hosts = map[string]*HostRecord{}
+		s.Proxied = map[string]*ProxiedRecord{}
 		s.Browsers = map[string]*BrowserRecord{}
 		return nil
 	} else if err != nil {
 		return err
 	}
-	if s.Format != stateVersion || s.Users == nil || s.Devices == nil || s.Browsers == nil {
+	if s.Format != stateVersion || s.Users == nil || s.Hosts == nil || s.Browsers == nil {
 		return fmt.Errorf("unsupported state format in %s: start with a new state file", s.path)
+	}
+	if s.Proxied == nil {
+		s.Proxied = map[string]*ProxiedRecord{}
 	}
 	return nil
 }
 
+// readState reads the state file into state, bringing an older format up to date first
+// (migrate.go). The file itself changes only when the store next saves.
 func readState(path string, state any) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
+	}
+	if raw, err = migrateState(raw); err != nil {
+		return fmt.Errorf("migrate %s: %w", path, err)
 	}
 	if err := json.Unmarshal(raw, state); err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
@@ -225,14 +272,14 @@ func (s *Store) saveLocked() error {
 // commitLocked keeps the prior records until the state file is replaced. Changes replace
 // records and their nested data before writing to them so the snapshot stays intact.
 func (s *Store) commitLocked(change func()) error {
-	users, devices, browsers := maps.Clone(s.Users), maps.Clone(s.Devices), maps.Clone(s.Browsers)
+	users, hosts, proxied, browsers := maps.Clone(s.Users), maps.Clone(s.Hosts), maps.Clone(s.Proxied), maps.Clone(s.Browsers)
 	grants, clients, pending := maps.Clone(s.MCPGrants), maps.Clone(s.MCPClients), maps.Clone(s.mcpPending)
-	retired, relays := maps.Clone(s.RetiredHosts), s.Relays
+	retired, relays, links := maps.Clone(s.RetiredHosts), s.Relays, s.Links
 	change()
 	if err := s.saveLocked(); err != nil {
-		s.Users, s.Devices, s.Browsers = users, devices, browsers
+		s.Users, s.Hosts, s.Proxied, s.Browsers = users, hosts, proxied, browsers
 		s.MCPGrants, s.MCPClients, s.mcpPending = grants, clients, pending
-		s.RetiredHosts, s.Relays = retired, relays
+		s.RetiredHosts, s.Relays, s.Links = retired, relays, links
 		return err
 	}
 	return nil
@@ -264,9 +311,10 @@ func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool
 				browsers[id] = true
 			}
 		}
-		for id, d := range s.Devices {
+		for id, d := range s.Hosts {
 			if d.Owner == member {
-				delete(s.Devices, id)
+				delete(s.Hosts, id)
+				s.removeHostDevicesLocked(id)
 				computers[id] = true
 			}
 		}

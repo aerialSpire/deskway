@@ -11,7 +11,7 @@ import (
 func TestTheAccountNameChangesAndNothingElse(t *testing.T) {
 	f := newFixture(t)
 	a := f.signedIn("me")
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC", TokenHash: hashToken("tok")})
+	f.s.store.putDevice("pc1", &HostRecord{Owner: f.id("me"), Name: "PC", TokenHash: hashToken("tok")})
 	f.addAccount("friend")
 	rename := func(name, password string) int {
 		return f.status(a, "POST", "/api/me/name", map[string]string{"name": name, "login": password})

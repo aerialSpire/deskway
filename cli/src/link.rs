@@ -85,7 +85,8 @@ fn send(out: &Sender<String>, m: Client) {
 /// Why calls on a link that ended get no answer, in words for the AI client.
 pub fn refusal(reason: Option<Reason>, computer: &str) -> (&'static str, String, &'static str) {
     match reason {
-        Some(Reason::AiOff) => ("ai_off", format!("AI control is not allowed on {computer} now: never turned on, turned off, or stopped there"), "A person turns on Allow AI control for it in My devices."),
+        Some(Reason::AiOff) => ("ai_off", format!("AI control is not allowed now on {computer} or any device it provides: never turned on, turned off, or stopped there"), "A person turns on Allow AI control for the device in My devices."),
+        Some(Reason::RemoteOff) => ("remote_off", format!("remote access is off on {computer}"), "A person at the computer turns on Allow remote connections in Deskway Host."),
         Some(Reason::Full) => ("full", format!("{computer} already has {} AI sessions", wire::MAX_AI_SESSIONS), "Wait for an AI session to end or ask the person to disconnect one, then try again."),
         Some(Reason::SyncPending) => ("sync_pending", format!("{computer} is syncing its access settings"), "Try connecting again in a moment."),
         Some(Reason::Auth) => ("auth", format!("{computer} did not accept this AI client's signature"), "Sign in again: deskway login."),
@@ -390,7 +391,8 @@ impl Link {
 /// Runs a link until it ends; every request still waiting gets the reason as its answer.
 pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
     let (computer, name, session, ended) = (p.computer.clone(), p.name.clone(), p.session.clone(), p.ended.clone());
-    let reason = match serve(p, &rx, tx) {
+    let mut early = Vec::new();
+    let reason = match serve(p, &rx, tx, &mut early) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("[{computer}] link failed: {e:#}");
@@ -399,7 +401,7 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
     };
     let (code, message, next) = refusal(reason, &name);
     // Requests that came meanwhile, or never reached the computer, get the same answer.
-    for e in rx.try_iter() {
+    for e in early.into_iter().chain(rx.try_iter()) {
         match e {
             LinkEvent::Mcp(McpRequest::Call { request, reply, .. }) => {
                 let _ = reply.send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": error_result(code, &message, next) }));
@@ -422,7 +424,7 @@ struct Challenge {
 }
 
 /// Waits for the host's nonce and the session's ICE (the server sends it first), within the
-/// connect deadline.
+/// connect deadline. What else comes meanwhile goes to `early`.
 fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<(Challenge, Vec<IceServer>), Reason>> {
     send(&p.out, Client::Challenge { session: p.session.clone(), device: p.computer.clone() });
     let until = Instant::now() + peer::state::DEADLINE;
@@ -461,9 +463,9 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
     }
 }
 
-fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<Option<Reason>> {
-    let mut early = Vec::new();
-    let (Challenge { nonce, account, login, grant, epoch }, ice) = match nonce(&p, rx, &mut early)? {
+/// Requests that came before the link could take them are left in `early` when it never does.
+fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<Option<Reason>> {
+    let (Challenge { nonce, account, login, grant, epoch }, ice) = match nonce(&p, rx, early)? {
         Ok(n) => n,
         Err(Reason::Left) => return Ok(None),
         Err(r) => return Ok(Some(r)),
@@ -478,7 +480,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     let sdp = offer.to_sdp_string();
     let context = wire::host_key::OfferContext {
         account: &account, host: &p.computer, epoch, login: &login, session: &p.session,
-        nonce: &nonce, page: "", ai: &p.key.cred, grant: &grant,
+        nonce: &nonce, page: "", ai: &p.key.cred, grant: &grant, device: "",
     };
     let auth = OfferAuth {
         k: AuthKind::AiV3, nonce: nonce.clone(), key_epoch: epoch, page: None, mac: None,
@@ -488,7 +490,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
         session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), auth: Some(auth),
     });
     let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
-    for e in early {
+    for e in early.drain(..) {
         if let LinkEvent::Mcp(request) = e {
             l.queued.push_back(request);
         }
@@ -517,7 +519,12 @@ fn drain(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<Draine
     let mut heard = false;
     loop {
         match rtc.poll_output().context("poll rtc")? {
-            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Timeout(deadline) => {
+                let sent = l.outbox.flush(rtc);
+                if !l.pipes.drained(rtc) && !sent {
+                    return Ok(Drained::Until { deadline, heard });
+                }
+            }
             Output::Transmit(t) => net.transmit(&t),
             Output::Event(e) => {
                 heard = true;
@@ -572,8 +579,6 @@ fn drain(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<Draine
                 }
             }
         }
-        l.outbox.flush(rtc);
-        l.pipes.drained(rtc);
         if !rtc.is_alive() {
             l.signal(rtc, Signal::TransportClosed);
             return Ok(Drained::Over);
@@ -641,6 +646,7 @@ mod tests {
     fn every_way_a_link_ends_is_told_to_the_ai_client_with_what_to_do() {
         for (r, want) in [
             (Some(Reason::AiOff), "ai_off"),
+            (Some(Reason::RemoteOff), "remote_off"),
             (Some(Reason::Full), "full"),
             (Some(Reason::SyncPending), "sync_pending"),
             (Some(Reason::Offline), "offline"),
@@ -657,6 +663,20 @@ mod tests {
         let (_, message, next) = refusal(Some(Reason::Idle), "Desk");
         assert_eq!(message, "the AI session on Desk ended after 10 minutes without a tool call. Programs started there keep running");
         assert_eq!(next, "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code.");
+    }
+
+    #[test]
+    fn a_call_waiting_on_a_link_the_computer_refuses_hears_why() {
+        use std::sync::mpsc::channel;
+        let ((out, sent), (tx, rx), (ended, end), (reply, answer)) = (channel(), channel(), channel(), channel());
+        let p = Params { computer: "H1".into(), name: "Desk".into(), session: "s1".into(), out, key: Arc::new(DeviceKey::generate().unwrap()), ended };
+        tx.send(LinkEvent::Mcp(McpRequest::Call { request: json!({ "id": 7 }), reply, deadline: None })).unwrap();
+        tx.send(LinkEvent::Signal(Client::bye("s1".into(), Reason::RemoteOff))).unwrap();
+        run(p, rx, tx);
+        assert!(sent.recv().unwrap().contains("challenge"));
+        assert_eq!(end.recv().unwrap(), ("s1".to_string(), Some(Reason::RemoteOff)));
+        let answer = answer.recv().unwrap();
+        assert_eq!((answer["id"].as_u64(), answer["result"]["structuredContent"]["error"].as_str()), (Some(7), Some("remote_off")));
     }
 
     #[test]

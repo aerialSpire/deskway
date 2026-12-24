@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。支援的瀏覽器可開啟 Windows 與 macOS 桌面，也可存取 Windows、macOS 與 Linux 的終端機及檔案。Claude Code、Codex 和 ChatGPT 等 AI 用戶端透過 MCP 連線。
+Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。支援的瀏覽器可開啟 Windows 與 macOS 桌面，也可存取 Windows、macOS 與 Linux 的終端機及檔案。接到電腦的手機、平板和模擬器也用同樣方式開啟。Claude Code、Codex 和 ChatGPT 等 AI 用戶端透過 MCP 連線。
 
 <p align="center"><img src="docs/images/workspace-zh-hant.png" width="860" alt="左側是遠端桌面，右側上方是終端機，下方是專案檔案"></p>
 
@@ -56,8 +56,9 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 
 - **AI 遠端操作**　透過 MCP 連接 AI 用戶端，一台電腦最多可同時供八個 AI 裝置和你使用。
 - **遠端辦公**　用手機、平板或電腦的瀏覽器開啟遠端桌面、終端機或檔案。
-- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。電腦在線上時，已登入的瀏覽器可在無人值守時連線。
-- **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。電腦和瀏覽器使用帳號密碼登入，AI 按電腦逐台授權，AI 操作留有紀錄。
+- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作，可選裝虛擬桌面。電腦在線上時，已登入的瀏覽器可在無人值守時連線。
+- **手機和模擬器**　電腦可以帶入 Android 裝置、iPhone、iPad 和模擬器。Android 手機也可以安裝 Deskway App。[裝置](docs/zh-Hant/devices.md)
+- **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。電腦和瀏覽器使用帳號密碼登入，AI 依裝置逐台授權，分三個權限等級，AI 操作留有紀錄。
 
 ## 快速開始
 
@@ -88,6 +89,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
 | [終端機狀態規則](docs/zh-Hant/terminal-status-rules.md) | 瞭解終端機狀態辨識規則，設定 Web Push 和 Webhook 提醒。 |
 | [帳號](docs/zh-Hant/accounts.md) | 邀請成員、管理登入及復原帳號。 |
+| [裝置](docs/zh-Hant/devices.md) | 手機、平板和模擬器的啟用、存取權限和項目連結。 |
 | [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
 | [常見問題](docs/zh-Hant/faq.md) | 費用、AI 用戶端、權限機制與資料流向。 |
 | [安全性](docs/zh-Hant/security.md) | 裝置金鑰、工作階段加密及信任邊界。 |

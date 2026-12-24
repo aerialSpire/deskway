@@ -1,15 +1,20 @@
 //! Apps and windows, as the person (docs/architecture.md, "MCP and tools"): what is installed and what
 //! is open, opening and quitting apps, and moving windows. The system's calls are each
-//! platform's (`platform::apps`); what an AI client asks and is told is here, the same on both.
+//! platform's (`platform::apps`); what an AI client asks and is told is here, the same on each.
 
+#[cfg(desktop_tools)]
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+#[cfg(desktop_tools)]
 use serde_json::json;
 
+#[cfg(desktop_tools)]
 use crate::workspace::{Answer, Code, WorkError};
+#[cfg(desktop_tools)]
 use crate::platform::apps as native;
 
+#[cfg(desktop_tools)]
 pub use crate::workspace::WindowAction;
 
 /// A window on the person's screen, in the screen's own coordinates (not a screenshot's).
@@ -52,12 +57,15 @@ pub struct Place {
 }
 
 /// How long `app_quit` waits for the programs it asked to end.
+#[cfg(desktop_tools)]
 const QUIT_WAIT: Duration = Duration::from_secs(5);
 
+#[cfg(desktop_tools)]
 pub fn windows() -> Answer {
     Ok(json!(native::windows()))
 }
 
+#[cfg(desktop_tools)]
 pub fn window_act(id: u64, action: WindowAction, x: Option<i32>, y: Option<i32>, w: Option<i32>, h: Option<i32>) -> Answer {
     let place = match (action, x, y) {
         (WindowAction::Move, Some(x), Some(y)) => Some(Place { x, y, size: w.zip(h) }),
@@ -73,16 +81,19 @@ pub fn window_act(id: u64, action: WindowAction, x: Option<i32>, y: Option<i32>,
     Ok(json!({ "done": action }))
 }
 
+#[cfg(desktop_tools)]
 fn no_window(id: u64) -> WorkError {
     WorkError::new(Code::NotFound, format!("no window {id}"), "Call windows for the windows open now.")
 }
 
+#[cfg(desktop_tools)]
 pub fn apps() -> Answer {
     Ok(json!(native::apps()))
 }
 
 /// Opens an app by its name (as `app_list` gives it, any case), a file or folder (with the app
 /// the person opens it with), or a web address.
+#[cfg(desktop_tools)]
 pub fn open(name: &str, args: &[String]) -> Answer {
     let target = named(&native::apps(), name).map_or_else(|| name.to_string(), |a| a.path.clone());
     match native::open(&target, args) {
@@ -93,19 +104,23 @@ pub fn open(name: &str, args: &[String]) -> Answer {
 }
 
 /// The app called `name`: exactly that name, any case.
+#[cfg(desktop_tools)]
 fn named<'a>(apps: &'a [App], name: &str) -> Option<&'a App> {
     apps.iter().find(|a| a.name.eq_ignore_ascii_case(name))
 }
 
 /// Ends the programs of an app (by its program's name, as `windows` gives it, with or without
 /// its extension) or one program: closing their windows, as the person would, or `force`d.
+#[cfg(desktop_tools)]
 pub fn quit(name: Option<&str>, pid: Option<u32>, force: bool) -> Answer {
     let pids = match (pid, name) {
         (Some(pid), _) => vec![pid],
         (None, Some(name)) => native::pids_named(name),
         (None, None) => return Err(WorkError::new(Code::InvalidArgs, "which app: pass name or pid", "Call windows for the programs open now.")),
     };
-    let pids: Vec<u32> = pids.into_iter().filter(|p| native::alive(*p)).collect();
+    // To a Unix system 0 and what does not fit its signed ids name whole groups of programs.
+    let one = |p: u32| i32::try_from(p).is_ok_and(|p| p > 0);
+    let pids: Vec<u32> = pids.into_iter().filter(|p| one(*p) && native::alive(*p)).collect();
     if pids.is_empty() {
         return Err(WorkError::new(Code::NotFound, format!("no program {}", pid.map(|p| p.to_string()).or(name.map(String::from)).unwrap_or_default()), "Call windows for the programs open now."));
     }
@@ -121,6 +136,7 @@ pub fn quit(name: Option<&str>, pid: Option<u32>, force: bool) -> Answer {
     Ok(json!({ "pids": pids, "still_running": running, "next": if running.is_empty() { "" } else { "It may be asking something (unsaved work): take a screenshot, or pass force." } }))
 }
 
+#[cfg(desktop_tools)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,5 +155,8 @@ mod tests {
         assert_eq!(window_act(u64::MAX, WindowAction::Minimize, None, None, None, None).unwrap_err().code, Code::NotFound);
         assert_eq!(quit(None, None, false).unwrap_err().code, Code::InvalidArgs);
         assert_eq!(quit(Some("no-such-program-deskway"), None, true).unwrap_err().code, Code::NotFound);
+        for group in [0, u32::MAX, i32::MIN as u32] {
+            assert_eq!(quit(None, Some(group), false).unwrap_err().code, Code::NotFound, "{group} names no one program");
+        }
     }
 }

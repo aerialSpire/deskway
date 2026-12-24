@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path"
 	"reflect"
 	"strconv"
 	"strings"
@@ -111,6 +112,14 @@ func TestWebClientGraph(t *testing.T) {
 	for _, asset := range []string{"js/frames/workspace/page.js", "vendor/xterm.mjs", "vendor/xterm.css", "vendor/addon-webgl.mjs", "fonts/MapleMonoNL-Regular.ttf.woff2"} {
 		if graph.Later[asset] == 0 || graph.First[asset] != 0 {
 			t.Errorf("%s should only be in the second group", asset)
+		}
+	}
+	// Every module of the client is kept with it, but the tests' own and the guard index.html loads before it.
+	apart := map[string]bool{"js/frames/app/test-api.js": true, "js/boot-guard.js": true}
+	for name := range client.files {
+		module := strings.HasPrefix(name, "js/") || path.Ext(name) == ".mjs"
+		if module && !apart[name] && graph.First[name] == 0 && graph.Later[name] == 0 {
+			t.Errorf("%s is not kept with the client", name)
 		}
 	}
 	groups := []map[string]int{graph.First, graph.Later}
