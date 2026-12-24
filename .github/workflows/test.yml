@@ -229,6 +229,11 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Android the app runs on, which types and encodes in ways of its own, and a recent one.
+        api: [30, 35]
     env:
       RUSTFLAGS: -D warnings
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -247,7 +252,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image="system-images;android-35;google_apis;x86_64"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | "$tools/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.1.13356709" platform-tools emulator "$image" >/dev/null
           # avdmanager and the emulator do not agree on a default folder here.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
@@ -259,9 +264,11 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target x86_64-linux-android
           android/build-host.sh debug x86_64
-          cargo +1.95.0 test --locked -p deskway-host --no-run
-          cargo +1.95.0 build --locked -p deskway-host -p deskway
-          go build -o "$RUNNER_TEMP/deskway-server" ./cmd/deskway-server
+          if [ ${{ matrix.api }} = 35 ]; then
+            cargo +1.95.0 test --locked -p deskway-host --no-run
+            cargo +1.95.0 build --locked -p deskway-host -p deskway
+            go build -o "$RUNNER_TEMP/deskway-server" ./cmd/deskway-server
+          fi
           cd android
           JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Start the emulator
@@ -278,6 +285,7 @@ jobs:
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon connectedDebugAndroidTest
       - name: The host reaching the emulator over ADB
+        if: matrix.api == 35
         shell: bash
         env:
           DESKWAY_TEST_ADB_SERIAL: emulator-5554
@@ -285,6 +293,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           cargo +1.95.0 test --locked -p deskway-host devices::android::device_tests -- --ignored --test-threads=1 --nocapture
       - name: An AI client, the server and the host with the emulator
+        if: matrix.api == 35
         shell: bash
         env:
           DESKWAY_TEST_HOST: target/debug/deskway-host
