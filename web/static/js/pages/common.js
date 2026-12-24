@@ -56,8 +56,9 @@ export const noScreen = (d) => Array.isArray(d.displays) && !d.displays.length;
 export const noWorkspace = (d) => Array.isArray(d.caps) && !d.caps.includes(CAPS.WORKSPACE);
 
 // Whether the computer takes AI control: it said which AI tools it carries out (an older
-// Deskway says none). Known while it is offline too: the server keeps what it last said.
-export const aiSupported = (d) => Array.isArray(d.tools) && d.tools.length > 0;
+// Deskway says none). Known while it is offline too: the server keeps what it last said. A
+// proxied device names its tools only while its computer reaches it, and a computer that has one is new enough.
+export const aiSupported = (d) => isProxied(d) || (Array.isArray(d.tools) && d.tools.length > 0);
 
 export const aiSessions = (d) => d?.ai?.sessions ?? [];
 export const aiUsing = (d) => {

@@ -1,10 +1,10 @@
 // A device's page: its name with the way back and its ⋯, its status, and its picture (or its displays, where they
-// sit), followed by the available actions, vitals, the entry of the same phone or tablet it is linked to, and AI: the
-// access settings and the record.
+// sit), followed by its actions, vitals, AI (the access settings and the record), and what it is linked to or turns on.
+// A state changes what stands in a place, never the place: the page keeps its layout when the device goes offline.
 import { $app } from '../core/page-roots.js';
 import { h, svg } from '../core/dom.js';
 import { syncChildren } from '../ui/dom-update.js';
-import { ICONS, notice as statusNotice, settingRow } from '../ui/controls.js';
+import { ICONS, choiceLabel, notice as statusNotice, settingRow } from '../ui/controls.js';
 import { currentLang, t } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { state, device, navigate, setView } from '../frames/app/state.js';
@@ -20,7 +20,7 @@ import { vitalsBars } from '../ui/vitals.js';
 import { aiCard } from './ai-control.js';
 import { aiRecord } from '../tools/ai/record.js';
 import { pendingPicture, relabelPending, waitingCard } from '../ui/waiting.js';
-import { isProxied } from '../models/device-kind.js';
+import { isComputer, isHandheld, isProxied } from '../models/device-kind.js';
 import { linkedTo } from '../models/device-link.js';
 
 const previews = new WeakMap();
@@ -37,9 +37,10 @@ export function renderDetail() {
   if (!d) { setView('list'); return; }
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
-  const { notice, available, disabled } = workspaceActions(d, t);
-  const needsUpdate = needsComputerUpdate(d);
-  const showActions = !needsUpdate && available && d.caps?.includes(CAPS.WORKSPACE);
+  const { notice, available } = workspaceActions(d, t);
+  // What a computer can do is known while it is online; one seen before keeps its actions, to press once it is back.
+  const showActions = isComputer(d) && (d.caps?.includes(CAPS.WORKSPACE) ?? !!d.version);
+  const disabled = !available || !!needsComputerUpdate(d);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
     ...pageHead(d.name, { back: true, beside: [hereTag(d), linkTag(d, { open: (other) => navigate('detail', other.id) })],
@@ -53,15 +54,15 @@ export function renderDetail() {
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
-    LINKABLE.has(d.form) ? h('div', { class: 'list device-link' }, linkSetting(d))
-      : findsDevices(d) ? h('div', { class: 'list device-link' }, turnOnSetting(d)) : null,
-  ].filter(Boolean);
+  ];
   // The record belongs to this computer, even when a placeholder replaces its preview.
   const previous = $app.firstElementChild;
   const record = recordFor(previous, d);
-  below.push(aiCard(d, record.el));
+  // Last, as the first phone found adds it.
+  below.push(aiCard(d, record.el), LINKABLE.has(d.form) ? h('div', { class: 'list device-link' }, linkSetting(d))
+    : findsDevices(d) ? h('div', { class: 'list device-link' }, turnOnSetting(d)) : null);
   const page = records.get(previous) === record ? previous : h('div', { class: 'page', 'data-page': 'detail' });
-  syncChildren(page, [...above, preview, ...below]);
+  syncChildren(page, [...above, preview, ...below].filter(Boolean));
   if (page !== previous) $app.replaceChildren(page);
   previews.set(page, cached);
   records.set(page, record);
@@ -69,9 +70,9 @@ export function renderDetail() {
 }
 
 // A setting of the device whose choices are in a menu: its button says what is chosen.
-function choiceRow(d, name, label, sub, chosen, items) {
+function choiceRow(d, name, label, sub, chosen, choices, items) {
   const button = h('button', { class: 'btn compact picker', type: 'button', [`data-${name}`]: d.id, 'aria-label': `${label}: ${d.name}` },
-    h('span', { class: 'tip-text' }, chosen), svg(ICONS.chevron));
+    choiceLabel(chosen, choices), svg(ICONS.chevron));
   return settingRow(label, sub, dropdown(`${name}:${d.id}`, button, items, { keyboard: true, className: 'menu-scroll' }).el);
 }
 
@@ -93,7 +94,7 @@ function linkSetting(d) {
   const { link } = d, current = linkedTo(d, others);
   // The entry in the path is the preferred one.
   const set = (first, other, auto) => change(first, 'PUT', 'link', { other: other.id, auto });
-  return choiceRow(d, 'device-link', t('device.link'), t('device.linkSub'), current?.name ?? t('device.notLinked'), (item) => [
+  return choiceRow(d, 'device-link', t('device.link'), t('device.linkSub'), current?.name ?? t('device.notLinked'), [t('device.notLinked'), ...others.map(({ name }) => name)], (item) => [
     item(t('device.notLinked'), () => { if (current) change(d, 'DELETE', 'link'); }, { checked: !current }),
     ...others.map((other) => item(other.name, () => { if (other !== current) set(d, other, !!link?.auto); }, { checked: other === current, key: other.id })),
     current && menuSeparator(),
@@ -106,10 +107,10 @@ function linkSetting(d) {
 const FORMS = ['phone', 'tablet', 'emulator', 'simulator'];
 const findsDevices = (d) => d.auto_enable?.length > 0 || [...state.devices, ...state.discovered].some((x) => isProxied(x) && x.host === d.id);
 function turnOnSetting(d) {
-  const chosen = d.auto_enable ?? [];
+  const chosen = d.auto_enable ?? [], named = (forms) => forms.map((form) => t(`device.form.${form}`)).join(' · ');
   const toggled = (form) => chosen.includes(form) ? chosen.filter((x) => x !== form) : [...chosen, form];
   return choiceRow(d, 'auto-enable', t('device.autoEnable'), t('device.autoEnableSub'),
-    chosen.length ? FORMS.filter((form) => chosen.includes(form)).map((form) => t(`device.form.${form}`)).join(' · ') : t('device.autoEnableNone'),
+    named(FORMS.filter((form) => chosen.includes(form))) || t('device.autoEnableNone'), [t('device.autoEnableNone'), named(FORMS)],
     (item) => FORMS.map((form) => item(t(`device.form.${form}`), () => change(d, 'PUT', 'auto-enable', { forms: toggled(form) }), { pressed: chosen.includes(form) })));
 }
 
@@ -126,21 +127,27 @@ function previewFor(d, previous) {
   const placeholder = thumbPlaceholder(d);
   const clickable = placeholder === null;
   const lang = currentLang();
-  const displays = clickable ? orderedDisplays(d.displays) : [];
+  const displays = orderedDisplays(d.displays);
   const chosen = clickable ? chosenDisplay(d.id) : null;
-  const key = JSON.stringify(clickable ? [d.id, chosen, noScreen(d) && lang,
-    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])] : [d.id, placeholder, lang]);
+  const key = JSON.stringify([d.id, clickable ? [chosen, noScreen(d) && lang] : [placeholder, lang],
+    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])]);
   const reuse = previous?.key === key;
   const node = reuse ? previous.node : drawPreview(d, placeholder, clickable, displays, chosen);
   if (clickable && (!reuse || previous.lang !== lang || previous.name !== d.name)) labelPreview(node, d, displays);
   return { key, node, lang, name: d.name };
 }
 
+// Words with room for more than on a card.
+const PLACEHOLDERS = { 'thumb.none': 'detail.offline', 'thumb.noDesktop': 'session.noDesktop' };
+
 function drawPreview(d, placeholder, clickable, displays, chosen) {
-  if (placeholder === 'thumb.noDesktop') return h('p', { class: 'notice' }, t('session.noDesktop'));
-  if (placeholder === 'thumb.none') return h('div', { class: 'preview offline' }, thumbFor(d, 'detail.offline'));
-  if (!clickable) return h('div', { class: 'preview' }, thumbFor(d, placeholder));
-  const hint = h('div', { class: 'preview-hint' });
+  // Without a picture the hint is not seen but keeps its room, one line or two, and the words take the picture's place.
+  const hint = h('div', { class: 'preview-hint', 'data-unseen': clickable ? null : '' }, t('detail.hint'));
+  if (!clickable) {
+    const thumb = thumbFor(d, PLACEHOLDERS[placeholder] ?? placeholder);
+    if (displays.length > 1) Object.assign(thumb.style, mapSize(displays));
+    return h('div', { class: `preview${PLACEHOLDERS[placeholder] ? ' offline' : ''}`, 'data-upright': isHandheld(d) ? '' : null }, hint, thumb);
+  }
   if (displays.length < 2) {
     return h('button', { class: 'preview clickable', onclick: () => openDesktop(d) }, hint, thumbFor(d, placeholder));
   }
@@ -162,15 +169,20 @@ function labelPreview(preview, d, displays) {
   });
 }
 
+// The rectangle around the displays, and the size it is drawn at.
+function mapBounds(list) {
+  const minX = Math.min(...list.map((x) => x.x)), minY = Math.min(...list.map((x) => x.y));
+  return { minX, minY, W: Math.max(...list.map((x) => x.x + x.w)) - minX, H: Math.max(...list.map((x) => x.y + x.h)) - minY };
+}
+function mapSize(list) {
+  const { W, H } = mapBounds(list);
+  return { aspectRatio: `${W} / ${H}`, width: `min(100%, calc(var(--preview-h) * ${(W / H).toFixed(4)}))` };
+}
+
 // The computer's displays, drawn where they sit relative to each other. Clicking one takes
 // over on that display. Shown only when there is more than one.
 function displayLayout(d, list, chosen) {
-  const minX = Math.min(...list.map((x) => x.x));
-  const minY = Math.min(...list.map((x) => x.y));
-  const maxX = Math.max(...list.map((x) => x.x + x.w));
-  const maxY = Math.max(...list.map((x) => x.y + x.h));
-  const W = maxX - minX;
-  const H = maxY - minY;
+  const { minX, minY, W, H } = mapBounds(list);
   const tiles = list.map((x) => {
     const thumb = state.screenThumbs[`${d.id}|${x.id}`];
     const tile = h('button', {
@@ -187,7 +199,6 @@ function displayLayout(d, list, chosen) {
     return tile;
   });
   const map = h('div', { class: 'display-map' }, tiles);
-  map.style.aspectRatio = `${W} / ${H}`;
-  map.style.width = `min(100%, calc(var(--preview-h) * ${(W / H).toFixed(4)}))`;
+  Object.assign(map.style, mapSize(list));
   return map;
 }

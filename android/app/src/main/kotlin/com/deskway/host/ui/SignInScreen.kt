@@ -66,13 +66,14 @@ fun SignInScreen(
                 }
                 Switch(remote, { remote = it })
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(4.dp))
             Button(
                 onClick = { onSignIn(server, user, password, name, remote) },
                 enabled = !busy && server.isNotBlank() && user.isNotBlank() && password.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.action_sign_in)) }
+            // Under everything else, so that it moves nothing when it appears.
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

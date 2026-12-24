@@ -169,6 +169,8 @@ export const area = {
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.list-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
+    await a.until(`!!document.querySelector('[data-access-browser=${lit(h.hostId)}]')`, "the computer's page");
     // A choice that lets AI do more is asked about first.
     const allowAI = async (level, picture) => {
       await a.eval(`${aiPicker(h.hostId)}.click()`);
@@ -369,7 +371,7 @@ export const area = {
     // A person's desktop beside the AI client: the bar says the AI client controls it too.
     await a.v(`d.open(${lit(h.hostId)})`);
     await a.until(`!!s && s.info().state === 'active'`, 'a session beside the AI client', 30000);
-    await a.until(`!document.querySelector('.desktop-ai').hidden && document.querySelector('.desktop-ai').textContent.includes(${q('tb.aiName', { name: 'Claude E2E' })})`, 'the AI client in the bar');
+    await a.until(`!document.querySelector('.desktop-ai').disabled && document.querySelector('.desktop-ai').ariaLabel.includes(${q('tb.aiName', { name: 'Claude E2E' })})`, 'the AI client in the bar');
     h.check("a person's session beside the AI client says it controls the computer too", true);
     await a.shot('web-session-ai', 1440, 900);
     await a.v(`s.leave()`);

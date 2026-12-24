@@ -596,7 +596,7 @@ export async function checkToolbar(page, scope = '.session', part = '.toolbar') 
     const root = [...document.querySelectorAll(scope)].find(el => el.querySelector('.toolbar')?.offsetWidth);
     const { liveDesktop } = await import('/js/frames/app/state.js');
     const { desktop: { buttons, picture }, toolbar } = liveDesktop();
-    const expected = [buttons.touch, buttons.mouse, buttons.keyboard, buttons.clipboard, picture, buttons.sound, toolbar.full, toolbar.end];
+    const expected = [buttons.touch, buttons.mouse, buttons.keyboard, buttons.clipboard, picture, buttons.sound, toolbar.full, toolbar.end, toolbar.ai];
     const actual = [...root.querySelectorAll('.toolbar button.tool')];
     const signal = root.querySelector('.toolbar .desktop-connection');
     const at = signal.getBoundingClientRect(), quality = picture.getBoundingClientRect();

@@ -24,8 +24,8 @@ export class DesktopBar {
       end();
     } });
     this.tabsEl = h('div', { class: 'display-tabs', role: 'tablist' });
-    this.aiName = h('span');
-    this.ai = h('button', { class: 'tag accent desktop-ai', type: 'button', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiName);
+    // Always in its place, dim while no AI client is at work: one that comes or goes moves no other control.
+    this.ai = toolButton({ icon: ICONS.ai, class: 'desktop-ai on-dark', label: 'tb.aiNone', disabled: true });
     this.aiMenu = aiSessionsMenu(`desktop-ai:${deviceId}`, this.ai, { device: deviceId, sessions: () => this.aiSessions });
     this.tabs = keyedViews((id) => h('button', { type: 'button', class: 'display-tab', role: 'tab', 'data-keyboard-focus': true, onclick: () => this.displays.choose(id) }));
     this.lifetime = new AbortController();
@@ -86,13 +86,12 @@ export class DesktopBar {
 
   // Which AI clients control this computer now, and a note when one starts or stops.
   showAi(sessions, note) {
-    const name = aiNames(sessions, t);
-    this.ai.hidden = !name;
-    setText(this.aiName, name ? t('tb.aiName', { name }) : '');
-    setAttr(this.ai, 'title', allAiNames(sessions) || null);
     const before = this.aiSessions;
     this.aiSessions = sessions;
-    if (name) this.aiMenu.refresh();
+    this.ai.disabled = !sessions.length;
+    const none = () => t('tb.aiNone');
+    nameTool(this.ai, () => sessions.length ? t('tb.aiName', { name: aiNames(sessions, t) }) : none(), () => allAiNames(sessions) || none());
+    if (sessions.length) this.aiMenu.refresh();
     else this.aiMenu.close();
     if (!before) return;
     const named = (list) => new Set(list.map(({ name }) => name));

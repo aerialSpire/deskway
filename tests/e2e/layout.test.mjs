@@ -5,12 +5,12 @@
 import { sleep, transferCard, endTransferCard, q, lit } from './harness.mjs';
 
 const SIZES = [[320, 640, true], [390, 844, true], [768, 1024, true], [900, 700, false], [1024, 768, false], [1440, 900, false]];
-// An AI client controlling the computer too: the bar says who, on one line. Every list the server
+// An AI client controlling the computer too: the bar's AI button says who. Every list the server
 // sends from then on says so, or the next real one would take it away.
 const AI_NAME = 'Claude Code with a long device name';
 const AI_ON = `(d.interceptSignals((m) => m.type === 'devices' ? { ...m, devices: m.devices.map((x) => ({ ...x, ai: { state: 'on', admin: false, ts: 1, sessions: ${lit([{ name: AI_NAME, since: 1 }])} } })) } : m),
   d.serverSays({ type: 'devices', devices: d.devices() }))`;
-const AI_LINE = `(() => { const a = document.querySelector('.desktop-ai'); return !!a && !a.hidden && a.textContent.includes('${AI_NAME}') && getComputedStyle(a).whiteSpace === 'nowrap' && a.scrollHeight <= a.clientHeight + 1; })()`;
+const AI_LINE = `(() => { const a = document.querySelector('.desktop-ai'); return !!a && !a.disabled && a.ariaLabel.includes('${AI_NAME}'); })()`;
 
 export const area = {
   name: 'layout',
@@ -27,7 +27,7 @@ export const area = {
       await b.metrics(w, hgt, mobile);
       await sleep(350);
       const portrait = await b.eval(`matchMedia('(orientation: portrait)').matches`);
-      if (!portrait) h.check(`bar at ${w}×${hgt}: the AI client named on one line`, await b.eval(AI_LINE));
+      if (!portrait) h.check(`bar at ${w}×${hgt}: the AI button names the client`, await b.eval(AI_LINE));
       await b.shot(`desktop-${w}x${hgt}`, w, hgt);
       await b.v(`s.togglePanel('clip')`);
       if (!portrait) h.check(`desktop at ${w}×${hgt}: an open panel starts below the bar`, await b.v(`s.el.panels.getBoundingClientRect().top >= s.el.toolbar.getBoundingClientRect().bottom - 0.5`), await b.v(`JSON.stringify([s.el.panels.getBoundingClientRect().top, s.el.toolbar.getBoundingClientRect().bottom])`));

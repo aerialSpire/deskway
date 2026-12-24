@@ -191,10 +191,8 @@
 .toolbar > * { flex: none; }
 .toolbar > div { display: flex; align-items: center; gap: var(--s1); }
 .toolbar > div:not(:has(> :not([hidden]))) { display: none; }
-/* The label of the AI clients at work gives way before a control does. */
-.toolbar > .dropdown { flex: 0 1 auto; min-width: calc(2 * var(--h-compact)); }
-.desktop-ai { gap: var(--s1); max-width: 100%; }
-.desktop-ai > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* AI clients at work light their button. */
+.toolbar .desktop-ai:enabled:not([aria-expanded="true"]) { color: color-mix(in srgb, var(--accent-on-dark) 45%, var(--dark-ink)); }
 .display-tab {
   flex: none; height: var(--h-compact); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-capsule);
   background: none; color: var(--dark-quiet); font: inherit; font-size: var(--fs-caption);

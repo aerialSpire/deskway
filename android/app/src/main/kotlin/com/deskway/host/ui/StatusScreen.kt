@@ -31,9 +31,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.deskway.host.HostProgram
 import com.deskway.host.HostService
@@ -87,17 +89,18 @@ fun StatusScreen(
                         host.online -> stringResource(R.string.status_online)
                         else -> host.problem ?: stringResource(R.string.status_connecting)
                     },
-                    Modifier.weight(1f),
+                    // Room for the longest state in every language, so that the lines below stay in place.
+                    Modifier.weight(1f), minLines = 2, maxLines = 4,
                 )
-                if (host.running) OutlinedButton({ HostService.stop(context) }) { Text(stringResource(R.string.action_stop)) }
-                else Button({ HostService.start(context) }) { Text(stringResource(R.string.action_start)) }
+                val label = @Composable { SteadyText(if (host.running) R.string.action_stop else R.string.action_start, R.string.action_stop, R.string.action_start) }
+                if (host.running) OutlinedButton({ HostService.stop(context) }) { label() } else Button({ HostService.start(context) }) { label() }
             }
             HorizontalDivider()
             Capability(stringResource(R.string.cap_interactive), stringResource(R.string.cap_interactive_hint), control != null) { onAsk(Permission.ACCESSIBILITY) }
             Capability(stringResource(R.string.cap_screenshots), stringResource(R.string.cap_screenshots_hint), control != null, action = null)
             Capability(
                 stringResource(R.string.cap_live), stringResource(R.string.cap_live_hint), projection != null,
-                action = if (host.running) ({ onAsk(Permission.PROJECTION) }) else null,
+                enabled = host.running, action = { onAsk(Permission.PROJECTION) },
                 actionLabel = if (projection != null) R.string.action_stop else R.string.action_allow,
             )
             Capability(stringResource(R.string.cap_notifications), stringResource(R.string.cap_notifications_hint), notifications) { onAsk(Permission.NOTIFICATIONS) }
@@ -119,19 +122,18 @@ fun StatusScreen(
             Capability(stringResource(R.string.bg_notification), stringResource(R.string.bg_notification_hint), posting) { onAsk(Permission.POST_NOTIFICATIONS) }
             Capability(stringResource(R.string.bg_battery), stringResource(R.string.bg_battery_hint), battery) { onAsk(Permission.BATTERY) }
             HorizontalDivider()
-            remote?.let { on ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.remote_access))
-                        Text(stringResource(R.string.remote_access_hint), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(on, { want ->
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
-                            if (result.code == 0) remote = want
-                        }
-                    })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.remote_access))
+                    Text(stringResource(R.string.remote_access_hint), style = MaterialTheme.typography.bodySmall)
                 }
+                // Off and not to be touched until the host has said how it stands.
+                Switch(remote == true, { want ->
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
+                        if (result.code == 0) remote = want
+                    }
+                }, enabled = remote != null)
             }
             TextButton(onLicences) { Text(stringResource(R.string.licences)) }
             TextButton(onSignOut) { Text(stringResource(R.string.action_sign_out)) }
@@ -139,13 +141,26 @@ fun StatusScreen(
     }
 }
 
-/** One capability: whether it works now, what it needs, and the way to allow it while it does not. */
+/** [text] in the room of the widest of [all]: a button keeps its size whichever it says. */
+@Composable
+private fun SteadyText(text: Int, vararg all: Int) {
+    Box(contentAlignment = Alignment.Center) {
+        for (other in all) Text(stringResource(other), Modifier.alpha(0f).clearAndSetSemantics {})
+        Text(stringResource(text))
+    }
+}
+
+/**
+ * One capability: whether it works now, what it needs, and the way to allow it while it does not. The button keeps its
+ * place when there is nothing to allow, so the words beside it never wrap anew.
+ */
 @Composable
 private fun Capability(
     title: String,
     hint: String,
     on: Boolean,
     actionLabel: Int = R.string.action_allow,
+    enabled: Boolean = true,
     action: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -154,7 +169,12 @@ private fun Capability(
             Text(title)
             Text(hint, style = MaterialTheme.typography.bodySmall)
         }
-        if (action != null && (!on || actionLabel != R.string.action_allow)) TextButton(action) { Text(stringResource(actionLabel)) }
+        if (action != null) {
+            val offered = enabled && (!on || actionLabel != R.string.action_allow)
+            TextButton(action, if (offered) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, enabled = offered) {
+                SteadyText(actionLabel, R.string.action_allow, R.string.action_stop)
+            }
+        }
     }
 }
 

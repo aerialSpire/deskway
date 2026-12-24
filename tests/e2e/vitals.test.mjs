@@ -12,7 +12,7 @@ export const area = {
       h.skip('computer vitals on the list and detail pages', 'the computer does not announce the vitals capability');
       return;
     }
-    const actions = caps.includes('workspace') && !['view_only', 'no_user_session'].includes(computer.workspace_access);
+    const actions = caps.includes('workspace');
     await a.until(`!!document.querySelector('.card .vitals .gauge')`, 'the computer reports vitals');
     if (caps.includes('workspace') || caps.includes('desk')) {
       await a.until(`!!document.querySelector('.card .lat')`, 'the workspace link reports its measured round trip');

@@ -28,8 +28,8 @@
 .btn.on-dark.icon { background: transparent; color: var(--dark-quiet); }
 .btn.on-dark.primary { background: var(--accent); color: var(--on-accent); }
 /* A picker's words that hold the room of the widest of its choices (data-choices, one a line), so choosing moves nothing. */
-.btn.picker > .steady { display: grid; text-align: start; }
-.btn.picker > .steady::after { content: attr(data-choices); height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
+.btn.picker > .steady { min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.btn.picker > .steady::after { content: attr(data-choices); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .btn.picker > svg:last-child { flex: none; transition: transform .15s; }
 .btn.picker[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .btn:disabled { opacity: .55; cursor: default; filter: none; }

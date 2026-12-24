@@ -296,7 +296,7 @@ Phones, tablets, emulators and simulators use the computers' rows, cards, menus 
   reached through. A device its computer only found has **Turn on** in place of its page. It stands in no
   other list until it is turned on.
 - The picture keeps the shape of the device's screen, an upright phone included. The icon is its form's.
-- The device's page has one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
+- The device's page has, under AI, one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
   devices** for a computer that found some. Both open a menu of choices.
 - The desktop's toolbar has the phone's Back, Home and Recents keys; an iPhone's or iPad's has Home. Touch goes straight to the device by
   default, and the mouse panel is not offered.
@@ -428,7 +428,8 @@ while the window is unfocused and becomes static with reduced motion.
 One toolbar stands above the desktop picture, centred, in both layouts, in the layer and in a computer’s own
 window. While it stays, the picture starts below it and nothing of the remote screen lies under it. Touch, Mouse,
 Keyboard, Clipboard, the live signal, picture mode, Sound, Full screen and Disconnect share the row with the display
-tabs. The row scrolls sideways when space runs out. Only in full screen does the picture take the whole height, with
+tabs and, last, the AI button: always there, dim while no AI client is at work, lit while one is, its tip naming them
+and its menu pausing or ending each. The row scrolls sideways when space runs out. Only in full screen does the picture take the whole height, with
 the toolbar over it: there it slides away and comes back at the same spot by a tab (Floating bar). A refused
 full-screen request restores the toolbar and its control. Browsers without that API use the whole page. Pointer lock
 is in the Mouse panel and confirms once with the Escape instruction. The desktop starts on all computers, and the
@@ -530,6 +531,10 @@ notes and explanations wrap.
   however long or missing its text. Long text ends in …; a line never comes and goes with the state.
   Only the content area of a page may grow. `tests/browser/controller-pages.test.mjs` measures the computer
   cards and the device, member and relay rows.
+- Pages and toolbars follow the same rule: a state changes what stands in a place, never the place. What a state
+  takes away is dimmed or keeps its room, and a picker is as wide as its widest choice (`choiceLabel()`).
+  `tests/browser/layout-stability.test.mjs` switches the states of every device page in every language, on phones
+  and in landscape, and compares each part's size and position.
 - Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
   is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
   handled has the existing name (**To handle**) and badge; no words like "waiting for you".

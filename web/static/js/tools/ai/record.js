@@ -4,7 +4,7 @@
 // the record of the phones and tablets it reaches too: a proxied device's is asked with its own id, and the computer
 // answers with that device's calls only. Devices are asked only while it is open.
 import { h, svg } from '../../core/dom.js';
-import { emptyState, ICONS } from '../../ui/controls.js';
+import { emptyState, ICONS, choiceLabel } from '../../ui/controls.js';
 import { applyTexts, currentLang, t } from '../../core/i18n.js';
 import { socket } from '../../core/net.js';
 import { Signal } from '../../core/proto.js';
@@ -121,7 +121,7 @@ export function aiRecord({ devices }) {
 
   function filterMenu(label, key, options) {
     const button = h('button', { class: 'btn compact picker', type: 'button', 'aria-label': label },
-      options().find(([id]) => id === choice[key])?.[1] ?? choice[key], svg(ICONS.chevron));
+      choiceLabel(options().find(([id]) => id === choice[key])?.[1] ?? choice[key], options().map(([, text]) => text)), svg(ICONS.chevron));
     return dropdown(`audit-${key}`, button, (item) => options().map(([id, text]) => item(text, () => choose({ [key]: id }), { checked: id === choice[key] })),
       { align: 'start' }).el;
   }

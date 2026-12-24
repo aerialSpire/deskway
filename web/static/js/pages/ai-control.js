@@ -10,7 +10,7 @@ import { dialog, gotIt } from '../ui/page-dialogs.js';
 import { aiSessions, aiSupported, aiUsing } from './common.js';
 import { allAiNames } from '../ui/ai-names.js';
 import { aiSessionsMenu } from '../ui/ai-sessions.js';
-import { ICONS, settingRow } from '../ui/controls.js';
+import { ICONS, choiceLabel, settingRow } from '../ui/controls.js';
 import { dropdown } from '../ui/menu.js';
 import { addAiClientRow } from './ai-client.js';
 import { isComputer, isProxied } from '../models/device-kind.js';
@@ -69,13 +69,13 @@ const levelText = (d, level) => level === 'full' && adminOffered(d) ? 'access.le
 
 // AI control as one choice (docs/design.md, Input: a menu of radio items), each with what it allows. Letting AI do more
 // asks first, less never does; the choice shows once the device has it. `named`: the button says that it is about AI,
-// where no label stands beside it. The button is as wide as its widest choice, so choosing moves nothing.
+// where no label stands beside it.
 export function aiPicker(d, { named = false } = {}) {
   if (!aiSupported(d)) return null;
   const { allow, level, admin } = accessOf(d), now = allow ? level : 'off';
   const text = t(`access.level.${now}`), says = (level) => named ? t('access.aiIs', { level }) : level;
   const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id, 'aria-label': `${t('devices.allowAI')}: ${d.name}, ${text}` },
-    h('span', { class: 'steady', 'data-choices': LEVELS.map((level) => says(t(`access.level.${level}`))).join('\n') }, says(text)), svg(ICONS.chevron));
+    choiceLabel(says(text), LEVELS.map((level) => says(t(`access.level.${level}`)))), svg(ICONS.chevron));
   const choose = (next) => {
     const change = { allow: next !== 'off', level: next, admin: next === 'full' && adminOffered(d) };
     // Full chosen again gives the administrator rights it was turned on without.
