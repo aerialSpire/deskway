@@ -14,6 +14,10 @@ pub fn work(g: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let op: DesktopOp = super::work::request(&g.tool().name, args.clone())?;
     if let DesktopOp::UiAct { element, .. } = &op {
         show(ctx, element);
+        // What a device does for it is this session's, and ends when the session may no longer act.
+        if let Some(platform) = &ctx.platform {
+            platform.release_all(&ctx.session);
+        }
     }
     let reads = matches!(op, DesktopOp::UiTree { .. });
     let answer = user.desktop(op).map_err(super::work::failed)?;

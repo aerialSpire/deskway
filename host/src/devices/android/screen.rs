@@ -66,7 +66,9 @@ impl Screen {
     }
 
     /// Types `text` over what the focused field holds, in order with all other input; whether
-    /// the device took it. Text no key types goes over the device's clipboard and stays there.
+    /// the device took it. It is the AI session's that used the device last (`AiHand`), and not
+    /// typed once that may no longer act. Text no key types goes over the device's clipboard and
+    /// stays there.
     pub fn replace_text(&self, text: &str) -> bool {
         let (told, answer) = channel();
         self.send(Work::Replace(text.into(), told));
@@ -197,16 +199,15 @@ impl Worker {
         let now = Instant::now();
         match work {
             Work::Call(call) => {
-                match (obeyed(self.owner.as_deref(), &mut self.ai, &call), call) {
-                    (Some(hand), call) => self.call(call, hand, now),
-                    // The session ended or was paused part-way.
-                    (None, Call::InputDone { id, .. }) => {
-                        let _ = self.events.send(PlatformEvent::InputFailed { id });
-                    }
-                    (None, _) => {}
+                if let Some(hand) = obeyed(self.owner.as_deref(), &mut self.ai, &call, &self.events) {
+                    self.call(call, hand, now);
                 }
             }
-            Work::Replace(text, told) => self.enqueue(Hand::Ai, Item::Replace(text, told), now),
+            Work::Replace(text, told) if self.ai.in_use() => self.enqueue(Hand::Ai, Item::Replace(text, told), now),
+            // The session was stopped before it came to that.
+            Work::Replace(_, told) => {
+                let _ = told.send(false);
+            }
             Work::Started(number, session) => self.started(number, session, now),
             Work::Event(number, event) => {
                 if self.session.as_ref().is_some_and(|(current, _)| *current == number) {
@@ -419,8 +420,10 @@ impl Worker {
             }
             Call::AiSessions { sessions } => {
                 // Nothing it asked for is still carried out or held.
-                if self.ai.allow(sessions).is_some() {
+                if self.ai.allow(sessions, &self.events).is_some() {
                     self.forget(Hand::Ai);
+                    // What was not done is not the next client's.
+                    self.failed.retain(|h| *h != Hand::Ai);
                     self.release(Hand::Ai, now);
                 }
             }
@@ -529,7 +532,10 @@ impl Worker {
                 }
                 // Input that did not reach the device is never said done.
                 Item::Done(id) => match self.failed.iter().position(|h| *h == hand) {
-                    Some(i) => { self.failed.remove(i); }
+                    Some(i) => {
+                        self.failed.remove(i);
+                        let _ = self.events.send(PlatformEvent::InputFailed { id });
+                    }
                     None => self.settling.push((now + SETTLE, id)),
                 },
             }
@@ -850,6 +856,10 @@ mod tests {
         assert!(rig.phone.lock().unwrap().started[0].contains("max_fps=1'"), "nobody watches");
 
         rig.screen.forward(Call::ReleaseAll { session: s() });
+        // An AI client's `ui_act` says who it is first; without that, or once that may not act, nothing is typed.
+        assert!(!rig.screen.replace_text("nobody's"));
+        rig.screen.forward(Call::AiSessions { sessions: vec!["ai".into()] });
+        rig.screen.forward(Call::ReleaseAll { session: "ai".into() });
         assert!(rig.screen.replace_text("é"));
         assert_eq!(rig.noted(), ["finger up", "key 29 down", "key 29 up", "paste é"]);
         assert!(rig.screen.replace_text(""));
@@ -879,6 +889,12 @@ mod tests {
         rig.screen.forward(Call::InputDone { session: "ai".into(), id: "ai".into() });
         assert_eq!(rig.until("answer", answered), "ai");
         assert_eq!(rig.noted(), ["finger down", "finger up"]);
+
+        // Paused, and going on before its call is over: the rest of that call is not carried out.
+        for sessions in [Vec::new(), vec!["ai".into()]] {
+            rig.screen.forward(Call::AiSessions { sessions });
+        }
+        assert!(!rig.screen.replace_text("not any more"));
 
         // An AI session that ends lets go of what it holds; what it still waited to do is dropped.
         rig.phone.lock().unwrap().silent = true;

@@ -236,13 +236,7 @@ impl Forward for Device {
     fn forward(&self, call: Call) {
         let mut state = self.state.lock().unwrap();
         let s = &mut *state;
-        let Some(hand) = obeyed(s.owner.as_deref(), &mut s.ai, &call) else {
-            if let Call::InputDone { id, .. } = call {
-                // The session ended or was paused part-way.
-                let _ = self.events.send(PlatformEvent::InputFailed { id });
-            }
-            return;
-        };
+        let Some(hand) = obeyed(s.owner.as_deref(), &mut s.ai, &call, &self.events) else { return };
         let ai = hand == Hand::Ai;
         match call {
             Call::DeskClaim { session } => {
@@ -299,8 +293,10 @@ impl Forward for Device {
                 self.send(HostMessage::Snapshot { id, max });
             }
             Call::AiSessions { sessions } => {
-                if s.ai.allow(sessions).is_some() {
+                if s.ai.allow(sessions, &self.events).is_some() {
                     self.release(s, Hand::Ai);
+                    // The app keeps what failed for the next `Done`: that is not the next client's.
+                    self.send(HostMessage::Done { ai: true, id: "released".into() });
                 }
             }
 
@@ -549,6 +545,11 @@ mod tests {
         assert_eq!(reported.try_recv().unwrap(), PlatformEvent::InputDone { id: "d1".into() });
         assert!(d.receive(AppMessage::Failed { id: "d2".into(), why: Failure::Failed }).is_none());
         assert_eq!(reported.try_recv().unwrap(), PlatformEvent::InputFailed { id: "d2".into() });
+
+        // Its session ends with a finger down: the app lifts it, and forgets what of it failed.
+        d.touch("ai", vec![wire::types::TouchPoint { id: 0, x: 0.5, y: 0.5 }]);
+        d.ai_sessions(Vec::new());
+        assert!(matches!(&sent.try_iter().collect::<Vec<_>>()[..], [HostMessage::Touch { .. }, HostMessage::Touch { fingers, .. }, HostMessage::Done { ai: true, .. }] if fingers.is_empty()));
     }
 
     #[test]

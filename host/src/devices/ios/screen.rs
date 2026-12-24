@@ -131,13 +131,7 @@ impl Forward for Screen {
     fn forward(&self, call: Call) {
         let mut locked = self.state.lock().unwrap();
         let state = &mut *locked;
-        let Some(hand) = obeyed(state.owner.as_deref(), &mut state.ai, &call) else {
-            if let Call::InputDone { id, .. } = call {
-                // The session ended or was paused part-way.
-                let _ = self.events.send(PlatformEvent::InputFailed { id });
-            }
-            return;
-        };
+        let Some(hand) = obeyed(state.owner.as_deref(), &mut state.ai, &call, &self.events) else { return };
         let by = call.held_by().map(str::to_string).unwrap_or_default();
         let now = Instant::now();
         let input = match hand {
@@ -177,7 +171,7 @@ impl Forward for Screen {
                 None
             }
             Call::AiSessions { sessions } => {
-                if let Some(gone) = state.ai.allow(sessions) {
+                if let Some(gone) = state.ai.allow(sessions, &self.events) {
                     self.queue.clear(&gone);
                     state.agent.release_all();
                 }
@@ -347,7 +341,8 @@ mod tests {
         screen.text("ai", "too late".into());
         screen.text("other", "z".into());
         screen.input_done("other", "3".into());
-        assert!(done(&events, "3"), "and what the AI session was waiting for is never said done");
+        assert_eq!(answer(&events, Duration::from_secs(10)), Some(PlatformEvent::InputFailed { id: "2".into() }), "the AI session hears at once that not all was done");
+        assert!(done(&events, "3"));
         assert_eq!(typed(&fake, 4), [TYPED_AT_ONCE, 1, TYPED_AT_ONCE, 1]);
     }
 

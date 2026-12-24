@@ -659,8 +659,10 @@ while at least one AI session is admitted.
 
 The person and AI use separate hands (`input::Hand`). The AI callers share one hand and
 `mcp::screen` serializes AI pointer and keyboard calls through the platform's input confirmation.
-The platform accepts input only from admitted sessions and releases an interrupted action when
-its session leaves. The person's input bypasses the MCP lock. A key held by both hands is
+The platform accepts input only from the AI sessions that may act now. When one leaves, is paused
+or loses the level for it, the platform releases what the AI hand holds, drops the rest of its
+call and answers that not all of it was done (`platform::AiHand`). The person's input bypasses
+the MCP lock. A key held by both hands is
 released when both let go. `sync` comes from the person's browser. The platform drops AI input
 at injection on a secure desktop such as the lock screen or UAC.
 

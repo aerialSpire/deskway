@@ -13,6 +13,8 @@
 //! computer, so an ended or replaced session's last acts never reach its successor, however
 //! late they arrive.
 
+use std::sync::mpsc::Sender;
+
 use serde::{Deserialize, Serialize};
 use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods, TouchPoint};
 
@@ -314,32 +316,80 @@ pub(crate) fn take(owner: &mut Option<String>, session: String) -> bool {
 #[derive(Default)]
 pub(crate) struct AiHand {
     sessions: Vec<String>,
-    /// The session whose input came last: what the hand holds, and still has to do, is its.
-    acting: Option<String>,
+    acting: Option<Acting>,
+    /// The session stopped part-way through a call: the rest of that call is refused too, up to
+    /// its `InputDone`, also when the session may act again by then.
+    cut: Option<String>,
+}
+
+/// The session whose input came last: what the hand holds, and still has to do, is its.
+struct Acting {
+    session: String,
+    /// Input came since its last `InputDone`: a call of it is under way.
+    midway: bool,
+    /// The id of its last `InputDone`, when nothing came after.
+    asked: Option<String>,
 }
 
 impl AiHand {
     /// From now on only `sessions` may act. Answers the one whose input ends by that, if any: the
-    /// platform lets go of what the hand holds and drops what it still has to do.
-    pub fn allow(&mut self, sessions: Vec<String>) -> Option<String> {
+    /// platform lets go of what the hand holds and drops what it still has to do. Its client is
+    /// told here that not all was done.
+    pub fn allow(&mut self, sessions: Vec<String>, events: &Sender<PlatformEvent>) -> Option<String> {
         self.sessions = sessions;
-        self.acting.take_if(|id| !self.sessions.contains(id))
+        let Acting { session, midway, asked } = self.acting.take_if(|a| !self.sessions.contains(&a.session))?;
+        if midway {
+            self.cut = Some(session.clone());
+        }
+        if let Some(id) = asked {
+            // Nobody waits for it any more if it was answered.
+            let _ = events.send(PlatformEvent::InputFailed { id });
+        }
+        Some(session)
+    }
+
+    /// Whether a session has the hand now: it had it for its last call and may still act.
+    pub fn in_use(&self) -> bool {
+        self.acting.is_some()
+    }
+
+    fn takes(&mut self, session: &str, call: &Call) -> bool {
+        if self.cut.as_deref() == Some(session) {
+            self.cut.take_if(|_| matches!(call, Call::InputDone { .. }));
+            return false;
+        }
+        if !self.sessions.iter().any(|id| id == session) {
+            return false;
+        }
+        if self.acting.as_ref().is_none_or(|a| a.session != session) {
+            self.acting = Some(Acting { session: session.to_owned(), midway: false, asked: None });
+        }
+        let acting = self.acting.as_mut().expect("just set");
+        match call {
+            Call::InputDone { id, .. } => (acting.midway, acting.asked) = (false, Some(id.clone())),
+            Call::ReleaseAll { .. } => {}
+            _ => (acting.midway, acting.asked) = (true, None),
+        }
+        true
     }
 }
 
-/// Whose `call` it is (for every platform in this process: `Local`, proxied devices), when it is carried out: a session's act only from the session holding the
-/// computer, or input from the AI client's; what concerns the whole computer always (as the
-/// person's, which has no effect for calls that are no one's).
-pub(crate) fn obeyed(owner: Option<&str>, ai: &mut AiHand, call: &Call) -> Option<Hand> {
+/// Whose `call` it is (for every platform in this process: `Local`, proxied devices), when it is
+/// carried out: a session's act only from the session holding the computer, or input from the AI
+/// client's; what concerns the whole computer always (as the person's, which has no effect for
+/// calls that are no one's). A session that asks whether its input was done, when it is not
+/// obeyed, is told here that it was not.
+pub(crate) fn obeyed(owner: Option<&str>, ai: &mut AiHand, call: &Call, events: &Sender<PlatformEvent>) -> Option<Hand> {
     match call.held_by() {
-        None => Some(Hand::Person),
-        Some(s) if owner == Some(s) => Some(Hand::Person),
-        Some(s) if call.is_input() && ai.sessions.iter().any(|id| id == s) => {
-            ai.acting = Some(s.to_owned());
-            Some(Hand::Ai)
-        }
-        Some(_) => None,
+        None => return Some(Hand::Person),
+        Some(s) if owner == Some(s) => return Some(Hand::Person),
+        Some(s) if call.is_input() && ai.takes(s, call) => return Some(Hand::Ai),
+        Some(_) => {}
     }
+    if let Call::InputDone { id, .. } = call {
+        let _ = events.send(PlatformEvent::InputFailed { id: id.clone() });
+    }
+    None
 }
 
 /// Answers the platform gives under an id (an AI client's screenshot), each to the one that
