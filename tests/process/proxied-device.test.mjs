@@ -106,28 +106,31 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
   // The phone reaches the server under the address the account was made for.
   adb('reverse', 'tcp:' + r.port, 'tcp:' + r.port);
   const elements = (node) => [node, ...(node.children ?? []).flatMap(elements)];
-  // Words are an element of their own inside what they name. The keyboard may lie over it: then the page is moved up.
-  const act = async (role, name, change) => {
-    let seen;
-    const found = await until(async () => {
-      const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
-      const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
-      const all = tree.code === 0 ? elements(tree.value.root) : [];
-      const { w, h } = window;
-      seen = `${window.app}, ${w}x${h}, shows ${all.map((e) => `${e.role} "${e.name ?? ''}" at ${e.x},${e.y} ${e.w}x${e.h}`).join('; ') || tree.text}`;
-      const element = all.find((e) => e.role === role && elements(e).some((inner) => inner.name === name));
-      if (!element && window.app === app) adb('shell', `input swipe ${w >> 1} ${h >> 2} ${w >> 1} ${h >> 3} 300`);
-      return element && { window: window.id, element: element.id };
-    }, name + ' in the app', 60).catch((error) => { throw new Error(`${error.message}: ${seen}`); });
-    return works('call', phone.id, 'ui_act', JSON.stringify({ ...found, ...change }));
+  const screen = async () => {
+    const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
+    const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
+    const all = tree.code === 0 ? elements(tree.value.root) : [];
+    const said = all.map((e) => `${e.role} "${e.name ?? ''}" at ${e.x},${e.y} ${e.w}x${e.h}`).join('; ') || tree.text;
+    return { window, all, said: `${window.app}, ${window.w}x${window.h}, shows ${said}` };
   };
-  const press = (name) => act('Button', name, { action: 'invoke' });
+  const orSay = (waiting) => waiting.catch(async (error) => { throw new Error(`${error.message}: ${(await screen()).said}`); });
+  // What a field or a button says lies on it. The keyboard may lie over both: then the page is moved up.
+  const act = async (name, change) => {
+    const place = await orSay(until(async () => {
+      const { window: { id, app: front, w, h }, all } = await screen();
+      const element = all.find((e) => e.name === name);
+      if (!element && front === app) adb('shell', `input swipe ${w >> 1} ${h >> 2} ${w >> 1} ${h >> 3} 300`);
+      return element && { window: id, element: element.id };
+    }, name + ' in the app', 60));
+    return works('call', phone.id, 'ui_act', JSON.stringify({ ...place, ...change }));
+  };
+  const press = (name) => act(name, { action: 'invoke' });
   for (const [name, value] of [['Server address', origin], ['Account', user], ['Password', password]]) {
-    await act('EditText', name, { action: 'set_value', value });
+    await act(name, { action: 'set_value', value });
   }
   await press('Sign in');
   const itself = (test) => (d) => d.form === 'phone' && d.id !== found.id && test(d);
-  const own = await page.device(itself((d) => d.online), 'the phone signed in by its app', 60);
+  const own = await orSay(page.device(itself((d) => d.online), 'the phone signed in by its app', 60));
   await page.setSwitch(own, { level: 'full' });
   await until(async () => (await deskway('run', own.id, 'id')).code === 0, 'a program run by the phone\'s own host', 60);
   await press('Stop');

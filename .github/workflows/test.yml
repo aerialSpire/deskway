@@ -291,9 +291,11 @@ jobs:
         shell: bash
         run: |
           # A small screen: the runner draws and encodes it without a graphics card.
-          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -skin 720x1600 -dpi-device 280 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -skin 720x1600 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          # As large as on a phone with this screen; the emulator keeps the Pixel's own density.
+          "$adb" -s emulator-5554 shell wm density 280
           # A slow runner's "System UI isn't responding" would cover the app under test.
           "$adb" -s emulator-5554 shell settings put global hide_error_dialogs 1
       - name: The app on the emulator
