@@ -1071,7 +1071,9 @@ impl Host {
         if browser {
             if !session::browser::accepts(&sdp) { return self.refuse(&session, Reason::Forbidden); }
         } else {
-            if self.desktop.as_ref().is_some_and(|desktop| !(desktop.can_host)()) {
+            // A device that lists its own tools (the Android app's phone) says for each what is not
+            // allowed; its programs, files and terminals need nothing more.
+            if self.desktop.as_ref().is_some_and(|desktop| desktop.features.tools.is_none() && !(desktop.can_host)()) {
                 return self.refuse(&session, Reason::Permissions);
             }
             if self.ai_state() != types::AiState::On {
@@ -3812,15 +3814,24 @@ mod tests {
     }
 
     #[test]
-    fn a_host_without_a_desktop_still_requires_ai_authorization() {
-        let mut t = Test::with_features("headless-ai", false, true, Features::default());
-        let [phone, claude, _] = t.grant_ai();
-        let sent = t.offer_from(&claude, CLAUDE, "off", "v=0");
-        assert_eq!(sent[0]["reason"], "ai_off");
-        t.switch(&phone, true, 10);
-        let _ = t.sent();
-        let sent = t.offer_from(&claude, CLAUDE, "ai", "v=0");
-        assert_eq!(statuses(&sent)[0]["ai_sessions"][0]["session"], "ai");
+    fn missing_desktop_permissions_keep_ai_out_only_where_no_tool_says_so_itself() {
+        let desktop = |tools| Features { desktop: Some(crate::platform::DesktopFeatures { tools, ..crate::platform::TEST_DESKTOP }), ..Features::default() };
+        for (index, features, refused) in [
+            (0, Features::default(), None),
+            (1, desktop(None), Some("permissions")),
+            (2, desktop(Some(crate::platform::android::TOOLS)), None),
+        ] {
+            let mut t = Test::with_features(&format!("ai-permissions-{index}"), false, true, features);
+            let [phone, claude, _] = t.grant_ai();
+            assert_eq!(t.offer_from(&claude, CLAUDE, "off", "v=0")[0]["reason"], "ai_off", "case {index}");
+            t.switch(&phone, true, 10);
+            let _ = t.sent();
+            let sent = t.offer_from(&claude, CLAUDE, "ai", "v=0");
+            match refused {
+                Some(reason) => assert_eq!(sent[0]["reason"], reason, "case {index}"),
+                None => assert_eq!(statuses(&sent)[0]["ai_sessions"][0]["session"], "ai", "case {index}"),
+            }
+        }
     }
 
     /// Where a browser or AI client runs: this computer answers `here` when that is itself, and
