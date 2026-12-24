@@ -381,15 +381,20 @@ enum TileStyle {
     Menu,
 }
 
+fn field(view: View, theme: &Theme) -> Layer {
+    let mut field = Layer::new(view);
+    field.pixels.fill(Pixel::color(theme.base, 1.));
+    field.blurred(60., 1., |l| lights(l, theme.lights));
+    field
+}
+
 fn tile(view: View, theme: &Theme, style: TileStyle) -> Layer {
     let size = 512.0 / view.step;
     let full = style == TileStyle::FullBleed || style == TileStyle::Maskable;
     let small = size <= 24.0 || style == TileStyle::Menu;
     let mid = size <= 48.0;
     let weight = if mid { 1.7 } else { 1.0 };
-    let mut field = Layer::new(view);
-    field.pixels.fill(Pixel::color(theme.base, 1.));
-    field.blurred(60., 1., |l| lights(l, theme.lights));
+    let mut field = field(view, theme);
     if !full { field.clip(|p| TILE.distance(p)); }
 
     let scale = if style == TileStyle::Maskable { 0.9 } else if small { 1.36 } else if mid { 1.3 } else { 1.22 };
@@ -488,7 +493,12 @@ pub fn tray_rgba(size: u32, badge: Option<TrayBadge>) -> Vec<u8> {
 #[cfg(any(target_os = "macos", test))]
 pub fn template_rgba(size: u32, badge: Option<TrayBadge>) -> Vec<u8> {
     // The unbadged mark is 320 units across in a square menu bar slot.
-    let mut layer = Layer::new(View::new(size).zoom(0.9 * 512. / 320.));
+    template(View::new(size).zoom(0.9 * 512. / 320.), badge).bytes()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn template(view: View, badge: Option<TrayBadge>) -> Layer {
+    let mut layer = Layer::new(view);
     let view = layer.view;
     layer.cover(|p| {
         let phone = view.coverage(PHONE.distance(p));
@@ -507,12 +517,22 @@ pub fn template_rgba(size: u32, badge: Option<TrayBadge>) -> Vec<u8> {
             match badge { TrayBadge::Controlled => d - 2., TrayBadge::Attention => d.max(-d - 34.) }
         }, |_| Pixel::color(WHITE, 1.));
     }
-    layer.bytes()
+    layer
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Android app's icon at 108 dp: its ground, its mark and the mark for themed icons.
+    /// Launchers show the middle 72 dp, cropped to a shape that never cuts into the middle 66.
+    fn android_layers(size: u32) -> [Layer; 3] {
+        let view = View::new(size).zoom(72. / 108.);
+        let mark = view.zoom(1.12);
+        let mut glazed = Layer::new(mark);
+        glass(&mut glazed, &NIGHT, 1.);
+        [field(view, &NIGHT), glazed, template(mark, None)]
+    }
 
     fn pixel(pixels: &[u8], size: usize, x: usize, y: usize) -> [u8; 4] {
         let i = (y * size + x) * 4;
@@ -568,11 +588,27 @@ mod tests {
         assert_eq!(center(TrayBadge::Attention), [0; 4]);
     }
 
-    /// Run with DESKWAY_WRITE_ICONS=1 to regenerate the browser icons and README logo.
+    #[test]
+    fn the_android_mark_stays_where_no_launcher_crops_it() {
+        let size = 108;
+        let [_, _, mark] = android_layers(size as u32);
+        let pixels = mark.bytes();
+        for y in 0..size {
+            for x in 0..size {
+                let from_center = length(x as f32 + 0.5 - 54., y as f32 + 0.5 - 54.);
+                assert!(from_center <= 33.5 || pixel(&pixels, size, x, y)[3] == 0, "{x},{y}");
+            }
+        }
+    }
+
+    /// Run with DESKWAY_WRITE_ICONS=1 to regenerate the browser's and the Android app's icons and the README logo.
     #[test]
     fn the_pngs_are_these_drawings() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let write = std::env::var_os("DESKWAY_WRITE_ICONS").is_some();
+        // Four pixels to a dp, Android's finest density.
+        let [ground, mark, themed] = android_layers(432);
+        let status = template(View::new(96).zoom(0.9 * 512. / 320.), None);
         for (name, size, layer) in [
             ("web/static/icons/icon-192.png", 192, tile(View::new(192), &AURORA, TileStyle::Rounded)),
             ("web/static/icons/icon-512.png", 512, tile(View::new(512), &AURORA, TileStyle::Rounded)),
@@ -580,6 +616,10 @@ mod tests {
             ("web/static/icons/apple-touch-icon.png", 180, tile(View::new(180), &AURORA, TileStyle::FullBleed)),
             ("web/static/icons/terminal-192.png", 192, terminal_tile(View::new(192), &AURORA)),
             ("docs/images/logo.png", 256, tile(View::new(256), &AURORA, TileStyle::Rounded)),
+            ("android/app/src/main/res/drawable-xxxhdpi/ic_launcher_ground.png", 432, ground),
+            ("android/app/src/main/res/drawable-xxxhdpi/ic_launcher_mark.png", 432, mark),
+            ("android/app/src/main/res/drawable-xxxhdpi/ic_launcher_themed.png", 432, themed),
+            ("android/app/src/main/res/drawable-xxxhdpi/ic_status.png", 96, status),
         ] {
             let mut bytes = Vec::new();
             let mut encoder = png::Encoder::new(&mut bytes, size, size);

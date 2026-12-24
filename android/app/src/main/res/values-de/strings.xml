@@ -6,6 +6,8 @@
     <string name="field_server">Serveradresse</string>
     <string name="field_user">Konto</string>
     <string name="field_password">Passwort</string>
+    <string name="password_show">Passwort anzeigen</string>
+    <string name="password_hide">Passwort ausblenden</string>
     <string name="field_name">Name dieses Smartphones</string>
     <string name="action_sign_in">Anmelden</string>
     <string name="sign_in_failed">Anmeldung fehlgeschlagen</string>
@@ -35,7 +37,8 @@
     <string name="files_added">Hinzugefügt: %1$d</string>
     <string name="files_failed">Nicht hinzugefügt: %1$s</string>
     <string name="action_add">Hinzufügen</string>
-    <string name="bg_notification">Statusbenachrichtigung</string>
+    <string name="action_back">Zurück</string>
+    <string name="bg_notification">Statusanzeige</string>
     <string name="bg_notification_hint">Zeigt den Status und eine Schaltfläche zum Beenden.</string>
     <string name="bg_battery">Uneingeschränkte Akkunutzung</string>
     <string name="bg_battery_hint">Hält die Verbindung, während das Smartphone nicht benutzt wird.</string>

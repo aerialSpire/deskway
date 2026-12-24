@@ -6,6 +6,8 @@
     <string name="field_server">Dirección del servidor</string>
     <string name="field_user">Cuenta</string>
     <string name="field_password">Contraseña</string>
+    <string name="password_show">Mostrar contraseña</string>
+    <string name="password_hide">Ocultar contraseña</string>
     <string name="field_name">Nombre de este teléfono</string>
     <string name="action_sign_in">Iniciar sesión</string>
     <string name="sign_in_failed">No se pudo iniciar sesión</string>
@@ -35,6 +37,7 @@
     <string name="files_added">Agregados: %1$d</string>
     <string name="files_failed">No se pudieron agregar: %1$s</string>
     <string name="action_add">Agregar</string>
+    <string name="action_back">Atrás</string>
     <string name="bg_notification">Notificación de estado</string>
     <string name="bg_notification_hint">Muestra el estado y un botón para detener el host.</string>
     <string name="bg_battery">Uso de batería sin restricciones</string>

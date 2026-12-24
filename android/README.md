@@ -43,6 +43,9 @@ type `mediaProjection`.
 Protected screens (FLAG_SECURE) and the lock screen come out black in live view and refuse
 screenshots; the system's own consent dialogs are never clicked by the app.
 
+Its icon is the host's mark in Android's layers, drawn by `host/src/icon.rs`; the screens' colours
+are the web client's (`ui/Theme.kt`), and their line icons are its icons as vector drawables.
+
 The app's texts are in `app/src/main/res/values*/strings.xml`, in every language of the product
 ([docs/i18n.md](../docs/i18n.md) has the terms); lint fails when a language lacks one.
 
@@ -74,7 +77,8 @@ Keep the keystore: updates must be signed with the same key.
 ## Test
 
 - Unit tests (bridge codec against `bridge-contract.json`, H.264 access units, how fingers and
-  wheel turns become strokes, text editing, picked files, restart pauses):
+  wheel turns become strokes, text editing, picked files, restart pauses; and the screens, drawn in
+  every language, where no state may move anything, into `app/build/screens/` to look at):
   `./gradlew testDebugUnitTest`. The host's side of the contract:
   `cargo +1.95.0 test -p deskway-host platform::android`.
 - On an emulator (API 30+, x86_64 host program built): `./gradlew connectedDebugAndroidTest`;
@@ -87,3 +91,5 @@ Keep the keystore: updates must be signed with the same key.
     allowed again (consent given with `appops`).
   - `ControlServiceTest` taps, types, presses keys and spreads two fingers on the app's own
     screens; `EncoderTest` encodes a private virtual display.
+- The whole way from signing in through the app's screens to a program run on the phone, with a real
+  server: `tests/process/proxied-device.test.mjs`, which CI runs on its emulator.

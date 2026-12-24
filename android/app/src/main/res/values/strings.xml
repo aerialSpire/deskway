@@ -7,6 +7,8 @@
     <string name="field_server">Server address</string>
     <string name="field_user">Account</string>
     <string name="field_password">Password</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
     <string name="field_name">Name of this phone</string>
     <string name="action_sign_in">Sign in</string>
     <string name="sign_in_failed">Sign-in failed</string>
@@ -36,6 +38,7 @@
     <string name="files_added">Added: %1$d</string>
     <string name="files_failed">Couldn’t add: %1$s</string>
     <string name="action_add">Add</string>
+    <string name="action_back">Back</string>
     <string name="bg_notification">Status notification</string>
     <string name="bg_notification_hint">Shows the status and a Stop button.</string>
     <string name="bg_battery">Unrestricted battery use</string>

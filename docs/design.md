@@ -84,7 +84,9 @@ own copy.
 Aurora is the controller tile and README logo. Night is the dark host tile for Windows and
 macOS. Both use flat fills at the smallest sizes, heavier rims at intermediate sizes and
 frosted glass at larger sizes. The Android maskable icon fills its background and keeps the
-mark inside the safe zone. The iOS Home Screen icon fills its background up to the system's
+mark inside the safe zone. The Android host app has Night in the system's layers (ground, mark and
+a one-colour mark for themed icons), with the mark clear of every shape a launcher crops to; its
+status notification shows the one-colour mark. The iOS Home Screen icon fills its background up to the system's
 rounded corners. The macOS app tile sits inside the system icon grid.
 
 A prompt badge identifies the host's terminal window and the controller's Terminal favicon

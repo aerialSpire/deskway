@@ -6,6 +6,8 @@
     <string name="field_server">サーバーアドレス</string>
     <string name="field_user">アカウント</string>
     <string name="field_password">パスワード</string>
+    <string name="password_show">パスワードを表示</string>
+    <string name="password_hide">パスワードを非表示</string>
     <string name="field_name">このスマートフォンの名前</string>
     <string name="action_sign_in">サインイン</string>
     <string name="sign_in_failed">サインインできませんでした</string>
@@ -35,6 +37,7 @@
     <string name="files_added">追加しました: %1$d 件</string>
     <string name="files_failed">追加できませんでした: %1$s</string>
     <string name="action_add">追加</string>
+    <string name="action_back">戻る</string>
     <string name="bg_notification">状態の通知</string>
     <string name="bg_notification_hint">状態と停止ボタンを表示します。</string>
     <string name="bg_battery">バッテリー使用量の制限なし</string>

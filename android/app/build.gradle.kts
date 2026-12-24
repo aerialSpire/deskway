@@ -39,6 +39,7 @@ android {
     testOptions {
         // The bridge's lines, shared with the host's own tests.
         unitTests.all { it.systemProperty("bridgeContract", rootDir.resolve("bridge-contract.json").path) }
+        unitTests.isIncludeAndroidResources = true
     }
 
     buildFeatures {
@@ -65,6 +66,11 @@ dependencies {
     testImplementation(libs.junit)
     // Android's org.json is a stub on the JVM; unit tests use the reference implementation.
     testImplementation(libs.json)
+    // The screens, drawn without a device; the manifest has the empty activity they are drawn in.
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    testImplementation(libs.robolectric)
+    debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
 }
