@@ -135,9 +135,11 @@ class Keyboard(private val service: AccessibilityService) {
         return true
     }
 
-    /** Reads the field until it is as [wanted]; whether it came to be. An app too busy to answer is given its time. */
+    /** Reads the field until it is as [wanted]; whether it came to be. One answer of a busy app can take seconds. */
     private fun AccessibilityNodeInfo.await(wanted: () -> Boolean): Boolean {
-        repeat(FIELD_LOOKS) {
+        val deadline = SystemClock.uptimeMillis() + FIELD_WAIT_MS
+        var looks = 0
+        while (looks++ < FIELD_LOOKS || SystemClock.uptimeMillis() < deadline) {
             if (!refresh()) return false
             if (wanted()) return true
             Thread.sleep(FIELD_POLL_MS)
@@ -146,8 +148,10 @@ class Keyboard(private val service: AccessibilityService) {
     }
 
     private companion object {
-        /** For about a second: as long, a field that refuses a letter holds up what comes after. */
-        const val FIELD_LOOKS = 100
+        /** As long, a field that refuses a letter holds up what comes after. */
+        const val FIELD_WAIT_MS = 1000L
+        /** At least so many looks, whatever they take. */
+        const val FIELD_LOOKS = 3
         const val FIELD_POLL_MS = 10L
 
         /** The phone's own keys as global actions. Escape is Back, as Android has it for keyboards. */
