@@ -1246,7 +1246,6 @@
   "devices.turnOn": "啟用",
   "access.browser": "允許瀏覽器存取",
   "access.level.off": "關閉",
-  "access.level.stopped": "已停止",
   "access.aiIs": "AI：{level}",
   "access.level.viewSub": "檢視螢幕、視窗和應用程式",
   "access.level.basicSub": "另可點按、輸入、開啟應用程式",

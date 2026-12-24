@@ -1246,7 +1246,6 @@
   "devices.turnOn": "Activar",
   "access.browser": "Permitir acceso desde el navegador",
   "access.level.off": "Desactivado",
-  "access.level.stopped": "Detenido",
   "access.aiIs": "IA: {level}",
   "access.level.viewSub": "Ve la pantalla, las ventanas y las aplicaciones",
   "access.level.basicSub": "Además toca, escribe y abre aplicaciones",

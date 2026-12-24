@@ -630,8 +630,8 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
       const { state, setDevices } = await import('/js/frames/app/state.js');
       state.me = { display: 'Lin', user: 'lin', admin: true };
       const base = { id: 'a', name: 'Workstation', online: true, os: 'windows', form: 'computer', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
-      setDevices([base, { ...base, id: 'e', ai: { state: 'stopped' } }, { ...base, id: 'f', online: false, version: ${lit(PROTOCOL_VERSION - 1)} }, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', sessions: [] } },
-        { ...base, id: 'c', online: false, last_seen: ${lit(now)} - 9000 }, { ...base, id: 'd', controller: { name: ${lit(long)} } }]);
+      setDevices([base, { ...base, id: 'e', ai: { state: 'stopped' } }, { ...base, id: 'f', online: false, version: ${lit(PROTOCOL_VERSION - 1)}, ai: { state: 'on', level: 'view' } }, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', level: 'basic', sessions: [] } },
+        { ...base, id: 'c', ai: { state: 'on', level: 'full' }, online: false, last_seen: ${lit(now)} - 9000 }, { ...base, id: 'd', controller: { name: ${lit(long)} } }]);
       const replies = {
         '/api/devices': [{ id: 1, label: 'Phone', current: true, last_seen: ${lit(now)} }, { id: 2, label: ${lit(long)}, last_seen: 1 }, { id: 3, label: 'Old', last_seen: 0 }],
         '/api/members': [{ id: 1, name: 'lin', display: 'Lin', created: ${lit(now)}, computers: 2 },
@@ -651,6 +651,10 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
       const lists = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].map((list) =>
         [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height + (i ? 0 : 1))))`);
       for (const heights of lists) assert.ok(new Set(heights).size <= 1, `${view} at ${width}: ${heights}`);
+      if (view === 'devices') {
+        const choices = await page.eval("[...document.querySelectorAll('[data-ai-level]')].map((b) => [b.textContent, b.getBoundingClientRect().width])");
+        assert.deepEqual([new Set(choices.map(([says]) => says)).size, new Set(choices.map(([, wide]) => wide)).size], [4, 1], `one width for every choice at ${width}: ${choices}`);
+      }
     }
   }
 });

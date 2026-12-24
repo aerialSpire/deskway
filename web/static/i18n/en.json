@@ -1246,7 +1246,6 @@
   "devices.turnOn": "Turn on",
   "access.browser": "Allow browser access",
   "access.level.off": "Off",
-  "access.level.stopped": "Stopped",
   "access.aiIs": "AI: {level}",
   "access.level.viewSub": "Sees the screen, windows and apps",
   "access.level.basicSub": "Also taps, types and opens apps",

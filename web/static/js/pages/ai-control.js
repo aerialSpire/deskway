@@ -69,13 +69,13 @@ const levelText = (d, level) => level === 'full' && adminOffered(d) ? 'access.le
 
 // AI control as one choice (docs/design.md, Input: a menu of radio items), each with what it allows. Letting AI do more
 // asks first, less never does; the choice shows once the device has it. `named`: the button says that it is about AI,
-// and that AI was stopped at the computer, where neither stands beside it.
+// where no label stands beside it. The button is as wide as its widest choice, so choosing moves nothing.
 export function aiPicker(d, { named = false } = {}) {
   if (!aiSupported(d)) return null;
   const { allow, level, admin } = accessOf(d), now = allow ? level : 'off';
-  const text = t(`access.level.${named && d.ai?.state === 'stopped' ? 'stopped' : now}`);
+  const text = t(`access.level.${now}`), says = (level) => named ? t('access.aiIs', { level }) : level;
   const button = h('button', { class: 'btn compact picker', type: 'button', 'data-ai-level': d.id, 'aria-label': `${t('devices.allowAI')}: ${d.name}, ${text}` },
-    h('span', {}, named ? t('access.aiIs', { level: text }) : text), svg(ICONS.chevron));
+    h('span', { class: 'steady', 'data-choices': LEVELS.map((level) => says(t(`access.level.${level}`))).join('\n') }, says(text)), svg(ICONS.chevron));
   const choose = (next) => {
     const change = { allow: next !== 'off', level: next, admin: next === 'full' && adminOffered(d) };
     // Full chosen again gives the administrator rights it was turned on without.

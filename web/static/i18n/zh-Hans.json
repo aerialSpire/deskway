@@ -1246,7 +1246,6 @@
   "devices.turnOn": "启用",
   "access.browser": "允许浏览器访问",
   "access.level.off": "关闭",
-  "access.level.stopped": "已停止",
   "access.aiIs": "AI：{level}",
   "access.level.viewSub": "查看屏幕、窗口和应用",
   "access.level.basicSub": "另可点按、输入、打开应用",

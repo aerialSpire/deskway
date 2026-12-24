@@ -509,7 +509,7 @@ export const area = {
 
       await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'stopped', ts: 1 } })) })`);
 
-      await L.until(`document.querySelector('section [data-ai-level]')?.textContent === ${JSON.stringify(tr(lang, 'access.aiIs').replace('{level}', tr(lang, 'access.level.stopped')))}`, `${lang}: AI stopped`);
+      await L.until(`document.querySelector('section [data-ai-level]')?.textContent === ${JSON.stringify(tr(lang, 'access.aiIs').replace('{level}', tr(lang, 'access.level.off')))}`, `${lang}: AI off`);
 
       for (const [w, hgt] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
 

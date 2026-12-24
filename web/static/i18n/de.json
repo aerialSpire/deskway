@@ -1246,7 +1246,6 @@
   "devices.turnOn": "Einschalten",
   "access.browser": "Browserzugriff zulassen",
   "access.level.off": "Aus",
-  "access.level.stopped": "Beendet",
   "access.aiIs": "KI: {level}",
   "access.level.viewSub": "Sieht Bildschirm, Fenster und Apps",
   "access.level.basicSub": "Zusätzlich tippen, Text eingeben und Apps öffnen",

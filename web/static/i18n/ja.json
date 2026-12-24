@@ -1246,7 +1246,6 @@
   "devices.turnOn": "オンにする",
   "access.browser": "ブラウザーからのアクセスを許可",
   "access.level.off": "オフ",
-  "access.level.stopped": "停止中",
   "access.aiIs": "AI：{level}",
   "access.level.viewSub": "画面、ウィンドウ、アプリを見る",
   "access.level.basicSub": "タップ、入力、アプリの起動もできる",
