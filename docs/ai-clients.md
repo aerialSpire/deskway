@@ -284,7 +284,7 @@ tools' own waits and outputs after that connection is ready.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Return small results in normal use. Filesystem time depends on the file, directory, and storage. Hashing reads the whole file and recursive deletion visits the tree. |
 | `clipboard_get`, `clipboard_set` | Reading returns the clipboard text, which can exceed the result limit. Writing returns a small acknowledgment. |
 | `windows`, `app_list`, `ui_tree` | Window, application and accessibility lists can exceed the limit. For `ui_tree`, ask for fewer levels or nodes. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds, and `app_open` on a phone running the Deskway app too, until the app is in front. |
 | `app_install`, `app_uninstall` | Return a small result once the device is done. A large app takes as long as the device needs. |
 | `logs` | The last 200 lines by default, 5,000 at most. Use `filter` and fewer `lines` when the result exceeds the limit. |
 | `notifications` | The list grows with the notifications shown. Answering one returns a small result. |

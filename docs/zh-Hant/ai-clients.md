@@ -191,7 +191,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | `fs_stat`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 一般傳回較小的結果。耗時取決於檔案、目錄及儲存裝置。計算雜湊值要讀取整個檔案，遞迴刪除要遍歷目錄樹。 |
 | `clipboard_get`、`clipboard_set` | 讀取會傳回剪貼簿文字，可能超過上限。寫入只傳回簡短確認。 |
 | `windows`、`app_list`、`ui_tree` | 視窗、應用和輔助使用的清單可能超過上限。呼叫 `ui_tree` 時可減少層數或節點數。 |
-| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。 |
+| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。在執行 Deskway App 的手機上，`app_open` 也會等 App 到前景，最多約 5 秒。 |
 | `app_install`、`app_uninstall` | 裝置完成後傳回較小的結果。App 較大時，耗時取決於裝置。 |
 | `logs` | 預設傳回最後 200 行，最多 5,000 行。結果超過上限時使用 `filter`，或減少 `lines`。 |
 | `notifications` | 清單隨顯示的通知增加。回覆通知時傳回較小的結果。 |

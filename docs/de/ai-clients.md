@@ -305,7 +305,7 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Geben im Normalfall kleine Ergebnisse zurück. Die Dauer im Dateisystem hängt von Datei, Verzeichnis und Speicher ab. Das Hashen liest die gesamte Datei, rekursives Löschen durchläuft den gesamten Baum. |
 | `clipboard_get`, `clipboard_set` | Das Lesen gibt den Text der Zwischenablage zurück, der das Ergebnislimit überschreiten kann. Das Schreiben gibt eine kurze Bestätigung zurück. |
 | `windows`, `app_list`, `ui_tree` | Fenster-, Anwendungs- und Bedienungshilfen-Listen können das Limit überschreiten. Fordern Sie bei `ui_tree` weniger Ebenen oder Knoten an. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten, auf einem Smartphone mit der Deskway-App auch `app_open`, bis die App im Vordergrund ist. |
 | `app_install`, `app_uninstall` | Geben ein kleines Ergebnis zurück, sobald das Gerät fertig ist. Bei einer großen App dauert es so lange, wie das Gerät braucht. |
 | `logs` | Standardmäßig die letzten 200 Zeilen, höchstens 5.000. Verwenden Sie `filter` und weniger `lines`, wenn das Ergebnis das Limit überschreitet. |
 | `notifications` | Die Liste wächst mit den angezeigten Benachrichtigungen. Eine Antwort gibt ein kleines Ergebnis zurück. |

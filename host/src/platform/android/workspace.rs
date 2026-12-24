@@ -105,18 +105,24 @@ impl AppWorkspace {
         }
     }
 
-    /// Opens an app and sees it come to the front: some phones (Xiaomi's) refuse without a word.
+    /// Opens an app and sees something come to the front: some phones (Xiaomi's) refuse without a
+    /// word. It may be another app: one the app hands over to, or Android asking for a permission.
     fn open(&self, package: &str) -> Answer {
+        let before = self.front()?;
         self.done(|id| HostMessage::Launch { id, package: package.into() }, json!(null))
             .map_err(|e| if e.code == Code::Failed { WorkError::new(Code::NotFound, format!("cannot open {package}"), "Use a package id from app_list.") } else { e })?;
         for _ in 0..OPEN_LOOKS {
-            if self.front()? == package {
+            let front = self.front()?;
+            if front == package {
                 return Ok(json!({ "opened": package }));
+            }
+            if !front.is_empty() && front != before {
+                return Ok(json!({ "opened": package, "in_front": front }));
             }
             std::thread::sleep(OPEN_POLL);
         }
         Err(WorkError::new(Code::Failed, format!("{package} did not come to the front"),
-            "Take a screenshot to see what is there. If nothing changed, the phone may keep Deskway from opening apps: Xiaomi, Redmi and POCO phones do until the person allows it to open new windows while running in the background, in the phone's app settings."))
+            "Take a screenshot to see what is there. The phone may keep Deskway from opening apps: Xiaomi, Redmi and POCO phones do until the person allows it to open new windows while running in the background, in the phone's app settings."))
     }
 
     fn windows(&self) -> Answer {
@@ -268,6 +274,10 @@ mod tests {
                         front = package;
                         AppMessage::Done { id }
                     }
+                    HostMessage::Launch { id, package } if package == "hands.over" => {
+                        front = "c.d".into();
+                        AppMessage::Done { id }
+                    }
                     HostMessage::Launch { id, package } if package == "kept.back" => AppMessage::Done { id },
                     HostMessage::Launch { id, .. } => AppMessage::Failed { id, why: Failure::Failed },
                     other => panic!("not asked here: {other:?}"),
@@ -289,6 +299,7 @@ mod tests {
         assert_eq!(serde_json::Value::Object(ws.facts()), json!({ "system_version": "16", "storage": { "total_bytes": 2, "free_bytes": 1 } }), "no battery");
         let open = |name: &str| ws.desktop(DesktopOp::AppOpen { name: name.into(), args: Vec::new() });
         assert_eq!(open("a.b").unwrap()["opened"], "a.b");
+        assert_eq!(open("hands.over").unwrap(), json!({ "opened": "hands.over", "in_front": "c.d" }));
         assert_eq!(open("x.y").unwrap_err().code, Code::NotFound);
         assert_eq!(open("kept.back").unwrap_err().code, Code::Failed, "the phone said yes and opened nothing");
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::List, key: None, text: None }).unwrap_err().code, Code::Denied, "notification access off");

@@ -306,7 +306,7 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Devuelven resultados breves en el uso normal. El tiempo del sistema de archivos depende del archivo, el directorio y el almacenamiento. El cálculo del hash lee todo el archivo y la eliminación recursiva recorre el árbol. |
 | `clipboard_get`, `clipboard_set` | La lectura devuelve el texto del portapapeles, que puede superar el límite de resultado. La escritura devuelve una confirmación breve. |
 | `windows`, `app_list`, `ui_tree` | Las listas de ventanas, aplicaciones y accesibilidad pueden superar el límite. Para `ui_tree`, pide menos niveles o nodos. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos, igual que `app_open` en un teléfono con la aplicación Deskway, hasta que la otra aplicación esté en primer plano. |
 | `app_install`, `app_uninstall` | Devuelven un resultado breve cuando el dispositivo termina. Una aplicación grande tarda lo que necesite el dispositivo. |
 | `logs` | Las últimas 200 líneas de forma predeterminada, 5.000 como máximo. Usa `filter` y menos `lines` si el resultado supera el límite. |
 | `notifications` | La lista crece con las notificaciones que se muestran. Responder a una devuelve un resultado breve. |

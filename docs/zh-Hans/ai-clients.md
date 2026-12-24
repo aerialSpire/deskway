@@ -191,7 +191,7 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | `fs_stat`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 一般返回较小的结果。耗时取决于文件、目录及存储设备。计算哈希值要读取整个文件，递归删除要遍历目录树。 |
 | `clipboard_get`、`clipboard_set` | 读取会返回剪贴板文本，可能超限。写入只返回简短确认。 |
 | `windows`、`app_list`、`ui_tree` | 窗口、应用和辅助功能的列表可能超限。调用 `ui_tree` 时可减少层数或节点数。 |
-| `window_act`、`app_open`、`app_quit`、`ui_act` | 执行操作，一般返回较小的结果。`app_quit` 最多等待 5 秒。 |
+| `window_act`、`app_open`、`app_quit`、`ui_act` | 执行操作，一般返回较小的结果。`app_quit` 最多等待 5 秒。在运行 Deskway 应用的手机上，`app_open` 也会等应用到前台，最多约 5 秒。 |
 | `app_install`、`app_uninstall` | 设备完成后返回较小的结果。应用较大时，耗时取决于设备。 |
 | `logs` | 默认返回最后 200 行，最多 5,000 行。结果超限时使用 `filter`，或减少 `lines`。 |
 | `notifications` | 列表随显示的通知增加。回复通知时返回较小的结果。 |
