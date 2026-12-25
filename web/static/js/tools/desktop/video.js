@@ -3,7 +3,7 @@
 // and coming back.
 //
 // Public surface: el, note, show(stream), rect(), zoom, setZoom(scale, cx, cy, panX, panY),
-// refit(), zoomEnded(), constraints(), startView(), sendView(), VIEW_SETTLE_MS, statsMode, pictureButton(), captureState (null | 'no-display' |
+// refit(), zoomEnded(), laidOut(), constraints(), startView(), sendView(), VIEW_SETTLE_MS, statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
@@ -223,6 +223,22 @@ export class Video {
       this.unwatchPixelRatio = watchPixelRatio(window, () => this.sendView());
     }
     this.sendView();
+  }
+
+  // The stage has a size. Opened together with its page it has none yet, and a device asked for a
+  // picture of no size starts one encoder for its whole screen and another as soon as it hears the size.
+  laidOut() {
+    const stage = this.s.desktopStage ?? this.s.stage;
+    const { width, height } = stage.getBoundingClientRect();
+    if (width && height) return Promise.resolve();
+    return new Promise((resolve) => {
+      const sizes = new ResizeObserver(([{ contentRect }]) => {
+        if (!contentRect.width || !contentRect.height) return;
+        sizes.disconnect();
+        resolve();
+      });
+      sizes.observe(stage);
+    });
   }
 
   // The viewer's constraints now: the stage in device pixels times the zoom, and what this

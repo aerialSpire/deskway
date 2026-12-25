@@ -205,7 +205,7 @@ class HostSessionTest {
 
     /** What a Xiaomi phone did when a second encoder followed the first at once. */
     @Test
-    fun aScreenThatGivesNoPictureIsShownAgainWithoutEndingVideo() {
+    fun anEncoderThatGivesNoPictureIsReplacedWithoutEndingVideo() {
         val screen = TestScreen(context)
         val shown = AtomicInteger()
         val dark = object : ScreenSource by screen {
@@ -219,7 +219,7 @@ class HostSessionTest {
             val first = host.next("frame or end") { it.getString("t") in listOf("frame", "capture_ended") }
             assertTrue("$first".take(80), first.getString("t") == "frame" && first.getBoolean("key"))
             Thread.sleep(1_500)
-            assertEquals("a screen that gives pictures is left alone", 3, shown.get())
+            assertEquals("an encoder that gives pictures is left alone", 3, shown.get())
         }
     }
 

@@ -19,9 +19,8 @@ import kotlinx.coroutines.launch
  * (the projection, while allowed), and stops it, freeing the encoder, when the source goes. An
  * encoder that fails is reported and started again after a pause, for as long as it is wanted.
  *
- * Android sometimes gives a surface nothing when it follows another closely (seen on Android 13
- * from Xiaomi: not one picture, whatever the screen did). An encoder that gets no picture is
- * shown the screen again until it does.
+ * An encoder that follows another closely sometimes gives nothing, however often it is shown the
+ * screen (seen on Android 13 from Xiaomi). One that gives no picture is replaced until one does.
  */
 class LiveVideo(
     private val screen: StateFlow<ScreenSource?>,
@@ -38,6 +37,10 @@ class LiveVideo(
 
     @Volatile
     private var pictured = false
+
+    /** How many encoders in a row gave no picture. */
+    @Volatile
+    private var blank = 0
     private val backoff = Backoff(RETRY_MS, MAX_RETRY_MS, HEALTHY_MS)
 
     init {
@@ -82,28 +85,18 @@ class LiveVideo(
         running.hold(on)
         if (on) return
         watch = scope.launch {
-            val waits = Backoff(FIRST_FRAME_MS, MAX_RETRY_MS, HEALTHY_MS)
-            delay(waits.next(0))
-            while (hidden(running)) {
-                delay(DARK_MS)
-                show(running)
-                delay(waits.next(0))
-            }
+            delay(FIRST_FRAME_MS shl minOf(blank, MAX_DOUBLINGS))
+            replace(running)
         }
     }
 
-    /** Takes the screen from [running] when no picture came of it; whether it did. */
+    /** Another encoder in place of [running], unless a picture came of it. */
     @Synchronized
-    private fun CoroutineScope.hidden(running: ScreenEncoder): Boolean {
-        if (!isActive || encoder !== running || pictured) return false
-        Log.w(TAG, "no picture came: showing the screen again")
-        attempt(running) { running.hold(true) }
-        return true
-    }
-
-    @Synchronized
-    private fun CoroutineScope.show(running: ScreenEncoder) {
-        if (isActive && encoder === running) attempt(running) { running.hold(false) }
+    private fun CoroutineScope.replace(running: ScreenEncoder) {
+        if (!isActive || encoder !== running || pictured) return
+        blank++
+        Log.w(TAG, "no picture came: starting another encoder")
+        startAfter(running, REPLACE_MS)
     }
 
     /** Runs the encoder for what the host wants on the source in effect, or stops it. */
@@ -128,6 +121,7 @@ class LiveVideo(
 
     private fun frame(frame: AccessUnits.Frame) {
         pictured = true
+        blank = 0
         send(AppMessage.Frame(frame.key, frame.data))
     }
 
@@ -143,11 +137,15 @@ class LiveVideo(
     @Synchronized
     private fun ended(failed: ScreenEncoder) {
         if (encoder !== failed) return
-        watch?.cancel()
-        failed.stop()
-        encoder = null
+        startAfter(failed, backoff.next(SystemClock.elapsedRealtime() - startedAt))
         send(AppMessage.CaptureEnded)
-        val pause = backoff.next(SystemClock.elapsedRealtime() - startedAt)
+    }
+
+    /** Stops [old] and starts another after [pause]. */
+    private fun startAfter(old: ScreenEncoder, pause: Long) {
+        watch?.cancel()
+        old.stop()
+        encoder = null
         retry = scope.launch {
             delay(pause)
             restart()
@@ -160,8 +158,10 @@ class LiveVideo(
         /** A screen that is shown gives a picture at once, changing or not. */
         const val FIRST_FRAME_MS = 1_000L
 
-        /** Long enough for Android to take the surface away before it comes back. */
-        const val DARK_MS = 200L
+        const val MAX_DOUBLINGS = 4
+
+        /** Long enough for the phone to be done with the encoder before. */
+        const val REPLACE_MS = 200L
         const val RETRY_MS = 500L
         const val MAX_RETRY_MS = 30_000L
         const val HEALTHY_MS = 60_000L
