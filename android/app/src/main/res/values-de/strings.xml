@@ -32,7 +32,7 @@
     <string name="cap_live">Livebild</string>
     <string name="cap_live_hint">Bildschirmaufnahme. Android fragt bei jedem Start.</string>
     <string name="cap_notifications">Benachrichtigungen</string>
-    <string name="cap_notifications_hint">Benachrichtigungen lesen und beantworten.</string>
+    <string name="cap_notifications_hint">Benachrichtigungen lesen, beantworten und entfernen.</string>
     <string name="cap_files">Dateien</string>
     <string name="cap_files_hint">Fotos, Downloads und andere Dateien auf diesem Smartphone. Braucht den Zugriff auf alle Dateien.</string>
     <string name="action_back">Zurück</string>

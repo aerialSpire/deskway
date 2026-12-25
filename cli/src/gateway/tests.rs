@@ -208,12 +208,13 @@ fn transports_share_dispatch_and_only_stdio_offers_local_tools() {
     let list = request("tools/list", json!({}));
     let mut local = crate::stdio::handle(&list, |_| unreachable!()).unwrap();
     let offered = local["result"]["tools"].as_array_mut().unwrap();
-    for name in ["copy_to", "copy_from", "tunnel"] {
+    const LOCAL: [&str; 5] = ["copy_to", "copy_from", "tunnel", "tunnel_list", "tunnel_close"];
+    for name in LOCAL {
         assert!(offered.iter().any(|t| t["name"] == name));
         let call = request("tools/call", json!({"name": name, "arguments": {"device": "Desk"}}));
         assert_eq!(post(&call, &version, 200)["error"]["code"], -32602);
     }
-    offered.retain(|t| !["copy_to", "copy_from", "tunnel"].iter().any(|name| t["name"] == *name));
+    offered.retain(|t| !LOCAL.iter().any(|name| t["name"] == *name));
     assert_eq!(post(&list, &version, 200), local);
     let tool_request = request("tools/call", json!({"name": "run", "arguments": {"device": "Desk", "command": "pwd"}}));
     let ask = |operation: Value| {

@@ -9,7 +9,7 @@ import org.json.JSONObject
  * over a local socket, its type in "t". The host's side is host/src/platform/android/bridge.rs;
  * both sides change together and [VERSION] says which they speak.
  */
-const val VERSION = 4
+const val VERSION = 5
 
 /** What the host program asks of the app. */
 sealed interface HostMessage {
@@ -53,6 +53,7 @@ sealed interface HostMessage {
     data class Launch(val id: String, val pkg: String) : HostMessage
     data class Notifications(val id: String) : HostMessage
     data class Reply(val id: String, val key: String, val text: String) : HostMessage
+    data class Dismiss(val id: String, val key: String) : HostMessage
     /** The phone's own state. */
     data class Device(val id: String) : HostMessage
 }
@@ -171,6 +172,7 @@ object Codec {
                 "launch" -> HostMessage.Launch(o.getString("id"), o.getString("package"))
                 "notifications" -> HostMessage.Notifications(o.getString("id"))
                 "reply" -> HostMessage.Reply(o.getString("id"), o.getString("key"), o.getString("text"))
+                "dismiss" -> HostMessage.Dismiss(o.getString("id"), o.getString("key"))
                 "device" -> HostMessage.Device(o.getString("id"))
                 else -> throw BridgeFormatException("unknown message $t")
             }

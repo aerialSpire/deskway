@@ -19,7 +19,7 @@ service), notifications (notification listener) and the permission screens.
 | Control (browser input, AI `click`/`type`/`key`/…): taps, gestures with several fingers, typing in any language, the phone's own, volume and media keys, editing keys and shortcuts in the field being edited | The Deskway accessibility service |
 | Screenshots, `ui_tree`/`ui_act`, `windows`, `app_open` | The accessibility service |
 | Live view (the browser's desk) | Screen recording consent; Android asks each time it starts |
-| `notifications` (list, reply) | Notification access |
+| `notifications` (list, reply, dismiss) | Notification access |
 | `clipboard_set`, `app_list` | Nothing more |
 | The phone's files (shared storage) in Files, terminals and AI file tools | Access to all files (`MANAGE_EXTERNAL_STORAGE`), turned on in the system's settings |
 

@@ -265,8 +265,8 @@ con otras ventanas.
 El equipo mantiene una sesión de IA mientras una llamada a una herramienta espera respuesta. Esa sesión termina
 tras 10 minutos sin llamadas a herramientas, respuestas de herramientas ni tráfico de túnel. El proxy compartido también
 la finaliza cuando se desconecta su último cliente o cuando llamas a `release`. La pasarela ofrece
-las mismas anotaciones de herramientas que `deskway mcp`. Usa stdio para `copy_to`, `copy_from` y
-`tunnel`, que usan rutas o puertos de la máquina donde se ejecuta Deskway.
+las mismas anotaciones de herramientas que `deskway mcp`. Usa stdio para `copy_to`, `copy_from`, `tunnel`,
+`tunnel_list` y `tunnel_close`, que usan rutas o puertos de la máquina donde se ejecuta Deskway.
 
 El uso y los diagnósticos de la CLI, así como los mensajes de error JSON-RPC y los errores de herramientas de la pasarela,
 están en inglés.
@@ -309,9 +309,9 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos, igual que `app_open` en un teléfono con la aplicación Deskway, hasta que la otra aplicación esté en primer plano. |
 | `app_install`, `app_uninstall` | Devuelven un resultado breve cuando el dispositivo termina. Una aplicación grande tarda lo que necesite el dispositivo. |
 | `logs` | Las últimas 200 líneas de forma predeterminada, 5.000 como máximo. Usa `filter` y menos `lines` si el resultado supera el límite. |
-| `notifications` | La lista crece con las notificaciones que se muestran. Responder a una devuelve un resultado breve. |
+| `notifications` | La lista crece con las notificaciones que se muestran. Responder a una o borrarla devuelve un resultado breve. |
 | `virtual_devices` | Crear, iniciar y borrar el contenido de un simulador puede tardar un minuto o más. |
-| `copy_to`, `copy_from`, `tunnel` | Disponibles a través de stdio. |
+| `copy_to`, `copy_from`, `tunnel`, `tunnel_list`, `tunnel_close` | Disponibles a través de stdio. |
 
 <a name="updates"></a>
 
@@ -352,14 +352,14 @@ dispositivos de la cuenta y, en `missing_tools`, las herramientas que un disposi
 | | `ui_act` | Básico | todos los que tienen pantalla |
 | Comandos | `run` | Completo | todos menos iOS |
 | Programas | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Completo | hosts |
-| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write` | Completo | hosts |
+| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Completo | hosts |
 | Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Completo | todos |
 | Portapapeles | `clipboard_get`, `clipboard_set` | Completo | todos los que tienen pantalla |
 | Instalar aplicaciones | `app_install`, `app_uninstall` | Completo | teléfonos |
 | Registro del sistema | `logs` | Completo | teléfonos |
-| Notificaciones | `notifications` (enumerar, responder) | Completo | teléfonos con la aplicación Deskway |
+| Notificaciones | `notifications` (enumerar, responder, borrar) | Completo | teléfonos con la aplicación Deskway |
 | Simuladores | `virtual_devices` (enumerar, crear, iniciar, detener, borrar el contenido, eliminar) | Completo | un Mac con Xcode |
-| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo) | Completo | hosts |
+| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo), `tunnel_list`, `tunnel_close` | Completo | hosts |
 
 Los hosts son los equipos y teléfonos que ejecutan Deskway por sí mismos. «Teléfonos» incluye aquí tabletas, emuladores
 y simuladores. A algunos dispositivos les falta alguna herramienta de su grupo:
@@ -404,7 +404,13 @@ de una persona. Si otra persona lo tiene abierto, la llamada devuelve `held` has
 verá entonces que el cliente de IA tomó el terminal y podrá recuperarlo de la misma forma. Si quien lo tiene
 escribió en los últimos 10 segundos, también hace falta `force`. La descripción de la herramienta pide a los
 clientes de IA que no recuperen un terminal durante 20 segundos después de que alguien se lo quite. El terminal
-vuelve a quedar libre cuando termina la sesión de IA. Con el equipo bloqueado, estas herramientas no están
+vuelve a quedar libre cuando termina la sesión de IA.
+
+`terminal_open` abre un terminal nuevo, en la carpeta que indique `cwd` si se pasa. Aparece en la lista de
+terminales de las personas, que pueden tomarlo, así que sirve para trabajos que alguien quiera seguir o
+continuar, como otra sesión de IA. Sigue abierto cuando termina la sesión de IA. `terminal_rename` le pone
+nombre a un terminal sin tomarlo. `terminal_close` termina su shell y todo lo que se ejecuta en él; `take` y
+`force` siguen las mismas reglas que en `terminal_write`. Con el equipo bloqueado, estas herramientas no están
 disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 
 <a name="troubleshooting"></a>

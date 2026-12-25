@@ -5,6 +5,7 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import com.deskway.host.bridge.NotificationEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,7 @@ class NotificationService : NotificationListenerService() {
 
     /** Answers the notification under [key] through its reply action; false if it has none. */
     fun reply(key: String, text: String): Boolean {
-        val sbn = activeNotifications.orEmpty().firstOrNull { it.key == key } ?: return false
+        val sbn = shown(key) ?: return false
         val action = replyAction(sbn.notification) ?: return false
         val inputs = action.remoteInputs.filter { it.allowFreeFormInput }.toTypedArray()
         val intent = Intent()
@@ -48,6 +49,15 @@ class NotificationService : NotificationListenerService() {
             false
         }
     }
+
+    /** Clears the notification under [key]; false if it is gone or stays until its app takes it away. */
+    fun dismiss(key: String): Boolean {
+        if (shown(key)?.isClearable != true) return false
+        cancelNotification(key)
+        return true
+    }
+
+    private fun shown(key: String): StatusBarNotification? = activeNotifications.orEmpty().firstOrNull { it.key == key }
 
     private fun replyAction(notification: Notification): Notification.Action? =
         notification.actions?.firstOrNull { action -> action.remoteInputs?.any { it.allowFreeFormInput } == true }

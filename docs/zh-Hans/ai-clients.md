@@ -160,7 +160,7 @@ deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
 
 HTTP 网关不保存 MCP 会话。同一配置的 HTTP 请求共用一个调用方。每个 `deskway mcp` 连接都有独立的调用方，即使多个窗口共用同一个代理。
 
-工具调用等待返回时，电脑保留 AI 控制会话。连续 10 分钟没有工具调用、工具应答或隧道流量时，电脑会释放它。共享代理也会在最后一个客户端断开连接，或调用 `release` 时释放会话。网关提供与 `deskway mcp` 相同的工具注解。`copy_to`、`copy_from` 及 `tunnel` 使用运行 Deskway 的电脑上的路径或端口，请通过 stdio 调用。
+工具调用等待返回时，电脑保留 AI 控制会话。连续 10 分钟没有工具调用、工具应答或隧道流量时，电脑会释放它。共享代理也会在最后一个客户端断开连接，或调用 `release` 时释放会话。网关提供与 `deskway mcp` 相同的工具注解。`copy_to`、`copy_from`、`tunnel`、`tunnel_list` 和 `tunnel_close` 使用运行 Deskway 的电脑上的路径或端口，请通过 stdio 调用。
 
 CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文显示。
 
@@ -194,9 +194,9 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | `window_act`、`app_open`、`app_quit`、`ui_act` | 执行操作，一般返回较小的结果。`app_quit` 最多等待 5 秒。在运行 Deskway 应用的手机上，`app_open` 也会等应用到前台，最多约 5 秒。 |
 | `app_install`、`app_uninstall` | 设备完成后返回较小的结果。应用较大时，耗时取决于设备。 |
 | `logs` | 默认返回最后 200 行，最多 5,000 行。结果超限时使用 `filter`，或减少 `lines`。 |
-| `notifications` | 列表随显示的通知增加。回复通知时返回较小的结果。 |
+| `notifications` | 列表随显示的通知增加。回复或清除通知时返回较小的结果。 |
 | `virtual_devices` | 创建、启动和抹掉模拟器可能需要一分钟或更久。 |
-| `copy_to`、`copy_from`、`tunnel` | 通过 stdio 提供。 |
+| `copy_to`、`copy_from`、`tunnel`、`tunnel_list`、`tunnel_close` | 通过 stdio 提供。 |
 
 <a name="updates"></a>
 
@@ -230,14 +230,14 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | | `ui_act` | 基本 | 所有有屏幕的设备 |
 | 命令 | `run` | 完全 | 除 iOS 外的全部设备 |
 | 程序 | `proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` | 完全 | 主机 |
-| Deskway 终端 | `terminal_list`、`terminal_read`、`terminal_write` | 完全 | 主机 |
+| Deskway 终端 | `terminal_list`、`terminal_read`、`terminal_write`、`terminal_open`、`terminal_rename`、`terminal_close` | 完全 | 主机 |
 | 文件 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 完全 | 全部 |
 | 剪贴板 | `clipboard_get`、`clipboard_set` | 完全 | 所有有屏幕的设备 |
 | 安装应用 | `app_install`、`app_uninstall` | 完全 | 手机 |
 | 日志 | `logs` | 完全 | 手机 |
-| 通知 | `notifications`（列出、回复） | 完全 | 运行 Deskway 应用的手机 |
+| 通知 | `notifications`（列出、回复、清除） | 完全 | 运行 Deskway 应用的手机 |
 | 模拟器 | `virtual_devices`（列出、创建、启动、停止、抹掉、删除） | 完全 | 装有 Xcode 的 Mac |
-| 网络 | `tunnel`（从运行 AI 的电脑访问设备回环地址上的端口） | 完全 | 主机 |
+| 网络 | `tunnel`（从运行 AI 的电脑访问设备回环地址上的端口）、`tunnel_list`、`tunnel_close` | 完全 | 主机 |
 
 「主机」指自身运行 Deskway 的电脑和手机。「手机」包括手机、平板和模拟器。部分设备缺少所在类别的某些工具：
 
@@ -253,7 +253,9 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 
 释放 AI 控制会话后，程序仍会运行。调用发出后，如果在收到应答前断开，结果可能不明。重连后先用 `proc_list` 查找已经启动的程序，再决定是否重试。用 `proc_read` 读取输出与退出代码。如果偏移超出末尾，工具会返回空文本及当前的末尾偏移。
 
-Deskway 终端指用户在 Shell 窗口或浏览器中打开的终端，不包括 `run` 和 `proc_start` 启动的程序。`terminal_list` 列出这些终端，显示用户看到的编号和名称。`terminal_read` 读取终端当前的屏幕，或从某个偏移开始读取输出，不会接管终端。`terminal_write` 向终端输入，AI 客户端像用户的设备一样持有终端。如果终端正被别人使用，调用会返回 `held`，需带上 `take` 才会接管。对方会看到终端已被该 AI 客户端接管，也可以用同样的方式接管回来。如果持有者在 10 秒内输入过，还需带上 `force`。工具说明会提醒 AI 客户端：终端被别人接管后，20 秒内不要抢回来。AI 会话结束后，它持有的终端会被释放。电脑锁屏时这些工具不可用，开启「锁屏状态下访问」也一样。
+Deskway 终端指用户在 Shell 窗口和浏览器中看到的终端，不包括 `run` 和 `proc_start` 启动的程序。`terminal_list` 列出这些终端，显示用户看到的编号和名称。`terminal_read` 读取终端当前的屏幕，或从某个偏移开始读取输出，不会接管终端。`terminal_write` 向终端输入，AI 客户端像用户的设备一样持有终端。如果终端正被别人使用，调用会返回 `held`，需带上 `take` 才会接管。对方会看到终端已被该 AI 客户端接管，也可以用同样的方式接管回来。如果持有者在 10 秒内输入过，还需带上 `force`。工具说明会提醒 AI 客户端：终端被别人接管后，20 秒内不要抢回来。AI 会话结束后，它持有的终端会被释放。
+
+`terminal_open` 新建一个终端，可以用 `cwd` 指定文件夹。用户能在自己的终端列表里看到它，也可以接管，适合想随时查看或接着做的工作，比如再开一个 AI 会话。AI 会话结束后，这个终端仍然开着。`terminal_rename` 给终端改名，不会接管它。`terminal_close` 结束终端的 Shell 和其中运行的所有程序，`take` 和 `force` 的规则与 `terminal_write` 相同。电脑锁屏时这些工具不可用，开启「锁屏状态下访问」也一样。
 
 <a name="troubleshooting"></a>
 

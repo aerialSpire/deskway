@@ -264,8 +264,8 @@ mit anderen Fenstern teilt.
 Der Computer hält eine KI-Sitzung aufrecht, solange ein Tool-Aufruf auf seine Antwort wartet. Die Sitzung endet
 nach 10 Minuten ohne Tool-Aufruf, Tool-Antwort oder Tunnelverkehr. Der gemeinsame Proxy beendet sie
 außerdem, wenn sich sein letzter Client trennt oder wenn Sie `release` aufrufen. Das Gateway bietet
-dieselben Tool-Annotationen wie `deskway mcp`. Verwenden Sie stdio für `copy_to`, `copy_from` und
-`tunnel`, da diese Pfade oder Ports auf dem Rechner verwenden, auf dem Deskway läuft.
+dieselben Tool-Annotationen wie `deskway mcp`. Verwenden Sie stdio für `copy_to`, `copy_from`, `tunnel`,
+`tunnel_list` und `tunnel_close`, da diese Pfade oder Ports auf dem Rechner verwenden, auf dem Deskway läuft.
 
 CLI-Ausgaben und -Diagnosen sowie die JSON-RPC-Fehlermeldungen und Tool-Fehler des Gateways
 sind auf Englisch.
@@ -308,9 +308,9 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten, auf einem Smartphone mit der Deskway-App auch `app_open`, bis die App im Vordergrund ist. |
 | `app_install`, `app_uninstall` | Geben ein kleines Ergebnis zurück, sobald das Gerät fertig ist. Bei einer großen App dauert es so lange, wie das Gerät braucht. |
 | `logs` | Standardmäßig die letzten 200 Zeilen, höchstens 5.000. Verwenden Sie `filter` und weniger `lines`, wenn das Ergebnis das Limit überschreitet. |
-| `notifications` | Die Liste wächst mit den angezeigten Benachrichtigungen. Eine Antwort gibt ein kleines Ergebnis zurück. |
+| `notifications` | Die Liste wächst mit den angezeigten Benachrichtigungen. Antworten und Entfernen geben ein kleines Ergebnis zurück. |
 | `virtual_devices` | Einen Simulator anzulegen, zu starten oder zurückzusetzen kann eine Minute oder länger dauern. |
-| `copy_to`, `copy_from`, `tunnel` | Über stdio verfügbar. |
+| `copy_to`, `copy_from`, `tunnel`, `tunnel_list`, `tunnel_close` | Über stdio verfügbar. |
 
 <a name="updates"></a>
 
@@ -351,14 +351,14 @@ des Kontos und nennt in `missing_tools` die Tools, die ein Gerät dieser Art hab
 | | `ui_act` | Standard | alle mit Bildschirm |
 | Befehle | `run` | Voll | alle außer iOS |
 | Programme | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Voll | Hosts |
-| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write` | Voll | Hosts |
+| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Voll | Hosts |
 | Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Voll | alle |
 | Zwischenablage | `clipboard_get`, `clipboard_set` | Voll | alle mit Bildschirm |
 | Apps installieren | `app_install`, `app_uninstall` | Voll | Smartphones |
 | Systemprotokoll | `logs` | Voll | Smartphones |
-| Benachrichtigungen | `notifications` (auflisten, antworten) | Voll | Smartphones mit der Deskway-App |
+| Benachrichtigungen | `notifications` (auflisten, antworten, entfernen) | Voll | Smartphones mit der Deskway-App |
 | Simulatoren | `virtual_devices` (auflisten, anlegen, starten, stoppen, zurücksetzen, löschen) | Voll | ein Mac mit Xcode |
-| Netzwerk | `tunnel` (erreicht vom Rechner der KI aus einen Port auf dem Loopback des Geräts) | Voll | Hosts |
+| Netzwerk | `tunnel` (erreicht vom Rechner der KI aus einen Port auf dem Loopback des Geräts), `tunnel_list`, `tunnel_close` | Voll | Hosts |
 
 Hosts sind Computer und Smartphones, auf denen Deskway selbst läuft. „Smartphones“ steht hier auch für Tablets, Emulatoren
 und Simulatoren. Einigen Geräten fehlen Tools aus ihrer Gruppe:
@@ -404,7 +404,13 @@ einer Person. Hat jemand anderes es geöffnet, liefert der Aufruf `held`, bis er
 sieht dann, dass der KI-Client das Terminal übernommen hat, und kann es auf dieselbe Weise zurückholen. Hat
 der Inhaber in den letzten 10 Sekunden getippt, ist zusätzlich `force` nötig. Die Werkzeugbeschreibung bittet
 KI-Clients, ein Terminal 20 Sekunden lang nicht zurückzuholen, nachdem es ihnen jemand abgenommen hat. Endet
-die KI-Sitzung, sind ihre Terminals wieder frei. Auf einem gesperrten Computer verweigern diese Werkzeuge den
+die KI-Sitzung, sind ihre Terminals wieder frei.
+
+`terminal_open` öffnet ein neues Terminal, mit `cwd` in einem bestimmten Ordner. Es erscheint bei den
+Terminals der Personen, die es auch übernehmen können. Damit eignet es sich für Arbeiten, die jemand
+verfolgen oder weiterführen möchte, etwa eine weitere KI-Sitzung. Es bleibt offen, wenn die KI-Sitzung endet.
+`terminal_rename` benennt ein Terminal, ohne es zu übernehmen. `terminal_close` beendet die Shell und alles,
+was darin läuft; für `take` und `force` gelten dieselben Regeln wie bei `terminal_write`. Auf einem gesperrten Computer verweigern diese Werkzeuge den
 Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 
 <a name="troubleshooting"></a>

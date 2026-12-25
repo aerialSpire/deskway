@@ -7,6 +7,7 @@ import com.deskway.host.bridge.AppMessage
 import com.deskway.host.bridge.BridgeListener
 import com.deskway.host.bridge.HostMessage
 import com.deskway.host.capture.ScreenSource
+import com.deskway.host.control.NotificationService
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
@@ -71,6 +72,16 @@ class HostProgramTest {
         for (step in steps) {
             assertTrue("$step in\n$output", lines.any { it.startsWith(step) })
         }
+    }
+
+    @Test
+    fun aNotificationIsClearedOnce() {
+        access.shell("cmd notification post -t Deskway deskway-test cleared-by-the-test")
+        val listener = NotificationService.instance.value!!
+        val key = waitFor("the notification") { listener.list().firstOrNull { it.text == "cleared-by-the-test" }?.key }
+        assertTrue(listener.dismiss(key))
+        waitFor("the notification to go") { if (listener.list().none { it.key == key }) true else null }
+        assertFalse("one that is gone", listener.dismiss(key))
     }
 
     /**

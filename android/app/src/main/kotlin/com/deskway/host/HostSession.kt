@@ -116,14 +116,8 @@ class HostSession(
             is HostMessage.Apps -> queries.answer(message.id) { AppMessage.Apps(message.id, apps()) }
             is HostMessage.Launch -> act(message.id) { launch(message.pkg) }
             is HostMessage.Notifications -> queries.answer(message.id) { NotificationService.instance.value?.let { AppMessage.Notifications(message.id, it.list()) } }
-            is HostMessage.Reply -> act(message.id) {
-                val listener = NotificationService.instance.value
-                when {
-                    listener == null -> Failure.UNAVAILABLE
-                    listener.reply(message.key, message.text) -> null
-                    else -> Failure.FAILED
-                }
-            }
+            is HostMessage.Reply -> onNotification(message.id) { it.reply(message.key, message.text) }
+            is HostMessage.Dismiss -> onNotification(message.id) { it.dismiss(message.key) }
             is HostMessage.Device -> queries.answer(message.id) { AppMessage.Device(message.id, deviceStatus(context)) }
         }
     }
@@ -136,6 +130,16 @@ class HostSession(
     /** Does what request [id] asks after the input before it, and answers that it is done or why it is not. */
     private fun act(id: String, act: () -> Failure?) = input.after {
         reply(id) { act()?.let { AppMessage.Failed(id, it) } ?: AppMessage.Done(id) }
+    }
+
+    /** Request [id] on a notification, which [answer] carries out or says it could not. */
+    private fun onNotification(id: String, answer: (NotificationService) -> Boolean) = act(id) {
+        val listener = NotificationService.instance.value
+        when {
+            listener == null -> Failure.UNAVAILABLE
+            answer(listener) -> null
+            else -> Failure.FAILED
+        }
     }
 
     /** Sends the [answer] to request [id]; none means the permission it needs is off. */

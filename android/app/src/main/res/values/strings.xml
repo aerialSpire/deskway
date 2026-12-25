@@ -33,7 +33,7 @@
     <string name="cap_live">Live view</string>
     <string name="cap_live_hint">Screen recording. Android asks each time it starts.</string>
     <string name="cap_notifications">Notifications</string>
-    <string name="cap_notifications_hint">Read and reply to notifications.</string>
+    <string name="cap_notifications_hint">Read, reply to and clear notifications.</string>
     <string name="cap_files">Files</string>
     <string name="cap_files_hint">Photos, downloads and other files on this phone. Needs access to all files.</string>
     <string name="action_back">Back</string>

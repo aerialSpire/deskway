@@ -11,7 +11,7 @@ use wire::types::Form;
 
 use crate::workspace::UiAction;
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// The longest line accepted: a key frame at the highest bitrate, in base64, fits many times.
 const MAX_LINE: u64 = 16 << 20;
@@ -70,6 +70,8 @@ pub enum HostMessage {
     Launch { id: String, package: String },
     Notifications { id: String },
     Reply { id: String, key: String, text: String },
+    /// Clears a notification: answered `Done` or `Failed`.
+    Dismiss { id: String, key: String },
     /// The phone's own state: answered `Device`.
     Device { id: String },
 }
@@ -243,7 +245,7 @@ mod tests {
     #[test]
     fn the_contract_covers_every_message() {
         let types = |side: &str| lines(side).iter().map(|l| l["t"].as_str().unwrap().to_string()).collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(types("host").len(), 22, "one line per host message");
+        assert_eq!(types("host").len(), 23, "one line per host message");
         assert_eq!(types("app").len(), 14, "one line per app message");
         for side in ["host", "app"] {
             let hello = lines(side).into_iter().find(|l| l["t"] == "hello").unwrap();

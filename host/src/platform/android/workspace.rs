@@ -178,6 +178,12 @@ impl AppWorkspace {
                 };
                 self.done(|id| HostMessage::Reply { id, key: key.clone(), text }, json!({ "replied": key }))
             }
+            NotificationAction::Dismiss => {
+                let Some(key) = key else {
+                    return Err(WorkError::new(Code::InvalidArgs, "dismiss needs key", "Pass the notification's key from list."));
+                };
+                self.done(|id| HostMessage::Dismiss { id, key: key.clone() }, json!({ "dismissed": key }))
+            }
         }
     }
 }
@@ -288,6 +294,7 @@ mod tests {
                     HostMessage::Act { id, .. } => AppMessage::Failed { id, why: Failure::Gone },
                     HostMessage::Device { id } => AppMessage::Device { id, status: DeviceStatus { android: "16".into(), battery: None, plugged_in: true, storage_free: 1, storage_total: 2 } },
                     HostMessage::Notifications { id } => AppMessage::Failed { id, why: Failure::Unavailable },
+                    HostMessage::Dismiss { id, key } if key == "k" => AppMessage::Done { id },
                     HostMessage::Launch { id, package } if package == "a.b" => {
                         front = package;
                         AppMessage::Done { id }
@@ -326,6 +333,9 @@ mod tests {
         assert_eq!(open("kept.back").unwrap_err().code, Code::Failed, "the phone said yes and opened nothing");
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::List, key: None, text: None }).unwrap_err().code, Code::Denied, "notification access off");
         assert_eq!(ws.mobile(MobileOp::Notifications { action: NotificationAction::Reply, key: Some("k".into()), text: None }).unwrap_err().code, Code::InvalidArgs);
+        let dismiss = |key: Option<&str>| ws.mobile(MobileOp::Notifications { action: NotificationAction::Dismiss, key: key.map(Into::into), text: None });
+        assert_eq!(dismiss(Some("k")).unwrap(), json!({ "dismissed": "k" }));
+        assert_eq!(dismiss(None).unwrap_err().code, Code::InvalidArgs);
         assert!(ws.desktop(DesktopOp::ClipboardGet).is_err() && ws.mobile(MobileOp::Logs { lines: 1, filter: None }).is_err(), "not offered here");
     }
 }

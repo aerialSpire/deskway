@@ -264,8 +264,34 @@ export const area = {
     h.check('proc_write types into it and proc_read reads its answer, plain', seen.includes('deskway-pty') && !seen.includes(''), JSON.stringify(seen.slice(-160)));
     res = await tool('proc_kill', { id: shell });
     h.check('a terminal program ends like any other', res.ok && res.v.running === false, res.text.slice(0, 160));
+    // A Deskway terminal from opening to closing: people see it, and it outlives the AI client that opened it.
+    const opener = mcpOpen(h, home);
+    const work = async (name, args) => {
+      const { result } = await opener.call(name, { device: computer, ...args });
+      const text = result?.content?.[0]?.text ?? '';
+      try { return { ok: !result.isError, v: JSON.parse(text), text }; } catch { return { ok: false, v: {}, text }; }
+    };
+    res = await work('terminal_open', { cwd: home });
+    const { terminal } = res.v;
+    h.check('terminal_open opens a terminal and holds it', res.ok && !!terminal && res.v.yours === true, res.text.slice(0, 200));
+    res = await work('terminal_rename', { terminal, name: 'e2e work' });
+    h.check('terminal_rename names it', res.ok && res.v.name === 'e2e work', res.text.slice(0, 200));
+    res = await work('terminal_write', { terminal, text: win ? "Write-Output ('deskway' + '-term')" : "echo deskway'-term'", keys: ['enter'] });
+    seen = '';
+    for (let at = res.v.next, i = 0; res.ok && !seen.includes('deskway-term') && i < 10; i++) {
+      const read = await work('terminal_read', { terminal, mode: 'output', from: at, wait_ms: 2000 });
+      seen += read.v.output || '';
+      at = read.v.next;
+    }
+    h.check('terminal_write types into it and terminal_read reads its answer', seen.includes('deskway-term'), JSON.stringify(seen.slice(-160)));
+    await opener.close();
     res = await tool('terminal_list', {});
-    h.check('terminal_list lists the Deskway terminals, not the AI programs', res.ok && Array.isArray(res.v), res.text.slice(0, 160));
+    h.check('terminal_list lists it by its name after that client left',
+      res.ok && res.v.some((row) => row.terminal === terminal && row.name === 'e2e work'), res.text.slice(0, 200));
+    res = await tool('terminal_close', { terminal, take: true, force: true });
+    h.check('terminal_close closes it', res.ok, res.text.slice(0, 200));
+    res = await tool('terminal_list', {});
+    h.check('a closed terminal is gone from the list', res.ok && !res.v.some((row) => row.terminal === terminal), res.text.slice(0, 200));
     const file = join(home, 'e2e.txt');
     res = await tool('fs_write', { path: file, text: '你好, deskway' });
     res = res.ok && await tool('fs_read', { path: file });
@@ -287,11 +313,18 @@ export const area = {
     const web = createServer((_, res) => res.end(body));
     const webPort = await listen(web);
     const tunneller = mcpOpen(h, home);
+    const tunnels = async () => (await tunneller.call('tunnel_list', { device: computer })).result?.structuredContent?.result;
     const tr = await tunneller.call('tunnel', { device: computer, port: webPort });
     const tv = (() => { try { return JSON.parse(tr.result.content[0].text); } catch { return {}; } })();
     h.check("tunnel answers with a local port for the computer's", !tr.result?.isError && Number.isInteger(tv.local_port), JSON.stringify(tr).slice(0, 160));
     const got = Number.isInteger(tv.local_port) ? Buffer.from(await (await fetch(`http://127.0.0.1:${tv.local_port}/`)).arrayBuffer()) : Buffer.alloc(0);
     h.check('a connection through it reaches the program there, all its bytes', got.equals(body), `${got.length} of ${body.length} bytes`);
+    const listed = await tunnels();
+    h.check('tunnel_list shows it', listed?.some((row) => row.local_port === tv.local_port && row.port === webPort), JSON.stringify(listed));
+    await tunneller.call('tunnel_close', { device: computer, local_port: tv.local_port });
+    const refused = await fetch(`http://127.0.0.1:${tv.local_port}/`).then(() => false, () => true);
+    const remaining = await tunnels();
+    h.check('tunnel_close closes it: nothing answers there and it is off the list', refused && remaining?.length === 0, JSON.stringify(remaining));
     await tunneller.close();
     web.close();
     res = await tool('tunnel', { port: 1 });

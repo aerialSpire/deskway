@@ -174,7 +174,7 @@ Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB od
 |---|---|---|
 | **Steuerung** | Bedienungshilfe von Deskway | Eingaben aus Browsern und von KI-Clients, Screenshots, Auslesen der Elemente, Öffnen von Apps |
 | **Livebild** | Bildschirmaufnahme. Android fragt bei jedem Start | das Livebild im Browser |
-| **Benachrichtigungen** | Zugriff auf Benachrichtigungen | Benachrichtigungen auflisten und beantworten |
+| **Benachrichtigungen** | Zugriff auf Benachrichtigungen | Benachrichtigungen auflisten, beantworten und entfernen |
 | **Dateien** | Zugriff auf alle Dateien | Fotos, Downloads, Dokumente und andere Dateien des Smartphones, in Dateien und Terminal im Browser und für KI-Clients |
 
 Ein Browser zeigt den Bildschirm, solange **Livebild** erlaubt ist, und kann Eingaben machen, solange **Steuerung** eingeschaltet ist.

@@ -32,7 +32,7 @@
     <string name="cap_live">Imagen en directo</string>
     <string name="cap_live_hint">Grabación de pantalla. Android pregunta cada vez que empieza.</string>
     <string name="cap_notifications">Notificaciones</string>
-    <string name="cap_notifications_hint">Leer las notificaciones y responderlas.</string>
+    <string name="cap_notifications_hint">Leer, responder y borrar notificaciones.</string>
     <string name="cap_files">Archivos</string>
     <string name="cap_files_hint">Fotos, descargas y otros archivos del teléfono. Necesita acceso a todos los archivos.</string>
     <string name="action_back">Atrás</string>

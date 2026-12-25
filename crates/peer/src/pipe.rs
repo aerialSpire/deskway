@@ -153,7 +153,8 @@ impl Pipes {
         sent || closed
     }
 
-    fn close(&mut self, rtc: &mut Rtc, id: ChannelId) {
+    /// Connection `id` ends now, and its channel closes, while the session goes on.
+    pub fn close(&mut self, rtc: &mut Rtc, id: ChannelId) {
         if let Some(p) = self.pipes.remove(&id) {
             let _ = p.socket.shutdown(Shutdown::Both);
             self.outbox.forget(id);

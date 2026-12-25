@@ -9,7 +9,9 @@
 //! token there (a file only this user reads). One JSON line per request:
 //! `{"id", "op": "devices"}`, `{"id", "op": "call", "device", "request"}` (an MCP
 //! `tools/call`), `{"id", "op": "find", "device"}` (the id a name stands for now),
-//! `{"id", "op": "release", "device"}`, `{"id", "op": "quit"}` (signing out).
+//! `{"id", "op": "release", "device"}`, `{"id", "op": "tunnel", "device", "port", "local_port"}`,
+//! `{"id", "op": "tunnel_list", "device"}`, `{"id", "op": "tunnel_close", "device", "local_port"}`,
+//! `{"id", "op": "quit"}` (signing out).
 //! A gateway request can include an absolute `deadline`. Requests are answered
 //! `{"id", "result"}` or `{"id", "error"}` before expiry. With no client and no call for 10
 //! minutes the shared proxy leaves. A gateway that owns its proxy uses the same request queue
@@ -34,7 +36,7 @@ use wire::client::Client;
 use wire::types::Reason;
 
 use crate::keys::DeviceKey;
-use crate::link::{self, LinkEvent, McpRequest};
+use crate::link::{self, LinkEvent, McpRequest, TunnelOp};
 use crate::store::{Account, ProxyPlace};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -49,8 +51,8 @@ enum Request {
     Call { device: String, request: Value, reply: Sender<Value> },
     CallerLeft(String),
     Release { device: String, reply: Sender<Value> },
-    /// A tunnel to a port the device allowed, on this machine's port `local`.
-    Tunnel { device: String, port: u16, local: u16, reply: Sender<Value> },
+    /// The device's tunnels, which its link keeps.
+    Tunnel { device: String, op: TunnelOp, reply: Sender<Value> },
     /// Leave now, giving every host up.
     Quit(Sender<Value>),
 }
@@ -58,6 +60,8 @@ enum Request {
 impl Request {
     fn from_message(m: &Value, caller: &str, reply: Sender<Value>) -> Option<Self> {
         let device = || m["device"].as_str().unwrap_or_default().to_string();
+        let port = |name: &str| m[name].as_u64().and_then(|n| u16::try_from(n).ok()).unwrap_or_default();
+        let tunnel = |op| Self::Tunnel { device: device(), op, reply: reply.clone() };
         Some(match m["op"].as_str()? {
             "devices" => Self::Devices(reply),
             "find" => Self::Find { device: device(), reply },
@@ -67,7 +71,9 @@ impl Request {
                 request.as_object_mut()?.insert("caller".into(), json!(caller));
                 Self::Call { device: device(), request, reply }
             }
-            "tunnel" => Self::Tunnel { device: device(), port: m["port"].as_u64().unwrap_or_default() as u16, local: m["local_port"].as_u64().unwrap_or_default() as u16, reply },
+            "tunnel" => tunnel(TunnelOp::Open { port: port("port"), local: port("local_port") }),
+            "tunnel_list" => tunnel(TunnelOp::List),
+            "tunnel_close" => tunnel(TunnelOp::Close { local: port("local_port") }),
             "quit" => Self::Quit(reply),
             _ => return None,
         })
@@ -237,14 +243,21 @@ impl Hub {
                 };
                 let _ = reply.send(answer);
             }
-            Request::Tunnel { device, port, local, reply } => {
-                let host = resolve(&self.list, &device).ok().and_then(|d| d["host"].as_str()).map(str::to_string);
-                match host.and_then(|host| self.links.get(&host)) {
+            Request::Tunnel { device, op, reply } => {
+                // A tunnel is a computer's own, not that of a device it reaches.
+                let link = match resolve(&self.list, &device) {
+                    Ok(d) => d["host"].as_str().filter(|host| d["id"] == *host).and_then(|host| self.links.get(host)),
+                    Err(e) => {
+                        let _ = reply.send(not_found(&e));
+                        return;
+                    }
+                };
+                match link {
                     Some((_, tx)) => {
-                        let _ = tx.send(LinkEvent::Tunnel { port, local, reply });
+                        let _ = tx.send(LinkEvent::Tunnel { op, reply });
                     }
                     None => {
-                        let _ = reply.send(link::error_result("ended", &format!("no connection to {device} now"), "Call tunnel again."));
+                        let _ = reply.send(op.without_link(&device));
                     }
                 }
             }
@@ -734,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn a_call_for_a_proxied_device_goes_on_its_hosts_link_and_names_the_device() {
+    fn a_proxied_devices_calls_go_on_its_hosts_link_and_tunnels_are_the_hosts() {
         let (out_tx, _) = channel();
         let (ended_tx, _) = channel();
         let (link, heard) = channel();
@@ -760,6 +773,16 @@ mod tests {
         assert_eq!(answer["result"]["structuredContent"]["error"], "offline");
         assert!(heard.try_recv().is_err(), "an offline device is not asked");
         assert_eq!(hub.links.len(), 1, "no link of its own for a proxied device");
+
+        let mut tunnels = |device: &str, op: TunnelOp| {
+            let (reply, answer) = channel();
+            hub.on_request(Request::Tunnel { device: device.into(), op, reply }, None);
+            answer.try_recv()
+        };
+        assert_eq!(tunnels("Pixel", TunnelOp::List).unwrap(), json!([]), "the computer's tunnels are not its phone's");
+        assert_eq!(tunnels("Pixel", TunnelOp::Close { local: 80 }).unwrap()["structuredContent"]["error"], "not_found");
+        assert!(tunnels("Desk", TunnelOp::List).is_err(), "the computer's link answers");
+        assert!(matches!(heard.try_recv(), Ok(LinkEvent::Tunnel { op: TunnelOp::List, .. })));
     }
 
     #[test]
