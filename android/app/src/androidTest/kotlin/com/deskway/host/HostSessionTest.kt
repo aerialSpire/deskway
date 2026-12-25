@@ -176,7 +176,9 @@ class HostSessionTest {
 
             for (used in listOf(true, false)) {
                 host.session.handle(HostMessage.Status(online = true, inUse = used, problem = null))
-                assertEquals("kept awake", used, "deskway:connected" in access.shell("dumpsys power").substringAfter("Wake Locks:"))
+                // The locks held now; further down Android also lists those given back.
+                val held = access.shell("dumpsys power").substringAfter("Wake Locks: size=").substringBefore("Suspend Blockers: size=")
+                assertEquals("kept awake", used, "deskway:connected" in held)
             }
         } finally {
             access.unlock()
