@@ -179,7 +179,7 @@ Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB od
 
 Ein Browser zeigt den Bildschirm, solange **Livebild** erlaubt ist, und kann Eingaben machen, solange **Steuerung** eingeschaltet ist.
 
-Nach einem Neustart des Smartphones ist die App wieder online, sobald Sie es einmal entsperrt haben, wenn sie vorher mit eingeschaltetem Fernzugriff lief. Nur **Livebild** müssen Sie erneut erlauben.
+Lief die App mit eingeschaltetem Fernzugriff, ist sie nach einem Update von selbst wieder online, nach einem Neustart des Smartphones, sobald Sie es einmal entsperrt haben. Nur **Livebild** müssen Sie erneut erlauben.
 
 Wenn Sie den Bildschirm des Smartphones aus der Ferne öffnen, schaltet er sich ein und bleibt an, solange er geöffnet ist. Sieht ein KI-Tool den Bildschirm an oder bedient ihn, bleibt er eine Minute lang an. Dateien und Terminal brauchen keinen eingeschalteten Bildschirm.
 

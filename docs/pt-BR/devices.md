@@ -179,7 +179,7 @@ Com o app, um celular com Android 11 ou posterior é um host por si só, sem roo
 
 Um navegador mostra a tela enquanto **Imagem ao vivo** está permitido e aceita entrada enquanto **Controle** está ativado.
 
-Se o app estava em execução com o acesso remoto ativado, ele volta a ficar online sozinho depois que o celular é reiniciado e desbloqueado uma vez. Só é preciso permitir **Imagem ao vivo** de novo.
+Se o app estava em execução com o acesso remoto ativado, ele volta a ficar online sozinho depois de uma atualização e também depois que o celular é reiniciado e desbloqueado uma vez. Só é preciso permitir **Imagem ao vivo** de novo.
 
 Ao abrir a tela do celular a distância, ela acende e continua acesa enquanto estiver aberta. Quando uma ferramenta de IA vê a tela ou age nela, a tela também acende por um minuto. Arquivos e terminal não precisam da tela.
 

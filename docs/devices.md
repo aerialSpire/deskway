@@ -225,8 +225,8 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
 The browser shows the screen only while live view is allowed, and sends input only while control
 is on.
 
-After the phone restarts and is unlocked once, the app goes online again by itself if it was
-running with remote access on, but **Live view** has to be allowed again.
+After the phone restarts and is unlocked once, and after an update of the app, the app goes online
+again by itself if it was running with remote access on, but **Live view** has to be allowed again.
 
 Opening the phone's screen turns it on and keeps it on for as long as it is open. An AI tool that
 looks at the screen or acts on it does the same for a minute. Files and terminals need no screen.

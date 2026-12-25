@@ -179,7 +179,7 @@ Con la aplicación, un teléfono con Android 11 o posterior es un host por sí m
 
 Un navegador muestra la pantalla mientras **Imagen en directo** esté permitido y puede enviar entrada mientras **Control** esté activado.
 
-Si la aplicación estaba en ejecución con el acceso remoto activado, vuelve a conectarse sola después de reiniciar el teléfono, en cuanto lo desbloqueas una vez. Solo tienes que volver a permitir **Imagen en directo**.
+Si la aplicación estaba en ejecución con el acceso remoto activado, vuelve a conectarse sola después de actualizarla y, si reinicias el teléfono, en cuanto lo desbloqueas una vez. Solo tienes que volver a permitir **Imagen en directo**.
 
 Al abrir la pantalla del teléfono a distancia, se enciende y sigue encendida mientras esté abierta. Cuando una herramienta de IA la mira o actúa en ella, también se enciende durante un minuto. Los archivos y el terminal no necesitan la pantalla.
 
