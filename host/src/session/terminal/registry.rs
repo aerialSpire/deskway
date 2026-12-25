@@ -635,7 +635,7 @@ pub struct AiTerminal {
     pub yours: bool,
 }
 
-/// Whether an AI client's write may take the terminal from whoever has it.
+/// Whether an AI client may take the terminal from whoever has it, to type into it or to close it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Take { No, Yes, Force }
 
@@ -649,6 +649,8 @@ pub enum AiError {
     /// Its holder typed in the last seconds (named): taking it needs `force`.
     Typing(String),
     Io(io::Error),
+    /// A new terminal's shell did not start.
+    Start(io::Error),
     /// The terminal took only this many bytes before the deadline.
     Timeout(usize),
 }
@@ -1273,12 +1275,55 @@ impl Lease {
     /// The terminals in the order people see them, and this run's epoch.
     pub fn ai_list(&self) -> Result<(String, Vec<AiTerminal>), AiError> {
         let state = self.ai_state()?;
-        let present = state.present();
-        let rows = state.ordered_terminals().map(|(id, kept)| AiTerminal {
-            id, row: kept.present(kept.status(id, present), None, &state.groups),
-            yours: matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder),
-        }).collect();
+        let rows = state.ordered_terminals().map(|(id, kept)| self.ai_terminal(&state, id, kept)).collect();
         Ok((state.epoch.clone(), rows))
+    }
+
+    fn ai_terminal(&self, state: &State, id: u64, kept: &Kept) -> AiTerminal {
+        AiTerminal {
+            id, row: kept.present(kept.status(id, state.present()), None, &state.groups),
+            yours: matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder),
+        }
+    }
+
+    /// One terminal as `ai_list` gives it, and this run's epoch.
+    fn ai_row(&self, id: u64) -> Result<(String, AiTerminal), AiError> {
+        let state = self.ai_state()?;
+        let kept = state.terminals.get(&id).ok_or(AiError::Gone)?;
+        Ok((state.epoch.clone(), self.ai_terminal(&state, id, kept)))
+    }
+
+    /// Opens a terminal as a person's device does, in `dir` or where new ones start, and holds it.
+    pub fn ai_open(&self, dir: Option<PathBuf>) -> Result<(String, AiTerminal), AiError> {
+        drop(self.ai_state()?);
+        let (rows, cols) = AI_SIZE;
+        match self.attach(dir.map_or(Selection::New, Selection::In), rows, cols, Arc::new(|| {}), false, None) {
+            Ok(Some(attachment)) => self.ai_row(attachment.key.terminal),
+            // The workspace changed since the check above.
+            Ok(None) => Err(self.ai_state().err().unwrap_or(AiError::Gone)),
+            Err(AttachError::Typing(name)) => Err(AiError::Typing(name)),
+            Err(AttachError::Start(e)) => Err(AiError::Start(e)),
+        }
+    }
+
+    /// Names the terminal for everyone, as a person's device does without holding it; an empty
+    /// name gives it its own title again.
+    pub fn ai_rename(&self, epoch: &str, id: u64, name: &str) -> Result<(String, AiTerminal), AiError> {
+        drop(self.ai_run(epoch)?);
+        self.rename(id, name);
+        self.ai_row(id)
+    }
+
+    /// Ends the terminal's shell and what runs in it, taking it first as `take` allows.
+    pub fn ai_close(&self, epoch: &str, id: u64, take: Take) -> Result<(), AiError> {
+        drop(self.ai_run(epoch)?);
+        let key = self.ai_hold(id, take)?;
+        match self.terminate(&key) {
+            // False: its shell was exiting already.
+            Some(Ok(_)) => Ok(()),
+            Some(Err(e)) => Err(AiError::Io(e)),
+            None => Err(self.ai_state()?.not_held(id)),
+        }
     }
 
     /// The state, once `epoch` (the start of one) is this run's: terminal IDs start over with
@@ -1312,8 +1357,7 @@ impl Lease {
         loop {
             {
                 let mut state = self.ai_state()?;
-                let holder = |state: &State| state.terminals.get(&id).map_or(AiError::Gone, |kept| AiError::Held(kept.last.name().into_owned()));
-                if state.attached(&key).is_none() { return Err(holder(&state)); }
+                if state.attached(&key).is_none() { return Err(state.not_held(id)); }
                 let shell = state.attached(&key).unwrap();
                 if !shell.reply_pending() {
                     match io::Write::write(&mut *shell.pty, &bytes[written..]) {
@@ -1359,10 +1403,7 @@ impl Lease {
                 }
                 Ok(attachment.key)
             }
-            Ok(None) => {
-                let state = self.ai_state()?;
-                Err(state.terminals.get(&id).map_or(AiError::Gone, |kept| AiError::Held(kept.last.name().into_owned())))
-            }
+            Ok(None) => Err(self.ai_state()?.not_held(id)),
             Err(AttachError::Typing(name)) => Err(AiError::Typing(name)),
             Err(AttachError::Start(e)) => Err(AiError::Io(e)),
         }
@@ -1694,6 +1735,11 @@ impl State {
             }
         }
         true
+    }
+
+    /// Why an AI session does not hold the terminal: it is gone, or someone else has it.
+    fn not_held(&self, id: u64) -> AiError {
+        self.terminals.get(&id).map_or(AiError::Gone, |kept| AiError::Held(kept.last.name().into_owned()))
     }
 
     fn attached(&mut self, key: &AttachmentId) -> Option<&mut Shell> {
@@ -2804,7 +2850,7 @@ mod tests {
         let (opened, processes) = mpsc::channel();
         let registry = Registry::new(move |_, _| {
             let process = Arc::new(Mutex::new(Process::default()));
-            opened.send(process.clone()).unwrap();
+            let _ = opened.send(process.clone());
             Ok(Box::new(FakePty(process, None)))
         }, updates);
         let phone = registry.admit("phone".into(), "Phone".into(), "cred".into());
@@ -2884,6 +2930,33 @@ mod tests {
     }
 
     #[test]
+    fn an_ai_session_opens_names_and_closes_terminals_people_see() {
+        let (registry, phone, held, _process) = held_by_a_phone();
+        let ai = registry.ai_handle().lease("ai", "Claude").unwrap();
+        let (epoch, opened) = ai.ai_open(None).unwrap();
+        assert!(opened.yours && opened.row.status.number == 2);
+        let (_, named) = ai.ai_rename(&epoch, opened.id, " Build ").unwrap();
+        assert_eq!(named.row.custom_name.as_deref(), Some("Build"));
+        let seen = phone.presentation(None).unwrap().terminals;
+        assert_eq!(seen.iter().map(|row| (row.status.name.as_str(), row.custom_name.as_deref())).collect::<Vec<_>>(),
+            [("Phone", None), ("Claude", Some("Build"))]);
+
+        // Its end leaves what it opened to people; another session closes it.
+        registry.end("ai", Release::Explicit(Reason::Ended));
+        let ai = registry.ai_handle().lease("later", "Claude").unwrap();
+        ai.ai_close(&epoch, opened.id, Take::No).unwrap();
+        assert!(matches!(ai.ai_close(&epoch, opened.id, Take::No), Err(AiError::Gone)));
+
+        // One a person has open ends only when taken, and they see it taken.
+        let id = held.key.terminal;
+        assert!(matches!(ai.ai_close(&epoch, id, Take::No), Err(AiError::Held(name)) if name == "Phone"));
+        assert!(held.key.revoked().is_none());
+        ai.ai_close(&epoch, id, Take::Yes).unwrap();
+        assert_eq!(held.key.revoked(), Some(Reason::Taken));
+        assert!(ai.ai_list().unwrap().1.is_empty());
+    }
+
+    #[test]
     fn a_lock_leaves_ai_held_terminals_even_with_access_while_locked() {
         let (registry, _phone, held, _process) = held_by_a_phone();
         let id = held.key.terminal;
@@ -2893,6 +2966,7 @@ mod tests {
         registry.workspace_changed(WorkspaceState { locked: true, ..WorkspaceState::READY }, true);
         assert!(!registry.status()[0].attached);
         assert!(matches!(ai.ai_list(), Err(AiError::Refused(Reason::Locked))));
+        assert!(matches!(ai.ai_open(None), Err(AiError::Refused(Reason::Locked))));
         assert!(matches!(ai.ai_write(&epoch, id, b"x", Take::Yes, soon()), Err(AiError::Refused(Reason::Locked))));
     }
 

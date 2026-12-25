@@ -32,7 +32,8 @@ pub const TOOLS: &[&str] = &[
     "device_info", "audit_read", "screenshot", "wait_for", "click", "move", "drag", "scroll", "key", "type", "gesture",
     "run", "proc_start", "proc_write", "proc_read", "proc_kill", "proc_list",
     "fs_list", "fs_stat", "fs_read", "fs_write", "fs_hash", "fs_move", "fs_delete",
-    "terminal_list", "terminal_read", "terminal_write", "clipboard_set", "tunnel",
+    "terminal_list", "terminal_read", "terminal_write", "terminal_open", "terminal_rename", "terminal_close",
+    "clipboard_set", "tunnel",
     "windows", "app_list", "app_open", "ui_tree", "ui_act", "notifications",
 ];
 

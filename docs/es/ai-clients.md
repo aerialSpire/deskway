@@ -352,7 +352,7 @@ dispositivos de la cuenta y, en `missing_tools`, las herramientas que un disposi
 | | `ui_act` | Básico | todos los que tienen pantalla |
 | Comandos | `run` | Completo | todos menos iOS |
 | Programas | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Completo | hosts |
-| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write` | Completo | hosts |
+| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Completo | hosts |
 | Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Completo | todos |
 | Portapapeles | `clipboard_get`, `clipboard_set` | Completo | todos los que tienen pantalla |
 | Instalar aplicaciones | `app_install`, `app_uninstall` | Completo | teléfonos |
@@ -404,7 +404,13 @@ de una persona. Si otra persona lo tiene abierto, la llamada devuelve `held` has
 verá entonces que el cliente de IA tomó el terminal y podrá recuperarlo de la misma forma. Si quien lo tiene
 escribió en los últimos 10 segundos, también hace falta `force`. La descripción de la herramienta pide a los
 clientes de IA que no recuperen un terminal durante 20 segundos después de que alguien se lo quite. El terminal
-vuelve a quedar libre cuando termina la sesión de IA. Con el equipo bloqueado, estas herramientas no están
+vuelve a quedar libre cuando termina la sesión de IA.
+
+`terminal_open` abre un terminal nuevo, en la carpeta que indique `cwd` si se pasa. Aparece en la lista de
+terminales de las personas, que pueden tomarlo, así que sirve para trabajos que alguien quiera seguir o
+continuar, como otra sesión de IA. Sigue abierto cuando termina la sesión de IA. `terminal_rename` le pone
+nombre a un terminal sin tomarlo. `terminal_close` termina su shell y todo lo que se ejecuta en él; `take` y
+`force` siguen las mismas reglas que en `terminal_write`. Con el equipo bloqueado, estas herramientas no están
 disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 
 <a name="troubleshooting"></a>

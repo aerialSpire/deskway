@@ -1,14 +1,15 @@
-//! The Deskway terminals people open, for AI clients: list, read and type into them. An AI
-//! session holds a terminal as a person's device does (`registry::AiTerminals`); this is only
+//! The Deskway terminals, for AI clients: open, list, read, type into, name and close them. An
+//! AI session holds a terminal as a person's device does (`registry::AiTerminals`); this is only
 //! translation between the tools' arguments and the registry.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::mcp::gate::{Granted, ToolError};
-use crate::session::terminal::registry::{AiError, Lease, Take};
+use crate::session::terminal::registry::{AiError, AiTerminal, Lease, Take};
 use crate::tools::{Ctx, Output};
 use crate::workspace::procs;
 
@@ -17,22 +18,70 @@ const EPOCH_PREFIX: usize = 8;
 
 pub fn list(_: &Granted, _: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
     let (epoch, terminals) = lease(ctx)?.ai_list().map_err(failed)?;
-    let rows: Vec<_> = terminals.into_iter().map(|t| {
-        let row = t.row;
-        json!({
-            "terminal": format!("{}-{}", t.id, &epoch[..EPOCH_PREFIX.min(epoch.len())]),
-            "number": row.status.number,
-            "name": row.custom_name,
-            "title": row.title,
-            "program": row.program,
-            "cwd": row.cwd,
-            "status": row.progress.map(|p| p.state),
-            "held_by": (row.status.attached && !t.yours).then_some(row.status.name),
-            "yours": t.yours,
-            "last_output": row.last_output,
-        })
-    }).collect();
+    let rows: Vec<_> = terminals.into_iter().map(|t| row(&epoch, t)).collect();
     Ok(Output::Data(json!(rows)))
+}
+
+fn row(epoch: &str, t: AiTerminal) -> Value {
+    let row = t.row;
+    json!({
+        "terminal": format!("{}-{}", t.id, &epoch[..EPOCH_PREFIX.min(epoch.len())]),
+        "number": row.status.number,
+        "name": row.custom_name,
+        "title": row.title,
+        "program": row.program,
+        "cwd": row.cwd,
+        "status": row.progress.map(|p| p.state),
+        "held_by": (row.status.attached && !t.yours).then_some(row.status.name),
+        "yours": t.yours,
+        "last_output": row.last_output,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenArgs {
+    cwd: Option<PathBuf>,
+}
+
+pub fn open(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+    let args: OpenArgs = parse(args)?;
+    if args.cwd.as_ref().is_some_and(|dir| !dir.is_absolute()) {
+        return Err(ToolError::new("invalid_args", "cwd is not a full path", "Pass the folder's full path, or leave cwd out."));
+    }
+    let (epoch, opened) = lease(ctx)?.ai_open(args.cwd).map_err(failed)?;
+    Ok(Output::Data(row(&epoch, opened)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenameArgs {
+    terminal: String,
+    name: String,
+}
+
+pub fn rename(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+    let args: RenameArgs = parse(args)?;
+    let (epoch, id) = terminal(&args.terminal)?;
+    let (epoch, renamed) = lease(ctx)?.ai_rename(epoch, id, &args.name).map_err(failed)?;
+    Ok(Output::Data(row(&epoch, renamed)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CloseArgs {
+    terminal: String,
+    #[serde(default)]
+    take: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+pub fn close(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> {
+    let args: CloseArgs = parse(args)?;
+    let (epoch, id) = terminal(&args.terminal)?;
+    lease(ctx)?.ai_close(epoch, id, taking(args.take, args.force)?).map_err(failed)?;
+    Ok(Output::Data(json!({ "closed": args.terminal })))
 }
 
 #[derive(Deserialize)]
@@ -97,14 +146,18 @@ pub fn write(_: &Granted, args: &Value, ctx: &Ctx) -> Result<Output, ToolError> 
     let args: WriteArgs = parse(args)?;
     let (epoch, id) = terminal(&args.terminal)?;
     let bytes = procs::typed(args.text.as_deref(), &args.keys).map_err(crate::tools::work::failed)?;
-    let take = match (args.take, args.force) {
-        (false, false) => Take::No,
-        (true, false) => Take::Yes,
-        (true, true) => Take::Force,
-        (false, true) => return Err(ToolError::new("invalid_args", "force goes with take", "Pass take as well, or neither.")),
-    };
+    let take = taking(args.take, args.force)?;
     let next = lease(ctx)?.ai_write(epoch, id, bytes.as_bytes(), take, Instant::now() + procs::WRITE_TIMEOUT).map_err(failed)?;
     Ok(Output::Data(json!({ "written": bytes.len(), "next": next })))
+}
+
+fn taking(take: bool, force: bool) -> Result<Take, ToolError> {
+    match (take, force) {
+        (false, false) => Ok(Take::No),
+        (true, false) => Ok(Take::Yes),
+        (true, true) => Ok(Take::Force),
+        (false, true) => Err(ToolError::new("invalid_args", "force goes with take", "Pass take as well, or neither.")),
+    }
 }
 
 fn lease(ctx: &Ctx) -> Result<Lease, ToolError> {
@@ -135,6 +188,7 @@ fn failed(error: AiError) -> ToolError {
         AiError::Held(name) => ToolError::new("held", format!("{name} has this terminal open"), "Pass take to take it over. If they took it from you, leave it to them for at least 20 seconds."),
         AiError::Typing(name) => ToolError::new("typing", format!("{name} typed in this terminal in the last seconds"), "Wait, or pass take and force to take it anyway."),
         AiError::Io(e) => ToolError::new("io", e.to_string(), "Call terminal_read before retrying."),
+        AiError::Start(e) => ToolError::new("failed", format!("cannot start it: {e}"), "Check that the folder exists and the workspace user may open it."),
         AiError::Timeout(written) => ToolError::new("io", format!("the terminal took only {written} bytes"), "Call terminal_read before retrying. The terminal may have received some input."),
     }
 }

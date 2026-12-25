@@ -351,7 +351,7 @@ des Kontos und nennt in `missing_tools` die Tools, die ein Gerät dieser Art hab
 | | `ui_act` | Standard | alle mit Bildschirm |
 | Befehle | `run` | Voll | alle außer iOS |
 | Programme | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Voll | Hosts |
-| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write` | Voll | Hosts |
+| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Voll | Hosts |
 | Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Voll | alle |
 | Zwischenablage | `clipboard_get`, `clipboard_set` | Voll | alle mit Bildschirm |
 | Apps installieren | `app_install`, `app_uninstall` | Voll | Smartphones |
@@ -404,7 +404,13 @@ einer Person. Hat jemand anderes es geöffnet, liefert der Aufruf `held`, bis er
 sieht dann, dass der KI-Client das Terminal übernommen hat, und kann es auf dieselbe Weise zurückholen. Hat
 der Inhaber in den letzten 10 Sekunden getippt, ist zusätzlich `force` nötig. Die Werkzeugbeschreibung bittet
 KI-Clients, ein Terminal 20 Sekunden lang nicht zurückzuholen, nachdem es ihnen jemand abgenommen hat. Endet
-die KI-Sitzung, sind ihre Terminals wieder frei. Auf einem gesperrten Computer verweigern diese Werkzeuge den
+die KI-Sitzung, sind ihre Terminals wieder frei.
+
+`terminal_open` öffnet ein neues Terminal, mit `cwd` in einem bestimmten Ordner. Es erscheint bei den
+Terminals der Personen, die es auch übernehmen können. Damit eignet es sich für Arbeiten, die jemand
+verfolgen oder weiterführen möchte, etwa eine weitere KI-Sitzung. Es bleibt offen, wenn die KI-Sitzung endet.
+`terminal_rename` benennt ein Terminal, ohne es zu übernehmen. `terminal_close` beendet die Shell und alles,
+was darin läuft; für `take` und `force` gelten dieselben Regeln wie bei `terminal_write`. Auf einem gesperrten Computer verweigern diese Werkzeuge den
 Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 
 <a name="troubleshooting"></a>

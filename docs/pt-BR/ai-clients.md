@@ -352,7 +352,7 @@ dispositivos da conta e, em `missing_tools`, as ferramentas que um dispositivo d
 | | `ui_act` | Básico | todos com tela |
 | Comandos | `run` | Completo | todos, menos iOS |
 | Programas | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Completo | hosts |
-| Terminais do Deskway | `terminal_list`, `terminal_read`, `terminal_write` | Completo | hosts |
+| Terminais do Deskway | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Completo | hosts |
 | Arquivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Completo | todos |
 | Área de transferência | `clipboard_get`, `clipboard_set` | Completo | todos com tela |
 | Instalar apps | `app_install`, `app_uninstall` | Completo | celulares |
@@ -404,7 +404,12 @@ pessoa estiver com ele aberto, a chamada retorna `held` até que `take` seja pas
 o cliente de IA assumiu o terminal e pode retomá-lo do mesmo jeito. Se quem o mantém digitou nos últimos
 10 segundos, `force` também é necessário. A descrição da ferramenta pede que os clientes de IA não retomem um
 terminal por 20 segundos depois que alguém o assumir. O terminal fica livre de novo quando a sessão de IA termina.
-Com o computador bloqueado, essas ferramentas ficam indisponíveis, mesmo com **Acesso com a tela bloqueada**
+
+`terminal_open` abre um terminal novo, na pasta indicada em `cwd`, se houver. Ele aparece na lista de terminais
+das pessoas, que podem assumi-lo, e por isso serve para trabalhos que alguém queira acompanhar ou continuar,
+como outra sessão de IA. Ele continua aberto quando a sessão de IA termina. `terminal_rename` dá nome a um
+terminal sem assumi-lo. `terminal_close` encerra o shell e tudo o que estiver em execução nele; `take` e `force`
+seguem as mesmas regras de `terminal_write`. Com o computador bloqueado, essas ferramentas ficam indisponíveis, mesmo com **Acesso com a tela bloqueada**
 ativado.
 
 <a name="troubleshooting"></a>

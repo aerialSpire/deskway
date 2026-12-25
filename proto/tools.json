@@ -477,7 +477,7 @@
       "screen": "none",
       "needs_user": true,
       "level": "full",
-      "description": "Ends a program started with run, and every program it started.",
+      "description": "Ends a program started with run or proc_start, and every program it started.",
       "input": {
         "type": "object",
         "properties": {
@@ -513,7 +513,7 @@
       "screen": "none",
       "needs_user": true,
       "level": "full",
-      "description": "Lists the Deskway terminals of this device: the ones people open in Deskway's Shell window or in the browser, in the order they see them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
+      "description": "Lists the Deskway terminals of this device: the ones people see in Deskway's Shell window and in the browser, in their order, whether a person or terminal_open opened them. Programs from run and proc_start are not among them (proc_list shows those). Each has terminal (the id to pass on), number and name as people see them, title, program, cwd, status (working, waiting or done, when known), held_by (who has it open, if someone else does), yours (you hold it) and last_output (Unix seconds). A person usually names a terminal by its number or name.",
       "input": {
         "type": "object",
         "properties": {},
@@ -588,6 +588,82 @@
           "force": {
             "type": "boolean",
             "description": "With take: take it even if its holder just typed (default false)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "terminal"
+        ]
+      }
+    },
+    {
+      "name": "terminal_open",
+      "annotations": {"title": "Open Deskway terminal", "destructiveHint": false},
+      "devices": "hosts",
+      "screen": "none",
+      "needs_user": true,
+      "level": "full",
+      "description": "Opens a new Deskway terminal with the person's own shell. People see it in Deskway's Shell window and in the browser and can take it over. Use it for work they may watch or carry on, such as an interactive program or another AI session; use run or proc_start for work of your own. Answers with the terminal as terminal_list shows it, and you hold it: start a program in it with terminal_write. It stays open when your session ends, until its shell exits or someone closes it: terminal_close it once it is no longer needed.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "cwd": {
+            "type": "string",
+            "description": "The full path of the folder it starts in (default: where the person's new terminals start)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "terminal_rename",
+      "annotations": {"title": "Rename Deskway terminal", "destructiveHint": false},
+      "devices": "hosts",
+      "screen": "none",
+      "needs_user": true,
+      "level": "full",
+      "description": "Names a Deskway terminal for everyone who sees it, without taking it from whoever has it open. An empty name removes the name, and its title shows again. Answers with the terminal as terminal_list shows it.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "type": "string",
+            "description": "The terminal, from terminal_list."
+          },
+          "name": {
+            "type": "string",
+            "description": "The new name; empty for none."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "terminal",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "terminal_close",
+      "annotations": {"title": "Close Deskway terminal", "destructiveHint": true},
+      "devices": "hosts",
+      "screen": "none",
+      "needs_user": true,
+      "level": "full",
+      "description": "Closes a Deskway terminal: ends its shell and every program running in it, and it leaves people's lists. To stop only the program in it, type ctrl+c with terminal_write instead. Close the terminals you opened, and another one only when the person asks for it. If someone else has it open the call fails with held, or with typing if they typed in the last seconds; take and force work as in terminal_write.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "type": "string",
+            "description": "The terminal, from terminal_list."
+          },
+          "take": {
+            "type": "boolean",
+            "description": "Close it even if someone else has it open (default false)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "With take: close it even if its holder just typed (default false)."
           }
         },
         "additionalProperties": false,

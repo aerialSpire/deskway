@@ -149,7 +149,7 @@ mod tests {
         let screen = SCREEN;
         let clipboard = ["clipboard_get", "clipboard_set"];
         let network = ["tunnel"];
-        let terminals = ["terminal_list", "terminal_read", "terminal_write"];
+        let terminals = ["terminal_list", "terminal_read", "terminal_write", "terminal_open", "terminal_rename", "terminal_close"];
         let apps = ["windows", "window_act", "app_list", "app_open", "app_quit", "ui_tree", "ui_act"];
         let full = [&base[..], &screen, &work, &terminals, &clipboard, &network, &apps].concat();
         let desktop_host = DESKTOP.map(|desktop| (Features { desktop: Some(desktop), work: true, browser: true, ..Features::default() }, full.clone()));

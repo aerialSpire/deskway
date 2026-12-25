@@ -691,9 +691,10 @@ exclude `copy_to`, `copy_from`, and `tunnel` from HTTP discovery and dispatch.
 The tools are `device_info`, `audit_read`, `screenshot`, `wait_for`; input (`click`, `move`,
 `drag`, `gesture`, `scroll`, `key`, `type`, with coordinates in the pixels of the last screenshot);
 programs (`run`, `proc_start` in a terminal, `proc_write`, `proc_read`, `proc_kill`,
-`proc_list`); Deskway terminals (`terminal_list`, `terminal_read`, `terminal_write`); files
-(`fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete`); clipboard text
-(`clipboard_get`, `clipboard_set`); `tunnel`; apps and windows (`windows`, `window_act`,
+`proc_list`); Deskway terminals (`terminal_list`, `terminal_read`, `terminal_write`,
+`terminal_open`, `terminal_rename`, `terminal_close`); files (`fs_list`, `fs_stat`, `fs_read`,
+`fs_write`, `fs_hash`, `fs_move`, `fs_delete`); clipboard text (`clipboard_get`,
+`clipboard_set`); `tunnel`; apps and windows (`windows`, `window_act`,
 `app_list`, `app_open`, `app_quit`); controls (`ui_tree`, `ui_act`); for phones `app_install`,
 `app_uninstall`, `logs` and `notifications`; and `virtual_devices` for a Mac's simulators. The table
 in [AI clients](ai-clients.md#tools) says which devices have which. On Windows the session
@@ -702,11 +703,13 @@ requires a user signed in at the console and their panel connected.
 The terminal tools reach the terminal registry through `AiTerminals` (`tools/terminal.rs`).
 An AI session is a holder like a browser session or a local pane, named to people as its
 client, and the registry's take rules apply unchanged: `terminal_write` returns, takes with
-`take` or forces with `force`. Reading takes nothing. While an AI session holds a terminal,
-the registry thread drains its output into the replay, which `terminal_read` reads by offset
-or renders as a screen at the size the AI session set (120 by 30). Terminal IDs carry the start
-of the registry's epoch. A lock detaches AI holders even with Access while locked, and the end
-of the AI session releases its terminals.
+`take` or forces with `force`, and so does `terminal_close` before it ends the shell.
+`terminal_open` attaches to a new terminal, which outlives the AI session like any other.
+Reading and renaming take nothing. While an AI session holds a terminal, the registry thread
+drains its output into the replay, which `terminal_read` reads by offset or renders as a screen
+at the size the AI session set (120 by 30). Terminal IDs carry the start of the registry's epoch.
+A lock detaches AI holders even with Access while locked, and the end of the AI session releases
+its terminals.
 
 ### The gate
 

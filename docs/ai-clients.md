@@ -326,7 +326,7 @@ devices, and in `missing_tools` the tools a device of its kind can have and this
 | | `ui_act` | Basic | all with a screen |
 | Commands | `run` | Full | all but iOS |
 | Programs | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Full | hosts |
-| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write` | Full | hosts |
+| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Full | hosts |
 | Files | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Full | all |
 | Clipboard | `clipboard_get`, `clipboard_set` | Full | all with a screen |
 | Install apps | `app_install`, `app_uninstall` | Full | phones |
@@ -370,7 +370,7 @@ sent call's outcome unknown. After reconnecting, check `proc_list` for programs 
 before repeating work. Use `proc_read` for output and the exit code. An offset past the end
 returns empty text and the current end offset.
 
-Deskway terminals are the ones people open in the Shell window or in the browser. Programs
+Deskway terminals are the ones people see in the Shell window and in the browser. Programs
 started with `run` and `proc_start` are not among them. `terminal_list` shows each terminal
 with the number and name people see. `terminal_read` returns its current screen or its output
 from an offset and does not take it. `terminal_write` types into it, and the AI client holds the
@@ -378,7 +378,13 @@ terminal as a person's device does. If someone else has it open, the call return
 it passes `take`. That person then sees the terminal taken by the AI client and can take it back
 the same way. If the holder typed in the last 10 seconds, `force` is needed as well. The tool
 description asks AI clients to leave a terminal for 20 seconds after someone takes it from them.
-A terminal is free again when the AI session ends. A locked computer refuses these tools, even
+A terminal is free again when the AI session ends.
+
+`terminal_open` opens a new terminal, in a folder if `cwd` names one. People see it in their lists
+and can take it over, so it suits work they want to watch or carry on, such as another AI
+session. It stays open when the AI session ends. `terminal_rename` names a terminal without taking
+it. `terminal_close` ends its shell and everything running in it, and needs `take` and `force`
+under the same rules as `terminal_write`. A locked computer refuses these tools, even
 with Access while locked on.
 
 ## Troubleshooting
