@@ -160,7 +160,7 @@ deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
 
 HTTP 閘道器採用無狀態傳輸。相同設定檔的 HTTP 請求共用一個呼叫端。每條 `deskway mcp` 連線有自己的呼叫端，即使多個視窗共用同一個代理。
 
-工具呼叫等待傳回時，電腦保留 AI 控制工作階段。連續 10 分鐘沒有工具呼叫、工具回應或隧道流量時，電腦會釋放它。共享代理也會在最後一個用戶端斷開連線，或呼叫 `release` 時釋放工作階段。閘道器提供與 `deskway mcp` 相同的工具註解。`copy_to`、`copy_from` 及 `tunnel` 使用執行 Deskway 的電腦上的路徑或連接埠，請透過 stdio 呼叫。
+工具呼叫等待傳回時，電腦保留 AI 控制工作階段。連續 10 分鐘沒有工具呼叫、工具回應或隧道流量時，電腦會釋放它。共享代理也會在最後一個用戶端斷開連線，或呼叫 `release` 時釋放工作階段。閘道器提供與 `deskway mcp` 相同的工具註解。`copy_to`、`copy_from`、`tunnel`、`tunnel_list` 和 `tunnel_close` 使用執行 Deskway 的電腦上的路徑或連接埠，請透過 stdio 呼叫。
 
 CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英文顯示。
 
@@ -194,9 +194,9 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。在執行 Deskway App 的手機上，`app_open` 也會等 App 到前景，最多約 5 秒。 |
 | `app_install`、`app_uninstall` | 裝置完成後傳回較小的結果。App 較大時，耗時取決於裝置。 |
 | `logs` | 預設傳回最後 200 行，最多 5,000 行。結果超過上限時使用 `filter`，或減少 `lines`。 |
-| `notifications` | 清單隨顯示的通知增加。回覆通知時傳回較小的結果。 |
+| `notifications` | 清單隨顯示的通知增加。回覆或清除通知時傳回較小的結果。 |
 | `virtual_devices` | 建立、啟動和清除模擬器可能需要一分鐘以上。 |
-| `copy_to`、`copy_from`、`tunnel` | 透過 stdio 提供。 |
+| `copy_to`、`copy_from`、`tunnel`、`tunnel_list`、`tunnel_close` | 透過 stdio 提供。 |
 
 <a name="updates"></a>
 
@@ -235,9 +235,9 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | 剪貼簿 | `clipboard_get`、`clipboard_set` | 完整 | 所有有螢幕的裝置 |
 | 安裝 App | `app_install`、`app_uninstall` | 完整 | 手機 |
 | 日誌 | `logs` | 完整 | 手機 |
-| 通知 | `notifications`（列出、回覆） | 完整 | 執行 Deskway App 的手機 |
+| 通知 | `notifications`（列出、回覆、清除） | 完整 | 執行 Deskway App 的手機 |
 | 模擬器 | `virtual_devices`（列出、建立、啟動、停止、清除、刪除） | 完整 | 裝有 Xcode 的 Mac |
-| 網路 | `tunnel`（從執行 AI 的電腦存取裝置回送位址上的連接埠） | 完整 | 主機 |
+| 網路 | `tunnel`（從執行 AI 的電腦存取裝置回送位址上的連接埠）、`tunnel_list`、`tunnel_close` | 完整 | 主機 |
 
 「主機」是自己執行 Deskway 的電腦和手機。「手機」包括手機、平板和模擬器。有些裝置缺少所屬類別的部分工具：
 

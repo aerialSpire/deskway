@@ -160,7 +160,7 @@ deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
 
 HTTP 网关不保存 MCP 会话。同一配置的 HTTP 请求共用一个调用方。每个 `deskway mcp` 连接都有独立的调用方，即使多个窗口共用同一个代理。
 
-工具调用等待返回时，电脑保留 AI 控制会话。连续 10 分钟没有工具调用、工具应答或隧道流量时，电脑会释放它。共享代理也会在最后一个客户端断开连接，或调用 `release` 时释放会话。网关提供与 `deskway mcp` 相同的工具注解。`copy_to`、`copy_from` 及 `tunnel` 使用运行 Deskway 的电脑上的路径或端口，请通过 stdio 调用。
+工具调用等待返回时，电脑保留 AI 控制会话。连续 10 分钟没有工具调用、工具应答或隧道流量时，电脑会释放它。共享代理也会在最后一个客户端断开连接，或调用 `release` 时释放会话。网关提供与 `deskway mcp` 相同的工具注解。`copy_to`、`copy_from`、`tunnel`、`tunnel_list` 和 `tunnel_close` 使用运行 Deskway 的电脑上的路径或端口，请通过 stdio 调用。
 
 CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文显示。
 
@@ -194,9 +194,9 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | `window_act`、`app_open`、`app_quit`、`ui_act` | 执行操作，一般返回较小的结果。`app_quit` 最多等待 5 秒。在运行 Deskway 应用的手机上，`app_open` 也会等应用到前台，最多约 5 秒。 |
 | `app_install`、`app_uninstall` | 设备完成后返回较小的结果。应用较大时，耗时取决于设备。 |
 | `logs` | 默认返回最后 200 行，最多 5,000 行。结果超限时使用 `filter`，或减少 `lines`。 |
-| `notifications` | 列表随显示的通知增加。回复通知时返回较小的结果。 |
+| `notifications` | 列表随显示的通知增加。回复或清除通知时返回较小的结果。 |
 | `virtual_devices` | 创建、启动和抹掉模拟器可能需要一分钟或更久。 |
-| `copy_to`、`copy_from`、`tunnel` | 通过 stdio 提供。 |
+| `copy_to`、`copy_from`、`tunnel`、`tunnel_list`、`tunnel_close` | 通过 stdio 提供。 |
 
 <a name="updates"></a>
 
@@ -235,9 +235,9 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 | 剪贴板 | `clipboard_get`、`clipboard_set` | 完全 | 所有有屏幕的设备 |
 | 安装应用 | `app_install`、`app_uninstall` | 完全 | 手机 |
 | 日志 | `logs` | 完全 | 手机 |
-| 通知 | `notifications`（列出、回复） | 完全 | 运行 Deskway 应用的手机 |
+| 通知 | `notifications`（列出、回复、清除） | 完全 | 运行 Deskway 应用的手机 |
 | 模拟器 | `virtual_devices`（列出、创建、启动、停止、抹掉、删除） | 完全 | 装有 Xcode 的 Mac |
-| 网络 | `tunnel`（从运行 AI 的电脑访问设备回环地址上的端口） | 完全 | 主机 |
+| 网络 | `tunnel`（从运行 AI 的电脑访问设备回环地址上的端口）、`tunnel_list`、`tunnel_close` | 完全 | 主机 |
 
 「主机」指自身运行 Deskway 的电脑和手机。「手机」包括手机、平板和模拟器。部分设备缺少所在类别的某些工具：
 

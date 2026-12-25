@@ -890,7 +890,7 @@
       "screen": "none",
       "needs_user": false,
       "level": "full",
-      "description": "Makes a port of the device's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this device (release, or 10 idle minutes, ends it).",
+      "description": "Makes a port of the device's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts until tunnel_close, or while you use this device (release, or 10 idle minutes, ends it). tunnel_list shows the ones open.",
       "input": {
         "type": "object",
         "properties": {
@@ -1107,23 +1107,23 @@
     },
     {
       "name": "notifications",
-      "annotations": {"title": "Read and answer notifications", "destructiveHint": true},
+      "annotations": {"title": "Read, answer and clear notifications", "destructiveHint": true},
       "devices": "phones",
       "screen": "none",
       "needs_user": false,
       "level": "full",
-      "description": "A phone or tablet's notifications as they are shown now (app, title, text, time, and whether it can be answered), or a reply sent through one that can: list them, then reply with its key. Notifications can hold personal data and messages from any app; a reply is sent as the person.",
+      "description": "A phone or tablet's notifications as they are shown now (app, title, text, time, and whether it can be answered), a reply sent through one that can, or one cleared: list them, then reply or dismiss with its key. One that its app keeps, such as a running call's, cannot be dismissed. Notifications can hold personal data and messages from any app; a reply is sent as the person.",
       "input": {
         "type": "object",
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["list", "reply"],
-            "description": "list the notifications, or reply to one."
+            "enum": ["list", "reply", "dismiss"],
+            "description": "list the notifications, reply to one, or dismiss (clear) one."
           },
           "key": {
             "type": "string",
-            "description": "For reply: the notification's key, as list gives it."
+            "description": "For reply and dismiss: the notification's key, as list gives it."
           },
           "text": {
             "type": "string",
@@ -1287,6 +1287,42 @@
       "input": {
         "type": "object",
         "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tunnel_list",
+      "annotations": {
+        "title": "List tunnels",
+        "readOnlyHint": true
+      },
+      "local_only": true,
+      "description": "The tunnels open to a device, including those other AI sessions on this machine opened: for each, port (on the device), local_port and connect_to (here).",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tunnel_close",
+      "annotations": {
+        "title": "Close tunnel",
+        "destructiveHint": true
+      },
+      "local_only": true,
+      "description": "Closes one tunnel to a device now, and the connections through it. The program at the device keeps running, and other tunnels stay open.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "local_port": {
+            "type": "integer",
+            "description": "The tunnel's port here, from tunnel or tunnel_list."
+          }
+        },
+        "required": [
+          "local_port"
+        ],
         "additionalProperties": false
       }
     },

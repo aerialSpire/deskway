@@ -5,9 +5,10 @@
 //! in frames until the session ends. The network paths and the state machine are the ones the
 //! computer uses (`peer`); restarting ICE is this end's, as it is the page's. A tunnel listens
 //! on this machine's loopback and carries each connection on a channel of its own
-//! (`peer::pipe`) to the port the computer allowed; it lasts as long as the link.
+//! (`peer::pipe`) to the port the computer allowed; it lasts until it is closed, or as long as
+//! the link.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -43,13 +44,46 @@ pub enum LinkEvent {
     Mcp(McpRequest),
     /// Give the computer up (release, or the proxy quitting).
     Leave,
-    /// Listen on this machine's port `local` (any, when 0) for the computer's port `port`,
-    /// which it allowed; the answer says where.
-    Tunnel { port: u16, local: u16, reply: Sender<Value> },
-    /// A connection to a tunnel's local port, for the computer's port `port`.
-    Accepted { port: u16, socket: TcpStream },
+    /// What a client asks of this link's tunnels.
+    Tunnel { op: TunnelOp, reply: Sender<Value> },
+    /// A connection to the tunnel at this machine's port `local`.
+    Accepted { local: u16, socket: TcpStream },
     /// A tunnel's connection gave bytes, or closed.
     Pipe(PipeEvent),
+}
+
+pub enum TunnelOp {
+    /// Listen on this machine's port `local` (any, when 0) for the computer's port `port`,
+    /// which it allowed; the answer says where.
+    Open { port: u16, local: u16 },
+    List,
+    /// Close the one at this machine's port `local`, and its connections.
+    Close { local: u16 },
+}
+
+impl TunnelOp {
+    /// The answer when no link to the computer is up: it has no tunnels.
+    pub fn without_link(&self, device: &str) -> Value {
+        match self {
+            TunnelOp::Open { .. } => error_result("ended", &format!("no connection to {device} now"), "Call tunnel again."),
+            TunnelOp::List => json!([]),
+            TunnelOp::Close { local } => no_tunnel(*local),
+        }
+    }
+}
+
+fn no_tunnel(local: u16) -> Value {
+    error_result("not_found", &format!("no tunnel listens on port {local} here"), "Call tunnel_list for the ones open.")
+}
+
+/// A tunnel this end listens for.
+struct Tunnel {
+    /// The computer's port.
+    port: u16,
+    stop: Arc<AtomicBool>,
+    listener: std::thread::JoinHandle<()>,
+    /// The channels of its connections, opening or joined; ended ones go when the next comes.
+    connections: Vec<ChannelId>,
 }
 
 impl From<NetEvent> for LinkEvent {
@@ -140,6 +174,11 @@ pub enum McpRequest {
     CallerLeft(String),
 }
 
+/// A tunnel as a client is told of it.
+fn tunnel_row(local: u16, port: u16) -> Value {
+    json!({ "port": port, "local_port": local, "connect_to": format!("127.0.0.1:{local}") })
+}
+
 struct Link {
     p: Params,
     machine: Machine,
@@ -159,8 +198,8 @@ struct Link {
     outbox: Outbox,
     /// This link's own queue, where tunnels' connections arrive.
     own: Sender<LinkEvent>,
-    /// Tunnels: their listeners' stops, connections whose channel is opening, and those joined.
-    listeners: Vec<Arc<AtomicBool>>,
+    /// Tunnels by this machine's port, their connections whose channel is opening, and those joined.
+    tunnels: BTreeMap<u16, Tunnel>,
     opening: HashMap<ChannelId, TcpStream>,
     pipes: Pipes,
     next_id: u64,
@@ -243,43 +282,67 @@ impl Link {
         }
     }
 
-    /// Listens here for a tunnel to the computer's `port`, on a thread that hands each
-    /// connection to the link until the link ends.
-    fn listen(&mut self, port: u16, local: u16, reply: Sender<Value>) {
-        let answer = match TcpListener::bind(("127.0.0.1", local)).and_then(|l| l.set_nonblocking(true).map(|()| l)) {
-            Ok(listener) => {
-                let at = listener.local_addr().map_or(local, |a| a.port());
-                let stop = Arc::new(AtomicBool::new(false));
-                let (tx, stopped) = (self.own.clone(), stop.clone());
-                std::thread::spawn(move || {
-                    while !stopped.load(Ordering::Relaxed) {
-                        match listener.accept() {
-                            Ok((socket, _)) => {
-                                let _ = socket.set_nonblocking(false);
-                                if tx.send(LinkEvent::Accepted { port, socket }).is_err() {
-                                    break;
-                                }
-                            }
-                            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
-                            Err(_) => break,
-                        }
-                    }
-                });
-                self.listeners.push(stop);
-                self.log(format_args!("tunnel: 127.0.0.1:{at} here to port {port} there"));
-                json!({ "port": port, "local_port": at, "connect_to": format!("127.0.0.1:{at}") })
+    fn tunnel(&mut self, rtc: &mut Rtc, op: TunnelOp) -> Value {
+        match op {
+            TunnelOp::Open { port, local } => match self.listen(port, local) {
+                Ok(at) => tunnel_row(at, port),
+                Err(e) => error_result("local", &format!("cannot listen on port {local} here: {e}"), "Pick another local_port, or leave it out."),
+            },
+            TunnelOp::List => self.tunnels.iter().map(|(&local, t)| tunnel_row(local, t.port)).collect(),
+            TunnelOp::Close { local } => {
+                let Some(tunnel) = self.tunnels.remove(&local) else { return no_tunnel(local) };
+                tunnel.stop.store(true, Ordering::Relaxed);
+                for id in tunnel.connections {
+                    // One still opening has no stream to close yet: it closes as it opens.
+                    self.opening.remove(&id);
+                    self.pipes.close(rtc, id);
+                }
+                // The port is free again once the listener is gone, at its next look at `stop`.
+                let _ = tunnel.listener.join();
+                self.log(format_args!("tunnel: 127.0.0.1:{local} closed"));
+                json!({ "closed": local })
             }
-            Err(e) => error_result("local", &format!("cannot listen on port {local} here: {e}"), "Pick another local_port, or leave it out."),
-        };
-        let _ = reply.send(answer);
+        }
     }
 
-    /// A connection to a tunnel: a channel of its own, joined once it opens.
-    fn accepted(&mut self, rtc: &mut Rtc, port: u16, socket: TcpStream) {
-        if self.machine.active() {
-            let id = rtc.direct_api().create_data_channel(ChannelConfig { label: peer::pipe::label(port), ..Default::default() });
-            self.opening.insert(id, socket);
+    /// Listens here for a tunnel to the computer's `port`, on a thread that hands each
+    /// connection to the link until the tunnel closes or the link ends. Answers with the port here.
+    fn listen(&mut self, port: u16, local: u16) -> std::io::Result<u16> {
+        let listener = TcpListener::bind(("127.0.0.1", local))?;
+        listener.set_nonblocking(true)?;
+        let at = listener.local_addr()?.port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, stopped) = (self.own.clone(), stop.clone());
+        let listener = std::thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((socket, _)) => {
+                        let _ = socket.set_nonblocking(false);
+                        if tx.send(LinkEvent::Accepted { local: at, socket }).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
+                    Err(_) => break,
+                }
+            }
+        });
+        self.tunnels.insert(at, Tunnel { port, stop, listener, connections: Vec::new() });
+        self.log(format_args!("tunnel: 127.0.0.1:{at} here to port {port} there"));
+        Ok(at)
+    }
+
+    /// A connection to a tunnel: a channel of its own, joined once it opens. One that came as
+    /// its tunnel closed is dropped.
+    fn accepted(&mut self, rtc: &mut Rtc, local: u16, socket: TcpStream) {
+        if !self.machine.active() {
+            return;
         }
+        let Some(tunnel) = self.tunnels.get_mut(&local) else { return };
+        let id = rtc.direct_api().create_data_channel(ChannelConfig { label: peer::pipe::label(tunnel.port), ..Default::default() });
+        tunnel.connections.retain(|id| self.opening.contains_key(id) || self.pipes.has(*id));
+        tunnel.connections.push(id);
+        self.opening.insert(id, socket);
     }
 
     /// The link is over: every request it still holds gets why as its answer.
@@ -489,16 +552,20 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>, early: &mut
     send(&p.out, Client::Offer {
         session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), auth: Some(auth),
     });
-    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
+    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, tunnels: BTreeMap::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
     for e in early.drain(..) {
-        if let LinkEvent::Mcp(request) = e {
-            l.queued.push_back(request);
+        match e {
+            LinkEvent::Mcp(request) => l.queued.push_back(request),
+            LinkEvent::Tunnel { op, reply } => {
+                let _ = reply.send(op.without_link(&l.p.name));
+            }
+            _ => {}
         }
     }
     let over = drive(&mut l, &mut rtc, &mut net, rx);
     // Tunnels end with the link.
-    for stop in &l.listeners {
-        stop.store(true, Ordering::Relaxed);
+    for tunnel in l.tunnels.values() {
+        tunnel.stop.store(true, Ordering::Relaxed);
     }
     l.pipes.close_all();
     net.close(&mut rtc);
@@ -545,9 +612,10 @@ fn drain(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<Draine
                         l.flush(rtc);
                         false
                     }
-                    Event::ChannelOpen(id, _) if l.opening.contains_key(&id) => {
-                        let socket = l.opening.remove(&id).expect("an opening tunnel");
-                        if l.pipes.add(id, socket, l.own.clone()).is_err() {
+                    // A tunnel's connection, unless the tunnel has closed meanwhile.
+                    Event::ChannelOpen(id, _) => {
+                        let joined = l.opening.remove(&id).is_some_and(|socket| l.pipes.add(id, socket, l.own.clone()).is_ok());
+                        if !joined {
                             rtc.direct_api().close_data_channel(id);
                         }
                         false
@@ -622,8 +690,10 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
                 l.queued.push_back(request);
                 l.flush(rtc);
             }
-            Ok(LinkEvent::Tunnel { port, local, reply }) => l.listen(port, local, reply),
-            Ok(LinkEvent::Accepted { port, socket }) => l.accepted(rtc, port, socket),
+            Ok(LinkEvent::Tunnel { op, reply }) => {
+                let _ = reply.send(l.tunnel(rtc, op));
+            }
+            Ok(LinkEvent::Accepted { local, socket }) => l.accepted(rtc, local, socket),
             Ok(LinkEvent::Pipe(e)) => l.pipes.to_channel(rtc, e),
             Ok(LinkEvent::Leave) | Err(RecvTimeoutError::Disconnected) => {
                 l.signal(rtc, Signal::LocalEnd(End::plain(Reason::Left)));

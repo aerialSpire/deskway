@@ -265,8 +265,8 @@ con otras ventanas.
 El equipo mantiene una sesión de IA mientras una llamada a una herramienta espera respuesta. Esa sesión termina
 tras 10 minutos sin llamadas a herramientas, respuestas de herramientas ni tráfico de túnel. El proxy compartido también
 la finaliza cuando se desconecta su último cliente o cuando llamas a `release`. La pasarela ofrece
-las mismas anotaciones de herramientas que `deskway mcp`. Usa stdio para `copy_to`, `copy_from` y
-`tunnel`, que usan rutas o puertos de la máquina donde se ejecuta Deskway.
+las mismas anotaciones de herramientas que `deskway mcp`. Usa stdio para `copy_to`, `copy_from`, `tunnel`,
+`tunnel_list` y `tunnel_close`, que usan rutas o puertos de la máquina donde se ejecuta Deskway.
 
 El uso y los diagnósticos de la CLI, así como los mensajes de error JSON-RPC y los errores de herramientas de la pasarela,
 están en inglés.
@@ -309,9 +309,9 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos, igual que `app_open` en un teléfono con la aplicación Deskway, hasta que la otra aplicación esté en primer plano. |
 | `app_install`, `app_uninstall` | Devuelven un resultado breve cuando el dispositivo termina. Una aplicación grande tarda lo que necesite el dispositivo. |
 | `logs` | Las últimas 200 líneas de forma predeterminada, 5.000 como máximo. Usa `filter` y menos `lines` si el resultado supera el límite. |
-| `notifications` | La lista crece con las notificaciones que se muestran. Responder a una devuelve un resultado breve. |
+| `notifications` | La lista crece con las notificaciones que se muestran. Responder a una o borrarla devuelve un resultado breve. |
 | `virtual_devices` | Crear, iniciar y borrar el contenido de un simulador puede tardar un minuto o más. |
-| `copy_to`, `copy_from`, `tunnel` | Disponibles a través de stdio. |
+| `copy_to`, `copy_from`, `tunnel`, `tunnel_list`, `tunnel_close` | Disponibles a través de stdio. |
 
 <a name="updates"></a>
 
@@ -357,9 +357,9 @@ dispositivos de la cuenta y, en `missing_tools`, las herramientas que un disposi
 | Portapapeles | `clipboard_get`, `clipboard_set` | Completo | todos los que tienen pantalla |
 | Instalar aplicaciones | `app_install`, `app_uninstall` | Completo | teléfonos |
 | Registro del sistema | `logs` | Completo | teléfonos |
-| Notificaciones | `notifications` (enumerar, responder) | Completo | teléfonos con la aplicación Deskway |
+| Notificaciones | `notifications` (enumerar, responder, borrar) | Completo | teléfonos con la aplicación Deskway |
 | Simuladores | `virtual_devices` (enumerar, crear, iniciar, detener, borrar el contenido, eliminar) | Completo | un Mac con Xcode |
-| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo) | Completo | hosts |
+| Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo), `tunnel_list`, `tunnel_close` | Completo | hosts |
 
 Los hosts son los equipos y teléfonos que ejecutan Deskway por sí mismos. «Teléfonos» incluye aquí tabletas, emuladores
 y simuladores. A algunos dispositivos les falta alguna herramienta de su grupo:

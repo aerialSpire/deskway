@@ -245,8 +245,8 @@ with other windows.
 The computer keeps an AI session while a tool call is awaiting its reply. That session ends
 after 10 minutes without a tool call, tool reply or tunnel traffic. The shared proxy also
 ends it when its last client disconnects or when you call `release`. The gateway offers
-the same tool annotations as `deskway mcp`. Use stdio for `copy_to`, `copy_from`, and
-`tunnel`, which use paths or ports on the machine running Deskway.
+the same tool annotations as `deskway mcp`. Use stdio for `copy_to`, `copy_from`, `tunnel`,
+`tunnel_list` and `tunnel_close`, which use paths or ports on the machine running Deskway.
 
 CLI usage and diagnostics, along with the gateway's JSON-RPC error messages and tool errors,
 are in English.
@@ -287,9 +287,9 @@ tools' own waits and outputs after that connection is ready.
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds, and `app_open` on a phone running the Deskway app too, until the app is in front. |
 | `app_install`, `app_uninstall` | Return a small result once the device is done. A large app takes as long as the device needs. |
 | `logs` | The last 200 lines by default, 5,000 at most. Use `filter` and fewer `lines` when the result exceeds the limit. |
-| `notifications` | The list grows with the notifications shown. Answering one returns a small result. |
+| `notifications` | The list grows with the notifications shown. Answering or dismissing one returns a small result. |
 | `virtual_devices` | Creating, starting and erasing a simulator can take a minute or more. |
-| `copy_to`, `copy_from`, `tunnel` | Available through stdio. |
+| `copy_to`, `copy_from`, `tunnel`, `tunnel_list`, `tunnel_close` | Available through stdio. |
 
 ## Reinstalling
 
@@ -331,9 +331,9 @@ devices, and in `missing_tools` the tools a device of its kind can have and this
 | Clipboard | `clipboard_get`, `clipboard_set` | Full | all with a screen |
 | Install apps | `app_install`, `app_uninstall` | Full | phones |
 | Log | `logs` | Full | phones |
-| Notifications | `notifications` (list, reply) | Full | phones running the Deskway app |
+| Notifications | `notifications` (list, reply, dismiss) | Full | phones running the Deskway app |
 | Simulators | `virtual_devices` (list, create, start, stop, erase, delete) | Full | a Mac with Xcode |
-| Network | `tunnel` (reach a port on the device's loopback from the AI's machine) | Full | hosts |
+| Network | `tunnel` (reach a port on the device's loopback from the AI's machine), `tunnel_list`, `tunnel_close` | Full | hosts |
 
 Hosts are computers and phones that run Deskway themselves. Phones are phones, tablets, emulators
 and simulators. Some devices lack a tool of their group:

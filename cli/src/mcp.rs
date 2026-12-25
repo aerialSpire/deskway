@@ -105,6 +105,8 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                         Err(e) => fail(e),
                     }
                 }
+                "tunnel_list" | "tunnel_close" => ask(json!({ "op": name, "device": device, "local_port": args["local_port"] }))
+                    .map(|v| reply(&id, text_result(&v))).unwrap_or_else(fail),
                 "copy_to" | "copy_from" => {
                     // The device's own tools, called one by one: their data, or their error.
                     let call = |tool: &str, a: Value| -> std::result::Result<Value, crate::copy::Fail> {

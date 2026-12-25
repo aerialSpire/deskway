@@ -32,7 +32,7 @@
     <string name="cap_live">实时画面</string>
     <string name="cap_live_hint">屏幕录制。每次开始时系统都会询问。</string>
     <string name="cap_notifications">通知</string>
-    <string name="cap_notifications_hint">读取和回复通知。</string>
+    <string name="cap_notifications_hint">读取、回复和清除通知。</string>
     <string name="cap_files">文件</string>
     <string name="cap_files_hint">手机里的照片、下载内容和其他文件。需要所有文件访问权限。</string>
     <string name="action_back">返回</string>

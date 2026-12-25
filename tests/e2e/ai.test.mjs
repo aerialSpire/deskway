@@ -313,11 +313,18 @@ export const area = {
     const web = createServer((_, res) => res.end(body));
     const webPort = await listen(web);
     const tunneller = mcpOpen(h, home);
+    const tunnels = async () => (await tunneller.call('tunnel_list', { device: computer })).result?.structuredContent?.result;
     const tr = await tunneller.call('tunnel', { device: computer, port: webPort });
     const tv = (() => { try { return JSON.parse(tr.result.content[0].text); } catch { return {}; } })();
     h.check("tunnel answers with a local port for the computer's", !tr.result?.isError && Number.isInteger(tv.local_port), JSON.stringify(tr).slice(0, 160));
     const got = Number.isInteger(tv.local_port) ? Buffer.from(await (await fetch(`http://127.0.0.1:${tv.local_port}/`)).arrayBuffer()) : Buffer.alloc(0);
     h.check('a connection through it reaches the program there, all its bytes', got.equals(body), `${got.length} of ${body.length} bytes`);
+    const listed = await tunnels();
+    h.check('tunnel_list shows it', listed?.some((row) => row.local_port === tv.local_port && row.port === webPort), JSON.stringify(listed));
+    await tunneller.call('tunnel_close', { device: computer, local_port: tv.local_port });
+    const refused = await fetch(`http://127.0.0.1:${tv.local_port}/`).then(() => false, () => true);
+    const remaining = await tunnels();
+    h.check('tunnel_close closes it: nothing answers there and it is off the list', refused && remaining?.length === 0, JSON.stringify(remaining));
     await tunneller.close();
     web.close();
     res = await tool('tunnel', { port: 1 });

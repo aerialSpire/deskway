@@ -32,7 +32,7 @@
     <string name="cap_live">ライブ画面</string>
     <string name="cap_live_hint">画面の録画です。開始のたびに Android が確認します。</string>
     <string name="cap_notifications">通知</string>
-    <string name="cap_notifications_hint">通知を読み取り、返信します。</string>
+    <string name="cap_notifications_hint">通知の読み取り、返信、消去を行います。</string>
     <string name="cap_files">ファイル</string>
     <string name="cap_files_hint">この端末の写真、ダウンロードなどのファイル。すべてのファイルへのアクセスが必要です。</string>
     <string name="action_back">戻る</string>

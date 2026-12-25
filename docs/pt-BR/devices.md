@@ -174,7 +174,7 @@ Com o app, um celular com Android 11 ou posterior é um host por si só, sem roo
 |---|---|---|
 | **Controle** | Serviço de acessibilidade do Deskway | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
 | **Imagem ao vivo** | Gravação de tela. O Android pergunta a cada início | a imagem ao vivo no navegador |
-| **Notificações** | Acesso às notificações | listar as notificações e respondê-las |
+| **Notificações** | Acesso às notificações | listar as notificações, respondê-las e limpá-las |
 | **Arquivos** | Acesso a todos os arquivos | as fotos, downloads, documentos e outros arquivos do celular, em Arquivos e no terminal do navegador e para os clientes de IA |
 
 Um navegador mostra a tela enquanto **Imagem ao vivo** está permitido e aceita entrada enquanto **Controle** está ativado.

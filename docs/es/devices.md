@@ -174,7 +174,7 @@ Con la aplicación, un teléfono con Android 11 o posterior es un host por sí m
 |---|---|---|
 | **Control** | Servicio de accesibilidad de Deskway | entrada desde navegadores y clientes de IA, capturas de pantalla, leer los elementos, abrir aplicaciones |
 | **Imagen en directo** | Grabación de pantalla. Android pregunta cada vez que empieza | la imagen en directo en el navegador |
-| **Notificaciones** | Acceso a las notificaciones | ver las notificaciones y responderlas |
+| **Notificaciones** | Acceso a las notificaciones | ver las notificaciones, responderlas y borrarlas |
 | **Archivos** | Acceso a todos los archivos | las fotos, descargas, documentos y demás archivos del teléfono, en Archivos y el terminal del navegador y para los clientes de IA |
 
 Un navegador muestra la pantalla mientras **Imagen en directo** esté permitido y puede enviar entrada mientras **Control** esté activado.

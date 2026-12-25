@@ -29,8 +29,9 @@ class CodecTest {
             HostMessage.Act("u1", 7, 1, "set_value", "Wi-Fi"),
             HostMessage.Clipboard("c1", "复制 copy"),
             HostMessage.Launch("l1", "com.android.settings"),
+            HostMessage.Dismiss("x1", "0|com.example|1|null|10123"),
         )) assertTrue("$want in $decoded", want in decoded)
-        assertEquals(22, decoded.map { it::class }.toSet().size)
+        assertEquals(23, decoded.map { it::class }.toSet().size)
     }
 
     @Test

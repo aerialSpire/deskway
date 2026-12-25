@@ -124,6 +124,7 @@ mod tests {
             (json!({ "op": "logs", "lines": 20 }), Some(true)),
             (json!({ "op": "notifications", "action": "list" }), Some(true)),
             (json!({ "op": "notifications", "action": "reply", "key": "k", "text": "x" }), Some(false)),
+            (json!({ "op": "notifications", "action": "dismiss", "key": "k" }), Some(false)),
             (json!({ "op": "app_open", "name": "x" }), Some(false)),
             (json!({ "op": "app_quit", "name": "x" }), Some(false)),
             (json!({ "op": "app_uninstall", "app": "x" }), Some(false)),

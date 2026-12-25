@@ -685,8 +685,9 @@ shared MCP server answers `tools/list` before any request reaches a computer. Th
 `Device.tools`). The proxy answers `unsupported` for a tool that a device lacks, and
 `devices` lists the `missing_tools` that fit its kind. The client catalog adds `devices`, `release`,
 `copy_to` and `copy_from` (which transfer 256 KiB pieces through `fs_write`/`fs_read`, then run
-`fs_hash` on both ends). The shared MCP server uses the catalog's `local_only` flag to
-exclude `copy_to`, `copy_from`, and `tunnel` from HTTP discovery and dispatch.
+`fs_hash` on both ends), and `tunnel_list` and `tunnel_close` for the listeners its link keeps. The
+shared MCP server uses the catalog's `local_only` flag to exclude `copy_to`, `copy_from`, `tunnel`,
+`tunnel_list` and `tunnel_close` from HTTP discovery and dispatch.
 
 The tools are `device_info`, `audit_read`, `screenshot`, `wait_for`; input (`click`, `move`,
 `drag`, `gesture`, `scroll`, `key`, `type`, with coordinates in the pixels of the last screenshot);

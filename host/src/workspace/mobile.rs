@@ -20,7 +20,7 @@ pub enum MobileOp {
         #[serde(default)]
         filter: Option<String>,
     },
-    /// The notifications shown now, or a reply to one of them (`key` from the list).
+    /// The notifications shown now, or a reply to or the dismissal of one (`key` from the list).
     Notifications {
         action: NotificationAction,
         #[serde(default)]
@@ -35,4 +35,5 @@ pub enum MobileOp {
 pub enum NotificationAction {
     List,
     Reply,
+    Dismiss,
 }

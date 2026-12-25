@@ -1,6 +1,6 @@
 {
   "host": [
-    {"t": "hello", "v": 4},
+    {"t": "hello", "v": 5},
     {"t": "status", "online": false, "in_use": true, "problem": "Cannot reach the server"},
     {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "level": 32, "bitrate": 2000000, "behind": false},
     {"t": "video_stop"},
@@ -21,10 +21,11 @@
     {"t": "launch", "id": "l1", "package": "com.android.settings"},
     {"t": "notifications", "id": "n1"},
     {"t": "reply", "id": "r1", "key": "0|com.example|1|null|10123", "text": "OK"},
+    {"t": "dismiss", "id": "x1", "key": "0|com.example|1|null|10123"},
     {"t": "device", "id": "i1"}
   ],
   "app": [
-    {"t": "hello", "v": 4, "model": "Pixel 9", "sdk": 35, "form": "phone", "level": 42},
+    {"t": "hello", "v": 5, "model": "Pixel 9", "sdk": 35, "form": "phone", "level": 42},
     {"t": "state", "accessibility": true, "projection": false, "notifications": true, "files": true, "locked": false, "w": 1080, "h": 2400},
     {"t": "capture", "w": 720, "h": 1600},
     {"t": "capture_ended"},

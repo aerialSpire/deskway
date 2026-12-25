@@ -219,7 +219,7 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
 |---|---|---|
 | **Control** | the Deskway accessibility service | input from the browser and AI clients, screenshots, reading the elements on the screen, opening apps |
 | **Live view** | screen recording. Android asks each time it starts | the live screen in the browser |
-| **Notifications** | notification access | listing notifications and answering one |
+| **Notifications** | notification access | listing notifications, and answering or clearing one |
 | **Files** | access to all files | the phone's photos, downloads, documents and other files, in the browser's Files and terminals and for AI clients |
 
 The browser shows the screen only while live view is allowed, and sends input only while control
