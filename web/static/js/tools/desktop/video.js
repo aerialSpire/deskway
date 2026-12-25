@@ -3,7 +3,7 @@
 // and coming back.
 //
 // Public surface: el, note, show(stream), rect(), zoom, setZoom(scale, cx, cy, panX, panY),
-// refit(), zoomEnded(), constraints(), startView(), sendView(), VIEW_SETTLE_MS, statsMode, pictureButton(), captureState (null | 'no-display' |
+// refit(), zoomEnded(), laidOut(), constraints(), startView(), sendView(), VIEW_SETTLE_MS, statsMode, pictureButton(), captureState (null | 'no-display' |
 // 'recovering'), onCapture(status), reset().
 import { h, svg } from '../../core/dom.js';
 import { ICONS } from '../../ui/controls.js';
@@ -19,6 +19,8 @@ import { waitingCard } from '../../ui/waiting.js';
 // keyboard sliding in, resizes the stage on every frame, and each size the host hears costs it
 // a new encoder and a keyframe; the zoom is refitted at once all the same.
 export const VIEW_SETTLE_MS = 200;
+// How long opening waits for the stage to get its size.
+const LAYOUT_WAIT_MS = 500;
 
 export class Video {
   constructor(s) {
@@ -223,6 +225,25 @@ export class Video {
       this.unwatchPixelRatio = watchPixelRatio(window, () => this.sendView());
     }
     this.sendView();
+  }
+
+  // The stage has a size. Opened together with its page it has none yet, and a device asked for a
+  // picture of no size starts one encoder for its whole screen and another as soon as it hears the size.
+  // Behind a notice it gets none until the desktop is open, so the wait ends by itself.
+  laidOut() {
+    const stage = this.s.desktopStage ?? this.s.stage;
+    const { width, height } = stage.getBoundingClientRect();
+    if (width && height) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        sizes.disconnect();
+        resolve();
+      };
+      const sizes = new ResizeObserver(([{ contentRect }]) => { if (contentRect.width && contentRect.height) done(); });
+      const timer = setTimeout(done, LAYOUT_WAIT_MS);
+      sizes.observe(stage);
+    });
   }
 
   // The viewer's constraints now: the stage in device pixels times the zoom, and what this

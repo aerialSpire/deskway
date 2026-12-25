@@ -54,6 +54,7 @@ export class Desktop {
   }
 
   async view() {
+    await this.s.video.laidOut();
     const { t: _view, ...view } = (await this.s.video.constraints()) || { w: 0, h: 0, maxW: 0, maxH: 0, fps: 0 };
     return view;
   }

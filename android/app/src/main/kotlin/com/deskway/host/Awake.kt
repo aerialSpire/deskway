@@ -30,12 +30,13 @@ class Awake(context: Context) : AutoCloseable {
 
     fun watched(on: Boolean) = watched.hold(on)
 
-    /** Lights the screen for one use of it and waits until it is on; whether it was dark. */
+    /** Lights the screen for one use of it and waits until it shows a picture; whether it was dark. */
     fun use(): Boolean {
         val dark = !power.isInteractive
         used.acquire(USED_MS)
         val deadline = SystemClock.elapsedRealtime() + LIGHT_WAIT_MS
         while (dark && !(power.isInteractive && display.state == Display.STATE_ON) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(LIGHT_POLL_MS)
+        if (dark) Thread.sleep(DRAW_MS)
         return dark
     }
 
@@ -50,5 +51,8 @@ class Awake(context: Context) : AutoCloseable {
         const val USED_MS = 60_000L
         const val LIGHT_WAIT_MS = 2_000L
         const val LIGHT_POLL_MS = 20L
+
+        /** Until the first picture after the display says it is on: 200 to 300 ms on a Xiaomi phone, black before. */
+        const val DRAW_MS = 500L
     }
 }

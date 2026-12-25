@@ -137,6 +137,8 @@ test('a phone allowed to be controlled while its screen is open takes the mouse 
 
 test('in portrait the panel stands under the picture, and a tool opened on its own is a page',{ timeout: 60000 }, async (t) => {
   const { page } = await phonePanel(t, { portrait: true });
+  const views = await page.eval("controllerShell.events.filter(([id, { t }]) => id === 'pixel' && t === 'desk-open').map(([, { view }]) => view)");
+  assert.ok(views.length && views.every(({ w, h }) => w > 0 && h > 0), `the picture is asked for at its size: ${JSON.stringify(views)}`);
   const stage = await box(page, '.stage'), panel = await box(page, '.device-panel');
   assert.ok(stage.top + stage.height <= panel.top + 1 && stage.height > 300, 'both seen');
   assert.equal(panel.width, 390);

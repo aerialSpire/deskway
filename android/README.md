@@ -35,8 +35,8 @@ volume, media), or, on Android 13 and later with no field to edit, moves the foc
 control's arrows and OK do. Anything else, and input while the accessibility service is off, is
 answered as not carried out, so an AI tool reports an error instead of success.
 
-After the phone restarts and is unlocked once, the host starts again by itself if it was running
-with remote access on (`BootReceiver`); live view does not, as Android asks for screen recording
+After the phone restarts and is unlocked once, and after an update of the app, the host starts again
+by itself if it was running with remote access on (`BootReceiver`); live view does not, as Android asks for screen recording
 anew. Android lets an app start a foreground service of type `specialUse` then, but not one of
 type `mediaProjection`.
 
