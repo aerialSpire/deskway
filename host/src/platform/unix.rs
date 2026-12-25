@@ -29,8 +29,13 @@ pub(super) fn open_host_lock(dir: &Path, read: bool) -> io::Result<File> {
         .open(dir.join("host.lock"))
 }
 
-pub(super) fn try_lock_host(file: &File) -> io::Result<()> {
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+pub(super) fn try_lock_host(file: &File) -> io::Result<()> { flock(file, libc::LOCK_EX | libc::LOCK_NB) }
+
+/// Waits for the file and holds it until it is closed. `File::lock` answers "not supported" on Android.
+pub(crate) fn lock_file(file: &File) -> io::Result<()> { flock(file, libc::LOCK_EX) }
+
+fn flock(file: &File, operation: libc::c_int) -> io::Result<()> {
+    if unsafe { libc::flock(file.as_raw_fd(), operation) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

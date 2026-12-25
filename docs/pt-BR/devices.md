@@ -29,15 +29,14 @@ Por padrão, o servidor permite 10 computadores por conta e 32 dispositivos ativ
 
 ## Acesso
 
-Cada dispositivo tem as próprias permissões. Um navegador da conta as assina, e o computador que oferece o dispositivo as confere. Elas ficam em **Meus dispositivos**, em **Permissões**, e na página de detalhes do dispositivo:
+Cada dispositivo tem as próprias permissões. Um navegador da conta as assina, e o computador que oferece o dispositivo as confere. As duas ficam na página de detalhes do dispositivo; o controle por IA também fica ao lado do nome em **Meus dispositivos**. Dar mais permissões à IA pede confirmação:
 
 | Opção | O que permite |
 |---|---|
 | **Permitir acesso pelo navegador** | os navegadores da conta abrem a tela do dispositivo e, em um computador, também o terminal e os arquivos |
-| **Permitir controle por IA** com o nível de IA **Ver** | capturas de tela, esperar mudanças na tela, ler os elementos e as listas de janelas e apps |
-| Nível de IA **Básico** | tudo de **Ver**, e também tocar, clicar, gestos, teclas, digitar, abrir e fechar apps |
-| Nível de IA **Completo** | tudo de **Básico**, e também comandos, arquivos, área de transferência, instalar e remover apps, log, notificações e ferramentas de desenvolvedor |
-| **Permitir privilégios de administrador** | a IA executa comandos como administrador (somente em computadores) |
+| **Permitir controle por IA**: **Ver** | capturas de tela, esperar mudanças na tela, ler os elementos e as listas de janelas e apps |
+| **Básico** | tudo de **Ver**, e também tocar, clicar, gestos, teclas, digitar, abrir e fechar apps |
+| **Completo** | tudo de **Básico**, e também comandos, arquivos, área de transferência, instalar e remover apps, log, notificações e ferramentas de desenvolvedor; em computadores Windows e Macs, também comandos como administrador |
 
 Um computador e um celular com o app Deskway já começam aceitando os navegadores da conta. Você pode desativar isso. Um dispositivo conectado a um computador não aceita ninguém até você permitir.
 

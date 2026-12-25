@@ -29,18 +29,19 @@ innerhalb von 10 Minuten, nachdem Sie auf **Installations-Prompt kopieren** gekl
 Genehmigung im Browser.
 
 Die Genehmigung allein gewährt noch keinen Zugriff auf ein Gerät. Die KI-Steuerung bleibt für jedes Gerät deaktiviert,
-bis Sie dafür **KI-Steuerung zulassen** aktivieren – unter **Meine Geräte** im Bereich **Berechtigungen** oder auf der
-Detailseite des Geräts in der Karte „KI“. Die **KI-Stufe** an derselben Stelle legt fest, was KI-Clients dürfen:
+bis Sie dafür unter **KI-Steuerung zulassen** eine Stufe wählen – neben dem Namen unter **Meine Geräte** oder auf der
+Detailseite des Geräts in der Karte „KI“. Die Stufe legt fest, was KI-Clients dürfen:
 **Ansehen**, **Standard** oder **Voll** ([was jede Stufe erlaubt](devices.md#access)). Jeder Aufruf wird damit
 abgeglichen, auch in bereits offenen Sitzungen. Bis zu acht KI-Geräte können einen Computer gleichzeitig nutzen,
 parallel zu einer Person. Browser und Host zeigen an, wer verbunden ist.
 Im Host-Panel beendet **Verbindung trennen** eine einzelne KI-Sitzung, **KI-Steuerung beenden** beendet alle.
-Um die Steuerung wieder zu ermöglichen, aktivieren Sie **KI-Steuerung zulassen** an derselben Stelle erneut.
+Um die Steuerung wieder zu ermöglichen, wählen Sie an derselben Stelle wieder eine Stufe.
 Jeder Computer zeichnet seine KI-Aktivität selbst auf, auch die Aufrufe an die Smartphones und Simulatoren, die er
 bereitstellt. Sie finden sie auf der Detailseite des Geräts
 oder rufen sie mit dem Tool `audit_read` ab.
 
-Administratorrechte sind eine separate Einstellung: **Administratorrechte zulassen**. Unter Windows
+**Voll** umfasst bei einem Computer auch Administratorrechte und wird vorher bestätigt. Stand ein Computer ohne sie auf
+**Voll**, erhält er sie, wenn Sie **Voll** erneut wählen. Unter Windows
 muss der angemeldete Benutzer dafür Administrator sein. Auf einem Mac muss jede Verwendung direkt am
 Mac bestätigt werden. Linux-Hosts führen Befehle und Dateivorgänge als Host-Benutzer aus und lehnen Rechteerweiterungen ab.
 Unter Linux verwenden `run` und `proc_start` mit einem Befehl `$SHELL -lc`, ein interaktives `proc_start`
@@ -73,8 +74,7 @@ PATH zurücksetzt – wie das von Debian –, verwirft sie.
    anzeigt. Anschließend fügt er `deskway mcp` als MCP-Server hinzu.
 4. Sobald die Anfrage im Browser erscheint, fügen Sie den Code in **Vom KI-Client angezeigter Code** ein oder tippen ihn ab,
    um **Genehmigen** zu aktivieren.
-5. Aktivieren Sie unter **Meine Geräte** im Bereich **Berechtigungen** die Option **KI-Steuerung zulassen** für jedes Gerät, das die KI nutzen darf,
-   und wählen Sie seine **KI-Stufe**.
+5. Wählen Sie unter **Meine Geräte** neben dem Namen jedes Geräts, das die KI nutzen darf, eine Stufe.
 
 Der verbundene Client erscheint unter **Meine Geräte** als **Lokaler KI-Client**. Für die manuelle Einrichtung wählen Sie
 **Lokale Installation** und öffnen **Manuell verbinden, ohne Prompt**. Dort finden Sie den Download für jedes
@@ -417,8 +417,8 @@ Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 | `invalid_client` mit Verweis auf das Client-Metadatendokument | Die App weist sich mit einem Client-Metadatendokument (CIMD) aus. Deskway konnte es nicht abrufen, oder es enthält keinen Callback, den Deskway akzeptiert: `https`, `http://127.0.0.1` oder `http://[::1]`. Callbacks auf `localhost` werden nicht berücksichtigt. Bietet die App dynamische Client-Registrierung (DCR) an, verwenden Sie stattdessen diese. |
 | `invalid_request` mit wiederholtem `resource` | Prüfen Sie `error_description`. Die Autorisierungsanfrage muss `resource` genau einmal senden, und zwar mit der exakten, auf `/mcp` endenden MCP-Adresse. Entfernen Sie eine doppelte Ressourceneinstellung, falls die App sie automatisch hinzugefügt hat. |
 | Der SHA-256-Wert stimmt nicht überein | Führen Sie die Datei nicht aus. Laden Sie sie erneut vom Server herunter; weicht der Wert weiterhin ab, informieren Sie den Administrator des Servers |
-| `devices` listet ein Gerät, aber Aufrufe werden mit `ai_off` abgelehnt | Aktivieren Sie **KI-Steuerung zulassen** für das Gerät unter **Meine Geräte** im Bereich **Berechtigungen**. Hat jemand die KI-Steuerung am Computer beendet, schalten Sie die Option an derselben Stelle wieder ein |
-| `not_allowed` | Das Tool braucht eine höhere **KI-Stufe**, als das Gerät hat. Wählen Sie sie an derselben Stelle. |
+| `devices` listet ein Gerät, aber Aufrufe werden mit `ai_off` abgelehnt | Wählen Sie unter **Meine Geräte** neben dem Namen des Geräts eine Stufe. Hat jemand die KI-Steuerung am Computer beendet, wählen Sie dort erneut eine Stufe |
+| `not_allowed` | Das Tool braucht eine höhere Stufe, als das Gerät hat. Wählen Sie sie an derselben Stelle. |
 | `offline` | Das Gerät oder sein Computer ist nicht erreichbar. Gibt es einen verknüpften Eintrag desselben Smartphones, nennt ihn die Fehlermeldung. |
 | `full` | Auf dem Computer laufen bereits acht KI-Sitzungen. Warten Sie, bis eine Sitzung endet, oder bitten Sie jemanden am Computer, eine zu trennen. |
 | Ein Tool wird als nicht unterstützt gemeldet | Dieses Gerät bietet das Tool nicht an. Rufen Sie `devices` auf, um zu sehen, welche Tools ihm fehlen. |

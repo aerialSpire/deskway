@@ -63,11 +63,11 @@ export function computerFold(heading, press) {
 
 // The heading stays mounted through renames and body updates. The owner
 // supplies the fields that affect its own cards and the nodes to show.
-export function computerRows(parent, render, { level, tag, className = '' } = {}) {
+export function computerRows(parent, render, { tag } = {}) {
   const views = keyedViews(id => {
-    const heading = computerRow({ level, tag });
+    const heading = computerRow({ tag });
     const fold = computerFold(heading.el);
-    const el = h('section', { class: className, 'data-computer': id }, heading.el, fold.body);
+    const el = h('section', { 'data-computer': id }, heading.el, fold.body);
     return { heading, el, fold };
   });
   return (rows, before, after) => {

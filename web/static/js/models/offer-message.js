@@ -2,9 +2,9 @@ import { CAPS } from '../core/proto.js';
 
 export function workspaceActions(d, t) {
   const notice = d.online ? workspaceNotice(d.workspace_access, t) : undefined;
-  if (d.caps?.includes(CAPS.DESK)) return { available: !!d.online, disabled: false };
+  if (d.caps?.includes(CAPS.DESK)) return { available: !!d.online };
   const available = !!d.online && (!notice || d.workspace_access === 'locked');
-  return { notice, available, disabled: Boolean(notice) && d.workspace_access !== 'locked' };
+  return { notice, available };
 }
 
 function workspaceNotice(reason, t) {

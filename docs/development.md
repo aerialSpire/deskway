@@ -54,7 +54,7 @@ Four more jobs cover the devices:
 |---|---|
 | `linux-desktop` | Installs the virtual desktop's packages and runs [`scripts/test-linux-desktop.sh`](../scripts/test-linux-desktop.sh), then uses the desktop through a browser and an AI client (`tests/process/linux-desktop.test.mjs`) |
 | `android` | Builds the Host for both Android ABIs, runs its bridge tests, the app's unit tests and lint, and builds the unsigned release APK |
-| `android-emulator` | Runs the app's tests on Android 11 (API 30, the oldest supported) and Android 15 (API 35) emulators; on the latter also the Host's tests that reach the emulator over ADB, and a [process test](../tests/process/proxied-device.test.mjs) of the server, Host and AI client with it |
+| `android-emulator` | Runs the app's tests on Android 11 (API 30, the oldest supported) and Android 15 (API 35) emulators; on the latter also the Host's tests that reach the emulator over ADB, and a [process test](../tests/process/proxied-device.test.mjs) of the server, Host and AI client with it, in which the app signs in through its own screens |
 | `webdriveragent` | Builds WebDriverAgent for a simulator from its pinned source on macOS 15 |
 
 The `docs` job checks that every relative link and image in the Markdown files resolves, including `#anchors` into other guides. A pull request that changes only `docs/` and Markdown files at the root runs the `docs` job alone. The `tests` job passes when no other job failed or was cancelled; it is the check `main` requires.

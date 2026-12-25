@@ -76,8 +76,8 @@ sudo journalctl -u deskway-host.service -f
 
 The computer appears after you sign in. For local sign-in again, stop the service, run the enrollment command as the service user with the same state directory, then restart the service.
 
-To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** for it
-in **My devices**, under **Permissions**, in the browser.
+To let an approved [AI client](ai-clients.md) use the computer, choose a level beside its name
+in **My devices** in the browser.
 
 ## Terminal and Files
 

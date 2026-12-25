@@ -3,7 +3,7 @@
 // "Input method", gestures, the lock note, full screen, and every control on every page tapped with
 // a real finger.
 import { clickSteady } from '../browser-input.mjs';
-import { COMPUTER_MORE, hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
+import { COMPUTER_MORE, hover, signIn, waitFor, sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel, aiChoice } from './harness.mjs';
 
 export const area = {
   name: 'touch',
@@ -461,7 +461,7 @@ async function phoneTaps(h, p) {
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
-      await tapOn('computer row', `document.querySelector('[data-page="devices"] section .list button.list-row')`);
+      await tapOn('computer row', `document.querySelector('[data-page="devices"] [data-page-focus^=computer-] .entry-open')`);
       await p.until(`!!document.querySelector(${lit(COMPUTER_MORE)})`, 'phone: computer page');
     }
     for (const during of [null, push]) {
@@ -473,14 +473,16 @@ async function phoneTaps(h, p) {
       if (opened) await cancelDialog(`${kind} ${text}`);
     }
   }
-  const aiSwitch = `document.querySelector('[data-page=detail] [data-ai]')`;
-  await p.until(`${aiSwitch}?.getAttribute('aria-checked') === 'false'`, 'phone: AI control starts off');
+  const ai = `document.querySelector('[data-page=detail] [data-ai-level]')`;
+  const off = `${ai}?.textContent === ${q('access.level.off')}`;
+  await p.until(off, 'phone: AI control starts off');
   for (const during of [null, push]) {
     const how = during ? ' while the server sends an update' : '';
-    await tapOn(`Allow AI control${how}`, aiSwitch, during);
+    await tapOn(`Allow AI control${how}`, ai);
+    await tapOn(`Allow AI control, Basic${how}`, aiChoice('basic'), during);
     h.check(`phone computer page: Allow AI control asks before turning on${how}`, (await dialogTitle()).includes(fixed('devices.aiOnTitle')), await dialogTitle());
     if (await p.eval(`!!document.querySelector('.overlay .dialog')`)) await cancelDialog('Allow AI control');
-    h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(`${aiSwitch}.getAttribute('aria-checked') === 'false'`));
+    h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(off));
   }
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(myDevices, 'phone: returned to My devices');

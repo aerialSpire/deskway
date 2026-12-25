@@ -88,8 +88,8 @@ Der Computer erscheint, sobald Sie sich angemeldet haben. Für eine erneute loka
 Sie den Dienst, führen den Registrierungsbefehl als Dienstbenutzer mit demselben Statusverzeichnis
 aus und starten den Dienst anschließend neu.
 
-Damit ein genehmigter [KI-Client](ai-clients.md) den Computer nutzen kann, aktivieren Sie im Browser
-unter **Meine Geräte** im Bereich **Berechtigungen** die Option **KI-Steuerung zulassen** für diesen Computer.
+Damit ein genehmigter [KI-Client](ai-clients.md) den Computer nutzen kann, wählen Sie im Browser
+unter **Meine Geräte** neben seinem Namen eine Stufe.
 
 <a name="terminal-and-files"></a>
 

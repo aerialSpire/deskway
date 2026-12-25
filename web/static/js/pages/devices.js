@@ -4,14 +4,14 @@
 import { redrawPage } from '../frames/app/page-scroll.js';
 import { $app } from '../core/page-roots.js';
 import { h, svg } from '../core/dom.js';
-import { deviceIcon, iconButton, ICONS, emptyState, listRow } from '../ui/controls.js';
+import { deviceIcon, iconButton, ICONS, emptyState, listRow, entryOpen } from '../ui/controls.js';
 import { t, agoText, currentLang } from '../core/i18n.js';
 import { api, signedOut } from '../core/net.js';
 import { withdrawAI } from '../core/ai-grants.js';
 import { state, navigate } from '../frames/app/state.js';
 import { dialog, gotIt, nameDialog } from '../ui/page-dialogs.js';
 import { bindComputerStatus, hostName, problemText, statusOf, pageHead, viaText } from './common.js';
-import { aiPermissions } from '../tools/ai/tool.js';
+import { aiPicker } from './ai-control.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown } from '../ui/menu.js';
 import { aiDeviceTag } from '../core/mcp-approval.js';
@@ -76,12 +76,11 @@ export async function renderDevices() {
       menu.el);
   });
   const opened = (d) => {
-    const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
     const status = h('span');
     bindComputerStatus(status, d, (_, { text, dot }) => {
       status.replaceChildren(h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }), [text, viaText(d)].filter(Boolean).join(' · '));
     });
-    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: deviceIcon(d), name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
+    return listRow({ attrs: { 'data-page-focus': 'computer-' + d.id }, icon: deviceIcon(d), name: entryOpen(d.name, () => navigate('detail', d.id)), sub: status, end: aiPicker(d, { named: true }) });
   };
   const computers = state.devices.filter(isComputer).map(opened);
   const handhelds = [...state.devices.filter((d) => !isComputer(d)).map(opened), ...state.discovered.map(found)];
@@ -97,8 +96,7 @@ export async function renderDevices() {
     computers.length || handhelds.length ? h('section', { 'data-section': 'handhelds' },
       h('h2', { class: 'section-title' }, t('devices.handhelds'), h('span', {}, t('devices.handheldsSub'))),
       handhelds.length ? h('div', { class: 'list' }, handhelds) : emptyState(t('devices.noHandhelds')),
-      h('p', { class: 'hint add-hint' }, t('devices.addHandheld'))) : null,
-    state.devices.length ? aiPermissions(state.devices) : null);
+      h('p', { class: 'hint add-hint' }, t('devices.addHandheld'))) : null);
 }
 
 // A phone, tablet, emulator or simulator a computer found: what it is, why it cannot be reached if it cannot, the

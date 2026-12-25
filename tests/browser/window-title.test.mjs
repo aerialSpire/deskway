@@ -169,15 +169,15 @@ for (const lang of LANGS) {
       const before = document.querySelectorAll('.stack .note-card').length;
       setDevices(state.devices.map((device) => ({ ...device, ai: { state: 'on', sessions: ${lit(sessions)} } })));
       const caption = document.querySelector('.desktop-ai');
-      return { hidden: caption.hidden, text: caption.textContent, title: caption.title,
+      return { idle: caption.disabled, text: caption.ariaLabel, title: caption.dataset.tip,
         notes: [...document.querySelectorAll('.stack .note-card')].slice(before).map((el) => el.textContent) };
     })()`);
     for (const [i, count] of [4, 0, 1, 2, 4].entries()) {
       const sessions = ai.slice(0, count);
       const got = await update(sessions);
-      assert.equal(got.hidden, count === 0);
-      assert.equal(got.text, count ? words('tb.aiName', { name: names[[0, 1, 2, 3, 3][count]] }) : '');
-      assert.equal(got.title, sessions.map(({ name }) => name).join('\n'));
+      assert.equal(got.idle, count === 0);
+      assert.equal(got.text, count ? words('tb.aiName', { name: names[[0, 1, 2, 3, 3][count]] }) : words('tb.aiNone'));
+      assert.equal(got.title, sessions.map(({ name }) => name).join('\n') || words('tb.aiNone'));
       if (!i) continue;
       const previous = [4, 4, 0, 1, 2][i];
       assert.deepEqual(got.notes, (count < previous ? ai.slice(count, previous) : ai.slice(previous, count))

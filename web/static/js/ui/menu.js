@@ -8,10 +8,10 @@ import { dismissTips } from './tip.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
-// The one item of every menu (docs/design.md, Menus): its icon (`leading`), its words, what it says on the right
-// (`hint`), its check last. `why`: an item not available now still answers a press, with what it says (the reason),
+// The one item of every menu (docs/design.md, Menus): its icon (`leading`), its words, a line under them (`sub`), what
+// it says on the right (`hint`), its check last. `why`: an item not available now still answers a press, with what it says (the reason),
 // instead of nothing. `role` and `attrs` serve a list that is not a menu (a field's suggestions) drawn as one.
-export function menuItem(label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, hint, leading,
+export function menuItem(label, run, { danger = false, disabled = false, why, checked = null, pressed = null, lang = null, sub, hint, leading,
   keyboard = false, role, attrs = {} } = {}, button = h('button')) {
   const properties = {
     class: danger ? 'menu-item danger' : 'menu-item',
@@ -34,7 +34,7 @@ export function menuItem(label, run, { danger = false, disabled = false, why, ch
     else if (el.firstChild !== value) el.replaceChildren(value);
     return el;
   };
-  syncChildren(button, [column('icon', leading), column('label', label), column('hint', hint),
+  syncChildren(button, [column('icon', leading), column('label', label), column('sub', sub), column('hint', hint),
     (pressed ?? checked) && (button.querySelector(':scope > svg') ?? svg(ICONS.check))]);
   return button;
 }

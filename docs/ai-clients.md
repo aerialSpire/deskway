@@ -26,19 +26,20 @@ within 10 minutes after you click **Copy install prompt**. Remote applications u
 approval described below.
 
 Approval alone does not give access to any device. AI control is off for every device until
-you turn on **Allow AI control** for it in **My devices**, under **Permissions**, or in the AI card
-of the device's page. **AI level** there says what AI clients may do: **View**, **Basic** or
+you choose a level for it under **Allow AI control**, beside its name in **My devices** or in the AI card
+of the device's page. The level says what AI clients may do: **View**, **Basic** or
 **Full** ([what each allows](devices.md#access)). Every call is checked against it, also in
 sessions that are already open. Up to eight AI devices
 can use a computer at once, alongside a person. The browser and host show who is connected.
 In the host panel, **Disconnect** ends one AI session and **Stop AI control** ends all of them.
-To enable control again, turn **Allow AI control** back on in the same place.
+To enable control again, choose a level in the same place.
 Each computer keeps its own record of AI activity, with the calls to the phones and simulators it
 provides. Read it on the device's page or with the `audit_read` tool.
 
-Administrator rights are a separate setting, **Allow administrator rights**. On Windows it
-requires the signed-in user to be an administrator. On a Mac, each use has to be confirmed at the
-Mac. Linux hosts run commands and file operations as the host user and refuse elevation.
+**Full** on a computer includes administrator rights, and choosing it asks first. A computer that was
+at **Full** without them gets them when you choose **Full** again. On Windows the signed-in user must
+be an administrator. On a Mac, each use has to be confirmed at the Mac.
+Linux hosts run commands and file operations as the host user and refuse elevation.
 On Linux, `run` and `proc_start` with a command use `$SHELL -lc`. An interactive `proc_start`
 uses `$SHELL -l`. The default shell is `/bin/sh` when `SHELL` is unset. For commands, Deskway
 appends the directories the host user's interactive shell adds to PATH. A login profile that
@@ -65,8 +66,7 @@ resets PATH, as Debian's does, drops them.
    code. It then adds `deskway mcp` as an MCP server.
 4. When the request appears in the browser, paste or type the code into **Code shown by the AI
    client** to enable **Approve**.
-5. In **My devices**, under **Permissions**, turn on **Allow AI control** for each device the AI may use
-   and choose its **AI level**.
+5. In **My devices**, choose a level beside the name of each device the AI may use.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
 **Local install** and open **Connect by hand, without the prompt**. It lists the download for each
@@ -389,8 +389,8 @@ with Access while locked on.
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `devices` lists a device but calls are refused with `ai_off` | Turn on **Allow AI control** for the device in **My devices**, under **Permissions**. If someone stopped AI control at the computer, turn it on there again |
-| `not_allowed` | The tool needs a higher **AI level** than the device has. Choose it in the same place. |
+| `devices` lists a device but calls are refused with `ai_off` | Choose a level beside the device's name in **My devices**. If someone stopped AI control at the computer, choose one there again |
+| `not_allowed` | The tool needs a higher level than the device has. Choose it in the same place. |
 | `offline` | The device or its computer can't be reached. The error names the linked entry of the same phone when there is one. |
 | `full` | The computer has eight AI sessions. Wait for one to finish or ask someone at the computer to disconnect one. |
 | A tool is reported as unsupported | That device does not offer the tool. Call `devices` to see which tools it lacks. |

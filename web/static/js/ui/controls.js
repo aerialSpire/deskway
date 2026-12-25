@@ -164,6 +164,9 @@ export function switchMarkup(id, withNote) {
   return { el: h('label', { class: 'setting-row dense' }, note ? h('span', {}, label, note) : label, button), label, note, button };
 }
 
+// What a picker's button says, in the room of the widest of its choices: choosing moves nothing.
+export const choiceLabel = (text, choices) => h('span', { class: 'steady tip-text', 'data-choices': choices.join('\n') }, text);
+
 export const settingRow = (label, sub, control) => h('div', { class: 'setting-row' },
   h('div', {}, h('div', {}, label), sub === null || sub === undefined ? null : h('div', { class: 'sub' }, sub)),
   control);

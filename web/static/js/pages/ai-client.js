@@ -132,7 +132,7 @@ function stepComputers() {
     const ai = d.ai && d.ai.state;
     const status = !aiSupported(d) ? h('span', { class: 'ai-state' }, t('aiclient.old'))
       : ai === 'on' ? h('span', { class: 'ai-state ok' }, t('aiclient.on'))
-      : h('span', { class: 'ai-state' }, t(ai === 'stopped' ? 'aiclient.stopped' : 'aiclient.off'), ' · ', turnOn());
+      : h('span', { class: 'ai-state' }, t('aiclient.off'), ' · ', turnOn());
     return listRow({ name: d.name, end: status, dense: true });
   }));
 }

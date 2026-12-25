@@ -51,13 +51,13 @@ test('a failed link says how its connection ended, and otherwise that none was m
 });
 
 test('the detail page disables unavailable actions and keeps the lock notice in place', () => {
-  for (const [online, workspace_access, notice, available, disabled] of [
-    [true, undefined, undefined, true, false],
-    [true, 'locked', 'detail.workspaceLocked', true, false],
-    [true, 'no_user_session', 'detail.workspaceNoUser', false, true],
-    [true, 'view_only', 'audit.code.view_only', false, true],
-    [false, 'locked', undefined, false, false],
+  for (const [online, workspace_access, notice, available] of [
+    [true, undefined, undefined, true],
+    [true, 'locked', 'detail.workspaceLocked', true],
+    [true, 'no_user_session', 'detail.workspaceNoUser', false],
+    [true, 'view_only', 'audit.code.view_only', false],
+    [false, 'locked', undefined, false],
   ]) {
-    assert.deepEqual(workspaceActions({ online, workspace_access }, t), { notice, available, disabled });
+    assert.deepEqual(workspaceActions({ online, workspace_access }, t), { notice, available });
   }
 });

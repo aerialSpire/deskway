@@ -52,7 +52,7 @@ Eine Passwortänderung widerruft Browseranmeldungen und entzieht KI-Clients den 
 
 ## KI-Clients
 
-Eine Person gibt den von einem lokalen KI-Client angezeigten 16-stelligen Code ein oder genehmigt eine Remote-MCP-Anwendung per OAuth in einem angemeldeten Browser. Der Browser authentifiziert die Genehmigung und erstellt Freigaben pro Computer. Eine KI-Sitzung erfordert eine aktive Freigabe, eine Signatur mit dem P-256-Schlüssel des Clients und **KI-Steuerung zulassen** auf mindestens einem Gerät des Computers. Danach wird jeder Aufruf mit dem Schalter und der Stufe des genannten Geräts abgeglichen: Ansehen, Standard oder Voll. Administratorzugriff ist eine separate Berechtigung und gilt nur für Computer. MCP-Clients prüfen den Transportschlüssel des Computers per Pinning beim ersten Kontakt.
+Eine Person gibt den von einem lokalen KI-Client angezeigten 16-stelligen Code ein oder genehmigt eine Remote-MCP-Anwendung per OAuth in einem angemeldeten Browser. Der Browser authentifiziert die Genehmigung und erstellt Freigaben pro Computer. Eine KI-Sitzung erfordert eine aktive Freigabe, eine Signatur mit dem P-256-Schlüssel des Clients und **KI-Steuerung zulassen** auf mindestens einem Gerät des Computers. Danach wird jeder Aufruf mit dem Schalter und der Stufe des genannten Geräts abgeglichen: Ansehen, Standard oder Voll. Bei einem Computer umfasst Voll auch Administratorrechte. MCP-Clients prüfen den Transportschlüssel des Computers per Pinning beim ersten Kontakt.
 
 Bei einem lokalen Client bindet der Browser die Genehmigung an den Schlüssel, den er zuerst erhalten hat, und prüft den
 eingegebenen Code anhand der ersten 80 Bit des domänengetrennten SHA-256-Hashs dieses Schlüssels. Hat sich der Schlüssel geändert,
@@ -71,7 +71,7 @@ Beendet jemand die KI-Steuerung am Computer, erzeugt und speichert der Host eine
 Jede signierte Aktivierung muss diese Nonce enthalten, bis der nächste Stopp sie ersetzt. Schlägt das Speichern
 fehl, hält der Host die KI im Arbeitsspeicher gestoppt, zeigt im Host-Panel eine Warnung an und versucht es bei einer Statusänderung erneut.
 
-Jedes Gerät hat eigene Schalter: Browserzugriff, KI-Stufe und bei Computern Administratorrechte. Ein Browser signiert sie
+Jedes Gerät hat eigene Schalter: Browserzugriff und KI-Stufe. Ein Browser signiert sie
 mit dem Schlüssel des Computers, und der Computer prüft sie. Der Server kann also nichts selbst einschalten. Ein Gerät,
 das ein Computer bereitstellt, lässt niemanden zu, bis ein solcher Schalter eintrifft. Finden und Einschalten erteilen
 keinen Zugriff. Der Computer gibt diesen Geräten zufällig aussehende IDs und sendet dem Server nie eine Seriennummer,

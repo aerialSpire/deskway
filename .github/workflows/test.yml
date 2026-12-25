@@ -206,6 +206,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Maven's servers refuse a runner now and then, so what the build once downloaded is kept.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ github.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**') }}
       - name: Android SDK platform, build tools and NDK
         shell: bash
         # yes ends with SIGPIPE once the licences are answered, which pipefail would count.
@@ -244,6 +252,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ github.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**') }}
       - name: Android SDK and an emulator
         shell: bash
         run: |
@@ -272,20 +287,24 @@ jobs:
           cd android
           JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Start the emulator
+        id: emulator
         shell: bash
         run: |
           # A small screen: the runner draws and encodes it without a graphics card.
-          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -skin 720x1600 -dpi-device 280 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -skin 720x1600 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          # As large as on a phone with this screen; the emulator keeps the Pixel's own density.
+          "$adb" -s emulator-5554 shell wm density 280
           # A slow runner's "System UI isn't responding" would cover the app under test.
           "$adb" -s emulator-5554 shell settings put global hide_error_dialogs 1
       - name: The app on the emulator
         shell: bash
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon connectedDebugAndroidTest
+      # Each of these runs whatever became of the one before, so that one run shows every failure.
       - name: The host reaching the emulator over ADB
-        if: matrix.api == 35
+        if: matrix.api == 35 && !cancelled() && steps.emulator.outcome == 'success'
         shell: bash
         env:
           DESKWAY_TEST_ADB_SERIAL: emulator-5554
@@ -293,15 +312,15 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           cargo +1.95.0 test --locked -p deskway-host devices::android::device_tests -- --ignored --test-threads=1 --nocapture
       - name: An AI client, the server and the host with the emulator
-        if: matrix.api == 35
+        if: matrix.api == 35 && !cancelled() && steps.emulator.outcome == 'success'
         shell: bash
         env:
           DESKWAY_TEST_HOST: target/debug/deskway-host
           DESKWAY_TEST_CLI: target/debug/deskway
           DESKWAY_TEST_APK: android/app/build/outputs/apk/debug/app-debug.apk
-          DESKWAY_TEST_APK_ID: com.deskway.host
-          DESKWAY_TEST_APK_TEXT: Sign in to your Deskway server
-        run: DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" node --test tests/process/proxied-device.test.mjs
       - name: The app's failed tests and the emulator's log
         if: failure()
         shell: bash

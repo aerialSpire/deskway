@@ -58,6 +58,12 @@ export const clientModule = (name) => `new URL(${lit(name)}, document.querySelec
 // JSON, with every character that could end a script or a line written as its escape.
 export const lit = (value) => JSON.stringify(value).replace(/[<>\/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+// A device's AI control and one choice of its open menu, as expressions.
+export const aiPicker = (id) => `document.querySelector('[data-ai-level=${lit(id)}]')`;
+export const aiChoice = (level) => `document.querySelector('.menu:popover-open [data-level=${level}]')`;
+// What it says while no label stands beside it (My devices), or with one (the device's page).
+export const aiSays = (id, level) => `${lit([words('access.aiIs', { level: words(`access.level.${level}`) }), words(`access.level.${level}`)])}.includes(${aiPicker(id)}?.textContent)`;
+
 // The longest fixed part of a text with placeholders: what the page shows whatever fills them.
 export const fixed = (key, opts) => words(key, undefined, opts).split(/\{\w+\}/).map((x) => x.trim()).reduce((a, b) => (b.length > a.length ? b : a));
 

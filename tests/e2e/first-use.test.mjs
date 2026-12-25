@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, t, waitFor, clickLabel } from './harness.mjs';
+import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, t, waitFor, clickLabel, aiChoice, aiPicker, aiSays } from './harness.mjs';
 
 const runCommand = promisify(execFile);
 const title = `document.querySelector('.dialog h2')?.textContent`;
@@ -67,11 +67,11 @@ async function openComputer(h, p, computer, id, offers, host) {
 async function turnOnAI(h, p, id, computer) {
   // The computer's permissions are in the computer detail page.
   await clickLabel(p, '.card-open', computer);
-  const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
-  await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
-  await p.eval(`${ai}.click()`);
+  await p.until(aiSays(id, 'off'), 'AI control of the new computer to be off');
+  await p.eval(`${aiPicker(id)}.click()`);
+  await p.eval(`${aiChoice('basic')}.click()`);
   await clickLabel(p, '.dialog button', t('devices.allow'));
-  const checked = `${ai}?.getAttribute('aria-checked') === 'true'`;
+  const checked = aiSays(id, 'basic');
   await p.until(`${checked} || ${title} === ${q('devices.notChanged')}`, 'the computer to accept or refuse AI');
   h.check(`${computer} accepts the AI setting`, await p.eval(checked));
   if (await p.eval(`${title} === ${q('devices.notChanged')}`)) await clickLabel(p, '.dialog button', t('common.gotIt'));

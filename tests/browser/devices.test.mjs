@@ -52,8 +52,8 @@ test('a phone shows beside its computer, one found is turned on in My devices al
   await openPage(page, 'devices', 'renderDevices');
   await page.until(present('[data-section=handhelds] .list-row'), 'phones and tablets');
   const rows = "[...document.querySelectorAll('[data-section=handhelds] .list-row')]";
-  assert.deepEqual(await page.eval(`${rows}.map(row => [row.querySelector('.name').textContent, row.querySelector('.list-sub').textContent, !!row.querySelector('[data-turn-on]')])`), [
-    ['Pixel 8', words('devices.aiTag') + words('status.idle') + ' · ' + words('device.via', { name: 'Workstation' }), false],
+  assert.deepEqual(await page.eval(`${rows}.map(row => [row.querySelector('.list-name').textContent, row.querySelector('.list-sub').textContent, !!row.querySelector('[data-turn-on]')])`), [
+    ['Pixel 8', words('status.idle') + ' · ' + words('device.via', { name: 'Workstation' }), false],
     ['iPad Air', words('status.permissions') + ' · ' + words('device.via', { name: 'Workstation' }), true],
   ]);
   await capture(page, 'devices-handhelds');
@@ -72,41 +72,60 @@ test('a phone shows beside its computer, one found is turned on in My devices al
   assert.deepEqual(page.errors, []);
 });
 
-test('the access card offers three levels, administrator rights to computers only, and asks before AI', { timeout: 60000 }, async (t) => {
+test('AI control is one choice among four, asked about when it lets AI do more', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   await page.metrics(1280, 900, false);
   await load({ lang: 'en', touch: false });
-  await showDevices(page, [workstation, pixel]);
+  const old = { ...workstation, id: 'old', host: 'old', name: 'Old laptop', online: false, version: PROTOCOL_VERSION - 1 };
+  await showDevices(page, [workstation, pixel, old]);
   await openPage(page, 'devices', 'renderDevices');
-  await page.until(present('[data-section=permissions] [data-ai-level]'), 'the access settings');
-  const card = (id) => `document.querySelector('[data-section=permissions] [data-computer=${id}]')`;
-  const switches = (id) => page.eval(`[...${card(id)}.querySelectorAll('[role=switch]')].map(s => [Object.keys(s.dataset)[0], s.getAttribute('aria-checked'), s.disabled])`);
-  assert.deepEqual(await switches('work'), [['accessBrowser', 'true', false], ['ai', 'false', false], ['aiAdmin', 'false', true]],
-    'a computer lets browsers in until its switch says otherwise');
-  assert.deepEqual(await switches('pixel'), [['accessBrowser', 'true', false], ['ai', 'true', false]], 'no administrator rights on a phone');
-  assert.equal(await page.eval(`${card('pixel')}.querySelector('[data-ai-level]').textContent`), words('access.level.view'));
-  assert.equal(await page.eval(`${card('work')}.querySelector('[data-ai-level]').closest('.setting-row').querySelector('.sub').textContent`),
-    words('access.levelSubComputer'));
-  // Chosen while AI is on, it is signed, and shows only once the device has it.
-  await activate(page, '[data-ai-level=pixel]');
-  await page.until(present('.menu:popover-open [role=menuitemradio]'), 'the levels');
-  assert.ok(await page.clickText('.menu:popover-open [role=menuitemradio]', words('access.level.full'), { exact: true }));
-  await page.until(`document.querySelector('#dialog-root .dialog h2')?.textContent === ${lit(words('devices.notChanged'))}`, 'not changed');
-  assert.equal(await page.eval("document.querySelector('[data-ai-level=pixel]').textContent"), words('access.level.view'));
-  await activate(page, '#dialog-root .dialog-actions .btn');
-  // Chosen while AI is off, the level is the one AI will be turned on at: nothing is signed yet.
-  await activate(page, '[data-ai-level=work]');
-  await page.until(present('.menu:popover-open [role=menuitemradio]'), 'the levels');
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('.menu:popover-open [role=menuitemradio]')].map(i => [i.textContent, i.getAttribute('aria-checked')])"),
-    [[words('access.level.view'), 'false'], [words('access.level.basic'), 'true'], [words('access.level.full'), 'false']]);
-  assert.ok(await page.clickText('.menu:popover-open [role=menuitemradio]', words('access.level.full'), { exact: true }));
-  assert.equal(await page.eval("document.querySelector('[data-ai-level=work]').textContent"), words('access.level.full'));
-  assert.deepEqual(await page.eval("requests.filter(([method]) => method !== 'GET')"), []);
-  await activate(page, '[data-ai=work]');
+  await page.until(present('[data-ai-level=work]'), 'the choice beside the name');
+  const says = (id) => page.eval(`document.querySelector('[data-ai-level=${id}]').textContent`);
+  const named = (level) => words('access.aiIs', { level: words(`access.level.${level}`) });
+  assert.deepEqual([await says('work'), await says('pixel')], [named('off'), named('view')]);
+  assert.equal(await page.eval("document.querySelector('[data-page-focus=computer-old] .list-sub').textContent"), words('update.required'),
+    'a computer the server refuses as too old says so, not that it is offline');
+  const open = async (id) => {
+    await activate(page, `[data-ai-level=${id}]`);
+    await page.until(present('.menu:popover-open [role=menuitemradio]'), 'the choices');
+    return page.eval("[...document.querySelectorAll('.menu:popover-open [role=menuitemradio]')].map(i => [i.dataset.level, i.querySelector('.menu-item-sub')?.textContent, i.getAttribute('aria-checked')])");
+  };
+  const sub = (level) => words(`access.level.${level}Sub`);
+  assert.deepEqual(await open('work'), [['off', null, 'true'], ['view', sub('view'), 'false'],
+    ['basic', words('access.level.basicSubComputer'), 'false'], ['full', words('access.level.fullSubAdmin'), 'false']]);
+  await capture(page, 'access-choice');
+  // Full on a computer includes administrator rights, and says so before it is given.
+  await activate(page, '.menu:popover-open [data-level=full]');
   await page.until(present('#dialog-root .dialog-actions .primary'), 'the question before AI');
-  assert.equal(await page.eval("document.querySelector('#dialog-root .dialog p').textContent"), words('access.aiOnText'));
-  await capture(page, 'access-card');
+  assert.equal(await page.eval("document.querySelector('#dialog-root .dialog p').textContent"), words('devices.adminOnText'));
   await activate(page, '#dialog-root .dialog-actions .btn:not(.primary)');
+  assert.deepEqual(await page.eval("requests.filter(([method]) => method !== 'GET')"), []);
+  assert.equal(await says('work'), named('off'));
+  // Less is not asked about, and shows only once the device has it.
+  assert.deepEqual(await open('pixel'), [['off', null, 'false'], ['view', sub('view'), 'true'], ['basic', sub('basic'), 'false'], ['full', sub('full'), 'false']],
+    'no administrator rights on a phone');
+  await activate(page, '.menu:popover-open [data-level=off]');
+  await page.until(`document.querySelector('#dialog-root .dialog h2')?.textContent === ${lit(words('devices.notChanged'))}`, 'not changed');
+  assert.equal(await says('pixel'), named('view'));
+  await activate(page, '#dialog-root .dialog-actions .btn');
+  // Something else changing redraws the page, and leaves the focus on the same control of the row.
+  for (const control of ['.entry-open', '[data-ai-level]']) {
+    assert.ok(await page.eval(`(async () => {
+      const { state } = await import('/js/frames/app/state.js'), { renderDevices } = await import('/js/pages/devices.js');
+      const find = () => document.querySelector('[data-page-focus=computer-work] ${control}'), before = find();
+      before.focus();
+      state.me.display += '.';
+      await renderDevices();
+      return find() !== before && document.activeElement === find();
+    })()`), control);
+  }
+  // The rest of the row opens the device's page, where the same choice stands with browser access.
+  await activate(page, '[data-page-focus=computer-work] .entry-open');
+  assert.deepEqual(await page.eval("import('/js/frames/app/state.js').then(({ state }) => [state.view, state.deviceId])"), ['detail', 'work']);
+  await openPage(page, 'detail', 'renderDetail', 'work');
+  assert.equal(await says('work'), words('access.level.off'));
+  assert.equal(await page.eval("document.querySelector('[data-access-browser=work]').getAttribute('aria-checked')"), 'true',
+    'a computer lets browsers in until its switch says otherwise');
   assert.deepEqual(page.errors, []);
 });
 
@@ -215,9 +234,12 @@ test('the screen wall shows the phone upright and its desktop has its own keys',
   // A phone is tapped where the finger is, until the person chooses otherwise for phones.
   assert.match(await page.eval("document.querySelector('.pane.focused .toolbar .seg').dataset.tip"), new RegExp(words('tb.direct')));
   await capture(page, 'desktop-phone');
-  // Its clipboard follows its computer's switch, and it takes no files.
-  await page.eval("import('/js/frames/app/state.js').then(({ liveDesktop }) => liveDesktop().clip.ui.button.click())");
-  await page.until(visible('.panel.clip'), 'the clipboard');
+  // Its clipboard follows its computer's switch, and it takes no files. A desktop just shown may close its panels once more.
+  await page.until(`import('/js/frames/app/state.js').then(({ liveDesktop }) => {
+    if (${visible('.panel.clip')}) return true;
+    liveDesktop().clip.ui.button.click();
+    return false;
+  })`, 'the clipboard');
   assert.equal(await page.eval("document.querySelector('.panel.clip').textContent"), words('clip.offOnComputer'));
   await settle(page);
   await capture(page, 'phone-clipboard');

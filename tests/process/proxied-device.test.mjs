@@ -1,19 +1,21 @@
 // An Android device a host reaches over ADB, end to end: found and turned on, let in by signed
-// switches, and an app taken from the machine it was built on to that device by an AI client.
+// switches, and an app taken from the machine it was built on to that device by an AI client. The
+// app is Deskway's own, which then signs the device in as a host of its own through its screens.
 // It needs one device ready on the ADB server, DESKWAY_TEST_ADB_SERIAL naming it when there are
-// several, and in DESKWAY_TEST_APK an app to install there, whose id and visible text are
-// DESKWAY_TEST_APK_ID and DESKWAY_TEST_APK_TEXT; the app is removed again.
+// several, `adb` on the PATH, and in DESKWAY_TEST_APK the built app; the app is removed again.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { browser, readJSON, rig, until, user } from './harness.mjs';
 
 const password = 'device process test 31';
-const { DESKWAY_TEST_APK: apk, DESKWAY_TEST_APK_ID: app, DESKWAY_TEST_APK_TEXT: text } = process.env;
+const { DESKWAY_TEST_APK: apk, DESKWAY_TEST_ADB_SERIAL: serial } = process.env;
+const app = 'com.deskway.host';
 
-test('a phone is turned on, let in, given an app and taken back', { timeout: 600000 }, async (t) => {
-  assert.ok(apk && app && text, 'Set DESKWAY_TEST_APK, DESKWAY_TEST_APK_ID and DESKWAY_TEST_APK_TEXT');
+test('a phone is turned on, let in, given an app, signed in with it and taken back', { timeout: 600000 }, async (t) => {
+  assert.ok(apk, 'Set DESKWAY_TEST_APK');
   const r = await rig(t);
   const origin = 'http://localhost:' + r.port;
   let server = await r.runServer();
@@ -27,7 +29,7 @@ test('a phone is turned on, let in, given an app and taken back', { timeout: 600
 
   // The AI client signs in once, and every call is its own run, as a script on another machine makes it.
   const env = { ...process.env, DESKWAY_CLI_HOME: join(r.dir, 'ai') };
-  const deskway = async (...args) => {
+  const call = async (...args) => {
     const run = r.start('CLI', args, env);
     run.proc.stdin.end();
     const code = await run.closed;
@@ -36,6 +38,11 @@ test('a phone is turned on, let in, given an app and taken back', { timeout: 600
       // A list comes as text alone.
       get value() { return structuredContent ?? JSON.parse(content[0].text); } };
   };
+  // A call may come before the host has a switch just made: tried again, as its answer says.
+  const deskway = (...args) => until(async () => {
+    const answer = await call(...args);
+    return answer.error !== 'sync_pending' && answer;
+  }, 'the host to have the switch');
   const works = async (...args) => {
     const answer = await deskway(...args);
     assert.equal(answer.code, 0, `${args.join(' ')}: ${answer.text}`);
@@ -89,12 +96,50 @@ test('a phone is turned on, let in, given an app and taken back', { timeout: 600
   for (const wrong of [join(r.dir, 'missing.apk'), join(r.dir, 'other.apk')]) assert.notEqual((await deskway('install', phone.id, wrong)).code, 0, wrong);
   await works('install', phone.id, there);
   r.undo(() => deskway('call', phone.id, 'app_uninstall', JSON.stringify({ app })));
+  // Upright: on its side, the keyboard leaves the app a strip of the screen.
+  const adb = (...args) => execFileSync('adb', [...(serial ? ['-s', serial] : []), ...args]);
+  adb('shell', 'wm user-rotation lock 0');
+  r.undo(() => adb('shell', 'wm user-rotation free'));
   await works('open', phone.id, app);
-  await until(async () => {
+
+  // As a person does it: the server, the account and the password typed into the app, and its button pressed.
+  // The phone reaches the server under the address the account was made for.
+  adb('reverse', 'tcp:' + r.port, 'tcp:' + r.port);
+  const elements = (node) => [node, ...(node.children ?? []).flatMap(elements)];
+  const screen = async () => {
     const [window] = JSON.parse((await deskway('call', phone.id, 'windows')).content[0].text);
-    const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id }));
-    return tree.code === 0 && JSON.stringify(tree.value).includes(text);
-  }, "the app's own text among the phone's elements", 60);
+    const tree = await deskway('call', phone.id, 'ui_tree', JSON.stringify({ window: window.id, depth: 30 }));
+    const all = tree.code === 0 ? elements(tree.value.root) : [];
+    const said = all.map((e) => `${e.role} "${e.name ?? ''}" at ${e.x},${e.y} ${e.w}x${e.h}`).join('; ') || tree.text;
+    return { window, all, said: `${window.app}, ${window.w}x${window.h}, shows ${said}` };
+  };
+  const orSay = (waiting) => waiting.catch(async (error) => { throw new Error(`${error.message}: ${(await screen()).said}`); });
+  // What a field or a button says lies on it. The keyboard may lie over both: then the page is moved up.
+  const act = async (name, change) => {
+    const place = await orSay(until(async () => {
+      const { window: { id, app: front, w, h }, all } = await screen();
+      const element = all.find((e) => e.name === name);
+      if (!element && front === app) adb('shell', `input swipe ${w >> 1} ${h >> 2} ${w >> 1} ${h >> 3} 300`);
+      return element && { window: id, element: element.id };
+    }, name + ' in the app', 60));
+    return works('call', phone.id, 'ui_act', JSON.stringify({ ...place, ...change }));
+  };
+  const press = (name) => act(name, { action: 'invoke' });
+  for (const [name, value] of [['Server address', origin], ['Account', user], ['Password', password]]) {
+    await act(name, { action: 'set_value', value });
+  }
+  await press('Sign in');
+  const itself = (test) => (d) => d.form === 'phone' && d.id !== found.id && test(d);
+  const own = await orSay(page.device(itself((d) => d.online), 'the phone signed in by its app', 60));
+  await page.setSwitch(own, { level: 'full' });
+  // Signed in is enough for programs. What looks at the screen says what the person has not allowed yet.
+  await until(async () => (await deskway('run', own.id, 'id')).code === 0, 'a program run by the phone\'s own host', 60);
+  await refused('denied', 'call', own.id, 'windows');
+  await press('Stop');
+  await page.device(itself((d) => !d.online), 'the phone stopped from its app', 60);
+  await press('Start');
+  await page.device(itself((d) => d.online), 'the phone started again from its app', 60);
+
   assert.ok((await works('call', phone.id, 'logs', '{"lines":50}')).lines.length);
   await works('screenshot', phone.id, picture);
   const files = await works('call', phone.id, 'fs_list', '{"path":"/sdcard"}');
@@ -105,8 +150,8 @@ test('a phone is turned on, let in, given an app and taken back', { timeout: 600
   const tools = (calls) => new Set(calls.map((call) => call.tool));
   const done = tools(await page.record(phone));
   assert.ok(done.has('app_install'), [...done].join(' '));
-  const own = tools((await works('call', computer.id, 'audit_read', '{"limit":200}')).calls);
-  assert.ok(own.has('fs_write') && !own.has('app_install'), [...own].join(' '));
+  const computerDid = tools((await works('call', computer.id, 'audit_read', '{"limit":200}')).calls);
+  assert.ok(computerDid.has('fs_write') && !computerDid.has('app_install'), [...computerDid].join(' '));
 
   // Both programs start again: the device is known, still on and as open as it was.
   await host.stop();

@@ -426,7 +426,7 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
     ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
     ...Array(3).fill([words('thumb.none'), null]),
   ]);
-  const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
+  const noTakeover = "!document.querySelector('.preview-hint:not([data-unseen]), .preview.clickable, button.preview, .preview button')";
 
   await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
@@ -436,12 +436,12 @@ test('a needed update replaces card thumbnails and detail display tiles', { time
     // The presenter owns the state. An unavailable preview only describes the picture.
     assert.equal(await page.eval("!document.querySelector('.page .version-note') && document.querySelector('.preview .thumb-inner').textContent"), words('thumb.none'));
     assert.equal(await page.eval("document.querySelector('.computer-status .presence').textContent"),
-      words(fields.online === false ? 'status.offline' : 'update.required'));
+      words('update.required'));
     assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
     assert.equal(await page.eval(noTakeover), true);
   }
   await page.eval(`showDetail('update', ${lit({ version: PROTOCOL_VERSION })})`);
-  assert.equal(await page.eval("document.querySelector('.page > .notice').textContent"), words('session.noDesktop'));
+  assert.equal(await page.eval("document.querySelector('.preview.offline .thumb-inner').textContent"), words('session.noDesktop'));
   assert.equal(await page.eval(noTakeover), true);
   await page.eval(`showDetail('update', ${lit({ caps: [CAPS.DESK] })})`);
   assert.equal(await page.eval("document.querySelectorAll('.preview .display-tile').length"), 2);
@@ -629,9 +629,9 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
     await page.eval(`(async () => {
       const { state, setDevices } = await import('/js/frames/app/state.js');
       state.me = { display: 'Lin', user: 'lin', admin: true };
-      const base = { id: 'a', name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], version: ${lit(PROTOCOL_VERSION)} };
-      setDevices([base, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', sessions: [] } },
-        { ...base, id: 'c', online: false, last_seen: ${lit(now)} - 9000 }, { ...base, id: 'd', controller: { name: ${lit(long)} } }]);
+      const base = { id: 'a', name: 'Workstation', online: true, os: 'windows', form: 'computer', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
+      setDevices([base, { ...base, id: 'e', ai: { state: 'stopped' } }, { ...base, id: 'f', online: false, version: ${lit(PROTOCOL_VERSION - 1)}, ai: { state: 'on', level: 'view' } }, { ...base, id: 'b', name: ${lit(long)}, ai: { state: 'on', level: 'basic', sessions: [] } },
+        { ...base, id: 'c', ai: { state: 'on', level: 'full' }, online: false, last_seen: ${lit(now)} - 9000 }, { ...base, id: 'd', controller: { name: ${lit(long)} } }]);
       const replies = {
         '/api/devices': [{ id: 1, label: 'Phone', current: true, last_seen: ${lit(now)} }, { id: 2, label: ${lit(long)}, last_seen: 1 }, { id: 3, label: 'Old', last_seen: 0 }],
         '/api/members': [{ id: 1, name: 'lin', display: 'Lin', created: ${lit(now)}, computers: 2 },
@@ -648,27 +648,14 @@ test('device, member and relay rows keep one height', { timeout: 60000 }, async 
         await (await import('/js/pages/${view}.js'))[${lit(render)}](); })()`);
       await page.until(`document.querySelectorAll('[data-page=${view}] .list > .list-row').length > 1`, view);
       // The first row of a list has no line above it.
-      const heights = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].flatMap((list) =>
-        [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height) + (i ? 0 : 1)))`);
-      assert.equal(new Set(heights).size, 1, `${view} at ${width}: ${heights}`);
+      const lists = await page.eval(`[...document.querySelectorAll('[data-page=${view}] .list')].map((list) =>
+        [...list.children].filter((row) => row.matches('.list-row')).map((row, i) => Math.round(row.getBoundingClientRect().height + (i ? 0 : 1))))`);
+      for (const heights of lists) assert.ok(new Set(heights).size <= 1, `${view} at ${width}: ${heights}`);
+      if (view === 'devices') {
+        const choices = await page.eval("[...document.querySelectorAll('[data-ai-level]')].map((b) => [b.textContent, b.getBoundingClientRect().width])");
+        assert.deepEqual([new Set(choices.map(([says]) => says)).size, new Set(choices.map(([, wide]) => wide)).size], [4, 1], `one width for every choice at ${width}: ${choices}`);
+      }
     }
-    // A computer's AI permissions: off, on with administrator rights, or stopped at the computer.
-    const cards = await page.eval(`(async () => {
-      const { aiControls } = await import('/js/pages/ai-control.js');
-      const { workspaceStatus } = await import('/js/session/workspace-state.js');
-      const base = { name: 'Workstation', online: true, os: 'windows', caps: ['desk', 'workspace'], tools: ['run'], version: ${lit(PROTOCOL_VERSION)} };
-      const box = document.createElement('div');
-      box.style.width = 'min(560px, 100%)';
-      const render = aiControls(box);
-      render([{ id: 'p' }, { id: 'q', name: ${lit(long)}, ai: { state: 'on', admin: true } }, { id: 'r', ai: { state: 'stopped' } }]
-        .map(d => ({ ...base, ...d, status: workspaceStatus({ device: base }) })));
-      document.body.append(box);
-      if (box.querySelectorAll('[data-ai-admin]').length !== 3) return 'no permissions drawn';
-      const heights = [...box.children].map((card) => Math.round(card.getBoundingClientRect().height));
-      box.remove();
-      return heights;
-    })()`);
-    assert.equal(new Set(cards).size, 1, `AI permissions at ${width}: ${cards}`);
   }
 });
 

@@ -40,16 +40,15 @@ refuses more.
 ## Access
 
 Every device has its own switch, signed by a browser of the account and checked by the
-computer that provides it. The settings are in **My devices** under **Permissions** and on the
-device's page:
+computer that provides it. Both settings are on the device's page. AI control
+is also beside the device's name in **My devices**. Letting AI do more asks first:
 
 | Setting | What it allows |
 |---|---|
 | **Allow browser access** | the account's browsers open the device's screen (for a computer also its terminals and files) |
-| **Allow AI control**, level **View** | screenshots, waiting for the screen, reading the UI tree, windows and apps |
-| Level **Basic** | View, plus taps, clicks, gestures, keys, typing, opening and quitting apps |
-| Level **Full** | Basic, plus commands, files, the clipboard, installing and removing apps, logs, notifications and developer tools |
-| **Allow administrator rights** | AI commands as an administrator (computers only) |
+| **Allow AI control**: **View** | screenshots, waiting for the screen, reading the UI tree, windows and apps |
+| **Basic** | View, plus taps, clicks, gestures, keys, typing, opening and quitting apps |
+| **Full** | Basic, plus commands, files, the clipboard, installing and removing apps, logs, notifications and developer tools; on a Windows computer or a Mac also commands as an administrator |
 
 A computer, and a phone running the Deskway app, lets the account's browsers in until you turn
 that off. A device reached through a computer lets nobody in until you allow it.

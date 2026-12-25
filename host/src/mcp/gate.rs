@@ -272,7 +272,7 @@ fn rules(tool: &Tool, args: &Value, facts: &Facts) -> Result<(), ToolError> {
     if args["elevated"] == true {
         match facts.admin {
             None => return Err(ToolError::new("elevation_unavailable", "This computer does not offer administrator rights.", "Run it without elevated.")),
-            Some(false) => return Err(ToolError::new("elevation_off", "AI clients may not use administrator rights on this computer", "A person turns on Allow administrator rights for it in My devices.")),
+            Some(false) => return Err(ToolError::new("elevation_off", "AI clients may not use administrator rights on this computer", "A person chooses Full for it in My devices, again if it is Full already.")),
             Some(true) => {}
         }
     }

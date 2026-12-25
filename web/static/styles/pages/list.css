@@ -41,9 +41,12 @@
   .card-body .gauge { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "value" "track"; }
   .card-body .g-value { text-align: start; }
 }
-.detail-ai-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); }
-.detail-ai-head > h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
-.detail-ai-now { padding: 0; border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s2); color: var(--accent); font-size: var(--fs-small); overflow-wrap: anywhere; }
+/* One line whoever works there: long names end in an ellipsis, and the menu has them whole. */
+.detail-ai-head { display: flex; align-items: center; gap: var(--s3); height: var(--s6); margin-bottom: var(--s3); white-space: nowrap; }
+.detail-ai-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail-ai-head > h2 { flex: none; margin: 0; font-size: var(--fs-subtitle); font-weight: 400; }
+.detail-ai-now { padding: 0; border: 0; background: none; font-family: inherit; text-align: start; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-size: var(--fs-small); }
+.detail-ai-now > .dot { display: inline-block; margin-inline-end: var(--s2); }
 .vitals-card { container: vitals / inline-size; padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
 .vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); }
 .vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; align-items: baseline; row-gap: var(--s1); }

@@ -101,7 +101,8 @@ class ControlServiceTest {
             assertTrue("another joins", at(1 to 0.45, 7 to 0.55))
             for (i in 1..6) assertTrue("step $i", at(1 to 0.45 - i * 0.05, 7 to 0.55 + i * 0.05))
             assertTrue("another finger goes on alone", at(7 to 0.6))
-            assertTrue("a swipe beside it", control.gestures.swipe(0.5 to 0.7, 0.5 to 0.6, 100))
+            // Above where the keyboard of an earlier test may still be closing: it would take the finger.
+            assertTrue("a swipe beside it", control.gestures.swipe(0.5 to 0.3, 0.5 to 0.4, 100))
             assertTrue("the last lifts", at())
             waitFor("the last finger to lift") { seen.lastOrNull()?.takeIf { it.first == MotionEvent.ACTION_UP } }
         }

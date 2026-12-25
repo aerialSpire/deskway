@@ -6,6 +6,8 @@
     <string name="field_server">Endereço do servidor</string>
     <string name="field_user">Conta</string>
     <string name="field_password">Senha</string>
+    <string name="password_show">Mostrar senha</string>
+    <string name="password_hide">Ocultar senha</string>
     <string name="field_name">Nome deste celular</string>
     <string name="action_sign_in">Entrar</string>
     <string name="sign_in_failed">Não foi possível entrar</string>
@@ -35,6 +37,7 @@
     <string name="files_added">Adicionados: %1$d</string>
     <string name="files_failed">Não foi possível adicionar: %1$s</string>
     <string name="action_add">Adicionar</string>
+    <string name="action_back">Voltar</string>
     <string name="bg_notification">Notificação de status</string>
     <string name="bg_notification_hint">Mostra o status e um botão para parar.</string>
     <string name="bg_battery">Uso irrestrito da bateria</string>

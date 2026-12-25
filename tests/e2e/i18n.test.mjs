@@ -34,7 +34,7 @@ const ROWS = `(() => {
 
     const r = row.getBoundingClientRect();
 
-    const name = row.querySelector('.list-name .name');
+    const name = row.querySelector('.list-name :is(.name, .entry-open)');
 
     const text = row.querySelector('.list-text');
 
@@ -124,7 +124,7 @@ const AUDIT = `(() => {
 
 // checked on the computers' cards, where the name is the test computer's.
 
-const DATA = '.menu-item[lang], .list-name > .name, .list-end .more, .card-open, .tool-name-text, .menu-head, .app-bar-account, [data-page="detail"] .heading h1';
+const DATA = '.menu-item[lang], .list-name > .name, .entry-open, .list-end .more, .card-open, .tool-name-text, .menu-head, .app-bar-account, [data-page="detail"] .heading h1';
 const pageWords = `(() => {
 
   const skip = ${JSON.stringify(DATA)};
@@ -505,11 +505,11 @@ export const area = {
 
       await L.until(`!!document.querySelector('[data-page=devices] [data-page-focus^="computer-"]')`, `${lang}: my devices`);
 
-      // A computer with a long name and AI enabled keeps its name on one line and its tag in bounds.
+      // A computer with a long name and AI stopped there keeps its name on one line and its choice in bounds.
 
-      await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'on', admin: true, ts: 1 } })) })`);
+      await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'stopped', ts: 1 } })) })`);
 
-      await L.until(`document.querySelector('section button.list-row .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiTag'))}`, `${lang}: AI tag`);
+      await L.until(`document.querySelector('section [data-ai-level]')?.textContent === ${JSON.stringify(tr(lang, 'access.aiIs').replace('{level}', tr(lang, 'access.level.off')))}`, `${lang}: AI off`);
 
       for (const [w, hgt] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
 

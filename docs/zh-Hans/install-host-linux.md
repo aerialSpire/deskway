@@ -64,7 +64,7 @@ sudo journalctl -u deskway-host.service -f
 
 电脑登录后即可在网页的电脑列表中看到。若需重新登录，请先停止服务，再以服务账号在相同的状态目录中执行注册命令，然后重启服务。
 
-要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在浏览器「我的设备」的「权限」中为它打开「允许 AI 控制」。
+要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在浏览器的「我的设备」中，在它的名称旁边选择 AI 权限。
 
 <a name="terminal-and-files"></a>
 

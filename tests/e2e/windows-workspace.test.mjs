@@ -639,7 +639,7 @@ export const area = {
       await page.until(`!(${device})?.online`, 'host stopped');
       host = h.start(hostExe, ['net', '--dev', '--view-only'], env);
       await page.until(`(${device})?.workspace_access === 'view_only'`, 'view-only status');
-      h.check('view-only host offers neither action', await page.eval(`!document.querySelector('.computer-actions') &&
+      h.check('view-only host offers neither action', await page.eval(`[...document.querySelectorAll('.computer-actions button')].every((b) => b.disabled) &&
         [...document.querySelectorAll('.notice')].some(e => e.textContent === ${q('audit.code.view_only')})`));
     } catch (error) {
       throw new Error([error.message, error.cause?.message, host?.log, agent?.log, relayHost?.log, server.log].filter(Boolean).join('\n'));

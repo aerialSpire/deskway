@@ -84,7 +84,9 @@ own copy.
 Aurora is the controller tile and README logo. Night is the dark host tile for Windows and
 macOS. Both use flat fills at the smallest sizes, heavier rims at intermediate sizes and
 frosted glass at larger sizes. The Android maskable icon fills its background and keeps the
-mark inside the safe zone. The iOS Home Screen icon fills its background up to the system's
+mark inside the safe zone. The Android host app has Night in the system's layers (ground, mark and
+a one-colour mark for themed icons), with the mark clear of every shape a launcher crops to; its
+status notification shows the one-colour mark. The iOS Home Screen icon fills its background up to the system's
 rounded corners. The macOS app tile sits inside the system icon grid.
 
 A prompt badge identifies the host's terminal window and the controller's Terminal favicon
@@ -282,7 +284,10 @@ standalone terminal disappears. In a split the person can fill its slot with a r
 or start a new one. Restoration never starts a shell. Portrait uses its own single-view
 navigation and floating layer, leaving the saved landscape layout intact.
 
-My devices holds AI permissions and client setup. A computer's detail page holds its activity record.
+My devices holds client setup and, on each device's row, its AI control: one choice among Off, View, Basic and Full,
+on a phone's width beside its state, under the name.
+The rest of the row opens the device's page, which has the same choice, browser access and the activity record.
+A computer the server refuses as too old says that it needs an update, never that it is offline.
 
 ### Devices besides computers
 
@@ -293,7 +298,7 @@ Phones, tablets, emulators and simulators use the computers' rows, cards, menus 
   reached through. A device its computer only found has **Turn on** in place of its page. It stands in no
   other list until it is turned on.
 - The picture keeps the shape of the device's screen, an upright phone included. The icon is its form's.
-- The device's page has one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
+- The device's page has, under AI, one row for its own setting: **Same device as** for a phone or tablet, **Turn on new
   devices** for a computer that found some. Both open a menu of choices.
 - The desktop's toolbar has the phone's Back, Home and Recents keys; an iPhone's or iPad's has Home. Touch goes straight to the device by
   default, and the mouse panel is not offered.
@@ -425,7 +430,8 @@ while the window is unfocused and becomes static with reduced motion.
 One toolbar stands above the desktop picture, centred, in both layouts, in the layer and in a computer’s own
 window. While it stays, the picture starts below it and nothing of the remote screen lies under it. Touch, Mouse,
 Keyboard, Clipboard, the live signal, picture mode, Sound, Full screen and Disconnect share the row with the display
-tabs. The row scrolls sideways when space runs out. Only in full screen does the picture take the whole height, with
+tabs and, last, the AI button: always there, dim while no AI client is at work, lit while one is, its tip naming them
+and its menu pausing or ending each. The row scrolls sideways when space runs out. Only in full screen does the picture take the whole height, with
 the toolbar over it: there it slides away and comes back at the same spot by a tab (Floating bar). A refused
 full-screen request restores the toolbar and its control. Browsers without that API use the whole page. Pointer lock
 is in the Mouse panel and confirms once with the Escape instruction. The desktop starts on all computers, and the
@@ -527,6 +533,10 @@ notes and explanations wrap.
   however long or missing its text. Long text ends in …; a line never comes and goes with the state.
   Only the content area of a page may grow. `tests/browser/controller-pages.test.mjs` measures the computer
   cards and the device, member and relay rows.
+- Pages and toolbars follow the same rule: a state changes what stands in a place, never the place. What a state
+  takes away is dimmed or keeps its room, and a picker is as wide as its widest choice (`choiceLabel()`).
+  `tests/browser/layout-stability.test.mjs` switches the states of every device page in every language, on phones
+  and in landscape, and compares each part's size and position.
 - Icons come before words: a control that can be an icon is one, with its name in the shared tip. A state
   is said in words once on a screen; elsewhere it is a dot, a badge or an icon. A program waiting to be
   handled has the existing name (**To handle**) and badge; no words like "waiting for you".

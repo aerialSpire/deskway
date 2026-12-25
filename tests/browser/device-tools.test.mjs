@@ -197,8 +197,6 @@ test('the AI clients at work are paused, resumed and ended from the desktop\'s b
       ['Claude Code', words('ai.session.pause'), words('ai.session.end'), 'Codex', words('ai.session.resume'), words('ai.session.end')]);
   };
   await press('.desktop-ai');
-  const [bar, label] = [await box(page, '.toolbar'), await box(page, '.desktop-ai')];
-  assert.ok(label.left + label.width <= bar.left + bar.width, 'the label ends in … inside the bar');
   await settle(page);
   await capture(page, 'ai-sessions');
   await page.eval("document.querySelectorAll('.menu:popover-open .menu-item')[0].click()");

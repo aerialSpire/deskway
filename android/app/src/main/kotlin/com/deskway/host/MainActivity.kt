@@ -9,20 +9,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.deskway.host.capture.Projection
+import com.deskway.host.ui.DeskwayTheme
 import com.deskway.host.ui.LicencesScreen
 import com.deskway.host.ui.SignInScreen
 import com.deskway.host.ui.StatusScreen
@@ -56,19 +50,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val context = LocalContext.current
-            val dark = isSystemInDarkTheme()
-            // The system's colours where it has them (Android 12+).
-            val colors = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                dark -> darkColorScheme()
-                else -> lightColorScheme()
-            }
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 checked++
                 model.check()
             }
-            MaterialTheme(colorScheme = colors) {
+            DeskwayTheme {
                 if (!model.enrolled) {
                     SignInScreen(deviceName(), model.signingIn, model.signInError, model::signIn)
                 } else if (licences) {

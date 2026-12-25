@@ -84,8 +84,8 @@ sudo journalctl -u deskway-host.service -f
 
 O computador aparece depois que você entra. Para entrar localmente de novo, pare o serviço, execute o comando de registro como o usuário do serviço, com o mesmo diretório de estado, e reinicie o serviço.
 
-Para permitir que um [cliente de IA](ai-clients.md) aprovado use o computador, ative **Permitir controle por IA**
-para ele em **Meus dispositivos**, em **Permissões**, no navegador.
+Para permitir que um [cliente de IA](ai-clients.md) aprovado use o computador, escolha um nível ao lado do nome dele
+em **Meus dispositivos**, no navegador.
 
 <a name="terminal-and-files"></a>
 

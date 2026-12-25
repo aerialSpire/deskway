@@ -44,7 +44,7 @@ A password change revokes browser logins and withdraws AI clients. A computer ap
 
 ## AI clients
 
-A person enters the 16-character code shown by a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on at least one device of the computer. Every call is then checked against the switch of the device it names and that device's level: View, Basic or Full. Administrator access is a separate permission, for computers only. MCP clients verify the computer's transport key using first-contact pinning.
+A person enters the 16-character code shown by a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on at least one device of the computer. Every call is then checked against the switch of the device it names and that device's level: View, Basic or Full. A computer's Full includes administrator rights. MCP clients verify the computer's transport key using first-contact pinning.
 
 For a local client, the browser binds the approval to the key it first received and checks the
 entered code against the first 80 bits of the key's domain-separated SHA-256 hash. A changed key
@@ -59,7 +59,7 @@ session. Disabling AI or pressing Stop ends all AI sessions on that computer. Ca
 the proxy link identify windows for screen and input coordination. Authorization remains
 bound to the device's session.
 
-Every device has its own switch: browser access, AI level and, for a computer, administrator rights. A
+Every device has its own switch: browser access and AI level. A
 browser signs it with the computer's key and the computer checks it, so the server can't turn
 anything on. A device that a computer provides admits nobody until such a switch arrives.
 Discovery and turning a device on grant nothing. The computer gives these devices random-looking

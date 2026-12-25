@@ -83,7 +83,11 @@ fn lock_config(dir: &Path) -> Result<std::fs::File> {
         options.mode(0o600);
     }
     let file = options.open(dir.join("host-config.lock")).context("open config lock")?;
-    file.lock().context("lock host config")?;
+    #[cfg(unix)]
+    let locked = crate::platform::lock_file(&file);
+    #[cfg(windows)]
+    let locked = file.lock();
+    locked.context("lock host config")?;
     Ok(file)
 }
 
