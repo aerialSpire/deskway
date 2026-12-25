@@ -77,6 +77,9 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `inspect` | host | no **Apps**, **Elements**, **Log** or **Notifications** beside the screen |
   | `reprobe` | host | no **Measure speed again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
+- What a computer allows can change while a browser is connected: a phone's owner turns on control, or
+  sound is turned off. The host then sends its control hello again with the caps of now, and the browser
+  follows it without connecting again.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
   fields.
@@ -98,8 +101,8 @@ least 30 seconds old. The same check applies when a host sends its hello. The se
 `thumbs {on:true}` at most once every 30 seconds on a host connection. It adds `vitals:true`
 for hosts with the capability. A headless host with that capability answers with vitals alone.
 
-The host sends `vitals {cpu, memory, disks}`. CPU is a percentage rounded to one decimal
-place. Memory is `{used,total}` in bytes, and each disk is `{name,used,total,system?}`, with
+The host sends `vitals {cpu?, memory, disks}`. CPU is a percentage rounded to one decimal
+place, left out on Android, which does not tell. Memory is `{used,total}` in bytes, and each disk is `{name,used,total,system?}`, with
 capacities in bytes and the name taken from its mount point or drive letter. The host marks
 the operating system's disk with `system:true`. The server accepts one valid sample per request, includes it in
 `devices`, and sends the updated list to watching browsers of the account. Going offline

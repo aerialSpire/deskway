@@ -8,20 +8,20 @@ The app runs the Deskway host program (the same `host/` crate as on Linux, built
 from its native library folder, and talks to it over a local socket with a line-based JSON
 protocol (`bridge-contract.json`, `host/src/platform/android/bridge.rs`,
 `app/src/main/kotlin/com/deskway/host/bridge/Messages.kt`). The program does the sign-in, the
-server connection and its reconnection, the terminal (inside the app's sandbox) and the
+server connection and its reconnection, the terminal (with the app's own rights) and the
 session logic; the app does what needs Android: the foreground service and its notification,
 screen capture (MediaProjection + MediaCodec H.264), input and screenshots (accessibility
 service), notifications (notification listener) and the permission screens.
 
 | What works | Needs |
 | --- | --- |
-| Online, terminal and AI file/program tools in the app's sandbox | Signed in, host started |
+| Online, terminal and AI file/program tools in the app's own folders | Signed in, host started |
 | Control (browser input, AI `click`/`type`/`key`/…): taps, gestures with several fingers, typing in any language, the phone's own, volume and media keys, editing keys and shortcuts in the field being edited | The Deskway accessibility service |
 | Screenshots, `ui_tree`/`ui_act`, `windows`, `app_open` | The accessibility service |
 | Live view (the browser's desk) | Screen recording consent; Android asks each time it starts |
 | `notifications` (list, reply) | Notification access |
 | `clipboard_set`, `app_list` | Nothing more |
-| Files from the phone | Picked in the app (system file picker); copied to Downloads in the host's home |
+| The phone's files (shared storage) in Files, terminals and AI file tools | Access to all files (`MANAGE_EXTERNAL_STORAGE`), turned on in the system's settings |
 
 What the host offers follows the permissions: browsers see the desk only while screen recording
 is allowed and input only while the accessibility service is on. Android lets no app read the

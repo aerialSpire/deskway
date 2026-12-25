@@ -19,7 +19,7 @@ use crate::display::DisplayInfo;
 use crate::input::keys;
 use crate::platform::{obeyed, take, AiHand, Bytes, Call, Constraints, Desk, Forward, Hand, PlatformEvent};
 use crate::video::annexb;
-use crate::video::size::{self, Level};
+use crate::video::size::{self, Encoding, Level};
 
 /// The one display, as sessions name it.
 const SCREEN: &str = "screen";
@@ -57,6 +57,8 @@ struct State {
     /// The session and generation frames go to, while video runs.
     capture: Option<(String, u32)>,
     view: Constraints,
+    /// What the app encodes at, while video runs.
+    encoding: Option<Encoding>,
     bitrate: u32,
     behind: bool,
     /// After a start or a keyframe request, frames are dropped until one a viewer can start at.
@@ -119,10 +121,16 @@ impl Device {
         Device { out, events, encoder, state: Mutex::new(State::default()) }
     }
 
-    /// The size to encode at for the viewer's constraints, like every platform's (`video::size`).
-    fn encoding(&self, s: &State) -> HostMessage {
+    /// Has the app encode the screen for the viewer's constraints, at the size every platform
+    /// chooses (`video::size`). Video that runs at just that already goes on: each start costs
+    /// the phone a new encoder.
+    fn encode(&self, s: &mut State) {
         let e = size::choose((s.screen.0 as usize, s.screen.1 as usize), &s.view, self.encoder);
-        HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, level: e.level.idc, bitrate: s.bitrate.min(e.max_bitrate), behind: s.behind }
+        if s.encoding.replace(e) == Some(e) {
+            return;
+        }
+        s.awaiting_key = true;
+        self.send(HostMessage::VideoStart { w: e.w as u32, h: e.h as u32, fps: e.fps, level: e.level.idc, bitrate: s.bitrate.min(e.max_bitrate), behind: s.behind });
     }
 
     /// The screen's size changed (or became known): sessions see the display; video that runs is
@@ -135,8 +143,7 @@ impl Device {
         s.screen = (w, h);
         let _ = self.events.send(PlatformEvent::DisplaysChanged(vec![display(w, h)]));
         if s.capture.is_some() {
-            s.awaiting_key = true;
-            self.send(self.encoding(&s));
+            self.encode(&mut s);
         }
     }
 
@@ -167,6 +174,7 @@ impl Device {
 
     fn stop_video(&self, s: &mut State) {
         s.capture = None;
+        s.encoding = None;
         self.send(HostMessage::VideoStop);
     }
 
@@ -251,8 +259,8 @@ impl Forward for Device {
                     s.view = view;
                     s.bitrate = bitrate;
                     s.behind = behind;
-                    s.awaiting_key = true;
-                    self.send(self.encoding(s));
+                    s.encoding = None;
+                    self.encode(s);
                 }
             }
             Call::VideoPause { .. } => self.stop_video(s),
@@ -276,8 +284,7 @@ impl Forward for Device {
             Call::ViewConstraints { w, h, max_w, max_h, fps, level, .. } => {
                 s.view = Constraints { w, h, max_w, max_h, fps, level };
                 if s.capture.is_some() {
-                    s.awaiting_key = true;
-                    self.send(self.encoding(s));
+                    self.encode(s);
                 }
             }
             Call::Thumbnails { on } => {
@@ -285,12 +292,13 @@ impl Forward for Device {
                     s.thumbnails_asked += 1;
                     let id = format!("thumbnail-{}", s.thumbnails_asked);
                     s.thumbnail = Some(id.clone());
-                    self.send(HostMessage::Snapshot { id, max: THUMB_MAX });
+                    // A preview is no reason to light the phone.
+                    self.send(HostMessage::Snapshot { id, max: THUMB_MAX, wake: false });
                 }
             }
             Call::Snapshot { id, max, .. } => {
                 s.snapshots.push(id.clone());
-                self.send(HostMessage::Snapshot { id, max });
+                self.send(HostMessage::Snapshot { id, max, wake: true });
             }
             Call::AiSessions { sessions } => {
                 if s.ai.allow(sessions, &self.events).is_some() {
@@ -424,6 +432,16 @@ mod tests {
             d.receive(frame(data));
         }
         assert_eq!(frames(&reported), [IDR.to_vec()], "frames wait for the key frame asked for");
+        // A browser says its view again once the picture is open.
+        let Constraints { w, h, max_w, max_h, fps, level } = view();
+        d.view_constraints("s1", w, h, max_w, max_h, fps, level);
+        assert!(sent.try_recv().is_err(), "the encoder goes on for the same view");
+        d.receive(frame(P));
+        assert_eq!(frames(&reported), [P.to_vec()]);
+        d.view_constraints("s1", w, 2 * h, max_w, max_h, fps, level);
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { h, .. } if h > 720), "another view is encoded afresh");
+        d.view_constraints("s1", w, h, max_w, max_h, fps, level);
+        assert!(matches!(sent.try_recv().unwrap(), HostMessage::VideoStart { h: 720, .. }));
         d.network_behind("s1", true);
         assert_eq!(sent.try_recv().unwrap(), HostMessage::NetworkBehind { behind: true });
         d.screen(2400, 1080);
@@ -569,8 +587,8 @@ mod tests {
         d.thumbnails(true);
         d.thumbnails(true);
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [
-            HostMessage::Snapshot { id: "a1".into(), max: 800 },
-            HostMessage::Snapshot { id: "thumbnail-1".into(), max: THUMB_MAX },
+            HostMessage::Snapshot { id: "a1".into(), max: 800, wake: true },
+            HostMessage::Snapshot { id: "thumbnail-1".into(), max: THUMB_MAX, wake: false },
         ], "one preview at a time");
         d.receive(AppMessage::Snapshot { id: "thumbnail-1".into(), w: 216, h: 480, jpeg: jpeg() });
         d.receive(AppMessage::Failed { id: "a1".into(), why: Failure::Protected });

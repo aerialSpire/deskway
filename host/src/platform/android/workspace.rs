@@ -1,9 +1,10 @@
-//! This phone as a `Workspace` for AI tools: files and programs inside the app's sandbox as on
+//! This phone as a `Workspace` for AI tools: files and programs with the app's own rights as on
 //! Linux (`Local`), and what needs the phone's own APIs (apps, the element tree, the clipboard,
 //! notifications) asked of the app over the bridge, in the request and answer shapes devices
 //! reached over ADB use (`devices::android::workspace`).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
@@ -83,11 +84,24 @@ pub struct AppWorkspace {
     requests: std::sync::Arc<Requests>,
     /// The screen's size, for the one window.
     screen: std::sync::Arc<Mutex<(u32, u32)>>,
+    /// The storage the phone's apps share, while the person allows its files.
+    shared: fn() -> Option<PathBuf>,
+}
+
+/// Whether a file tool names something in the storage the phone's apps share.
+fn names_shared(op: &Op) -> bool {
+    let shared = |path: &String| ["/sdcard", "/storage"].iter().any(|root| Path::new(path).starts_with(root));
+    match op {
+        Op::FsList { path } | Op::FsStat { path } | Op::FsRead { path, .. } | Op::FsWrite { path, .. } | Op::FsHash { path }
+        | Op::FsDelete { path, .. } => shared(path),
+        Op::FsMove { from, to } => shared(from) || shared(to),
+        _ => false,
+    }
 }
 
 impl AppWorkspace {
-    pub fn new(requests: std::sync::Arc<Requests>, screen: std::sync::Arc<Mutex<(u32, u32)>>) -> AppWorkspace {
-        AppWorkspace { local: Local::default(), requests, screen }
+    pub fn new(requests: std::sync::Arc<Requests>, screen: std::sync::Arc<Mutex<(u32, u32)>>, shared: fn() -> Option<PathBuf>) -> AppWorkspace {
+        AppWorkspace { local: Local::default(), requests, screen, shared }
     }
 
     fn done(&self, make: impl FnOnce(String) -> HostMessage, answer: serde_json::Value) -> Answer {
@@ -170,12 +184,16 @@ impl AppWorkspace {
 
 impl Workspace for AppWorkspace {
     fn call(&self, op: Op) -> Answer {
+        // Android would show an app without the permission folders that look empty.
+        if names_shared(&op) && (self.shared)().is_none() { return Err(failure(Failure::Unavailable)); }
         self.local.call(op)
     }
 
     fn facts(&self) -> serde_json::Map<String, serde_json::Value> {
         let Ok(AppMessage::Device { status: s, .. }) = self.requests.ask(|id| HostMessage::Device { id }) else { return Default::default() };
-        phone::facts(Some(s.android), s.battery.map(|percent| (percent, s.plugged_in)), Some((s.storage_total, s.storage_free)))
+        let mut facts = phone::facts(Some(s.android), s.battery.map(|percent| (percent, s.plugged_in)), Some((s.storage_total, s.storage_free)));
+        facts.extend((self.shared)().map(|folder| ("files".into(), json!(folder))));
+        facts
     }
 
     fn desktop(&self, op: DesktopOp) -> Answer {
@@ -285,7 +303,7 @@ mod tests {
                 assert!(app.answer(answer).is_none());
             }
         });
-        let ws = AppWorkspace::new(requests, std::sync::Arc::new(Mutex::new((1080, 2400))));
+        let mut ws = AppWorkspace::new(requests, std::sync::Arc::new(Mutex::new((1080, 2400))), || None);
         let windows = ws.desktop(DesktopOp::Windows).unwrap();
         assert_eq!((windows[0]["app"].as_str(), windows[0]["h"].as_i64()), (Some("com.android.settings"), Some(2400)));
         let tree = ws.desktop(DesktopOp::UiTree { window: 1, depth: 10, max_nodes: 100 }).unwrap();
@@ -296,7 +314,11 @@ mod tests {
         for gone in ["5.7", "4.1", "1", "root"] {
             assert_eq!(act(gone).unwrap_err().code, Code::NotFound, "{gone}: an element the app no longer has, of an earlier tree, or none");
         }
+        let missing = |path: &str| ws.call(Op::FsMove { from: "/nowhere".into(), to: path.into() }).unwrap_err().code;
+        assert_eq!([missing("/sdcard/a"), missing("/storage/emulated/0/a"), missing("/sdcards/a")], [Code::Denied, Code::Denied, Code::NotFound], "files not allowed");
         assert_eq!(serde_json::Value::Object(ws.facts()), json!({ "system_version": "16", "storage": { "total_bytes": 2, "free_bytes": 1 } }), "no battery");
+        ws.shared = || Some("/storage/emulated/0".into());
+        assert_eq!((ws.facts()["files"].as_str(), ws.call(Op::FsStat { path: "/sdcard/none".into() }).unwrap_err().code), (Some("/storage/emulated/0"), Code::NotFound), "files allowed");
         let open = |name: &str| ws.desktop(DesktopOp::AppOpen { name: name.into(), args: Vec::new() });
         assert_eq!(open("a.b").unwrap()["opened"], "a.b");
         assert_eq!(open("hands.over").unwrap(), json!({ "opened": "hands.over", "in_front": "c.d" }));

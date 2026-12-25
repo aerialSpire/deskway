@@ -43,6 +43,8 @@ class Keyboard(private val service: AccessibilityService) {
     /** Presses the Android key [code] with [meta] held. */
     fun press(code: Int, meta: Int): Boolean {
         if (code == KeyEvent.KEYCODE_UNKNOWN) return false
+        // The screen is lit for whatever is pressed.
+        if (code == KeyEvent.KEYCODE_WAKEUP) return true
         SYSTEM_KEYS[code]?.let { return service.performGlobalAction(it) }
         val audio = service.getSystemService(AudioManager::class.java)
         VOLUME_KEYS[code]?.let { direction ->

@@ -516,6 +516,23 @@ impl Host {
         }
     }
 
+    /// What a browser may do on this computer now.
+    fn browser_caps(&self) -> Vec<String> {
+        let features = self.features();
+        let mut caps = features.desk_caps(self.sound);
+        caps.extend(features.workspace_control_caps());
+        caps
+    }
+
+    /// The caps changed: the server hears them, and every browser connected now.
+    fn announce_caps(&mut self) {
+        self.hello_pending = true;
+        let caps = self.browser_caps();
+        for entry in self.workspaces.entries() {
+            let _ = entry.handle.send(SessionEvent::Caps(caps.clone()));
+        }
+    }
+
     fn hello(&self) -> Wire {
         let features = self.features();
         let mut caps = features.desk_caps(self.sound);
@@ -1104,11 +1121,7 @@ impl Host {
             self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.retain_until());
             let caps = match &proxied {
                 Some(proxied) => proxied.caps(self.view_only),
-                None => {
-                    let mut caps = features.desk_caps(self.sound);
-                    caps.extend(features.workspace_control_caps());
-                    caps
-                }
+                None => self.browser_caps(),
             };
             vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
         } else {
@@ -1589,7 +1602,9 @@ impl Host {
                     for entry in self.workspaces.entries() {
                         let _ = entry.handle.send(SessionEvent::Sound(on));
                     }
-                    self.hello_pending = true;
+                    // A connection carries sound only when its offer began with it: one open now
+                    // hears that it went, and a later one that it is back.
+                    if on { self.hello_pending = true; } else { self.announce_caps(); }
                 }
             }
             Control::SetClipShare(on) => self.set_clip_share(on),
@@ -1616,7 +1631,7 @@ impl Host {
             }
             Control::ServerAnnounced => {}
             #[cfg(target_os = "android")]
-            Control::DeskChanged => self.hello_pending = true,
+            Control::DeskChanged => self.announce_caps(),
             #[cfg(target_os = "macos")]
             Control::ClearAccount(reply) => {
                 let workspaces = self.account_workspaces();
@@ -3078,6 +3093,8 @@ mod tests {
         for on in [false, true] {
             t.host.on_control(Control::SetSound(on));
             assert!(matches!(rx.try_recv(), Ok(SessionEvent::Sound(value)) if value == on));
+            let told = rx.try_iter().find_map(|event| if let SessionEvent::Caps(caps) = event { Some(caps) } else { None });
+            assert_eq!(told, (!on).then(|| t.host.browser_caps()), "a connection that is open hears only that sound went");
             let hello = t.sent().into_iter().find(|m| m["type"] == "hello").unwrap();
             assert_eq!(advertises_sound(&hello), on);
             let features = t.host.features();

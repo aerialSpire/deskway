@@ -2,6 +2,7 @@ import { Control, TerminalMsg as Msg } from '../core/proto.js';
 import { printableInput, TerminalChannel, terminalEvent } from './terminal-channel.js';
 
 const REPLAY_LIMIT = 80 * 1024;
+// How long opening may stand still: a slow link still brings the history piece by piece.
 const OPEN_TIMEOUT = 15_000;
 
 // One requested terminal, independent of the peer connection carrying it.
@@ -48,9 +49,11 @@ export class TerminalStream {
 
   changed() {
     const phase = this.deadlinePhase;
-    if (phase !== this.deadline) {
+    const left = this.channel?.replayLeft;
+    if (phase !== this.deadline || left !== this.deadlineLeft) {
       this.timers.clear(this.timer);
       this.deadline = phase;
+      this.deadlineLeft = left;
       if (phase) this.timer = this.timers.set(() => this.timedOut(phase), OPEN_TIMEOUT);
     }
     this.events.changed?.();

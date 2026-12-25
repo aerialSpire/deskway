@@ -46,8 +46,27 @@ test('a phone shows beside its computer, one found is turned on in My devices al
     'only the devices turned on');
   const card = "[...document.querySelectorAll('.card')].find(c => c.querySelector('.card-open').textContent === 'Pixel 8')";
   assert.equal(await page.eval(`${card}.querySelector('.computer-status .ver').textContent`), words('device.via', { name: 'Workstation' }));
-  assert.equal(await page.eval(`(() => { const r = ${card}.querySelector('.thumb-inner').getBoundingClientRect(); return r.height > r.width; })()`), true,
-    'its picture stands upright');
+  // Every card has the same place for a screen. An upright picture is drawn inside it, and the words stand on it.
+  const places = await page.eval(`(async () => {
+    const { state } = await import('/js/frames/app/state.js');
+    const canvas = Object.assign(document.createElement('canvas'), { width: 108, height: 240 }), ink = canvas.getContext('2d');
+    ink.fillStyle = 'teal';
+    ink.fillRect(0, 0, 108, 240);
+    state.thumbs.pixel = canvas.toDataURL();
+    state.devices.find(d => d.id === 'pixel').controller = { name: 'Laptop' };
+    await (await import('/js/pages/list.js')).renderList();
+    const box = (el) => { const { x, width, height } = el.getBoundingClientRect(); return [x, width, height].map(Math.round); };
+    const place = (c) => c.querySelector('.thumb-inner');
+    const [computer, phone] = document.querySelectorAll('.card'), line = phone.querySelector('.thumb-line'), img = phone.querySelector('img');
+    return { computer: box(place(computer)).slice(1), phone: box(place(phone)).slice(1), across: [box(place(phone)).slice(0, 2), box(line).slice(0, 2)],
+      colours: [computer, phone].map(c => getComputedStyle(place(c)).backgroundColor), img: [box(img).slice(1), getComputedStyle(img).objectFit] };
+  })()`);
+  assert.deepEqual(places.phone, places.computer, 'one place on every card');
+  assert.deepEqual(places.img, [places.phone, 'contain']);
+  assert.deepEqual(places.across[1], places.across[0], 'who controls it, along the whole place');
+  assert.equal(places.colours[0], places.colours[1]);
+  await capture(page, 'cards-phone');
+  await showDevices(page, [workstation, pixel, tablet]);
 
   await openPage(page, 'devices', 'renderDevices');
   await page.until(present('[data-section=handhelds] .list-row'), 'phones and tablets');
@@ -133,12 +152,14 @@ test('a phone\'s page links it to another entry and goes to that entry by the li
   const { page, load } = await launch(t);
   await page.metrics(1280, 900, false);
   await load({ lang: 'en', touch: false });
-  const own = { ...pixel, id: 'own', host: 'own', name: 'Pixel 8 (Deskway)', access: 'native', ai: undefined };
+  const usage = { used: 2 ** 32, total: 2 ** 33 };
+  const own = { ...pixel, id: 'own', host: 'own', name: 'Pixel 8 (Deskway)', access: 'native', ai: undefined,
+    caps: [CAPS.DESK, CAPS.WORKSPACE, CAPS.VITALS], vitals: { memory: usage, disks: [{ name: '/', system: true, ...usage }] } };
   await showDevices(page, [workstation, pixel, own]);
   await openPage(page, 'detail', 'renderDetail', 'pixel');
   await page.until(present('[data-device-link=pixel]'), 'the link setting');
   assert.equal(await page.eval("document.querySelector('[data-device-link=pixel]').textContent"), words('device.notLinked'));
-  assert.equal(await page.eval("!!document.querySelector('[data-page=detail] .computer-actions')"), false, 'no terminals or files on a phone');
+  assert.equal(await page.eval("!!document.querySelector('[data-page=detail] .computer-actions')"), false, 'no terminals or files on a phone the computer reaches');
   await activate(page, '[data-device-link=pixel]');
   assert.ok(await page.clickText('.menu:popover-open .menu-item', 'Pixel 8 (Deskway)', { exact: true }));
   const last = () => page.eval("requests.findLast(([method]) => method !== 'GET')");
@@ -167,6 +188,10 @@ test('a phone\'s page links it to another entry and goes to that entry by the li
   await capture(page, 'phone-detail');
   await activate(page, mark);
   assert.equal(await page.eval("import('/js/frames/app/state.js').then(({ state }) => state.deviceId)"), 'own');
+  await openPage(page, 'detail', 'renderDetail', 'own');
+  await page.until("document.querySelectorAll('[data-page=detail] .computer-actions button:enabled').length === 2", 'terminals and files on one that runs Deskway itself');
+  await capture(page, 'own-phone-detail');
+  assert.equal(await page.eval("document.querySelectorAll('[data-page=detail] .vitals .gauge').length"), 2, 'memory and storage: Android does not tell the CPU load');
   assert.deepEqual(page.errors, []);
 });
 
@@ -216,7 +241,7 @@ test('an offline phone offers its other entry, or goes to it by itself when the 
   assert.deepEqual(page.errors, []);
 });
 
-test('the screen wall shows the phone upright and its desktop has its own keys', { timeout: 90000 }, async (t) => {
+test('the screen wall gives the phone a place like the others and its desktop has its own keys', { timeout: 90000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(1280, 850, false, 1);
   await loadTerminalTool('en', { portrait: false, example: 'phone' });
@@ -224,8 +249,9 @@ test('the screen wall shows the phone upright and its desktop has its own keys',
   await click(page, await centre(page, '.tool-switch [data-tool=desktop]'));
   await page.until(visible('.pane.focused .screen-wall [data-computer=pixel] .card'), 'the phone on the wall');
   assert.equal(await page.eval("document.querySelectorAll('[data-computer=found]').length"), 0, 'one nobody turned on is no part of the workspace');
-  assert.equal(await page.eval(`(() => { const r = document.querySelector('.screen-wall [data-computer=pixel] .thumb-inner').getBoundingClientRect();
-    return r.height > r.width; })()`), true, 'upright');
+  assert.equal(await page.eval(`new Set(Array.from(document.querySelectorAll('.screen-wall .thumb-inner'), (el) => {
+    const { width, height } = el.getBoundingClientRect(); return Math.round(width) + 'x' + Math.round(height);
+  })).size`), 1, 'one place for every screen');
   await capture(page, 'wall-phone');
   await activate(page, '.screen-wall [data-computer=pixel] .card-open');
   const keys = "[...document.querySelectorAll('.pane.focused .toolbar [data-phone-key]')]";

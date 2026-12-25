@@ -21,6 +21,7 @@
     <string name="action_start">Starten</string>
     <string name="action_stop">Beenden</string>
     <string name="action_allow">Zulassen</string>
+    <string name="action_change">Ändern</string>
     <string name="action_sign_out">Abmelden</string>
     <string name="licences">Open-Source-Lizenzen</string>
 
@@ -32,16 +33,15 @@
     <string name="cap_live_hint">Bildschirmaufnahme. Android fragt bei jedem Start.</string>
     <string name="cap_notifications">Benachrichtigungen</string>
     <string name="cap_notifications_hint">Benachrichtigungen lesen und beantworten.</string>
-    <string name="files_title">Dateien</string>
-    <string name="files_hint">Hinzugefügte Dateien liegen im Ordner „Downloads“ im Benutzerordner des Hosts.</string>
-    <string name="files_added">Hinzugefügt: %1$d</string>
-    <string name="files_failed">Nicht hinzugefügt: %1$s</string>
-    <string name="action_add">Hinzufügen</string>
+    <string name="cap_files">Dateien</string>
+    <string name="cap_files_hint">Fotos, Downloads und andere Dateien auf diesem Smartphone. Braucht den Zugriff auf alle Dateien.</string>
     <string name="action_back">Zurück</string>
     <string name="bg_notification">Statusanzeige</string>
     <string name="bg_notification_hint">Zeigt den Status und eine Schaltfläche zum Beenden.</string>
     <string name="bg_battery">Uneingeschränkte Akkunutzung</string>
     <string name="bg_battery_hint">Hält die Verbindung, während das Smartphone nicht benutzt wird.</string>
+    <string name="bg_unlocked">Keine Displaysperre</string>
+    <string name="bg_unlocked_hint">Mit PIN oder Passwort lässt sich ein gesperrtes Smartphone erst steuern, wenn es jemand entsperrt.</string>
 
     <string name="accessibility_label">Deskway-Steuerung</string>
     <string name="accessibility_description">Erlaubt Geräten Ihres Deskway-Kontos, zu tippen, Text einzugeben, zu navigieren, Screenshots aufzunehmen und den Bildschirminhalt zu lesen, jedoch nur, solange der Deskway-Host läuft. Sie können dies hier jederzeit deaktivieren.</string>

@@ -33,7 +33,7 @@ Cada dispositivo tem as próprias permissões. Um navegador da conta as assina, 
 
 | Opção | O que permite |
 |---|---|
-| **Permitir acesso pelo navegador** | os navegadores da conta abrem a tela do dispositivo e, em um computador, também o terminal e os arquivos |
+| **Permitir acesso pelo navegador** | os navegadores da conta abrem a tela do dispositivo e, se o próprio dispositivo executa o Deskway, também o terminal e os arquivos |
 | **Permitir controle por IA**: **Ver** | capturas de tela, esperar mudanças na tela, ler os elementos e as listas de janelas e apps |
 | **Básico** | tudo de **Ver**, e também tocar, clicar, gestos, teclas, digitar, abrir e fechar apps |
 | **Completo** | tudo de **Básico**, e também comandos, arquivos, área de transferência, instalar e remover apps, log, notificações e ferramentas de desenvolvedor; em computadores Windows e Macs, também comandos como administrador |
@@ -66,7 +66,7 @@ Com **Alternar quando uma ficar offline** ativado, qualquer um dos dois nomes le
 | Computador com tela | sim | não | sim | sim | sim |
 | Android por ADB | sim | sim | só texto | não | não |
 | iPhone, iPad, simulador iOS | sim | sim | não | não | não |
-| App Deskway para Android | sim | sim | não | não | só nas pastas do app |
+| App Deskway para Android | sim | sim | não | não | sim, com **Arquivos** permitido no celular |
 
 Os clientes de IA podem fazer mais. As ferramentas de cada dispositivo estão em [Clientes de IA](ai-clients.md#tools).
 
@@ -175,10 +175,15 @@ Com o app, um celular com Android 11 ou posterior é um host por si só, sem roo
 | **Controle** | Serviço de acessibilidade do Deskway | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
 | **Imagem ao vivo** | Gravação de tela. O Android pergunta a cada início | a imagem ao vivo no navegador |
 | **Notificações** | Acesso às notificações | listar as notificações e respondê-las |
+| **Arquivos** | Acesso a todos os arquivos | as fotos, downloads, documentos e outros arquivos do celular, em Arquivos e no terminal do navegador e para os clientes de IA |
 
 Um navegador mostra a tela enquanto **Imagem ao vivo** está permitido e aceita entrada enquanto **Controle** está ativado.
 
 Se o app estava em execução com o acesso remoto ativado, ele volta a ficar online sozinho depois que o celular é reiniciado e desbloqueado uma vez. Só é preciso permitir **Imagem ao vivo** de novo.
+
+Ao abrir a tela do celular a distância, ela acende e continua acesa enquanto estiver aberta. Quando uma ferramenta de IA vê a tela ou age nela, a tela também acende por um minuto. Arquivos e terminal não precisam da tela.
+
+Nenhum app passa por um PIN, padrão ou senha: se o celular for bloqueado, alguém precisa desbloqueá-lo manualmente. Nas versões recentes do Android (a partir de uma atualização do Android 15), o bloqueio também encerra a **Imagem ao vivo**. Se o celular fica sempre no mesmo lugar e precisa funcionar sem ninguém por perto, desative o bloqueio de tela. Qualquer pessoa que o pegar poderá usá-lo. **Sem bloqueio de tela**, no app, mostra a configuração atual e abre a página correspondente.
 
 Celulares Xiaomi, Redmi e POCO também impedem, sem avisar, que um app abra outro. Para o `app_open` funcionar, permita que o Deskway abra novas janelas enquanto é executado em segundo plano, nas permissões do app nas configurações do celular.
 
@@ -188,7 +193,7 @@ O Android não permite que um app faça o seguinte, então o app Deskway também
 - Mostrar a tela de bloqueio e as telas que um app protege. Elas ficam pretas no navegador, e a captura de tela da IA é recusada.
 - Pressionar qualquer tecla em outro app. Texto, teclas de edição e as teclas do próprio celular funcionam. Para as demais, a ferramenta de IA retorna um erro. O Android 13 e posteriores aceitam mais teclas.
 
-O terminal, os comandos e os arquivos funcionam só nas pastas do app. Para dar a ele um arquivo do celular, toque em **Adicionar** na seção **Arquivos** do app e escolha o arquivo. Ele é copiado para a pasta de downloads que fica ali.
+Com **Arquivos** permitido, a ferramenta de arquivos abre o armazenamento compartilhado do celular (`/storage/emulated/0`, também `/sdcard`), e `device_info` informa essa pasta aos clientes de IA. O terminal e os comandos são executados com as permissões do app e também chegam a ela. Sem essa permissão, só as pastas do app ficam acessíveis. O Android nunca abre os dados privados de outros apps, como o histórico de conversas, nem `Android/data` e `Android/obb`.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 

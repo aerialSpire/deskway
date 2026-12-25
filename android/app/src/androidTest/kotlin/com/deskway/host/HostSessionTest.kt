@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
+import android.os.PowerManager
 import android.view.KeyEvent
 import android.view.Surface
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,11 +20,13 @@ import com.deskway.host.capture.Size
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -102,7 +105,7 @@ class HostSessionTest {
         for (input in listOf(home, HostMessage.Text(true, "x"), HostMessage.Touch(true, emptyList()), HostMessage.Scroll(true, 0.5, 0.5, 0.0, 100.0))) {
             assertEquals("$input", "unavailable", host.outcome(true, input))
         }
-        host.session.handle(HostMessage.Snapshot("s1", 320))
+        host.session.handle(HostMessage.Snapshot("s1", 320, wake = true))
         assertEquals("unavailable", host.next("failed").getString("why"))
 
         access.turnOn()
@@ -113,8 +116,16 @@ class HostSessionTest {
     /** Android refuses screenshots that follow each other closely: `wait_for` takes four a second. */
     @Test
     fun stillsAskedForFasterThanAndroidTakesThemAreAllAnswered() = session(MutableStateFlow(null)) { host ->
-        for (i in 1..5) host.session.handle(HostMessage.Snapshot("s$i", 320))
+        for (i in 1..5) host.session.handle(HostMessage.Snapshot("s$i", 320, wake = true))
         for (i in 1..5) assertEquals("s$i", host.next("snapshot").getString("id"))
+    }
+
+    /** Only allowed, not taken back: Android ends an app that loses it, and with it the test. */
+    @Test
+    fun theFilesAllowedInTheSettingsAreReported() = session(MutableStateFlow(null)) { host ->
+        host.state("files", Permissions.reachesFiles())
+        access.shell("appops set --uid ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")
+        host.state("files", true)
     }
 
     @Test
@@ -132,6 +143,46 @@ class HostSessionTest {
         host.state("locked", false)
     }
 
+    /** A dark screen gives no picture and takes no touch, and a phone asleep carries no session. */
+    @Test
+    fun thePhoneIsAwakeAndItsScreenLitForWhoeverUsesIt() = session(MutableStateFlow(TestScreen(context))) { host ->
+        val power = context.getSystemService(PowerManager::class.java)
+        fun darken() {
+            access.shell("input keyevent KEYCODE_SLEEP")
+            waitFor("dark screen") { if (power.isInteractive) null else true }
+        }
+        fun press(code: Int) = assertEquals("done", host.outcome(true, HostMessage.Key(true, code, 0)))
+        try {
+            for ((who, use) in listOf<Pair<String, () -> Unit>>(
+                "a viewer" to {
+                    host.session.handle(video)
+                    host.next("frame")
+                },
+                "an AI client's still" to {
+                    host.session.handle(HostMessage.Snapshot("s1", 320, wake = true))
+                    host.next("snapshot")
+                },
+                "input" to { press(KeyEvent.KEYCODE_HOME) },
+                "the power button" to { press(KeyEvent.KEYCODE_POWER) },
+            )) {
+                darken()
+                use()
+                assertTrue("lit for $who", power.isInteractive)
+            }
+            darken()
+            host.session.handle(HostMessage.Snapshot("preview", 320, wake = false))
+            host.next("preview") { it.optString("id") == "preview" }
+            assertFalse("a preview leaves the screen dark", power.isInteractive)
+
+            for (used in listOf(true, false)) {
+                host.session.handle(HostMessage.Status(online = true, inUse = used, problem = null))
+                assertEquals("kept awake", used, "deskway:connected" in access.shell("dumpsys power").substringAfter("Wake Locks:"))
+            }
+        } finally {
+            access.unlock()
+        }
+    }
+
     @Test
     fun videoThatFailsStartsAgainWhileItIsWatched() {
         val screen = TestScreen(context)
@@ -147,6 +198,26 @@ class HostSessionTest {
             repeat(2) { host.next("capture_ended") }
             host.next("capture")
             assertTrue(host.next("frame").getBoolean("key"))
+        }
+    }
+
+    /** What a Xiaomi phone did when a second encoder followed the first at once. */
+    @Test
+    fun aScreenThatGivesNoPictureIsShownAgainWithoutEndingVideo() {
+        val screen = TestScreen(context)
+        val shown = AtomicInteger()
+        val dark = object : ScreenSource by screen {
+            override fun attach(surface: Surface, size: Size) {
+                if (shown.incrementAndGet() > 2) screen.attach(surface, size)
+            }
+        }
+        session(MutableStateFlow(dark)) { host ->
+            host.session.handle(video)
+            host.next("capture")
+            val first = host.next("frame or end") { it.getString("t") in listOf("frame", "capture_ended") }
+            assertTrue("$first".take(80), first.getString("t") == "frame" && first.getBoolean("key"))
+            Thread.sleep(1_500)
+            assertEquals("a screen that gives pictures is left alone", 3, shown.get())
         }
     }
 

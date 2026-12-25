@@ -2,6 +2,7 @@ package com.deskway.host.control
 
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
 import com.deskway.host.bridge.Failure
 import com.deskway.host.bridge.HostMessage
 import java.util.concurrent.LinkedBlockingQueue
@@ -9,13 +10,15 @@ import java.util.concurrent.LinkedBlockingQueue
 /**
  * Carries out input in order on one thread, through the service [control] gives while the person
  * allows it, and with it what else has to keep that order. Input that waited behind other input
- * is merged: fingers go on from where they are, and wheel turns become one swipe.
+ * is merged: fingers go on from where they are, and wheel turns become one swipe. [light] turns
+ * on a dark screen, which takes no input, and says whether it was dark.
  *
  * [done] hears, for each `done`, whether all that hand's input since its last one was carried
  * out (null), or why some was not.
  */
 class InputQueue(
     private val control: () -> ControlService?,
+    private val light: () -> Boolean,
     private val done: (id: String, why: Failure?) -> Unit,
 ) : AutoCloseable {
     private sealed interface Work
@@ -67,7 +70,10 @@ class InputQueue(
                 attempt(listOf(message.ai)) { it.gestures.swipe(from, to, SCROLL_MS) }
             }
             is HostMessage.Text -> attempt(listOf(message.ai)) { it.keyboard.type(message.text) }
-            is HostMessage.Key -> attempt(listOf(message.ai)) { it.keyboard.press(message.code, message.meta) }
+            // On a dark phone the power button turns the screen on, and that is all.
+            is HostMessage.Key -> if (message.code != KeyEvent.KEYCODE_POWER || !light()) {
+                attempt(listOf(message.ai)) { it.keyboard.press(message.code, message.meta) }
+            }
         }
     }
 
@@ -85,6 +91,7 @@ class InputQueue(
         val why = when {
             service == null -> Failure.UNAVAILABLE
             else -> try {
+                light()
                 if (act(service)) null else Failure.FAILED
             } catch (e: RuntimeException) {
                 // What the service or the app in front could not take (a text too large to pass, …).

@@ -1,13 +1,13 @@
 {
   "host": [
-    {"t": "hello", "v": 3},
-    {"t": "status", "online": false, "problem": "Cannot reach the server"},
+    {"t": "hello", "v": 4},
+    {"t": "status", "online": false, "in_use": true, "problem": "Cannot reach the server"},
     {"t": "video_start", "w": 720, "h": 1600, "fps": 30, "level": 32, "bitrate": 2000000, "behind": false},
     {"t": "video_stop"},
     {"t": "keyframe"},
     {"t": "bitrate", "bps": 800000},
     {"t": "network_behind", "behind": true},
-    {"t": "snapshot", "id": "s1", "max": 480},
+    {"t": "snapshot", "id": "s1", "max": 480, "wake": true},
     {"t": "touch", "ai": false, "fingers": [{"id": 0, "x": 0.25, "y": 0.75}, {"id": 256, "x": 0.5, "y": 0.5}]},
     {"t": "scroll", "ai": false, "x": 0.5, "y": 0.5, "dx": 0.0, "dy": -120.0},
     {"t": "text", "ai": true, "text": "你好, hello"},
@@ -24,8 +24,8 @@
     {"t": "device", "id": "i1"}
   ],
   "app": [
-    {"t": "hello", "v": 3, "model": "Pixel 9", "sdk": 35, "form": "phone", "level": 42},
-    {"t": "state", "accessibility": true, "projection": false, "notifications": true, "locked": false, "w": 1080, "h": 2400},
+    {"t": "hello", "v": 4, "model": "Pixel 9", "sdk": 35, "form": "phone", "level": 42},
+    {"t": "state", "accessibility": true, "projection": false, "notifications": true, "files": true, "locked": false, "w": 1080, "h": 2400},
     {"t": "capture", "w": 720, "h": 1600},
     {"t": "capture_ended"},
     {"t": "frame", "key": true, "data": "AAAAAWdCAAA="},

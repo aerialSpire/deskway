@@ -47,7 +47,8 @@ wire_enum! {
             "vitals" vitals: Option<bool>,
         },
         "vitals" => Vitals {
-            "cpu" cpu: f64,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "cpu" cpu: Option<f64>,
             "memory" memory: Usage,
             "disks" disks: Vec<DiskUsage>,
         },

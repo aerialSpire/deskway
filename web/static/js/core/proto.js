@@ -65,7 +65,7 @@ export const TYPES = Object.freeze({
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
-  Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]' },
+  Vitals: { cpu: 'n?', memory: 'Usage', disks: '[DiskUsage]' },
   ProxiedDevice: { id: 's', name: 's', os: 's:android|ios|ipados', form: 's:phone|tablet|emulator|simulator', access: 's:adb|wda', online: 'b', problem: 's:unauthorized|offline|needs_setup|failed|indistinct?', caps: '[s]', tools: '[s]', displays: '[Display]', holder: 'Holder?' },
   AiView: { state: 's:off|on|stopped', level: 's:view|basic|full?', browser: 'b', admin: 'b', ts: 'i', sessions: '[AiSession]' },
   AiSession: { id: 's?', paused: 'b?', name: 's', since: 'i' },

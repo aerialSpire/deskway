@@ -21,6 +21,7 @@
     <string name="action_start">Iniciar</string>
     <string name="action_stop">Detener</string>
     <string name="action_allow">Permitir</string>
+    <string name="action_change">Cambiar</string>
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="licences">Licencias de código abierto</string>
 
@@ -32,16 +33,15 @@
     <string name="cap_live_hint">Grabación de pantalla. Android pregunta cada vez que empieza.</string>
     <string name="cap_notifications">Notificaciones</string>
     <string name="cap_notifications_hint">Leer las notificaciones y responderlas.</string>
-    <string name="files_title">Archivos</string>
-    <string name="files_hint">Los archivos que agregues van a Downloads, en la carpeta personal del host.</string>
-    <string name="files_added">Agregados: %1$d</string>
-    <string name="files_failed">No se pudieron agregar: %1$s</string>
-    <string name="action_add">Agregar</string>
+    <string name="cap_files">Archivos</string>
+    <string name="cap_files_hint">Fotos, descargas y otros archivos del teléfono. Necesita acceso a todos los archivos.</string>
     <string name="action_back">Atrás</string>
     <string name="bg_notification">Notificación de estado</string>
     <string name="bg_notification_hint">Muestra el estado y un botón para detener el host.</string>
     <string name="bg_battery">Uso de batería sin restricciones</string>
     <string name="bg_battery_hint">Mantiene la conexión mientras no usas el teléfono.</string>
+    <string name="bg_unlocked">Sin bloqueo de pantalla</string>
+    <string name="bg_unlocked_hint">Con PIN o contraseña, un teléfono bloqueado solo se puede controlar cuando alguien lo desbloquea.</string>
 
     <string name="accessibility_label">Control de Deskway</string>
     <string name="accessibility_description">Permite que los dispositivos de tu cuenta de Deskway toquen, escriban, naveguen, hagan capturas de pantalla y lean lo que hay en pantalla, solo mientras el host de Deskway está en marcha. Puedes desactivarlo aquí en cualquier momento.</string>

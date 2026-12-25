@@ -173,10 +173,11 @@ impl Role for Browser {
 
     fn sound(&mut self, cx: &mut Cx, on: bool) {
         if let Some(desk) = &mut self.desktop { desk.sound(cx, on); }
-        if !on {
-            if let Some(workspace) = &mut self.workspace { workspace.withdraw_sound(cx); }
-            if let Some(hello) = &mut self.greeting { super::withdraw_sound(hello, cx.rtc, None); }
-        }
+    }
+
+    /// A device this computer reaches (no workspace) has caps of its own, which do not change.
+    fn caps_changed(&mut self, cx: &mut Cx, caps: Vec<String>) {
+        if let Some(workspace) = &mut self.workspace { workspace.caps_changed(cx, caps); }
     }
 
     #[cfg(desktop_host)]

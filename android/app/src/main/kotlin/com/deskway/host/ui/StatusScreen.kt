@@ -42,7 +42,6 @@ import com.deskway.host.HostState
 import com.deskway.host.Permission
 import com.deskway.host.Permissions
 import com.deskway.host.R
-import com.deskway.host.SharedFiles
 import com.deskway.host.capture.Projection
 import com.deskway.host.control.ControlService
 import kotlinx.coroutines.Dispatchers
@@ -58,9 +57,10 @@ data class Status(
     val live: Boolean = false,
     val notifications: Boolean = false,
     val posting: Boolean = false,
+    val files: Boolean = false,
     val battery: Boolean = false,
-    /** What became of the files added last. */
-    val files: SharedFiles.Imported? = null,
+    /** The phone opens without a PIN, pattern or password. */
+    val open: Boolean = false,
 )
 
 /** What a person can do on [StatusPage]. */
@@ -68,21 +68,15 @@ class StatusActions(
     val run: (Boolean) -> Unit,
     val remote: (Boolean) -> Unit,
     val ask: (Permission) -> Unit,
-    val addFiles: () -> Unit,
     val licences: () -> Unit,
     val signOut: () -> Unit,
 )
 
-/**
- * The host as it is now. [checked] changes whenever settings may have changed (the app came back to the front); [files]
- * is what became of the files added last.
- */
+/** The host as it is now. [checked] changes whenever settings may have changed (the app came back to the front). */
 @Composable
 fun StatusScreen(
     checked: Int,
-    files: SharedFiles.Imported?,
     onAsk: (Permission) -> Unit,
-    onAddFiles: () -> Unit,
     onLicences: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -96,12 +90,13 @@ fun StatusScreen(
     LaunchedEffect(Unit) { remote = withContext(Dispatchers.IO) { HostProgram.remoteAccess(context) } }
     val settings = remember(checked) {
         Status(
-            HostState(), notifications = Permissions.readsNotifications(context),
+            HostState(), notifications = Permissions.readsNotifications(context), files = Permissions.reachesFiles(),
             posting = Permissions.postsNotifications(context), battery = Permissions.unrestrictedBattery(context),
+            open = Permissions.opensWithoutSecret(context),
         )
     }
     StatusPage(
-        settings.copy(host = host, remote = remote, control = control != null, live = projection != null, files = files),
+        settings.copy(host = host, remote = remote, control = control != null, live = projection != null),
         StatusActions(
             run = { if (it) HostService.start(context) else HostService.stop(context) },
             remote = { want ->
@@ -110,14 +105,14 @@ fun StatusScreen(
                     if (result.code == 0) remote = want
                 }
             },
-            ask = onAsk, addFiles = onAddFiles, licences = onLicences, signOut = onSignOut,
+            ask = onAsk, licences = onLicences, signOut = onSignOut,
         ),
     )
 }
 
 /**
  * Whether the host reaches the server, the remote access switch, what the phone allows (each row one capability, with
- * the way to allow it), adding files, the licences and signing out.
+ * the way to allow it), the licences and signing out.
  */
 @Composable
 fun StatusPage(status: Status, actions: StatusActions) = Page {
@@ -140,7 +135,9 @@ fun StatusPage(status: Status, actions: StatusActions) = Page {
             RowAction(R.string.action_allow, status.notifications) { actions.ask(Permission.NOTIFICATIONS) }
         }
         RowDivider()
-        Files(status.files, actions.addFiles)
+        Capability(R.drawable.ic_folder, R.string.cap_files, R.string.cap_files_hint, status.files) {
+            RowAction(R.string.action_allow, status.files) { actions.ask(Permission.FILES) }
+        }
     }
     Card {
         Capability(R.drawable.ic_status_line, R.string.bg_notification, R.string.bg_notification_hint, status.posting) {
@@ -149,6 +146,10 @@ fun StatusPage(status: Status, actions: StatusActions) = Page {
         RowDivider()
         Capability(R.drawable.ic_battery, R.string.bg_battery, R.string.bg_battery_hint, status.battery) {
             RowAction(R.string.action_allow, status.battery) { actions.ask(Permission.BATTERY) }
+        }
+        RowDivider()
+        Capability(R.drawable.ic_lock, R.string.bg_unlocked, R.string.bg_unlocked_hint, status.open) {
+            RowAction(R.string.action_change, status.open) { actions.ask(Permission.SCREEN_LOCK) }
         }
     }
     Card {
@@ -199,15 +200,4 @@ private fun Capability(@DrawableRes icon: Int, @StringRes title: Int, @StringRes
         icon, stringResource(title), Modifier.semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) },
         stringResource(hint), end = end,
     )
-}
-
-@Composable
-private fun Files(files: SharedFiles.Imported?, onAdd: () -> Unit) {
-    val failed = files?.failed.orEmpty()
-    val hint = if (files == null) stringResource(R.string.files_hint) else listOfNotNull(
-        if (files.added > 0) stringResource(R.string.files_added, files.added) else null,
-        if (failed.isNotEmpty()) stringResource(R.string.files_failed, failed.joinToString()) else null,
-    ).joinToString("\n")
-    val color = if (failed.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-    CardRow(R.drawable.ic_folder, stringResource(R.string.files_title), hint = hint, hintColor = color) { RowAction(R.string.action_add, onClick = onAdd) }
 }

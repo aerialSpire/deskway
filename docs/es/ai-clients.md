@@ -368,7 +368,8 @@ y simuladores. A algunos dispositivos les falta alguna herramienta de su grupo:
   [escritorio virtual](install-host-linux.md#virtual-desktop-optional). Hasta entonces, `device_info` informa una lista de
   pantallas vacía. `signed_in` es `true` para el usuario que ejecuta el host.
 - **La aplicación Deskway para Android** no puede leer el portapapeles, cerrar aplicaciones, instalarlas ni leer el
-  registro. Sus comandos y archivos se limitan a las carpetas de la aplicación.
+  registro. Sus comandos y archivos llegan al almacenamiento del teléfono cuando se permite **Archivos** en
+  la aplicación (`device_info` indica entonces la carpeta como `files`); antes, solo a las carpetas de la aplicación.
 - **Un iPhone o iPad real** no tiene `run` ni herramientas de archivos, portapapeles o registro. A los simuladores solo
   les falta `run`.
 

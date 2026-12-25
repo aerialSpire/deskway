@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Carries out on the phone what the host program asks over one bridge connection, and reports
- * the permissions in effect and the lock screen as they change. Input runs in order
+ * the permissions in effect and the lock screen as they change. The phone is kept awake for it,
+ * and what needs its screen lights it first ([Awake]). Input runs in order
  * ([InputQueue]) with whatever acts on the phone; what only reads runs beside it, stills on a
  * thread of their own because Android makes them wait.
  *
@@ -53,15 +54,17 @@ class HostSession(
     private val queries: ExecutorService = Executors.newSingleThreadExecutor()
     private val stills: ExecutorService = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val input = InputQueue(::control, ::inputDone)
+    private val awake = Awake(context)
+    private val input = InputQueue(::control, awake::use, ::inputDone)
     private val video = LiveVideo(screen, scope, ::send)
     private val screenSize = ScreenSize(context)
     private val lockScreen = LockScreen(context)
+    private val files = FilesAccess(context)
 
     init {
         combine(ControlService.instance, screen, NotificationService.instance, screenSize.size, lockScreen.locked) { control, source, listener, size, locked ->
-            AppMessage.State(control != null, source != null, listener != null, locked, size.width, size.height)
-        }.distinctUntilChanged().onEach(::send).launchIn(scope)
+            AppMessage.State(control != null, source != null, listener != null, files = false, locked, size.width, size.height)
+        }.combine(files.allowed) { state, allowed -> state.copy(files = allowed) }.distinctUntilChanged().onEach(::send).launchIn(scope)
     }
 
     private fun send(message: AppMessage) {
@@ -75,13 +78,23 @@ class HostSession(
     fun handle(message: HostMessage) {
         when (message) {
             is HostMessage.Hello -> Unit
-            is HostMessage.Status -> onStatus(message)
-            is HostMessage.VideoStart -> video.start(message)
-            HostMessage.VideoStop -> video.stop()
+            is HostMessage.Status -> {
+                awake.connected(message.inUse)
+                onStatus(message)
+            }
+            is HostMessage.VideoStart -> {
+                awake.watched(true)
+                video.start(message)
+            }
+            HostMessage.VideoStop -> {
+                video.stop()
+                awake.watched(false)
+            }
             HostMessage.Keyframe -> video.keyframe()
             is HostMessage.Bitrate -> video.bitrate(message.bps)
             is HostMessage.NetworkBehind -> video.behind(message.behind)
             is HostMessage.Snapshot -> stills.answer(message.id) {
+                if (message.wake) awake.use()
                 when (val still = control()?.screenshots?.take(message.max)) {
                     null -> null
                     is Still.Shot -> AppMessage.Snapshot(message.id, still.width, still.height, still.jpeg)
@@ -89,8 +102,12 @@ class HostSession(
                 }
             }
             is HostMessage.Input -> input.add(message)
-            is HostMessage.Tree -> queries.answer(message.id) { control()?.elements?.read()?.let { AppMessage.Tree(message.id, it.number, it.nodes) } }
+            is HostMessage.Tree -> queries.answer(message.id) {
+                awake.use()
+                control()?.elements?.read()?.let { AppMessage.Tree(message.id, it.number, it.nodes) }
+            }
             is HostMessage.Act -> act(message.id) {
+                awake.use()
                 val control = control()
                 if (control == null) Failure.UNAVAILABLE else control.elements.act(message.tree, message.node, message.action, message.value)
             }
@@ -161,6 +178,7 @@ class HostSession(
 
     private fun launch(pkg: String): Failure? {
         val control = control() ?: return Failure.UNAVAILABLE
+        awake.use()
         control.launch(context.packageManager.getLaunchIntentForPackage(pkg) ?: return Failure.FAILED)
         return null
     }
@@ -168,7 +186,7 @@ class HostSession(
     /** Stops video and everything queued, and lifts what is held down, whichever of it fails to end. */
     fun close() {
         scope.cancel()
-        val steps = listOf<() -> Unit>(screenSize::close, lockScreen::close, video::stop, input::close, { queries.shutdownNow() }, { stills.shutdownNow() })
+        val steps = listOf<() -> Unit>(screenSize::close, lockScreen::close, files::close, video::stop, input::close, awake::close, { queries.shutdownNow() }, { stills.shutdownNow() })
         for (step in steps) {
             try {
                 step()

@@ -219,7 +219,7 @@ type DiskUsage struct {
 }
 
 type Vitals struct {
-	CPU    float64     `json:"cpu"`
+	CPU    *float64    `json:"cpu,omitempty"` // nil: the host cannot tell
 	Memory Usage       `json:"memory"`
 	Disks  []DiskUsage `json:"disks"`
 }

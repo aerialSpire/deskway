@@ -8,7 +8,6 @@ import { state, updateWatch } from '../../frames/app/state.js';
 import { computerRows } from '../../ui/computer-row.js';
 import { offline } from '../../ui/computer-status.js';
 import { noDesktop, noWorkspace, thumbFor, thumbPlaceholder } from '../../pages/common.js';
-import { screenRatio } from '../../models/device-kind.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
 import { toolName } from '../../frames/workspace/tools.js';
 import { desktopPlace } from './place.js';
@@ -52,7 +51,6 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   }
 
   // Only the chooser and monitor list own local commands. The live picture forwards buttons to the host.
-  // A phone or tablet has its desktop only.
   function screenItems(item, id, screen) {
     const d = device(id);
     return [
@@ -66,9 +64,8 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   function screenCard(d, screen, index, only) {
     const src = state.screenThumbs[`${d.id}|${screen.id}`] ?? (only || screen.primary ? state.thumbs[d.id] : undefined);
     const name = t('display.name', { i: index + 1 });
-    const ratio = screenRatio(d, screen);
     const card = h('div', { class: 'card' },
-      h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner', 'data-ratio': ratio ? '' : null, style: ratio ? `--screen-ratio: ${ratio}` : null },
+      h('div', { class: 'thumb' }, h('div', { class: 'thumb-inner' },
         h('img', { alt: '', src: src ?? null, hidden: !src, 'data-screen-thumb': `${d.id}|${screen.id}` }))),
       h('div', { class: 'card-body' }, h('div', { class: 'card-head' }, h('div', { class: 'card-name' },
         h('button', { class: 'card-open', type: 'button', 'aria-label': `${d.name}, ${name}`, onclick: () => openScreen(d.id, screen.id) }, name), h('small', { class: 'screen-size' }, `${screen.w}×${screen.h}`)))));

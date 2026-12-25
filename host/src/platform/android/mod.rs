@@ -18,12 +18,14 @@ mod workspace;
 #[cfg(target_os = "android")]
 pub use device::Device;
 #[cfg(target_os = "android")]
+pub use phone::shared_storage;
+#[cfg(target_os = "android")]
 pub use selftest::selftest;
 #[cfg(target_os = "android")]
 pub use workspace::{AppWorkspace, Requests};
 
 /// The tools the app's phone offers (proto/tools.json names): the screen ones through
-/// [`Device`], files, programs and terminals in the app's sandbox, and what [`AppWorkspace`]
+/// [`Device`], files, programs and terminals with the app's own rights, and what [`AppWorkspace`]
 /// can do. Android lets no app read the clipboard from the background, quit another app or
 /// move windows, and installing apps or reading the system log needs ADB: those are left out.
 pub const TOOLS: &[&str] = &[
@@ -36,6 +38,7 @@ pub const TOOLS: &[&str] = &[
 
 #[cfg(target_os = "android")]
 mod phone {
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU8, Ordering};
     use std::sync::mpsc::Receiver;
     use std::sync::{Arc, Mutex};
@@ -47,6 +50,7 @@ mod phone {
 
     const ACCESSIBILITY: u8 = 1;
     const PROJECTION: u8 = 2;
+    const FILES: u8 = 4;
 
     /// What the person allows on the phone now, as the app last said. The desk's caps are a
     /// plain function, so they read it here.
@@ -54,6 +58,12 @@ mod phone {
 
     fn allowed(what: u8) -> bool {
         ALLOWED.load(Ordering::Relaxed) & what != 0
+    }
+
+    /// The storage the phone's apps share (photos, downloads, documents), once the person allowed
+    /// its files; the app names it.
+    pub fn shared_storage() -> Option<PathBuf> {
+        std::env::var_os("EXTERNAL_STORAGE").filter(|_| allowed(FILES)).map(PathBuf::from)
     }
 
     /// The desk while screen projection is allowed; input while the accessibility service is on.
@@ -86,7 +96,7 @@ mod phone {
             let screen = Arc::new(Mutex::new((0, 0)));
             let phone = Phone {
                 device: Arc::new(Device::new(link.out.clone(), events_tx, link.level)),
-                workspace: Arc::new(AppWorkspace::new(requests.clone(), screen.clone())),
+                workspace: Arc::new(AppWorkspace::new(requests.clone(), screen.clone(), shared_storage)),
                 requests,
                 screen,
                 form: link.form,
@@ -110,8 +120,9 @@ mod phone {
         /// phone's (the app's Stop).
         pub fn receive(&self, message: AppMessage) -> Option<AppMessage> {
             let message = self.requests.answer(message).and_then(|m| self.device.receive(m))?;
-            if let AppMessage::State { accessibility, projection, locked, w, h, .. } = &message {
-                ALLOWED.store(if *accessibility { ACCESSIBILITY } else { 0 } | if *projection { PROJECTION } else { 0 }, Ordering::Relaxed);
+            if let AppMessage::State { accessibility, projection, files, locked, w, h, .. } = &message {
+                let on = [(accessibility, ACCESSIBILITY), (projection, PROJECTION), (files, FILES)];
+                ALLOWED.store(on.iter().filter(|(on, _)| **on).fold(0, |all, (_, what)| all | what), Ordering::Relaxed);
                 *self.screen.lock().unwrap() = (*w, *h);
                 self.device.screen(*w, *h);
                 self.device.locked(*locked);
@@ -136,10 +147,11 @@ pub fn run() -> anyhow::Result<()> {
     let out = link.out.clone();
     let shown = std::sync::Mutex::new(None);
     super::serve(Box::new(move |status| {
-        let now = (status.online, status.problem);
+        let in_use = !status.workspaces.is_empty() || !status.ai_sessions.is_empty();
+        let now = (status.online, in_use, status.problem);
         let mut shown = shown.lock().unwrap();
         if shown.as_ref() != Some(&now) {
-            let _ = out.send(HostMessage::Status { online: now.0, problem: now.1.clone() });
+            let _ = out.send(HostMessage::Status { online: now.0, in_use: now.1, problem: now.2.clone() });
             *shown = Some(now);
         }
     }), Some(desktop), workspace, move |control| {

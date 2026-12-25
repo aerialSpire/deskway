@@ -5,7 +5,7 @@ pub use crate::platform::unix::file_metadata::*;
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -24,13 +24,7 @@ pub fn volume_type(path: &CStr) -> (Option<String>, wire::file_manager::VolumeKi
 }
 
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    let from = CString::new(from.as_os_str().as_encoded_bytes())?;
-    let to = CString::new(to.as_os_str().as_encoded_bytes())?;
-    // Linux checks destination existence and renames in one operation.
-    let rc = unsafe {
-        libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), NOREPLACE)
-    };
-    if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    rename_free(libc::AT_FDCWD, from.as_os_str(), libc::AT_FDCWD, to.as_os_str())
 }
 
 /// Pin the object without opening a device, following a link, or waiting for a FIFO.
@@ -69,7 +63,10 @@ pub fn trash(_: &Path, _: Identity, _: &dyn Fn() -> bool) -> io::Result<()> {
 
 pub fn replace_preserving(parent: &File, from: &OsStr, to: &OsStr, displaced: &OsStr) -> io::Result<()> {
     rename_at(parent, from, parent, displaced, &|| true)?;
-    if let Err(error) = rename_with(parent, displaced, parent, to, EXCHANGE) {
+    let folder = parent.as_raw_fd();
+    let swapped = rename_with(folder, displaced, folder, to, EXCHANGE)
+        .or_else(|error| if takes_no_flags(&error) { swap_in_steps(folder, displaced, to, from) } else { Err(error) });
+    if let Err(error) = swapped {
         let _ = rename_at(parent, displaced, parent, from, &|| true);
         return Err(error);
     }
@@ -83,31 +80,85 @@ pub fn pin_child(parent: &File, name: &OsStr) -> io::Result<File> {
 
 pub fn rename_at(from: &File, name: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
     if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
-    rename_with(from, name, to, target, NOREPLACE)
+    rename_free(from.as_raw_fd(), name, to.as_raw_fd(), target)
 }
 
-fn rename_with(from: &File, name: &OsStr, to: &File, target: &OsStr, flags: libc::c_uint) -> io::Result<()> {
+/// Renames to a name nothing has. Linux checks that and renames in one operation.
+fn rename_free(from: RawFd, name: &OsStr, to: RawFd, target: &OsStr) -> io::Result<()> {
+    rename_with(from, name, to, target, NOREPLACE)
+        .or_else(|error| if takes_no_flags(&error) { rename_looked_up(from, name, to, target) } else { Err(error) })
+}
+
+/// Some file systems take a plain rename only, such as the storage a phone's apps share.
+fn takes_no_flags(error: &io::Error) -> bool { error.raw_os_error() == Some(libc::EINVAL) }
+
+/// [`rename_free`] where the look and the rename are two operations.
+fn rename_looked_up(from: RawFd, name: &OsStr, to: RawFd, target: &OsStr) -> io::Result<()> {
+    let path = CString::new(target.as_encoded_bytes())?;
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    if unsafe { libc::fstatat(to, path.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) } == 0 {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    match io::Error::last_os_error() {
+        error if error.kind() == io::ErrorKind::NotFound => rename_with(from, name, to, target, 0),
+        error => Err(error),
+    }
+}
+
+/// Gives `new` and `current` each other's names by way of the free name `spare`.
+fn swap_in_steps(folder: RawFd, new: &OsStr, current: &OsStr, spare: &OsStr) -> io::Result<()> {
+    rename_looked_up(folder, current, folder, spare)?;
+    if let Err(error) = rename_looked_up(folder, new, folder, current) {
+        let _ = rename_looked_up(folder, spare, folder, current);
+        return Err(error);
+    }
+    rename_looked_up(folder, spare, folder, new)
+}
+
+fn rename_with(from: RawFd, name: &OsStr, to: RawFd, target: &OsStr, flags: libc::c_uint) -> io::Result<()> {
     let name = CString::new(name.as_encoded_bytes())?;
     let target = CString::new(target.as_encoded_bytes())?;
-    let rc = unsafe { libc::renameat2(from.as_raw_fd(), name.as_ptr(), to.as_raw_fd(), target.as_ptr(), flags) };
+    let rc = unsafe { libc::renameat2(from, name.as_ptr(), to, target.as_ptr(), flags) };
     if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
 pub fn same_mount(parent: &File, child: &File) -> io::Result<bool> {
+    // Told by every kernel; statx has it only since Linux 5.8, which many phones are older than.
     fn mount_id(file: &File) -> io::Result<u64> {
-        let mut stat = std::mem::MaybeUninit::<libc::statx>::zeroed();
-        let result = unsafe {
-            libc::statx(file.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH | libc::AT_SYMLINK_NOFOLLOW,
-                libc::STATX_MNT_ID, stat.as_mut_ptr())
-        };
-        if result != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let stat = unsafe { stat.assume_init() };
-        if stat.stx_mask & libc::STATX_MNT_ID == 0 {
-            return Err(io::ErrorKind::Unsupported.into());
-        }
-        Ok(stat.stx_mnt_id)
+        std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd()))?
+            .lines()
+            .find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok())
+            .ok_or(io::ErrorKind::Unsupported.into())
     }
     Ok(mount_id(parent)? == mount_id(child)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_takes_plain_renames_only_keeps_what_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = pin_directory(dir.path()).unwrap();
+        let fd = folder.as_raw_fd();
+        let name = OsStr::new;
+        let put = |name: &str| std::fs::write(dir.path().join(name), name).unwrap();
+        let says = |name: &str| std::fs::read_to_string(dir.path().join(name)).ok();
+        put("new");
+        put("old");
+        assert_eq!(rename_looked_up(fd, name("new"), fd, name("old")).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!((says("new").as_deref(), says("old").as_deref()), (Some("new"), Some("old")));
+        swap_in_steps(fd, name("new"), name("old"), name("spare")).unwrap();
+        assert_eq!((says("new").as_deref(), says("old").as_deref(), says("spare")), (Some("old"), Some("new"), None));
+        assert!(swap_in_steps(fd, name("gone"), name("old"), name("spare")).is_err());
+        assert_eq!((says("old").as_deref(), says("spare")), (Some("new"), None), "put back when the other is gone");
+    }
+
+    #[test]
+    fn a_mount_is_told_from_the_one_it_lies_in() {
+        let open = |path: &str| pin(Path::new(path)).unwrap();
+        assert!(same_mount(&open("/proc"), &open("/proc/self")).unwrap());
+        assert!(!same_mount(&open("/"), &open("/proc")).unwrap());
+    }
 }

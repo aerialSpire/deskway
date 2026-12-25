@@ -16,7 +16,7 @@ import { aiNames, allAiNames } from '../ui/ai-names.js';
 import { computerState, latency, stateMark, statusDot, statusFor } from '../ui/computer-status.js';
 import { pageComputers } from '../session/computers.js';
 import { pendingPicture } from '../ui/waiting.js';
-import { isProxied, screenRatio } from '../models/device-kind.js';
+import { isProxied } from '../models/device-kind.js';
 import { linkedTo } from '../models/device-link.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
@@ -52,7 +52,7 @@ export const hereTag = (d) => (d.here ? h('span', { class: 'tag accent' }, t('he
 export const noDesktop = (d) => d.online && Array.isArray(d.caps) && !d.caps.includes(CAPS.DESK);
 // It can show a desktop but has no screen now (a Linux computer's virtual desktop is stopped): opening it starts one.
 export const noScreen = (d) => Array.isArray(d.displays) && !d.displays.length;
-// A phone or tablet has its desktop only: no terminals or files.
+// A phone or tablet reached through a computer has its desktop only: no terminals or files.
 export const noWorkspace = (d) => Array.isArray(d.caps) && !d.caps.includes(CAPS.WORKSPACE);
 
 // Whether the computer takes AI control: it said which AI tools it carries out (an older
@@ -149,8 +149,7 @@ export function thumbPlaceholder(d) {
 }
 
 export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
-  const ratio = placeholder ? null : screenRatio(d);
-  const inner = h('div', { class: 'thumb-inner', 'data-ratio': ratio ? '' : null, style: ratio ? `--screen-ratio: ${ratio}` : null });
+  const inner = h('div', { class: 'thumb-inner' });
   if (placeholder) {
     inner.append(t(placeholder === 'update' ? 'thumb.none' : placeholder));
     return inner;

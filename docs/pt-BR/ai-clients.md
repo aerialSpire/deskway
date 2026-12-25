@@ -368,7 +368,8 @@ e simuladores. Alguns dispositivos não têm todas as ferramentas do grupo:
   [área de trabalho virtual](install-host-linux.md#virtual-desktop-optional) está instalada. Antes disso, `device_info` informa uma
   lista de telas vazia. `signed_in` é `true` para o usuário que executa o host.
 - **O app Deskway para Android** não pode ler a área de transferência, encerrar apps, instalar apps nem ler o log.
-  Os comandos e arquivos dele ficam nas pastas do app.
+  Os comandos e arquivos dele chegam ao armazenamento do celular quando **Arquivos** é permitido no app
+  (`device_info` informa então a pasta como `files`); antes disso, só às pastas do app.
 - **Um iPhone ou iPad real** não tem `run` nem ferramentas de arquivos, área de transferência ou log. Nos simuladores, só
   falta `run`.
 

@@ -24,7 +24,8 @@ pub(crate) fn machine() -> Option<Machine> {
 }
 
 pub(crate) struct Sample {
-    cpu: f64,
+    /// Unknown where the system does not tell.
+    cpu: Option<f64>,
     memory: Usage,
     disks: Vec<DiskUsage>,
 }
@@ -41,11 +42,11 @@ impl Sample {
 
     fn read() -> Option<Self> {
         let mut system = System::new().ok()?;
-        let usage = sample_cpu(&mut system)?;
+        let usage = sample_cpu(&mut system);
         system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
 
         Some(Self {
-            cpu: cpu_percent(usage),
+            cpu: usage.map(cpu_percent),
             memory: Usage {
                 used: system.used_memory(),
                 total: system.total_memory(),
@@ -65,6 +66,8 @@ impl Sample {
 
 #[cfg(not(windows))]
 fn sample_cpu(system: &mut System) -> Option<f32> {
+    // Android tells an app of its own programs only.
+    if cfg!(target_os = "android") { return None; }
     system.refresh_cpu_usage();
     thread::sleep(Duration::from_millis(250).max(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL));
     system.refresh_cpu_usage();
@@ -116,6 +119,8 @@ fn cpu_percent(usage: f32) -> f64 {
 const APFS_DATA: &str = "/System/Volumes/Data";
 
 fn disk_name(removable: bool, fs: &str, mount: &str, source: &str) -> Option<String> {
+    // Android mounts parts of its one storage at dozens of places; this is all of it.
+    if cfg!(target_os = "android") { return (mount == "/data").then(|| "/".into()); }
     if removable
         || matches!(
             fs,
@@ -319,6 +324,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_sample_succeeds() {
-        Sample::read().expect("Windows vitals sample");
+        assert!(Sample::read().expect("Windows vitals sample").cpu.is_some());
     }
 }

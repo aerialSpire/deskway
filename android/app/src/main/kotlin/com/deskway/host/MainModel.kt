@@ -1,7 +1,6 @@
 package com.deskway.host
 
 import android.app.Application
-import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * What the app's screens start and must hear the end of: a turned phone or another theme builds
- * the activity and its screens anew while a sign-in or a copy goes on.
+ * the activity and its screens anew while a sign-in goes on.
  */
 class MainModel(private val app: Application) : AndroidViewModel(app) {
     /** Whether this phone has signed in, as the host's own file said at the last [check]. */
@@ -22,10 +21,6 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     var signingIn by mutableStateOf(false)
         private set
     var signInError by mutableStateOf<String?>(null)
-        private set
-
-    /** What became of the files picked last. */
-    var files by mutableStateOf<SharedFiles.Imported?>(null)
         private set
 
     fun check() {
@@ -55,9 +50,5 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
         HostService.stop(app)
         HostProgram.forget(app)
         check()
-    }
-
-    fun addFiles(documents: List<Uri>) {
-        viewModelScope.launch { files = withContext(Dispatchers.IO) { SharedFiles.import(app, documents) } }
     }
 }

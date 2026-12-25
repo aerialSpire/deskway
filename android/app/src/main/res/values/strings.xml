@@ -22,6 +22,7 @@
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
     <string name="action_allow">Allow</string>
+    <string name="action_change">Change</string>
     <string name="action_sign_out">Sign out</string>
     <string name="licences">Open-source licences</string>
 
@@ -33,16 +34,15 @@
     <string name="cap_live_hint">Screen recording. Android asks each time it starts.</string>
     <string name="cap_notifications">Notifications</string>
     <string name="cap_notifications_hint">Read and reply to notifications.</string>
-    <string name="files_title">Files</string>
-    <string name="files_hint">Files you add go to Downloads in the host\'s home folder.</string>
-    <string name="files_added">Added: %1$d</string>
-    <string name="files_failed">Couldn’t add: %1$s</string>
-    <string name="action_add">Add</string>
+    <string name="cap_files">Files</string>
+    <string name="cap_files_hint">Photos, downloads and other files on this phone. Needs access to all files.</string>
     <string name="action_back">Back</string>
     <string name="bg_notification">Status notification</string>
     <string name="bg_notification_hint">Shows the status and a Stop button.</string>
     <string name="bg_battery">Unrestricted battery use</string>
     <string name="bg_battery_hint">Keeps the connection while the phone is idle.</string>
+    <string name="bg_unlocked">No screen lock</string>
+    <string name="bg_unlocked_hint">With a PIN or password, a locked phone can only be controlled after someone unlocks it.</string>
 
     <string name="accessibility_label">Deskway control</string>
     <string name="accessibility_description">Lets devices of your Deskway account tap, type, navigate, take screenshots and read what is on screen, only while the Deskway host runs. Turn it off here at any time.</string>
