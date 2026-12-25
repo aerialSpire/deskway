@@ -367,7 +367,8 @@ und Simulatoren. Einigen Geräten fehlen Tools aus ihrer Gruppe:
   [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional). Ohne ihn meldet `device_info` eine leere
   Display-Liste. `signed_in` ist `true` für den Benutzer, unter dem der Host läuft.
 - **Die Deskway-App für Android** kann die Zwischenablage und das Systemprotokoll nicht lesen und keine Apps beenden oder
-  installieren. Ihre Befehle und Dateien bleiben in den Ordnern der App.
+  installieren. Ihre Befehle und Dateien erreichen den Speicher des Smartphones, sobald
+  in der App **Dateien** zugelassen ist (`device_info` nennt den Ordner dann als `files`), vorher nur die Ordner der App.
 - **Ein echtes iPhone oder iPad** hat weder `run` noch Tools für Dateien, Zwischenablage oder Systemprotokoll.
   Simulatoren fehlt nur `run`.
 

@@ -92,12 +92,12 @@ class ScreensTest {
     fun noStateOfTheHostOrThePhoneMovesTheStatusPage() {
         val off = Status(HostState())
         val connecting = off.copy(host = HostState(running = true), remote = true)
-        val on = Status(HostState(running = true, online = true), true, control = true, live = true, notifications = true, posting = true, battery = true)
+        val on = Status(HostState(running = true, online = true), true, control = true, live = true, notifications = true, files = true, posting = true, battery = true, open = true)
         var shown by mutableStateOf(off)
-        compose.setContent { Phone { StatusPage(shown, StatusActions({}, {}, {}, {}, {}, {})) } }
+        compose.setContent { Phone { StatusPage(shown, StatusActions({}, {}, {}, {}, {})) } }
         for (tag in LANGUAGES) {
             language = tag
-            val states = words(R.string.status_stopped, R.string.status_connecting, R.string.status_online, R.string.action_start, R.string.action_stop, R.string.action_allow)
+            val states = words(R.string.status_stopped, R.string.status_connecting, R.string.status_online, R.string.action_start, R.string.action_stop, R.string.action_allow, R.string.action_change)
             shown = off
             val before = places(states)
             assertTrue("$tag: the page's rows", before.size > 15)
@@ -138,7 +138,7 @@ class ScreensTest {
         picture("wide-sign-in")
         val field = all().first { SemanticsActions.SetText in it.config }.boundsInRoot
         assertEquals(compose.activity.window.decorView.width - field.right, field.left, 1f)
-        shown = { StatusPage(Status(HostState(running = true, online = true), true), StatusActions({}, {}, {}, {}, {}, {})) }
+        shown = { StatusPage(Status(HostState(running = true, online = true), true), StatusActions({}, {}, {}, {}, {})) }
         picture("wide-status")
         shown = { LicencesPage(List(40) { "A library, its version and its licence, line $it" }) {} }
         picture("wide-licences")

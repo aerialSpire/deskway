@@ -98,9 +98,7 @@ pub(super) fn decode(encoded: &str) -> Result<OsString, Error> {
 
 pub(super) fn directory(path: Option<&[String]>) -> Result<PathBuf, Error> {
     match path {
-        None => std::env::home_dir()
-            .filter(|p| p.is_absolute())
-            .ok_or(Error::NotFound),
+        None => crate::platform::files_home().ok_or(Error::NotFound),
         Some(parts) => {
             let parts = parts
                 .iter()

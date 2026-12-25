@@ -42,10 +42,6 @@ class MainActivity : ComponentActivity() {
         if (!granted && !refusedBefore && !refusedOnce()) open(Permission.POST_NOTIFICATIONS)
     }
 
-    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { documents ->
-        if (documents.isNotEmpty()) model.addFiles(documents)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -62,9 +58,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     StatusScreen(
                         checked = checked,
-                        files = model.files,
                         onAsk = ::ask,
-                        onAddFiles = { pickFiles.launch(arrayOf("*/*")) },
                         onLicences = { licences = true },
                         onSignOut = model::signOut,
                     )

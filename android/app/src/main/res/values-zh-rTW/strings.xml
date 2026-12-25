@@ -21,6 +21,7 @@
     <string name="action_start">啟動</string>
     <string name="action_stop">停止</string>
     <string name="action_allow">允許</string>
+    <string name="action_change">變更</string>
     <string name="action_sign_out">登出</string>
     <string name="licences">開放原始碼授權</string>
 
@@ -32,16 +33,15 @@
     <string name="cap_live_hint">螢幕錄影。每次開始時系統都會詢問。</string>
     <string name="cap_notifications">通知</string>
     <string name="cap_notifications_hint">讀取及回覆通知。</string>
-    <string name="files_title">檔案</string>
-    <string name="files_hint">加入的檔案會放在主機主目錄的 Downloads 中。</string>
-    <string name="files_added">已加入：%1$d</string>
-    <string name="files_failed">無法加入：%1$s</string>
-    <string name="action_add">加入</string>
+    <string name="cap_files">檔案</string>
+    <string name="cap_files_hint">手機裡的相片、下載內容和其他檔案。需要所有檔案的存取權。</string>
     <string name="action_back">返回</string>
     <string name="bg_notification">狀態通知</string>
     <string name="bg_notification_hint">顯示執行狀態與停止按鈕。</string>
     <string name="bg_battery">不限制電池用量</string>
     <string name="bg_battery_hint">手機閒置時仍保持連線。</string>
+    <string name="bg_unlocked">不設螢幕鎖定密碼</string>
+    <string name="bg_unlocked_hint">設有密碼時，手機鎖定後要有人在手機上解鎖，才能遠端操控。</string>
 
     <string name="accessibility_label">Deskway 操控</string>
     <string name="accessibility_description">僅在 Deskway 主機執行期間，允許你 Deskway 帳號中的裝置輕觸、輸入、導覽、擷取螢幕畫面並讀取螢幕內容。可隨時在這裡關閉。</string>

@@ -6,7 +6,7 @@
 
 ## 电脑资源
 
-主机通过 `vitals {cpu, memory, disks}` 报告 CPU、内存和磁盘使用量。浏览器从本地 WebRTC 统计数据测量此设备到电脑的往返时间。
+主机通过 `vitals {cpu?, memory, disks}` 报告 CPU、内存和磁盘使用量（Android 不提供 CPU 使用率）。浏览器从本地 WebRTC 统计数据测量此设备到电脑的往返时间。
 
 ## 建立连接
 

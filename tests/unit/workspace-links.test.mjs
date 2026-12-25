@@ -902,7 +902,14 @@ test('listed and unlisted terminal views share replay, opening phases, retry, an
     stream.retry();
     const third = terminals.at(-1);
     third.open();
-    third.message({ t: 'opened', id: 5, number: 5, replay: 1, truncated: true, holder_rev: 4 });
+    third.message({ t: 'opened', id: 5, number: 5, replay: 4, truncated: true, holder_rev: 4 });
+    // A slow link: each piece comes in time, all of them together do not.
+    for (let piece = 0; piece < 3; piece++) {
+      env.timers.advance(14_999);
+      assert.equal(stream.openingPhase, 'receiving');
+      third.message(new Uint8Array([65]).buffer);
+    }
+    env.timers.advance(14_999);
     assert.equal(stream.openingPhase, 'receiving');
     third.message(new Uint8Array([65]).buffer);
     assert.equal(stream.openingPhase, 'drawing');

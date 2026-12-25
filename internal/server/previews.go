@@ -65,7 +65,7 @@ func (s *Server) requestPreviewLocked(host *conn, now time.Time) {
 }
 
 func (s *Server) onVitals(host *conn, m proto.Msg) {
-	if m.CPU == nil || !(0 <= *m.CPU && *m.CPU <= 100) ||
+	if m.CPU != nil && !(0 <= *m.CPU && *m.CPU <= 100) ||
 		m.Memory == nil || !validUsage(*m.Memory) || *m.Memory.Total == 0 ||
 		m.Disks == nil || *m.Disks == nil {
 		return
@@ -81,7 +81,7 @@ func (s *Server) onVitals(host *conn, m proto.Msg) {
 		return
 	}
 	host.vitalsRequested = false
-	host.vitals = &proto.Vitals{CPU: *m.CPU, Memory: *m.Memory, Disks: *m.Disks}
+	host.vitals = &proto.Vitals{CPU: m.CPU, Memory: *m.Memory, Disks: *m.Disks}
 	s.mu.Unlock()
 	s.broadcastDevicesTo(func(c *conn) bool {
 		return c.watching && s.store.CanAccess(c.user, host.deviceID)

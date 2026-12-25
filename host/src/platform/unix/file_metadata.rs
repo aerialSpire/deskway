@@ -29,9 +29,11 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
 }
 
 pub fn places() -> Vec<(PlaceKind, PathBuf)> {
-    let mut places = vec![(PlaceKind::Drive, PathBuf::from("/"))];
-    if let Some(home) = std::env::home_dir() {
-        let downloads = home.join("Downloads");
+    // Android shows an app nothing of "/".
+    let android = cfg!(target_os = "android");
+    let mut places = if android { Vec::new() } else { vec![(PlaceKind::Drive, PathBuf::from("/"))] };
+    if let Some(home) = crate::platform::files_home() {
+        let downloads = home.join(if android { "Download" } else { "Downloads" });
         // Where received files go.
         #[cfg(target_os = "linux")]
         let downloads = crate::platform::linux::download_folder().unwrap_or(downloads);
@@ -165,7 +167,12 @@ pub fn modified(meta: &Metadata) -> i64 {
 
 pub fn lock_exclusive(file: &File) -> io::Result<()> {
     let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-    if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    if rc == 0 { return Ok(()); }
+    match io::Error::last_os_error() {
+        // The storage a phone's apps share has no locks: nothing else can hold one there.
+        error if error.raw_os_error() == Some(libc::ENOSYS) => Ok(()),
+        error => Err(error),
+    }
 }
 
 pub type Identity = (u64, u64);
@@ -176,7 +183,8 @@ pub fn identity(file: &File) -> io::Result<Identity> {
 }
 
 pub fn owned(_: &File, meta: &Metadata) -> bool {
-    meta.uid() == unsafe { libc::geteuid() }
+    // The files a phone's apps share belong to Android itself, whichever app wrote them.
+    cfg!(target_os = "android") || meta.uid() == unsafe { libc::geteuid() }
 }
 
 pub fn name_bytes(name: &OsStr) -> Cow<'_, [u8]> { Cow::Borrowed(name.as_bytes()) }

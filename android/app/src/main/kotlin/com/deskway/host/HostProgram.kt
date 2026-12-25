@@ -1,6 +1,7 @@
 package com.deskway.host
 
 import android.content.Context
+import android.os.Environment
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -18,7 +19,7 @@ object HostProgram {
     /** The host's sign-in and state, beside (not inside) its home. */
     fun dataDir(context: Context) = File(context.filesDir, "host")
 
-    /** The home of the host's terminal and file tools. */
+    /** The home of the host's terminal, and of its file tools until the person allows the phone's files. */
     fun home(context: Context) = File(context.filesDir, "home").apply { mkdirs() }
 
     /** The host's own config file, which signing in writes. */
@@ -46,6 +47,7 @@ object HostProgram {
         builder.environment().apply {
             put("DESKWAY_HOME", dataDir(context).path)
             put("HOME", home(context).path)
+            put("EXTERNAL_STORAGE", Environment.getExternalStorageDirectory().path)
             put("TMPDIR", context.cacheDir.path)
             put("LANG", Locale.getDefault().toLanguageTag().replace('-', '_') + ".UTF-8")
             // OpenSSL's own lookup does not know Android's certificate store.

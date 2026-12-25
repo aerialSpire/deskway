@@ -242,7 +242,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 「主機」是自己執行 Deskway 的電腦和手機。「手機」包括手機、平板和模擬器。有些裝置缺少所屬類別的部分工具：
 
 - **Linux 電腦**安裝[虛擬桌面](install-host-linux.md#virtual-desktop-optional)後才有螢幕類工具。安裝前，`device_info` 會回報空的螢幕清單。對執行主機的使用者，`signed_in` 為 `true`。
-- **Deskway Android App** 不能讀取剪貼簿、結束 App、安裝 App 或讀取日誌。指令和檔案只限 App 自己的資料夾。
+- **Deskway Android App** 不能讀取剪貼簿、結束 App、安裝 App 或讀取日誌。在 App 中允許「檔案」後，指令和檔案可以存取手機儲存空間，`device_info` 會以 `files` 提供該資料夾；允許之前只限 App 自己的資料夾。
 - **iPhone 和 iPad 實機**沒有 `run`、檔案、剪貼簿和日誌工具。模擬器只缺 `run`。
 
 「基本」權限下，`app_open` 接受應用程式名稱或 `http`、`https` 網址；傳入路徑或引數需要「完整」。`app_install` 讀取的是提供該裝置的電腦上的檔案，因此那台電腦也需要「完整」權限。請先用 `copy_to` 把檔案複製過去。呼叫遭拒絕時，錯誤訊息和紀錄都會寫明原因：`ai_off`（未開啟 AI 控制）、`not_allowed`（權限等級不足）、`paused`（有人暫停了工作階段）或 `in_use`（有人正透過[另一筆項目](devices.md#two-entries-of-one-phone)使用這支手機）。

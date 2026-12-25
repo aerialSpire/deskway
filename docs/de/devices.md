@@ -33,7 +33,7 @@ Jedes Gerät hat eigene Schalter. Ein Browser des Kontos signiert sie, und der C
 
 | Einstellung | Erlaubt |
 |---|---|
-| **Browserzugriff zulassen** | Browser des Kontos öffnen den Bildschirm des Geräts, bei einem Computer auch Terminal und Dateien |
+| **Browserzugriff zulassen** | Browser des Kontos öffnen den Bildschirm des Geräts, bei Geräten, auf denen Deskway selbst läuft, auch Terminal und Dateien |
 | **KI-Steuerung zulassen**: **Ansehen** | Screenshots, Warten auf Änderungen am Bildschirm, Auslesen der Elemente, Listen der Fenster und Apps |
 | **Standard** | alles aus **Ansehen**, dazu Tippen, Klicken, Gesten, Tasten, Texteingabe, Öffnen und Schließen von Apps |
 | **Voll** | alles aus **Standard**, dazu Befehle, Dateien, Zwischenablage, Installieren und Entfernen von Apps, Protokoll, Benachrichtigungen und Entwicklerwerkzeuge; auf Windows-Computern und Macs auch Befehle als Administrator |
@@ -66,7 +66,7 @@ Ist **Bei Ausfall automatisch wechseln** eingeschaltet, führt jeder der beiden 
 | Computer mit Bildschirm | ja | nein | ja | ja | ja |
 | Android über ADB | ja | ja | nur Text | nein | nein |
 | iPhone, iPad, iOS-Simulator | ja | ja | nein | nein | nein |
-| Deskway-App für Android | ja | ja | nein | nein | nur in den Ordnern der App |
+| Deskway-App für Android | ja | ja | nein | nein | ja, wenn auf dem Smartphone **Dateien** zugelassen ist |
 
 KI-Clients können mehr. Welche Tools ein Gerät hat, steht unter [KI-Clients](ai-clients.md#tools).
 
@@ -175,10 +175,15 @@ Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB od
 | **Steuerung** | Bedienungshilfe von Deskway | Eingaben aus Browsern und von KI-Clients, Screenshots, Auslesen der Elemente, Öffnen von Apps |
 | **Livebild** | Bildschirmaufnahme. Android fragt bei jedem Start | das Livebild im Browser |
 | **Benachrichtigungen** | Zugriff auf Benachrichtigungen | Benachrichtigungen auflisten und beantworten |
+| **Dateien** | Zugriff auf alle Dateien | Fotos, Downloads, Dokumente und andere Dateien des Smartphones, in Dateien und Terminal im Browser und für KI-Clients |
 
 Ein Browser zeigt den Bildschirm, solange **Livebild** erlaubt ist, und kann Eingaben machen, solange **Steuerung** eingeschaltet ist.
 
 Nach einem Neustart des Smartphones ist die App wieder online, sobald Sie es einmal entsperrt haben, wenn sie vorher mit eingeschaltetem Fernzugriff lief. Nur **Livebild** müssen Sie erneut erlauben.
+
+Wenn Sie den Bildschirm des Smartphones aus der Ferne öffnen, schaltet er sich ein und bleibt an, solange er geöffnet ist. Sieht ein KI-Tool den Bildschirm an oder bedient ihn, bleibt er eine Minute lang an. Dateien und Terminal brauchen keinen eingeschalteten Bildschirm.
+
+Eine PIN, ein Muster oder ein Passwort kann keine App umgehen: Ein gesperrtes Smartphone muss jemand von Hand entsperren. Auf neueren Android-Versionen (ab einem Update von Android 15) beendet das Sperren außerdem das **Livebild**. Soll ein Smartphone an einem festen Platz unbeaufsichtigt erreichbar sein, schalten Sie die Displaysperre aus. Dann kann es allerdings jeder benutzen, der es in die Hand nimmt. **Keine Displaysperre** in der App zeigt die aktuelle Einstellung und öffnet die passende Seite.
 
 Smartphones von Xiaomi, Redmi und POCO hindern eine App außerdem ohne Hinweis daran, eine andere zu öffnen. Damit `app_open` funktioniert, erlauben Sie Deskway in den Einstellungen des Smartphones bei den App-Berechtigungen, im Hintergrund neue Fenster zu öffnen.
 
@@ -188,7 +193,7 @@ Android erlaubt einer App Folgendes nicht, deshalb kann die Deskway-App es auch 
 - Den Sperrbildschirm und Bildschirme zeigen, die eine App schützt. Im Browser sind sie schwarz, und ein Screenshot der KI wird abgelehnt.
 - Jede Taste in einer anderen App drücken. Text, Bearbeitungstasten und die Tasten des Smartphones funktionieren. Bei anderen Tasten meldet das KI-Tool einen Fehler. Ab Android 13 funktionieren mehr Tasten.
 
-Terminal, Befehle und Dateien arbeiten nur in den Ordnern der App. Um ihr eine Datei des Smartphones zu geben, tippen Sie in der App unter **Dateien** auf **Hinzufügen** und wählen sie aus. Sie wird in den Download-Ordner darin kopiert.
+Ist **Dateien** zugelassen, öffnet das Dateien-Tool den gemeinsamen Speicher des Smartphones (`/storage/emulated/0`, auch `/sdcard`). KI-Clients erfahren den Ordner über `device_info`. Terminal und Befehle laufen mit den Rechten der App und erreichen ihn ebenfalls. Ohne diese Berechtigung sind nur die Ordner der App zugänglich. Private Daten anderer Apps, etwa Chatverläufe, sowie `Android/data` und `Android/obb` gibt Android in keinem Fall frei.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 

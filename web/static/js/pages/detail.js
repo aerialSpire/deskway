@@ -20,7 +20,7 @@ import { vitalsBars } from '../ui/vitals.js';
 import { aiCard } from './ai-control.js';
 import { aiRecord } from '../tools/ai/record.js';
 import { pendingPicture, relabelPending, waitingCard } from '../ui/waiting.js';
-import { isComputer, isHandheld, isProxied } from '../models/device-kind.js';
+import { isHandheld, isProxied } from '../models/device-kind.js';
 import { linkedTo } from '../models/device-link.js';
 
 const previews = new WeakMap();
@@ -38,8 +38,8 @@ export function renderDetail() {
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
   const { notice, available } = workspaceActions(d, t);
-  // What a computer can do is known while it is online; one seen before keeps its actions, to press once it is back.
-  const showActions = isComputer(d) && (d.caps?.includes(CAPS.WORKSPACE) ?? !!d.version);
+  // What a device running Deskway can do is known while it is online; one seen before keeps its actions, to press once it is back.
+  const showActions = !isProxied(d) && (d.caps?.includes(CAPS.WORKSPACE) ?? !!d.version);
   const disabled = !available || !!needsComputerUpdate(d);
   const open = (tool) => () => openWorkspace({ type: 'open', tool, computer: d.id });
   const above = [
@@ -143,13 +143,14 @@ const PLACEHOLDERS = { 'thumb.none': 'detail.offline', 'thumb.noDesktop': 'sessi
 function drawPreview(d, placeholder, clickable, displays, chosen) {
   // Without a picture the hint is not seen but keeps its room, one line or two, and the words take the picture's place.
   const hint = h('div', { class: 'preview-hint', 'data-unseen': clickable ? null : '' }, t('detail.hint'));
+  const upright = isHandheld(d) ? '' : null;
   if (!clickable) {
     const thumb = thumbFor(d, PLACEHOLDERS[placeholder] ?? placeholder);
     if (displays.length > 1) Object.assign(thumb.style, mapSize(displays));
-    return h('div', { class: `preview${PLACEHOLDERS[placeholder] ? ' offline' : ''}`, 'data-upright': isHandheld(d) ? '' : null }, hint, thumb);
+    return h('div', { class: `preview${PLACEHOLDERS[placeholder] ? ' offline' : ''}`, 'data-upright': upright }, hint, thumb);
   }
   if (displays.length < 2) {
-    return h('button', { class: 'preview clickable', onclick: () => openDesktop(d) }, hint, thumbFor(d, placeholder));
+    return h('button', { class: 'preview clickable', 'data-upright': upright, onclick: () => openDesktop(d) }, hint, thumbFor(d, placeholder));
   }
   return h('section', { class: 'preview' }, hint, displayLayout(d, displays, chosen));
 }

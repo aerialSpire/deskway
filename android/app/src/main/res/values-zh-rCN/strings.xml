@@ -21,6 +21,7 @@
     <string name="action_start">启动</string>
     <string name="action_stop">停止</string>
     <string name="action_allow">允许</string>
+    <string name="action_change">更改</string>
     <string name="action_sign_out">退出登录</string>
     <string name="licences">开源许可</string>
 
@@ -32,16 +33,15 @@
     <string name="cap_live_hint">屏幕录制。每次开始时系统都会询问。</string>
     <string name="cap_notifications">通知</string>
     <string name="cap_notifications_hint">读取和回复通知。</string>
-    <string name="files_title">文件</string>
-    <string name="files_hint">添加的文件会放在主机主目录的 Downloads 中。</string>
-    <string name="files_added">已添加：%1$d</string>
-    <string name="files_failed">无法添加：%1$s</string>
-    <string name="action_add">添加</string>
+    <string name="cap_files">文件</string>
+    <string name="cap_files_hint">手机里的照片、下载内容和其他文件。需要所有文件访问权限。</string>
     <string name="action_back">返回</string>
     <string name="bg_notification">状态通知</string>
     <string name="bg_notification_hint">显示运行状态和停止按钮。</string>
     <string name="bg_battery">不限制电池用量</string>
     <string name="bg_battery_hint">手机闲置时保持连接。</string>
+    <string name="bg_unlocked">不设锁屏密码</string>
+    <string name="bg_unlocked_hint">设有密码时，手机锁屏后要有人在手机上解锁，才能远程操控。</string>
 
     <string name="accessibility_label">Deskway 操控</string>
     <string name="accessibility_description">仅在 Deskway 主机运行时，允许你 Deskway 账号中的设备点按、输入、导航、截图并读取屏幕内容。可随时在此关闭。</string>

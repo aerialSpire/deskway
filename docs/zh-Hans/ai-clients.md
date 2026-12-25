@@ -242,7 +242,7 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 「主机」指自身运行 Deskway 的电脑和手机。「手机」包括手机、平板和模拟器。部分设备缺少所在类别的某些工具：
 
 - **Linux 电脑**安装[虚拟桌面](install-host-linux.md#virtual-desktop-optional)后才有屏幕类工具。安装前，`device_info` 返回空的屏幕列表。对运行主机的用户，`signed_in` 为 `true`。
-- **Deskway Android 应用**不能读取剪贴板、退出应用、安装应用或读取日志。命令和文件仅限应用自己的目录。
+- **Deskway Android 应用**不能读取剪贴板、退出应用、安装应用或读取日志。在应用中允许「文件」后，命令和文件可以访问手机存储，`device_info` 会用 `files` 给出该目录；允许之前仅限应用自己的目录。
 - **iPhone 和 iPad 真机**没有 `run`、文件、剪贴板和日志工具。模拟器只缺少 `run`。
 
 「基本」权限下，`app_open` 接受应用名称或 `http`、`https` 地址；传入路径或参数需要「完全」。`app_install` 读取的是提供该设备的电脑上的文件，因此那台电脑也需要「完全」权限。请先用 `copy_to` 把文件复制过去。调用被拒绝时，错误信息和记录中都会给出原因：`ai_off`（未开启 AI 控制）、`not_allowed`（权限级别不够）、`paused`（有人暂停了会话）或 `in_use`（有人正通过[另一条记录](devices.md#two-entries-of-one-phone)使用这台手机）。

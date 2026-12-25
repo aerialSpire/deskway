@@ -11,7 +11,7 @@ use wire::types::Form;
 
 use crate::workspace::UiAction;
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The longest line accepted: a key frame at the highest bitrate, in base64, fits many times.
 const MAX_LINE: u64 = 16 << 20;
@@ -22,9 +22,11 @@ const MAX_LINE: u64 = 16 << 20;
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum HostMessage {
     Hello { v: u32 },
-    /// Whether this host reaches its server, and why not when it does not.
+    /// Whether this host reaches its server, and why not when it does not; whether anyone uses it
+    /// now, when the phone must not sleep.
     Status {
         online: bool,
+        in_use: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<String>,
     },
@@ -37,8 +39,9 @@ pub enum HostMessage {
     Bitrate { bps: u32 },
     /// What was sent is still queuing up: encoding waits until told otherwise.
     NetworkBehind { behind: bool },
-    /// One still at most `max` pixels wide, answered `Snapshot` or `Failed`.
-    Snapshot { id: String, max: u32 },
+    /// One still at most `max` pixels wide, answered `Snapshot` or `Failed`; with `wake`, a dark
+    /// screen is turned on for it.
+    Snapshot { id: String, max: u32, wake: bool },
     /// Every finger down now, both hands'; none when all are lifted.
     Touch { ai: bool, fingers: Vec<Finger> },
     Scroll { ai: bool, x: f64, y: f64, dx: f64, dy: f64 },
@@ -148,7 +151,7 @@ pub enum AppMessage {
     Hello { v: u32, model: String, sdk: u32, form: Form, level: u8 },
     /// The permissions in effect now, whether the phone is locked, and the screen's size in
     /// pixels as it is turned now.
-    State { accessibility: bool, projection: bool, notifications: bool, locked: bool, w: u32, h: u32 },
+    State { accessibility: bool, projection: bool, notifications: bool, files: bool, locked: bool, w: u32, h: u32 },
     /// The encoder runs at this size.
     Capture { w: u32, h: u32 },
     /// No frames until the next `Capture`: screen projection ended, or the encoder did and is
@@ -266,6 +269,6 @@ mod tests {
     #[test]
     fn encodes_one_line_per_message() {
         assert_eq!(encode(&HostMessage::VideoStop), b"{\"t\":\"video_stop\"}\n");
-        assert_eq!(encode(&HostMessage::Status { online: true, problem: None }), b"{\"t\":\"status\",\"online\":true}\n");
+        assert_eq!(encode(&HostMessage::Status { online: true, in_use: false, problem: None }), b"{\"t\":\"status\",\"online\":true,\"in_use\":false}\n");
     }
 }

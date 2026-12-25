@@ -81,7 +81,7 @@ func TestVitalsLiveOnTheHostConnectionAndAppIsSaved(t *testing.T) {
 	report := decodeVitals(t, `12.3`, `{"used":4000000000,"total":16000000000}`, `[{"name":"D:","used":0,"total":10,"system":true}]`)
 	s.fromHost(host, report, nil)
 
-	want := &proto.Vitals{CPU: *report.CPU, Memory: *report.Memory, Disks: *report.Disks}
+	want := &proto.Vitals{CPU: report.CPU, Memory: *report.Memory, Disks: *report.Disks}
 	msg := one(t, viewer)
 	if msg.Type != proto.TypeDevices || len(msg.Devices) != 1 {
 		t.Fatalf("device list: %+v", msg)
@@ -152,7 +152,6 @@ func TestVitalsAcceptOneValidReportPerRequest(t *testing.T) {
 	s.requestPreviewLocked(host, now)
 	one(t, host)
 	for _, fields := range [][3]string{
-		{"null", memory, disks},
 		{"-0.1", memory, disks},
 		{"100.1", memory, disks},
 		{"0", `{"total":16}`, disks},
@@ -179,6 +178,13 @@ func TestVitalsAcceptOneValidReportPerRequest(t *testing.T) {
 	one(t, host)
 	s.fromHost(host, decodeVitals(t, "100", memory, `[]`), nil)
 	one(t, viewer)
+
+	s.requestPreviewLocked(host, now.Add(2*previewMaxAge))
+	one(t, host)
+	s.fromHost(host, decodeVitals(t, "null", memory, disks), nil)
+	if vitals := one(t, viewer).Devices[0].Vitals; vitals == nil || vitals.CPU != nil {
+		t.Fatalf("a host that cannot tell its CPU load: %+v", vitals)
+	}
 }
 
 // A host's preview of a device it proxies reaches the account's watchers once a switch lets its

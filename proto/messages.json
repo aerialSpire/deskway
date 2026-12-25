@@ -139,7 +139,7 @@
     "Vitals": {
       "meaning": "The computer’s load.",
       "fields": {
-        "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
+        "cpu": { "type": "number", "optional": true, "meaning": "CPU load in percent, rounded to one decimal place; absent where the system does not tell (Android)" },
         "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
         "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
       }
@@ -739,7 +739,7 @@
           "type": "vitals", "status": "current", "since": 5, "directions": ["host->server"],
           "meaning": "A requested sample of the computer's load.",
           "fields": {
-            "cpu": { "type": "number", "optional": false, "meaning": "CPU load in percent, rounded to one decimal place" },
+            "cpu": { "type": "number", "optional": true, "meaning": "CPU load in percent, rounded to one decimal place; absent where the system does not tell (Android)" },
             "memory": { "type": "Usage", "optional": false, "meaning": "memory usage" },
             "disks": { "type": "array", "items": "DiskUsage", "optional": false, "meaning": "fixed local disks" }
           }

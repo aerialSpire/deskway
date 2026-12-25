@@ -2,7 +2,7 @@
 // layout that mixes devices, where an AI client acts, and the menu of the AI clients at work.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pointer, waitFor } from '../browser-input.mjs';
+import { drag, pointer, waitFor } from '../browser-input.mjs';
 import { centre, LANGS, lit, words } from '../e2e/harness.mjs';
 import { activate, capture, launch, namedLayouts, present, settle, visible } from './harness.mjs';
 
@@ -111,7 +111,31 @@ test('the panel beside a phone lists its apps, elements, log and notifications a
   assert.deepEqual(page.errors, []);
 });
 
-test('in portrait the panel stands under the picture, and a tool opened on its own is a page', { timeout: 60000 }, async (t) => {
+test('a phone allowed to be controlled while its screen is open takes the mouse at once', { timeout: 60000 }, async (t) => {
+  const { page } = await phonePanel(t);
+  await picture(page, 1080, 2400);
+  const says = (...caps) => page.eval(async (caps) => {
+    const { liveDesktop } = await import('/js/frames/app/state.js');
+    const { PROTOCOL_VERSION } = await import('/js/core/proto.js');
+    liveDesktop().link.channel.receive(JSON.stringify({ t: 'hello', version: PROTOCOL_VERSION, caps }));
+  }, caps);
+  const [x, y] = await centre(page, '.stage video');
+  const dragged = async () => {
+    await page.eval('controllerShell.events.length = 0');
+    await drag(page, [x, y], [x, y - 40], [x, y - 80]);
+    await settle(page);
+    return page.eval("controllerShell.events.filter(([id, { t }]) => id === 'pixel' && ['b', 'm'].includes(t)).map(([, { t, b, d }]) => t === 'b' ? [b, d] : t)");
+  };
+  await says('desk');
+  assert.deepEqual(await dragged(), [], 'watched only');
+  await says('desk', 'input', 'touch');
+  const sent = await dragged();
+  assert.deepEqual(sent.filter((message) => message !== 'm'), [[0, true], [0, false]]);
+  assert.ok(sent.slice(sent.findIndex(([b]) => b === 0), -1).includes('m'), `the drag goes between: ${JSON.stringify(sent)}`);
+  assert.deepEqual(page.errors, []);
+});
+
+test('in portrait the panel stands under the picture, and a tool opened on its own is a page',{ timeout: 60000 }, async (t) => {
   const { page } = await phonePanel(t, { portrait: true });
   const stage = await box(page, '.stage'), panel = await box(page, '.device-panel');
   assert.ok(stage.top + stage.height <= panel.top + 1 && stage.height > 300, 'both seen');

@@ -116,6 +116,14 @@ pub use self::macos::*;
 #[cfg(all(target_os = "macos", not(any(target_arch = "aarch64", target_arch = "x86_64"))))]
 compile_error!("Deskway for macOS requires Apple silicon or 64-bit Intel");
 
+/// The folder Files opens first and calls home: the person's own, or on a phone whose person allowed
+/// it the storage its apps share.
+pub fn files_home() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "android")]
+    if let Some(shared) = android::shared_storage() { return Some(shared); }
+    std::env::home_dir().filter(|home| home.is_absolute())
+}
+
 /// Whether Windows reserves this file name for a device (CON, NUL, COM1, LPT¹ …), whatever its
 /// extension. Every system checks it, so names made here stay valid on Windows.
 pub fn reserved_device_name(name: &str) -> bool {

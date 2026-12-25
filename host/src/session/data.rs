@@ -77,7 +77,8 @@ pub struct Data {
     lease: Lease,
     live: LiveWorkspace,
     greeting: Option<Vec<Control>>,
-    sound_hello: Option<Control>,
+    /// The hello the browser got, once it did.
+    hello: Option<Control>,
     terminals: HashMap<ChannelId, Terminal>,
     replay_gzip: bool,
     transfers: Option<Transfers>,
@@ -117,7 +118,7 @@ impl Data {
                 unlock_reply: None,
             },
             greeting: Some(greeting),
-            sound_hello: None,
+            hello: None,
             terminals: HashMap::new(),
             replay_gzip: false,
             manager: None,
@@ -268,15 +269,6 @@ impl Data {
         self.browser = None;
     }
 
-    pub(super) fn withdraw_sound(&mut self, cx: &mut Cx) {
-        if let Some(greeting) = &mut self.greeting {
-            super::withdraw_sound(greeting, cx.rtc, None);
-        } else if let Some(hello) = self.sound_hello.take() {
-            let control = cx.control();
-            super::withdraw_sound(&mut [hello], cx.rtc, control);
-        }
-    }
-
     #[cfg(desktop_host)]
     fn open_terminal_url(&mut self, seq: u32, id: u64, text: String) {
         if self.last_url.is_some_and(|last| seq == last || seq.wrapping_sub(last) >= 1 << 31) {
@@ -416,9 +408,7 @@ impl Data {
                     self.status = Some(StatusStream::default());
                     for message in greeting {
                         super::send_message(cx.rtc, Some(d.id), &message);
-                        if matches!(&message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::AUDIO)) {
-                            self.sound_hello = Some(message);
-                        }
+                        if matches!(message, Control::Hello { .. }) { self.hello = Some(message); }
                     }
                 }
             }
@@ -482,6 +472,17 @@ impl Data {
 }
 
 impl Role for Data {
+    /// The browser hears a hello again when it says something else than the one it got.
+    fn caps_changed(&mut self, cx: &mut Cx, caps: Vec<String>) {
+        let greeted = self.greeting.is_none();
+        for message in self.greeting.iter_mut().flatten().chain(&mut self.hello) {
+            let Control::Hello { caps: said, .. } = message else { continue };
+            if *said == caps { continue; }
+            said.clone_from(&caps);
+            if greeted { super::send_message(cx.rtc, cx.control(), message); }
+        }
+    }
+
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         self.browser.as_ref().and_then(|browser| browser.send_guard.clone())
     }
@@ -1159,6 +1160,43 @@ mod tests {
             if expected { assert!(bytes < history.len()); }
             else { assert_eq!(bytes, history.len()); }
         }
+    }
+
+    /// A person turns on control of the phone, or sound off, while a browser is connected.
+    #[test]
+    fn a_connected_browser_hears_once_that_the_caps_changed() {
+        let hello = |caps: &[&str]| Control::Hello { version: wire::PROTOCOL_VERSION, caps: caps.iter().map(|cap| cap.to_string()).collect() };
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+        let mut data = admitted(&registry, "s1");
+        data.greeting = Some(vec![hello(&[wire::caps::DESK])]);
+        let (mut control, mut heard) = (None, Vec::new());
+        let session = std::cell::OnceCell::new();
+        let end = super::super::tests::exchange(|own| { let _ = session.set(own.clone()); data.own = own; data },
+            &["control"], Duration::from_secs(8), |rtc, event| {
+            match event {
+                Event::ChannelOpen(id, _) => {
+                    control = Some(id);
+                    super::super::send_message(rtc, control, &hello(&[]));
+                }
+                Event::ChannelData(frame) if Some(frame.id) == control => {
+                    if let Control::Hello { caps, .. } = serde_json::from_slice(&frame.data).unwrap() {
+                        heard.push(caps);
+                        let session: &Sender<SessionEvent> = session.get().unwrap();
+                        let say = |caps: &[&str]| session.send(SessionEvent::Caps(caps.iter().map(|cap| cap.to_string()).collect())).unwrap();
+                        match heard.len() {
+                            1 => for _ in 0..2 { say(&[wire::caps::DESK, wire::caps::INPUT]); },
+                            2 => say(&[wire::caps::DESK]),
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            heard.len() == 3
+        });
+        assert!(end.is_none(), "{end:?}");
+        assert_eq!(heard, [vec![wire::caps::DESK], vec![wire::caps::DESK, wire::caps::INPUT], vec![wire::caps::DESK]]);
     }
 
     #[test]

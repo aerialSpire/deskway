@@ -45,7 +45,7 @@ is also beside the device's name in **My devices**. Letting AI do more asks firs
 
 | Setting | What it allows |
 |---|---|
-| **Allow browser access** | the account's browsers open the device's screen (for a computer also its terminals and files) |
+| **Allow browser access** | the account's browsers open the device's screen (and, of one that runs Deskway itself, its terminals and files) |
 | **Allow AI control**: **View** | screenshots, waiting for the screen, reading the UI tree, windows and apps |
 | **Basic** | View, plus taps, clicks, gestures, keys, typing, opening and quitting apps |
 | **Full** | Basic, plus commands, files, the clipboard, installing and removing apps, logs, notifications and developer tools; on a Windows computer or a Mac also commands as an administrator |
@@ -86,7 +86,7 @@ entry. A call that was sent is never sent again through the other entry.
 | Computer with a screen | yes | no | yes | yes | yes |
 | Android over ADB | yes | yes | text | no | no |
 | iPhone, iPad, iOS simulator | yes | yes | no | no | no |
-| Deskway app for Android | yes | yes | no | no | in the app's own folders |
+| Deskway app for Android | yes | yes | no | no | yes, once **Files** is allowed on the phone |
 
 AI clients reach more than this. What each device's tools can do is in
 [AI clients](ai-clients.md#tools).
@@ -220,12 +220,22 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
 | **Control** | the Deskway accessibility service | input from the browser and AI clients, screenshots, reading the elements on the screen, opening apps |
 | **Live view** | screen recording. Android asks each time it starts | the live screen in the browser |
 | **Notifications** | notification access | listing notifications and answering one |
+| **Files** | access to all files | the phone's photos, downloads, documents and other files, in the browser's Files and terminals and for AI clients |
 
 The browser shows the screen only while live view is allowed, and sends input only while control
 is on.
 
 After the phone restarts and is unlocked once, the app goes online again by itself if it was
 running with remote access on, but **Live view** has to be allowed again.
+
+Opening the phone's screen turns it on and keeps it on for as long as it is open. An AI tool that
+looks at the screen or acts on it does the same for a minute. Files and terminals need no screen.
+
+No app gets past a PIN, pattern or password: a phone that locked has to be unlocked by hand, and on
+recent versions of Android (from an update of Android 15 on) locking also ends **Live view**. A
+phone that stays in one place and has to work with nobody beside it needs its screen lock turned
+off. Anyone who picks it up can then use it. **No screen lock** in the app shows how the phone is
+set and opens that setting.
 
 Xiaomi, Redmi and POCO phones also keep an app from opening another one, and say nothing. For
 `app_open`, allow Deskway to open new windows while it runs in the background, among its
@@ -240,8 +250,11 @@ What the app can't do, because Android lets no app do it:
 - Press every key in another app. Text, editing keys and the phone's own keys work; an AI tool
   answers with an error for a key it could not press. Android 13 and later takes more keys.
 
-Terminals, commands and files stay inside the app's own folders. To give it a file of the phone,
-press **Add** under **Files** in the app and pick it. It is copied to Downloads there.
+With **Files** allowed, the Files tool opens the phone's shared storage (`/storage/emulated/0`, also
+`/sdcard`), and AI clients are told that folder by `device_info`. Terminals and commands run with the
+app's own rights and reach it too. Without it, only the app's own folders are open. Android keeps what
+other apps store privately, such as a messenger's chat history, and `Android/data` and `Android/obb`
+closed either way.
 
 ## A Linux computer's virtual desktop
 

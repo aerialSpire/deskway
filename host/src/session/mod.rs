@@ -59,6 +59,8 @@ pub enum SessionEvent {
     ClipShare(bool),
     /// The host switched its sound sharing.
     Sound(bool),
+    /// What a browser may do on this computer now, as its hello says it.
+    Caps(Vec<String>),
     DeskMessage(Control),
     DeskGranted { view: wire::types::View, display: Option<String>, clip_share: bool, activity: crate::signal::DeskActivity },
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
@@ -177,6 +179,8 @@ pub trait Role: Send + 'static {
     fn clip_share(&mut self, _cx: &mut Cx, _on: bool) {}
     /// The computer changed whether it shares sound.
     fn sound(&mut self, _cx: &mut Cx, _on: bool) {}
+    /// What a browser may do on this computer changed.
+    fn caps_changed(&mut self, _cx: &mut Cx, _caps: Vec<String>) {}
     /// What AI clients may do here changed.
     fn ai_access_changed(&mut self, _cx: &mut Cx) {}
     /// An answer to an MCP request, to send.
@@ -265,19 +269,6 @@ pub fn send(rtc: &mut Rtc, channel: Option<ChannelId>, text: &str) {
 /// Sends one message, serialized.
 pub fn send_message(rtc: &mut Rtc, channel: Option<ChannelId>, m: &impl Serialize) {
     send(rtc, channel, &serde_json::to_string(m).expect("channel message serializes"));
-}
-
-/// An offer can enable audio only at the start of a new connection.
-fn withdraw_sound(greeting: &mut [Control], rtc: &mut Rtc, control: Option<ChannelId>) {
-    for hello in greeting {
-        if let Control::Hello { caps, .. } = hello {
-            let before = caps.len();
-            caps.retain(|cap| cap != wire::caps::AUDIO);
-            if caps.len() != before {
-                send_message(rtc, control, hello);
-            }
-        }
-    }
 }
 
 /// Starts a session on its own thread and returns the handle that feeds it. `role` makes what
@@ -543,12 +534,8 @@ impl<R: Role> Session<R> {
             SessionEvent::ClipShare(on) => self.role.clip_share(cx!(self, rtc), on),
             SessionEvent::DeskMessage(message) => self.role.desk_message(cx!(self, rtc), message),
             SessionEvent::DeskGranted { view, display, clip_share, activity } => self.role.desk_granted(cx!(self, rtc), view, display, clip_share, activity),
-            SessionEvent::Sound(on) => {
-                self.role.sound(cx!(self, rtc), on);
-                if !on {
-                    withdraw_sound(&mut self.greeting, rtc, self.peer.control);
-                }
-            }
+            SessionEvent::Sound(on) => self.role.sound(cx!(self, rtc), on),
+            SessionEvent::Caps(caps) => self.role.caps_changed(cx!(self, rtc), caps),
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
             SessionEvent::AiAccess => self.role.ai_access_changed(cx!(self, rtc)),
             #[cfg(desktop_host)]

@@ -342,7 +342,8 @@ and simulators. Some devices lack a tool of their group:
   [virtual desktop](install-host-linux.md#virtual-desktop-optional) is installed. Before that,
   `device_info` reports an empty display list. `signed_in` is `true` for the user running the host.
 - **The Deskway app for Android** can't read the clipboard, quit apps, install apps or read the
-  log. Its commands and files stay in the app's own folders.
+  log. Its commands and files reach the phone's storage once **Files** is allowed in the app; until then,
+  only the app's own folders. `device_info` names the folder as `files` while it is allowed.
 - **A real iPhone or iPad** has no `run`, file, clipboard or log tools. Simulators lack only `run`.
 
 `app_open` at Basic takes the name of an app or an `http` or `https` address. A path or arguments

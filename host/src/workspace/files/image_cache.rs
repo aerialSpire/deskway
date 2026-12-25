@@ -17,7 +17,7 @@ fn location() -> Option<(PathBuf, &'static [&'static str])> {
 
 #[cfg(target_os = "macos")]
 fn location() -> Option<(PathBuf, &'static [&'static str])> {
-    Some((super::engine::directory(None).ok()?, &["Library", "Caches", "Deskway", "images"]))
+    Some((std::env::home_dir()?, &["Library", "Caches", "Deskway", "images"]))
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -25,7 +25,7 @@ fn location() -> Option<(PathBuf, &'static [&'static str])> {
     if let Some(base) = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|path| path.is_absolute()) {
         return Some((base, &["deskway", "images"]));
     }
-    Some((super::engine::directory(None).ok()?, &[".cache", "deskway", "images"]))
+    Some((std::env::home_dir()?, &[".cache", "deskway", "images"]))
 }
 
 pub(in crate::workspace) fn open(create: bool, allowed: &dyn Fn() -> bool) -> io::Result<(PathBuf, File)> {

@@ -9,13 +9,13 @@ import org.json.JSONObject
  * over a local socket, its type in "t". The host's side is host/src/platform/android/bridge.rs;
  * both sides change together and [VERSION] says which they speak.
  */
-const val VERSION = 3
+const val VERSION = 4
 
 /** What the host program asks of the app. */
 sealed interface HostMessage {
     data class Hello(val version: Int) : HostMessage
-    /** Whether the host reaches its server, and why not when it does not. */
-    data class Status(val online: Boolean, val problem: String?) : HostMessage
+    /** Whether the host reaches its server, and why not when it does not; whether anyone uses it now. */
+    data class Status(val online: Boolean, val inUse: Boolean, val problem: String?) : HostMessage
     /**
      * Start encoding the screen at exactly this size (the host chose it for the viewer), written
      * at the H.264 [level] (a `level_idc`); with [behind], once the network has caught up.
@@ -26,7 +26,8 @@ sealed interface HostMessage {
     data class Bitrate(val bps: Int) : HostMessage
     /** What was sent is still queuing up: encoding waits until told otherwise. */
     data class NetworkBehind(val behind: Boolean) : HostMessage
-    data class Snapshot(val id: String, val max: Int) : HostMessage
+    /** A still; with [wake], a dark screen is turned on for it. */
+    data class Snapshot(val id: String, val max: Int, val wake: Boolean) : HostMessage
     /** Input, by whose hand it is: the AI clients' ([ai]) or the person's. */
     sealed interface Input : HostMessage {
         val ai: Boolean
@@ -114,7 +115,7 @@ sealed interface AppMessage {
     data class Hello(val version: Int, val model: String, val sdk: Int, val form: Form, val level: Int) : AppMessage
     /** The permissions in effect now, whether the phone is locked, and the screen's size in pixels as it is turned now. */
     data class State(
-        val accessibility: Boolean, val projection: Boolean, val notifications: Boolean,
+        val accessibility: Boolean, val projection: Boolean, val notifications: Boolean, val files: Boolean,
         val locked: Boolean, val width: Int, val height: Int,
     ) : AppMessage
     /** The encoder runs at this size. */
@@ -148,13 +149,13 @@ object Codec {
         return try {
             when (val t = o.getString("t")) {
                 "hello" -> HostMessage.Hello(o.getInt("v"))
-                "status" -> HostMessage.Status(o.getBoolean("online"), o.optStringOrNull("problem"))
+                "status" -> HostMessage.Status(o.getBoolean("online"), o.getBoolean("in_use"), o.optStringOrNull("problem"))
                 "video_start" -> HostMessage.VideoStart(o.getInt("w"), o.getInt("h"), o.getInt("fps"), o.getInt("level"), o.getInt("bitrate"), o.getBoolean("behind"))
                 "video_stop" -> HostMessage.VideoStop
                 "keyframe" -> HostMessage.Keyframe
                 "bitrate" -> HostMessage.Bitrate(o.getInt("bps"))
                 "network_behind" -> HostMessage.NetworkBehind(o.getBoolean("behind"))
-                "snapshot" -> HostMessage.Snapshot(o.getString("id"), o.getInt("max"))
+                "snapshot" -> HostMessage.Snapshot(o.getString("id"), o.getInt("max"), o.getBoolean("wake"))
                 "touch" -> HostMessage.Touch(o.getBoolean("ai"), o.getJSONArray("fingers").let { list ->
                     (0 until list.length()).map(list::getJSONObject).map { Finger(it.getInt("id"), it.getDouble("x"), it.getDouble("y")) }
                 })
@@ -183,7 +184,7 @@ object Codec {
             is AppMessage.Hello -> typed("hello").put("v", message.version).put("model", message.model).put("sdk", message.sdk)
                 .put("form", message.form.wire).put("level", message.level)
             is AppMessage.State -> typed("state").put("accessibility", message.accessibility)
-                .put("projection", message.projection).put("notifications", message.notifications)
+                .put("projection", message.projection).put("notifications", message.notifications).put("files", message.files)
                 .put("locked", message.locked).put("w", message.width).put("h", message.height)
             is AppMessage.Capture -> typed("capture").put("w", message.width).put("h", message.height)
             AppMessage.CaptureEnded -> typed("capture_ended")

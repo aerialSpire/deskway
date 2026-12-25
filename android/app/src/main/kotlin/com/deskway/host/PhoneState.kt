@@ -1,5 +1,7 @@
 package com.deskway.host
 
+import android.Manifest
+import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -36,6 +38,21 @@ fun deviceStatus(context: Context): DeviceStatus {
         storageFree = storage.availableBytes,
         storageTotal = storage.totalBytes,
     )
+}
+
+/** Whether the person allows the phone's files, read again whenever that changes in the system's settings. */
+class FilesAccess(context: Context) : AutoCloseable {
+    private val state = MutableStateFlow(Permissions.reachesFiles())
+    val allowed: StateFlow<Boolean> = state.asStateFlow()
+
+    private val ops = context.getSystemService(AppOpsManager::class.java)
+    private val listener = AppOpsManager.OnOpChangedListener { _, _ -> state.value = Permissions.reachesFiles() }
+
+    init {
+        AppOpsManager.permissionToOp(Manifest.permission.MANAGE_EXTERNAL_STORAGE)?.let { ops.startWatchingMode(it, context.packageName, listener) }
+    }
+
+    override fun close() = ops.stopWatchingMode(listener)
 }
 
 private fun locked(context: Context) = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked

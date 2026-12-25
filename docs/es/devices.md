@@ -33,7 +33,7 @@ Cada dispositivo tiene sus propios interruptores. Un navegador de la cuenta los 
 
 | Opción | Qué permite |
 |---|---|
-| **Permitir acceso desde el navegador** | los navegadores de la cuenta abren la pantalla del dispositivo y, en un equipo, también el terminal y los archivos |
+| **Permitir acceso desde el navegador** | los navegadores de la cuenta abren la pantalla del dispositivo y, si el propio dispositivo ejecuta Deskway, también el terminal y los archivos |
 | **Permitir control por IA**: **Ver** | capturas de pantalla, esperar cambios en la pantalla, leer los elementos y las listas de ventanas y aplicaciones |
 | **Básico** | todo lo de **Ver**, además de tocar, hacer clic, gestos, teclas, escribir, y abrir y cerrar aplicaciones |
 | **Completo** | todo lo de **Básico**, además de comandos, archivos, portapapeles, instalar y quitar aplicaciones, registro, notificaciones y herramientas de desarrollo; en equipos Windows y Mac, también comandos como administrador |
@@ -66,7 +66,7 @@ Con **Cambiar si una está sin conexión** activado, cualquiera de los dos nombr
 | Equipo con pantalla | sí | no | sí | sí | sí |
 | Android por ADB | sí | sí | solo texto | no | no |
 | iPhone, iPad, simulador de iOS | sí | sí | no | no | no |
-| Aplicación Deskway para Android | sí | sí | no | no | solo en las carpetas de la aplicación |
+| Aplicación Deskway para Android | sí | sí | no | no | sí, si en el teléfono se permite **Archivos** |
 
 Los clientes de IA pueden hacer más. Las herramientas de cada dispositivo están en [Clientes de IA](ai-clients.md#tools).
 
@@ -175,10 +175,15 @@ Con la aplicación, un teléfono con Android 11 o posterior es un host por sí m
 | **Control** | Servicio de accesibilidad de Deskway | entrada desde navegadores y clientes de IA, capturas de pantalla, leer los elementos, abrir aplicaciones |
 | **Imagen en directo** | Grabación de pantalla. Android pregunta cada vez que empieza | la imagen en directo en el navegador |
 | **Notificaciones** | Acceso a las notificaciones | ver las notificaciones y responderlas |
+| **Archivos** | Acceso a todos los archivos | las fotos, descargas, documentos y demás archivos del teléfono, en Archivos y el terminal del navegador y para los clientes de IA |
 
 Un navegador muestra la pantalla mientras **Imagen en directo** esté permitido y puede enviar entrada mientras **Control** esté activado.
 
 Si la aplicación estaba en ejecución con el acceso remoto activado, vuelve a conectarse sola después de reiniciar el teléfono, en cuanto lo desbloqueas una vez. Solo tienes que volver a permitir **Imagen en directo**.
+
+Al abrir la pantalla del teléfono a distancia, se enciende y sigue encendida mientras esté abierta. Cuando una herramienta de IA la mira o actúa en ella, también se enciende durante un minuto. Los archivos y el terminal no necesitan la pantalla.
+
+Ninguna aplicación puede saltarse un PIN, un patrón o una contraseña: si el teléfono se bloquea, alguien tiene que desbloquearlo a mano. En las versiones recientes de Android (desde una actualización de Android 15), bloquearlo también termina la **Imagen en directo**. Si el teléfono está siempre en el mismo sitio y debe funcionar sin nadie al lado, desactiva el bloqueo de pantalla. Cualquiera que lo coja podrá usarlo. **Sin bloqueo de pantalla**, en la aplicación, muestra cómo está configurado y abre ese ajuste.
 
 Los teléfonos Xiaomi, Redmi y POCO impiden además, sin avisar, que una aplicación abra otra. Para que funcione `app_open`, permita que Deskway abra ventanas nuevas mientras se ejecuta en segundo plano, entre los permisos de la aplicación en los ajustes del teléfono.
 
@@ -188,7 +193,7 @@ Android no permite a una aplicación hacer lo siguiente, así que la aplicación
 - Mostrar la pantalla de bloqueo ni las pantallas que una aplicación protege. En el navegador se ven negras y la captura de pantalla de la IA se rechaza.
 - Pulsar cualquier tecla en otra aplicación. Funcionan el texto, las teclas de edición y las del propio teléfono. Con las demás, la herramienta de IA devuelve un error. Android 13 y posteriores admiten más teclas.
 
-El terminal, los comandos y los archivos funcionan solo en las carpetas de la aplicación. Para darle un archivo del teléfono, pulsa **Agregar** en **Archivos** dentro de la aplicación y elígelo. Se copia en la carpeta de descargas que hay ahí.
+Con **Archivos** permitido, la herramienta de archivos abre el almacenamiento compartido del teléfono (`/storage/emulated/0`, también `/sdcard`), y `device_info` indica esa carpeta a los clientes de IA. El terminal y los comandos se ejecutan con los permisos de la aplicación y también llegan a ella. Sin ese permiso solo se puede acceder a las carpetas de la aplicación. Android nunca abre los datos privados de otras aplicaciones, como el historial de chats, ni `Android/data` y `Android/obb`.
 
 <a name="a-linux-computers-virtual-desktop"></a>
 

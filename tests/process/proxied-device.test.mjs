@@ -135,6 +135,19 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
   // Signed in is enough for programs. What looks at the screen says what the person has not allowed yet.
   await until(async () => (await deskway('run', own.id, 'id')).code === 0, 'a program run by the phone\'s own host', 60);
   await refused('denied', 'call', own.id, 'windows');
+  // The phone's files open once its person allows them in Android's settings: read, written over, moved and deleted there.
+  const file = (tool, args) => ['call', own.id, tool, JSON.stringify(args)];
+  await refused('denied', ...file('fs_list', { path: '/sdcard' }));
+  adb('shell', `appops set --uid ${app} MANAGE_EXTERNAL_STORAGE allow`);
+  await until(async () => (await deskway(...file('fs_list', { path: '/sdcard' }))).text.includes('Download'), 'the phone\'s files', 60);
+  assert.equal((await works('call', own.id, 'device_info')).files, '/storage/emulated/0');
+  const folder = '/sdcard/Download/deskway-test', [note, moved] = ['note.txt', 'moved.txt'].map((name) => `${folder}/${name}`);
+  r.undo(() => adb('shell', `rm -rf ${folder}`));
+  for (const text of ['first', 'second']) await works(...file('fs_write', { path: note, text }));
+  await works(...file('fs_move', { from: note, to: moved }));
+  assert.equal((await works(...file('fs_read', { path: moved }))).text, 'second');
+  assert.equal(adb('shell', `cat ${moved}`).toString(), 'second', 'where the phone\'s other apps find it');
+  await works(...file('fs_delete', { path: folder, recursive: true }));
   await press('Stop');
   await page.device(itself((d) => !d.online), 'the phone stopped from its app', 60);
   await press('Start');

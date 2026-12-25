@@ -21,6 +21,7 @@
     <string name="action_start">Iniciar</string>
     <string name="action_stop">Parar</string>
     <string name="action_allow">Permitir</string>
+    <string name="action_change">Alterar</string>
     <string name="action_sign_out">Sair</string>
     <string name="licences">Licenças de código aberto</string>
 
@@ -32,16 +33,15 @@
     <string name="cap_live_hint">Gravação de tela. O Android pergunta a cada início.</string>
     <string name="cap_notifications">Notificações</string>
     <string name="cap_notifications_hint">Ler as notificações e respondê-las.</string>
-    <string name="files_title">Arquivos</string>
-    <string name="files_hint">Os arquivos adicionados vão para Downloads, na pasta pessoal do host.</string>
-    <string name="files_added">Adicionados: %1$d</string>
-    <string name="files_failed">Não foi possível adicionar: %1$s</string>
-    <string name="action_add">Adicionar</string>
+    <string name="cap_files">Arquivos</string>
+    <string name="cap_files_hint">Fotos, downloads e outros arquivos deste celular. Precisa de acesso a todos os arquivos.</string>
     <string name="action_back">Voltar</string>
     <string name="bg_notification">Notificação de status</string>
     <string name="bg_notification_hint">Mostra o status e um botão para parar.</string>
     <string name="bg_battery">Uso irrestrito da bateria</string>
     <string name="bg_battery_hint">Mantém a conexão enquanto o celular não está em uso.</string>
+    <string name="bg_unlocked">Sem bloqueio de tela</string>
+    <string name="bg_unlocked_hint">Com PIN ou senha, um celular bloqueado só pode ser controlado depois que alguém o desbloqueia.</string>
 
     <string name="accessibility_label">Controle do Deskway</string>
     <string name="accessibility_description">Permite que os dispositivos da sua conta Deskway toquem, digitem, naveguem, façam capturas de tela e leiam o que está na tela, somente enquanto o host do Deskway está em execução. Você pode desativar isso aqui a qualquer momento.</string>

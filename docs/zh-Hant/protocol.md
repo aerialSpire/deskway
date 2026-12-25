@@ -6,7 +6,7 @@
 
 ## 電腦資源
 
-主機透過 `vitals {cpu, memory, disks}` 回報 CPU、記憶體和磁碟使用量。瀏覽器從本機 WebRTC 統計資料測量這部裝置到電腦的往返時間。
+主機透過 `vitals {cpu?, memory, disks}` 回報 CPU、記憶體和磁碟使用量（Android 不提供 CPU 使用率）。瀏覽器從本機 WebRTC 統計資料測量這部裝置到電腦的往返時間。
 
 ## 建立連線
 

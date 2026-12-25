@@ -18,9 +18,10 @@ class CodecTest {
     fun everyHostLineDecodes() {
         val decoded = lines("host").map { Codec.decode(it.toString()) }
         for (want in listOf(
-            HostMessage.Status(false, "Cannot reach the server"),
+            HostMessage.Status(false, inUse = true, "Cannot reach the server"),
             HostMessage.VideoStart(720, 1600, 30, 32, 2_000_000, behind = false),
             HostMessage.NetworkBehind(true),
+            HostMessage.Snapshot("s1", 480, wake = true),
             HostMessage.Touch(false, listOf(Finger(0, 0.25, 0.75), Finger(256, 0.5, 0.5))),
             HostMessage.Text(true, "你好, hello"),
             HostMessage.Key(true, 31, 4096),
@@ -36,7 +37,7 @@ class CodecTest {
     fun everyAppMessageEncodesAsItsLine() {
         val messages = listOf(
             AppMessage.Hello(VERSION, "Pixel 9", 35, Form.PHONE, 42),
-            AppMessage.State(accessibility = true, projection = false, notifications = true, locked = false, width = 1080, height = 2400),
+            AppMessage.State(accessibility = true, projection = false, notifications = true, files = true, locked = false, width = 1080, height = 2400),
             AppMessage.Capture(720, 1600),
             AppMessage.CaptureEnded,
             AppMessage.Frame(true, byteArrayOf(0, 0, 0, 1, 0x67, 0x42, 0, 0)),
