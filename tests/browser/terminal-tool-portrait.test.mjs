@@ -851,7 +851,7 @@ test('portrait comes back from Settings, the tools and the layer to where it beg
   await tap(page, await centre(page, '.tool-menu > svg:last-child'));
   assert.ok(await page.clickText('.tool-menu-list:popover-open .menu-item', 'Devices', { exact: true }));
   await page.until(home, 'My computers after the first workspace visit');
-  assert.equal(await page.eval("document.querySelector('.tool-menu').innerText"), 'Deskway');
+  assert.equal(await page.eval("document.querySelector('.tool-menu').innerText"), 'Deyrion');
   assert.equal(await page.eval("document.querySelector('.tool-menu-icon img').src === document.querySelector('.app-bar-brand img').src"), true);
   for (const leave of ['history.back()', 'document.querySelector("[data-page=settings] .title-back").click()']) {
     await page.eval(`import('/js/frames/workspace/open.js').then((m) => m.openSettings())`);

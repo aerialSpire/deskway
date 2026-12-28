@@ -34,7 +34,14 @@ class ControlServiceTest {
         val screen = context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
         // After keys, as this test presses them, a window opens with its first field in focus.
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            // The field can appear in the accessibility tree before the window accepts input.
+            waitFor("sign-in window focus") {
+                var focused = false
+                scenario.onActivity { focused = it.hasWindowFocus() }
+                focused.takeIf { it }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             val target = waitFor("text field") { control.field() }
             assertTrue("no field takes a letter yet", !control.keyboard.press(KeyEvent.KEYCODE_A, 0))
             val finger = Finger(0, (target.bounds[0] + target.bounds[2]) / 2.0 / screen.width(), (target.bounds[1] + target.bounds[3]) / 2.0 / screen.height())
