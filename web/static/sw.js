@@ -59,14 +59,14 @@ self.addEventListener('push', (event) => {
   try { message = event.data?.json(); } catch { return; }
   if (message?.type !== 'notify') return;
   event.waitUntil((async () => {
-    if (message.state === 'test') return self.registration.showNotification('Deskway', { body: 'Test' });
+    if (message.state === 'test') return self.registration.showNotification('Deyrion', { body: 'Test' });
     const { title, options } = notificationOf(message, await readNotifyTexts());
     await self.registration.showNotification(title, options);
     if (self.navigator.setAppBadge) await self.navigator.setAppBadge(message.count).catch(() => {});
   })());
 });
 
-// A click opens the terminal: in a Deskway window if one is open, else in a new one.
+// A click opens the terminal: in a Deyrion window if one is open, else in a new one.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const { device, terminal } = event.notification.data ?? {};

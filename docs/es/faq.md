@@ -2,19 +2,19 @@
 
 [English](../faq.md) · [简体中文](../zh-Hans/faq.md) · [繁體中文](../zh-Hant/faq.md) · [日本語](../ja/faq.md) · [Deutsch](../de/faq.md) · Español · [Português (Brasil)](../pt-BR/faq.md)
 
-Respuestas breves a las preguntas más habituales sobre Deskway.
+Respuestas breves a las preguntas más habituales sobre Deyrion.
 
 <a name="is-deskway-free"></a>
 
-## ¿Deskway es gratuito?
+## ¿Deyrion es gratuito?
 
-Sí. Deskway es de código abierto, con licencia AGPL-3.0, y su uso es gratuito.
+Sí. Deyrion es de código abierto, con licencia AGPL-3.0, y su uso es gratuito.
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
 ## ¿Pueden Claude Code o Codex controlar un equipo distinto del que los ejecuta?
 
-Sí. Una vez conectado a Deskway mediante MCP, cualquiera de los dos puede usar todos los equipos de la cuenta que tengan activado el control por IA, y los [teléfonos, tabletas, emuladores y simuladores](devices.md) conectados a ellos. [Clientes de IA](ai-clients.md)
+Sí. Una vez conectado a Deyrion mediante MCP, cualquiera de los dos puede usar todos los equipos de la cuenta que tengan activado el control por IA, y los [teléfonos, tabletas, emuladores y simuladores](devices.md) conectados a ellos. [Clientes de IA](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -38,7 +38,7 @@ El control por IA está desactivado en todos los dispositivos hasta que lo activ
 
 ## ¿Necesito un dominio o un servidor público?
 
-Para una red local, elige **Ejecutar un servicio local aquí** en Deskway Host en Windows o macOS. Para el acceso público, consulta [Autoalojamiento](self-hosting.md#quick-install).
+Para una red local, elige **Ejecutar un servicio local aquí** en Deyrion Host en Windows o macOS. Para el acceso público, consulta [Autoalojamiento](self-hosting.md#quick-install).
 
 Si los dispositivos comparten una [LAN virtual](self-hosting.md#virtual-lan), el equipo que se va a controlar puede ejecutar el servicio local sin un servidor aparte.
 
@@ -52,13 +52,13 @@ Se puede acceder de forma desatendida a un equipo registrado mientras está en l
 
 ## ¿Necesito instalar una aplicación para conectarme?
 
-No. Abre la dirección del servidor en un navegador de un teléfono, una tableta o un equipo. Instalarla como aplicación (PWA) es opcional. Solo los equipos que se van a controlar necesitan Deskway Host.
+No. Abre la dirección del servidor en un navegador de un teléfono, una tableta o un equipo. Instalarla como aplicación (PWA) es opcional. Solo los equipos que se van a controlar necesitan Deyrion Host.
 
 <a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
 
 ## ¿Puedo controlar un teléfono, un emulador o un simulador?
 
-Sí. Conéctalo a un equipo con Deskway Host y actívalo en **Mis dispositivos**. Un teléfono Android también puede usar la aplicación Deskway y entonces no necesita ningún equipo. [Dispositivos](devices.md)
+Sí. Conéctalo a un equipo con Deyrion Host y actívalo en **Mis dispositivos**. Un teléfono Android también puede usar la aplicación Deyrion y entonces no necesita ningún equipo. [Dispositivos](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -68,9 +68,9 @@ La pantalla, el sonido del escritorio y la entrada están cifrados de extremo a 
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
-## ¿En qué se diferencia Deskway de RustDesk?
+## ¿En qué se diferencia Deyrion de RustDesk?
 
-Deskway y RustDesk se pueden autoalojar; Escritorio remoto de Chrome funciona en el servicio de Google. Deskway incluye MCP integrado, con control de acceso de la IA y registro de actividad. RustDesk también muestra el escritorio que un equipo Linux ya tiene. En Linux, Deskway ejecuta su propio escritorio virtual. [Comparación completa](comparison.md)
+Deyrion y RustDesk se pueden autoalojar; Escritorio remoto de Chrome funciona en el servicio de Google. Deyrion incluye MCP integrado, con control de acceso de la IA y registro de actividad. RustDesk también muestra el escritorio que un equipo Linux ya tiene. En Linux, Deyrion ejecuta su propio escritorio virtual. [Comparación completa](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 
@@ -82,4 +82,4 @@ No. Al cerrar un panel o una pestaña del navegador, el terminal sigue ejecután
 
 ## ¿Por qué un equipo bloqueado pide una contraseña?
 
-De forma predeterminada, Terminal y Archivos piden la contraseña del sistema del usuario que tiene la sesión iniciada mientras el equipo está bloqueado. **Acceso con el equipo bloqueado**, en Deskway Host, desactiva esta comprobación en Windows y macOS. Consulta [Admisión de sesiones](security.md#session-admission).
+De forma predeterminada, Terminal y Archivos piden la contraseña del sistema del usuario que tiene la sesión iniciada mientras el equipo está bloqueado. **Acceso con el equipo bloqueado**, en Deyrion Host, desactiva esta comprobación en Windows y macOS. Consulta [Admisión de sesiones](security.md#session-admission).

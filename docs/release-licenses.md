@@ -41,5 +41,5 @@ the exact packages and checksums in scripts/distroless-source.json.
 For a downstream distribution, generate notices for the actual dependencies and replace the
 development copy at web/static/legal/THIRD-PARTY-NOTICES.txt with the version-specific notice
 and source URL before building. Distribute the notices alongside the downloads. If your
-modified Deskway runs over a network, offer its corresponding source to remote users via the
+modified Deyrion runs over a network, offer its corresponding source to remote users via the
 visible **Source and licenses** links. See [AGPL sections 6 and 13](https://www.gnu.org/licenses/agpl-3.0.html).

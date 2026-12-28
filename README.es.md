@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/images/logo.png" width="96" alt="Logotipo de Deskway"></p>
+<p align="center"><img src="docs/images/logo.png" width="96" alt="Logotipo de Deyrion"></p>
 
-<h1 align="center">Deskway</h1>
+<h1 align="center">Deyrion</h1>
 
 <p align="center"><b>Usa todos tus dispositivos desde cualquier lugar, sin complicaciones.</b></p>
 
@@ -12,7 +12,9 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway es una solución de control remoto de código abierto y autoalojada, con MCP integrado. Desde un navegador compatible puedes abrir un escritorio remoto en Windows o macOS y acceder al terminal y a los archivos en Windows, macOS y Linux. Los teléfonos, tabletas, emuladores y simuladores conectados a un equipo se abren igual. Los clientes de IA como Claude Code, Codex y ChatGPT se conectan mediante MCP.
+Deyrion es una solución de control remoto de código abierto y autoalojada, con MCP integrado. Desde un navegador compatible puedes abrir un escritorio remoto en Windows o macOS y acceder al terminal y a los archivos en Windows, macOS y Linux. Los teléfonos, tabletas, emuladores y simuladores conectados a un equipo se abren igual. Los clientes de IA como Claude Code, Codex y ChatGPT se conectan mediante MCP.
+
+Deskway ahora se llama Deyrion. El comando `deskway`, los nombres de los archivos de descarga y los directorios de datos se mantienen.
 
 <p align="center"><img src="docs/images/workspace-es.png" width="860" alt="Escritorio remoto a la izquierda; terminal y archivos del proyecto apilados a la derecha"></p>
 
@@ -57,7 +59,7 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 - **Control remoto para IA.** Conecta clientes de IA mediante MCP. Hasta ocho dispositivos de IA pueden trabajar en un equipo a la vez que tú.
 - **Trabajo remoto.** Abre un escritorio, un terminal o los archivos en el navegador de un teléfono, una tableta o un equipo.
 - **Hosts multiplataforma.** Windows y macOS ofrecen control completo del escritorio. Linux ofrece terminal, archivos y herramientas de IA, con un escritorio virtual opcional. Los navegadores con la sesión iniciada pueden conectarse a los hosts en línea que tengan activado el acceso remoto.
-- **Teléfonos y simuladores.** Un equipo incorpora los dispositivos Android, iPhone, iPad, emuladores y simuladores a los que puede acceder. Un teléfono Android también puede usar la aplicación Deskway. [Dispositivos](docs/es/devices.md)
+- **Teléfonos y simuladores.** Un equipo incorpora los dispositivos Android, iPhone, iPad, emuladores y simuladores a los que puede acceder. Un teléfono Android también puede usar la aplicación Deyrion. [Dispositivos](docs/es/devices.md)
 - **Autoalojamiento y control de acceso.** Las cuentas, la aplicación web y la retransmisión se ejecutan en un servidor autoalojado. Los equipos y navegadores inician sesión con la contraseña de la cuenta. El acceso de la IA se concede por dispositivo, en uno de tres niveles, y su actividad queda registrada.
 
 ## Inicio rápido
@@ -68,13 +70,13 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   Para el acceso en la red local, elige **Ejecutar un servicio local aquí** en Deskway Host, en Windows o macOS. [Modo local](docs/es/self-hosting.md#local-mode)
+   Para el acceso en la red local, elige **Ejecutar un servicio local aquí** en Deyrion Host, en Windows o macOS. [Modo local](docs/es/self-hosting.md#local-mode)
 
    Si los equipos ya comparten una LAN virtual, ejecuta el servicio local en el equipo que quieres controlar. [LAN virtual](docs/es/self-hosting.md#virtual-lan)
 
-2. **Instala Deskway Host** en cada equipo que quieras usar. Descarga el paquete desde [Releases](https://github.com/aerialSpire/deskway/releases) e inicia sesión en el equipo. [Windows](docs/es/install-host-windows.md) · [macOS](docs/es/install-host-macos.md) · [Linux](docs/es/install-host-linux.md)
+2. **Instala Deyrion Host** en cada equipo que quieras usar. Descarga el paquete desde [Releases](https://github.com/aerialSpire/deskway/releases) e inicia sesión en el equipo. [Windows](docs/es/install-host-windows.md) · [macOS](docs/es/install-host-macos.md) · [Linux](docs/es/install-host-linux.md)
 
-   Si alguien te proporciona una cuenta y te pide que instales Deskway, sobre todo para recibir un reembolso o descongelar una cuenta, no lo instales. Probablemente sea una estafa. [Cómo denunciarlo](SECURITY.md#reporting-abuse)
+   Si alguien te proporciona una cuenta y te pide que instales Deyrion, sobre todo para recibir un reembolso o descongelar una cuenta, no lo instales. Probablemente sea una estafa. [Cómo denunciarlo](SECURITY.md#reporting-abuse)
 3. **Conéctate.** Abre la dirección del servidor en un navegador e inicia sesión, o conecta un cliente de IA mediante MCP. [Acceso desde el navegador](docs/es/overview.md#remote-control) · [Cliente de IA local](docs/es/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Aplicación de IA remota](docs/es/ai-clients.md#connect-a-remote-application)
 
 ## Documentación
@@ -93,13 +95,13 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 | [Uso de recursos del host](docs/es/host-resources.md) | Consumo medido de memoria y CPU en Windows, macOS y Linux. |
 | [Preguntas frecuentes](docs/es/faq.md) | Costes, clientes de IA, control de acceso y flujo de datos. |
 | [Seguridad](docs/es/security.md) | Claves de los equipos, cifrado de sesiones y controles de acceso. |
-| [Comparativa](docs/es/comparison.md) | Deskway frente a RustDesk y Escritorio remoto de Chrome. |
+| [Comparativa](docs/es/comparison.md) | Deyrion frente a RustDesk y Escritorio remoto de Chrome. |
 
 [Índice de la documentación](docs/es/README.md)
 
 ## Comparación con otras soluciones
 
-Deskway integra MCP, y el servidor autoalojado proporciona la aplicación web. RustDesk ofrece servidores de señalización y retransmisión autoalojados, y Escritorio remoto de Chrome usa el servicio de Google. [Comparativa completa](docs/es/comparison.md)
+Deyrion integra MCP, y el servidor autoalojado proporciona la aplicación web. RustDesk ofrece servidores de señalización y retransmisión autoalojados, y Escritorio remoto de Chrome usa el servicio de Google. [Comparativa completa](docs/es/comparison.md)
 
 ## Contribuciones y seguridad
 
@@ -109,7 +111,7 @@ Los debates sobre el proyecto se llevan a cabo en [GitHub Discussions](https://g
 
 ## Licencia
 
-Deskway se distribuye bajo la [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Si ejecutas una versión modificada para otras personas a través de una red, debes ofrecerles su código fuente.
+Deyrion se distribuye bajo la [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Si ejecutas una versión modificada para otras personas a través de una red, debes ofrecerles su código fuente.
 
 Consulta [Código fuente y licencias de las versiones](docs/release-licenses.md) para cada canal de descarga.
 
@@ -118,7 +120,7 @@ Ambos terminales incluyen la fuente Maple Mono NL, bajo la SIL Open Font License
 ### Permiso adicional para WebView2 Loader
 
 Como permiso adicional conforme a la sección 7 de la GNU Affero General Public License, versión 3,
-Deskway puede enlazarse con el Microsoft WebView2 Loader sin modificar del SDK oficial de Microsoft
+Deyrion puede enlazarse con el Microsoft WebView2 Loader sin modificar del SDK oficial de Microsoft
 WebView2. La obra resultante puede distribuirse sin incluir el código fuente del Loader en el Código
 Fuente Correspondiente. Los requisitos de la AGPL sobre el código fuente siguen aplicándose al resto
 de la obra cubierta. El Loader sigue sujeto a su propia licencia.

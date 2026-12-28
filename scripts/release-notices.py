@@ -510,7 +510,7 @@ def main():
     args.add_argument("--commit", required=True)
     options = args.parse_args()
     notices = Notices()
-    notices.add("Deskway / GNU Affero General Public License v3.0", (ROOT / "LICENSE").read_bytes())
+    notices.add("Deyrion / GNU Affero General Public License v3.0", (ROOT / "LICENSE").read_bytes())
     go_notices(notices)
     archive = options.source_archive
     rust_notices(notices, archive)
@@ -521,8 +521,8 @@ def main():
     notices.files("OpenH264 Video Codec provided by Cisco Systems, Inc.", openh264, [openh264 / "BINARY_LICENSE.txt"])
     debian_sources(archive)
     notices.write(options.output, [
-        "Deskway release licenses and corresponding source",
-        "Deskway is licensed under the GNU Affero General Public License, version 3.\n"
+        "Deyrion release licenses and corresponding source",
+        "Deyrion is licensed under the GNU Affero General Public License, version 3.\n"
         "It is provided without warranty. You may redistribute it under that license.",
         f"Release commit: {options.commit}\nRelease source archive, dependency sources and build scripts:\n{options.source_url}",
         "This common notice covers the official Windows, macOS, Linux and Android release family.\n"

@@ -118,7 +118,7 @@ export const area = {
       const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
       const host = h.startHost(home);
       hosts.push(host);
-      await waitFor(() => host.log.includes('Deskway host:'), `${computer} to start`);
+      await waitFor(() => host.log.includes('Deyrion host:'), `${computer} to start`);
       await p.until(`d?.devices().some((d) => d.id === ${lit(id)} && d.online) && [...document.querySelectorAll('.card-open')].some((b) => b.textContent === ${lit(computer)})`, `${computer} online on the list`);
 
       await openComputer(h, p, computer, id, offers, host);

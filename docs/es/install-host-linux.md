@@ -1,8 +1,8 @@
-# Instalar Deskway Host en Linux
+# Instalar Deyrion Host en Linux
 
 [English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · [繁體中文](../zh-Hant/install-host-linux.md) · [日本語](../ja/install-host-linux.md) · [Deutsch](../de/install-host-linux.md) · Español · [Português (Brasil)](../pt-BR/install-host-linux.md)
 
-En Linux, Deskway Host se ejecuta como servicio sin interfaz gráfica. Usa el navegador para acceder al terminal y a los archivos, o un cliente de IA aprobado para ejecutar comandos, trabajar con archivos y abrir túneles. También puede ejecutar un [escritorio virtual](#virtual-desktop-optional) propio, que es opcional.
+En Linux, Deyrion Host se ejecuta como servicio sin interfaz gráfica. Usa el navegador para acceder al terminal y a los archivos, o un cliente de IA aprobado para ejecutar comandos, trabajar con archivos y abrir túneles. También puede ejecutar un [escritorio virtual](#virtual-desktop-optional) propio, que es opcional.
 
 <a name="what-you-need"></a>
 
@@ -12,7 +12,7 @@ En Linux, Deskway Host se ejecuta como servicio sin interfaz gráfica. Usa el na
   Las compilaciones publicadas usan glibc 2.35 y enlazan dinámicamente con OpenSSL 3.0
   (`libssl.so.3` y `libcrypto.so.3`). Instala el entorno de ejecución de OpenSSL y los certificados de CA
   de tu distribución.
-- La dirección de un servidor de Deskway, el nombre y la contraseña de la cuenta, y un navegador con la sesión iniciada
+- La dirección de un servidor de Deyrion, el nombre y la contraseña de la cuenta, y un navegador con la sesión iniciada
   en esa cuenta. Para ejecutar tu propio servidor, consulta [Autoalojamiento](self-hosting.md).
 - Acceso de administrador para instalar el servicio y un usuario normal dedicado, con directorio de inicio, para
   ejecutarlo. Un navegador con la sesión iniciada o un cliente de IA aprobado pueden hacer todo lo que puede hacer este usuario. Usa
@@ -45,7 +45,7 @@ La verificación de la suma de comprobación debe mostrar `OK` para el archivo a
 ## 2. Instalar y registrar
 
 Este ejemplo usa el usuario de Linux `deskway-host`. Sustituye la dirección del servidor y el nombre de la cuenta
-de Deskway por los tuyos. Escribe la contraseña de la cuenta cuando se te pida.
+de Deyrion por los tuyos. Escribe la contraseña de la cuenta cuando se te pida.
 
 ```sh
 sudo useradd --create-home --shell /bin/bash deskway-host
@@ -106,17 +106,17 @@ Las transferencias se reanudan automáticamente cuando la sesión se vuelve a co
 La lista marca los archivos que superaron la verificación SHA-256. Usa **Reintentar** en una transferencia
 con error o cancelada mientras su origen siga disponible.
 
-Deskway no impone un límite de tamaño a las subidas. Si el nombre pertenece a un archivo normal, elige **Omitir** o
+Deyrion no impone un límite de tamaño a las subidas. Si el nombre pertenece a un archivo normal, elige **Omitir** o
 **Reemplazar** después de comparar el tamaño y la fecha de ambos archivos. Una elección puede aplicarse al resto de
 conflictos de nombre de ese lote. Al reemplazar un archivo, el original se conserva intacto hasta que la subida
 se completa y se verifica. Si el original cambia, Archivos vuelve a preguntar. Usa **Elegir** en la
 fila de la transferencia para volver a abrir la pregunta. Las carpetas y los enlaces simbólicos se rechazan.
 
 Si el navegador ofrece un selector para guardar con acceso de escritura al archivo, la descarga se transmite directamente al
-archivo elegido sin límite de tamaño de Deskway. Puedes cancelar hasta que el navegador empiece a cerrar el
+archivo elegido sin límite de tamaño de Deyrion. Puedes cancelar hasta que el navegador empiece a cerrar el
 archivo. Un archivo recién creado por el selector puede quedar vacío si se cancela la transferencia.
-Si la página está controlada por el service worker de transmisión de archivos de Deskway, Archivos puede transmitir directamente
-al administrador de descargas del navegador sin límite de tamaño de Deskway. Si ninguno de los dos métodos está disponible,
+Si la página está controlada por el service worker de transmisión de archivos de Deyrion, Archivos puede transmitir directamente
+al administrador de descargas del navegador sin límite de tamaño de Deyrion. Si ninguno de los dos métodos está disponible,
 Archivos mantiene en memoria hasta 64 MiB por descarga. Después de la verificación, selecciona **Guardar** en la
 fila de la transferencia para pasar el archivo al navegador. Al descartar la fila o salir de la sesión, la descarga
 se libera de la memoria.
@@ -135,14 +135,14 @@ Elige **Terminal** en la página del equipo para abrir un shell existente o inic
 para la selección del shell, la carpeta inicial y los controles del terminal.
 
 **Desconectar** deja el terminal y sus programas en ejecución. Si otro dispositivo u otra pestaña tiene el
-equipo, Deskway pregunta antes de tomar el control. Al volver, la reproducción restaura modos privados
+equipo, Deyrion pregunta antes de tomar el control. Al volver, la reproducción restaura modos privados
 como el pegado entre corchetes (bracketed paste) y la pantalla alternativa. Los colores, la posición del cursor en
 programas que no son de pantalla completa, las regiones de desplazamiento y los juegos de caracteres pueden perderse cuando se descarta
 la salida más antigua. Los programas de pantalla completa se redibujan cuando se les notifica el tamaño del terminal, y los shells
 vuelven a dibujar su símbolo del sistema.
 
 En el cuadro de diálogo Desconectar del terminal, elige **Cerrar el terminal y desconectar** para terminar el
-shell y sus trabajos. Si no se puede cerrar, Deskway muestra un error en el terminal conectado.
+shell y sus trabajos. Si no se puede cerrar, Deyrion muestra un error en el terminal conectado.
 También puedes escribir `exit`. Los shells siguen ejecutándose cuando se desconectan o cuando se desactiva el acceso remoto.
 Detener, actualizar o reiniciar el host termina todos sus terminales y sus trabajos.
 El host escribe en su salida las aperturas, salidas, regresos y cierres de terminales, y systemd
@@ -152,7 +152,7 @@ Para usar otro navegador, inicia sesión en él con la contraseña de la cuenta.
 Los clientes de IA aprobados también pueden ejecutar comandos, trabajar con archivos y abrir túneles. Tú apruebas
 el equipo y administras su acceso de IA en el navegador.
 
-Los comandos de IA usan `$SHELL -lc`, o `/bin/sh -lc` si `SHELL` no está definido. Deskway agrega los
+Los comandos de IA usan `$SHELL -lc`, o `/bin/sh -lc` si `SHELL` no está definido. Deyrion agrega los
 directorios que el shell interactivo del usuario del host agrega a PATH. Un perfil de inicio de sesión que restablece PATH,
 como el de Debian, los descarta.
 
@@ -189,9 +189,9 @@ sudo systemctl restart deskway-host.service
 
 Sin estos paquetes, el host solo ofrece terminal y archivos.
 
-La imagen del escritorio se codifica con la biblioteca OpenH264 de Cisco. Deskway no la incluye: la primera vez que se inicia
+La imagen del escritorio se codifica con la biblioteca OpenH264 de Cisco. Deyrion no la incluye: la primera vez que se inicia
 el escritorio, el host descarga de `ciscobinary.openh264.org` la compilación de Cisco para el procesador del equipo (unos
-0,7 MB), la compara con la suma de verificación guardada en Deskway y la conserva en la carpeta del escritorio. En los inicios
+0,7 MB), la compara con la suma de verificación guardada en Deyrion y la conserva en la carpeta del escritorio. En los inicios
 siguientes se vuelve a comprobar la copia guardada. Si no se puede descargar, por ejemplo sin acceso a Internet, el escritorio
 no se inicia y el host informa el motivo. La descarga sigue la configuración de proxy del host (`HTTPS_PROXY`). El binario de
 Cisco solo se usa mientras el escritorio virtual está en ejecución. Detén el escritorio para dejar de usarlo y borra la carpeta
@@ -302,4 +302,4 @@ sudo rm /etc/systemd/system/deskway-host.service /usr/local/bin/deskway-host
 sudo systemctl daemon-reload
 ```
 
-Para borrar también el inicio de sesión local y la configuración, elimina el directorio de estado de Deskway del usuario del host.
+Para borrar también el inicio de sesión local y la configuración, elimina el directorio de estado de Deyrion del usuario del host.

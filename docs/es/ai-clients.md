@@ -2,7 +2,7 @@
 
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · [繁體中文](../zh-Hant/ai-clients.md) · [日本語](../ja/ai-clients.md) · [Deutsch](../de/ai-clients.md) · Español · [Português (Brasil)](../pt-BR/ai-clients.md)
 
-Deskway permite que los clientes de IA compatibles con el [Model Context Protocol](https://modelcontextprotocol.io)
+Deyrion permite que los clientes de IA compatibles con el [Model Context Protocol](https://modelcontextprotocol.io)
 usen tus [dispositivos](devices.md) como herramientas: equipos, teléfonos, tabletas, emuladores y simuladores.
 Pueden ver la pantalla, usar el mouse, el teclado y la pantalla táctil,
 ejecutar comandos, leer y escribir archivos, y abrir y cerrar aplicaciones. Funciona con Claude Code, Codex,
@@ -10,10 +10,10 @@ ChatGPT y otros clientes MCP.
 
 Abre **Mis dispositivos → Agregar un cliente de IA** y elige cómo se conecta la aplicación de IA.
 
-| Opción | Dónde se ejecuta Deskway | Qué copiar |
+| Opción | Dónde se ejecuta Deyrion | Qué copiar |
 |---|---|---|
 | **Instalación local** · MCP por stdio | Instala `deskway` en el equipo donde se ejecuta tu cliente de IA. Inicia sesión como uno de los dispositivos de tu cuenta. | **Copiar prompt de instalación** |
-| **Conexión remota** · MCP por HTTPS | Tu servidor Deskway ejecuta el perfil del cliente. Una aplicación de IA compatible con MCP remoto se conecta directamente por HTTPS. | **Copiar dirección MCP** |
+| **Conexión remota** · MCP por HTTPS | Tu servidor Deyrion ejecuta el perfil del cliente. Una aplicación de IA compatible con MCP remoto se conecta directamente por HTTPS. | **Copiar dirección MCP** |
 
 Codex admite ambas opciones.
 
@@ -45,7 +45,7 @@ En un equipo, **Completo** incluye derechos de administrador y pide confirmació
 el usuario con la sesión iniciada debe ser administrador. En un Mac, cada uso debe confirmarse en el propio
 Mac. Los hosts Linux ejecutan los comandos y las operaciones de archivos como el usuario del host y rechazan la elevación de privilegios.
 En Linux, `run` y `proc_start` con un comando usan `$SHELL -lc`. Un `proc_start` interactivo
-usa `$SHELL -l`. El shell predeterminado es `/bin/sh` cuando `SHELL` no está definido. Para los comandos, Deskway
+usa `$SHELL -l`. El shell predeterminado es `/bin/sh` cuando `SHELL` no está definido. Para los comandos, Deyrion
 agrega a PATH los directorios que agrega el shell interactivo del usuario del host. Un perfil de inicio de sesión que
 restablece PATH, como el de Debian, los descarta.
 
@@ -59,8 +59,8 @@ restablece PATH, como el de Debian, los descarta.
   tu propio usuario.
 - Las versiones del servidor para Linux incluyen los programas de cliente de IA para Windows x64, macOS y Linux. Se puede compilar por separado un programa nativo para Windows ARM64. Un administrador puede
   proporcionar sus propios archivos como se describe en [Autoalojamiento, paso 5](self-hosting.md#5-ai-client-programs).
-- Los equipos que se van a controlar ejecutan una versión actual de Deskway Host. Un equipo con una versión
-  anterior muestra “Esta versión de Deskway Host es demasiado antigua para el control por IA. Actualízala para usarlo.”
+- Los equipos que se van a controlar ejecutan una versión actual de Deyrion Host. Un equipo con una versión
+  anterior muestra “Esta versión de Deyrion Host es demasiado antigua para el control por IA. Actualízala para usarlo.”
 
 <a name="connect-an-ai-client-with-a-local-install"></a>
 
@@ -87,8 +87,8 @@ sistema y los comandos que se describen más abajo.
 1. Abre **Mis dispositivos → Agregar un cliente de IA → Conexión remota** y haz clic en **Copiar dirección MCP**.
    La dirección HTTPS que termina en `/mcp` es la que debes conservar para futuras conexiones.
 2. Introduce esa dirección en tu aplicación de IA e inicia la conexión desde allí. La aplicación abre en tu navegador una página
-   de aprobación de Deskway válida solo para este inicio de sesión.
-3. En el equipo donde iniciaste la conexión, usa un navegador con la sesión de Deskway iniciada. Comprueba el nombre de la aplicación y la dirección de devolución de llamada antes de hacer clic en **Aprobar**.
+   de aprobación de Deyrion válida solo para este inicio de sesión.
+3. En el equipo donde iniciaste la conexión, usa un navegador con la sesión de Deyrion iniciada. Comprueba el nombre de la aplicación y la dirección de devolución de llamada antes de hacer clic en **Aprobar**.
    Si la página se abre en un navegador sin sesión iniciada, usa **Copiar enlace de la página** para abrirla en un navegador
    de confianza del mismo equipo. Usa **Cancelar** para denegar el acceso.
 
@@ -105,23 +105,23 @@ puede conectar hasta 32 aplicaciones remotas. Para configurar el servidor, consu
 
 ### Progreso de la conexión y diagnóstico
 
-Abre **Mis dispositivos → Agregar un cliente de IA → Conexión remota** para ver el último intento que Deskway
+Abre **Mis dispositivos → Agregar un cliente de IA → Conexión remota** para ver el último intento que Deyrion
 registró para tu cuenta. El registro comienza cuando un navegador con la sesión iniciada visita una página de aprobación activa.
 
-| Progreso | Qué registró Deskway |
+| Progreso | Qué registró Deyrion |
 |---|---|
 | Esperando aprobación | Un navegador con la sesión iniciada abrió la página de aprobación. |
-| Aprobado | Deskway emitió un código de inicio de sesión válido durante dos minutos. |
-| Código caducado | Deskway emitió el código y la aplicación no lo canjeó a tiempo. |
+| Aprobado | Deyrion emitió un código de inicio de sesión válido durante dos minutos. |
+| Código caducado | Deyrion emitió el código y la aplicación no lo canjeó a tiempo. |
 | Sesión iniciada | La aplicación canjeó el código por un token. |
-| Conectado | Deskway recibió la primera solicitud autenticada de la aplicación a `/mcp`. |
+| Conectado | Deyrion recibió la primera solicitud autenticada de la aplicación a `/mcp`. |
 | Cancelado, con error o solicitud caducada | La aprobación se canceló, devolvió un error o la solicitud de aprobación caducó. |
 
-Deskway no puede saber qué equipo abrió el navegador, si había un agente de escucha para la devolución de llamada en ejecución
+Deyrion no puede saber qué equipo abrió el navegador, si había un agente de escucha para la devolución de llamada en ejecución
 ni si la aplicación descubrió alguna herramienta. El progreso se guarda en la memoria del servidor y empieza vacío
 tras reiniciar el servidor.
 
-**Copiar diagnóstico** incluye el origen de Deskway y la dirección MCP, la etapa, el nombre de la aplicación,
+**Copiar diagnóstico** incluye el origen de Deyrion y la dirección MCP, la etapa, el nombre de la aplicación,
 los agentes de usuario del cliente y del navegador, el código de error y su explicación cuando están disponibles, el host y el
 puerto de devolución de llamada, si es de bucle invertido, y las marcas de tiempo en UTC. Excluye el enlace de aprobación, la clave de la solicitud,
 la ruta y la consulta de la devolución de llamada, el código de autorización, el estado de OAuth, los tokens, las cookies, las claves de dispositivo y la
@@ -134,14 +134,14 @@ un `invalid_request` puede indicar que `resource` se envió más de una vez.
 
 ### Notas de configuración por cliente
 
-- **Codex, local.** Después de instalar Deskway e iniciar sesión, ejecuta
+- **Codex, local.** Después de instalar Deyrion e iniciar sesión, ejecuta
   `codex mcp add deskway -- /full/path/to/deskway mcp`.
 - **Codex, remoto.** Ejecuta `codex mcp add deskway --url https://desk.example.net/mcp`.
   Para volver a iniciar sesión, ejecuta `codex mcp login deskway`.
 - **Claude Code, remoto.** Ejecuta
   `claude mcp add --transport http deskway https://desk.example.net/mcp`.
 - **ChatGPT en la web.** Agrega un conector o una aplicación personalizados con la dirección MCP y OAuth. Si
-  se te pregunta cómo registrar el cliente, elige el registro dinámico de clientes (DCR). Deskway todavía
+  se te pregunta cómo registrar el cliente, elige el registro dinámico de clientes (DCR). Deyrion todavía
   no funciona con el documento de metadatos de cliente (CIMD) de ChatGPT.
 
 <a name="manual-setup"></a>
@@ -194,7 +194,7 @@ Los comandos de dispositivo son formas cortas de `deskway call` y terminan con e
 En [Dispositivos](devices.md#from-the-command-line) hay un ejemplo con un teléfono, que explica de qué máquina es
 cada ruta.
 
-De forma predeterminada, los clientes de IA que usan el mismo perfil de Deskway comparten un proxy y un vínculo con cada
+De forma predeterminada, los clientes de IA que usan el mismo perfil de Deyrion comparten un proxy y un vínculo con cada
 equipo en uso. Una pasarela iniciada con `--own-proxy` tiene su propio proxy y sus propios vínculos.
 
 `deskway` guarda su inicio de sesión en `%LOCALAPPDATA%\Deskway\cli` en Windows y en
@@ -217,7 +217,7 @@ deskway gateway --listen 127.0.0.1:8765
 La pasarela sirve Streamable HTTP en `http://127.0.0.1:8765/mcp`. También puede escuchar en
 `[::1]`. Cualquier proceso local puede llegar a este agente de escucha. Antes de ofrecer acceso remoto, coloca delante un servidor HTTPS
 con autenticación y limita el cuerpo de las solicitudes a 2 MiB antes de reenviarlas.
-Cualquiera que pueda llegar a la pasarela puede actuar como ese cliente de IA de Deskway aprobado. Si el servidor
+Cualquiera que pueda llegar a la pasarela puede actuar como ese cliente de IA de Deyrion aprobado. Si el servidor
 de delante conserva el encabezado Host público, define `--public-host mcp.example.net` (incluye el puerto HTTPS
 si no es el predeterminado). Si un llamador envía un encabezado Origin, su origen debe coincidir con la
 autoridad HTTP local de la solicitud o con la autoridad HTTPS pública configurada.
@@ -241,7 +241,7 @@ pasarela siga en ejecución. Cerrar la canalización o salir detiene la pasarela
 también la detienen. La pasarela elimina su socket al salir de forma ordenada. El inicio falla si la ruta del socket
 ya existe. Tras una salida forzada, como `SIGKILL`, el supervisor debe confirmar que el
 proceso de la pasarela ha terminado y eliminar el archivo de socket antes de reiniciarla.
-Usa un perfil distinto si otros clientes de Deskway necesitan su proxy compartido al mismo tiempo.
+Usa un perfil distinto si otros clientes de Deyrion necesitan su proxy compartido al mismo tiempo.
 
 La pasarela escribe una línea de disponibilidad en stderr cuando empieza a servir HTTP. Su forma es
 `Gateway listening at http://IP:PORT/mcp` para TCP, con la dirección y el puerto reales, o
@@ -266,7 +266,7 @@ El equipo mantiene una sesión de IA mientras una llamada a una herramienta espe
 tras 10 minutos sin llamadas a herramientas, respuestas de herramientas ni tráfico de túnel. El proxy compartido también
 la finaliza cuando se desconecta su último cliente o cuando llamas a `release`. La pasarela ofrece
 las mismas anotaciones de herramientas que `deskway mcp`. Usa stdio para `copy_to`, `copy_from`, `tunnel`,
-`tunnel_list` y `tunnel_close`, que usan rutas o puertos de la máquina donde se ejecuta Deskway.
+`tunnel_list` y `tunnel_close`, que usan rutas o puertos de la máquina donde se ejecuta Deyrion.
 
 El uso y los diagnósticos de la CLI, así como los mensajes de error JSON-RPC y los errores de herramientas de la pasarela,
 están en inglés.
@@ -306,7 +306,7 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Devuelven resultados breves en el uso normal. El tiempo del sistema de archivos depende del archivo, el directorio y el almacenamiento. El cálculo del hash lee todo el archivo y la eliminación recursiva recorre el árbol. |
 | `clipboard_get`, `clipboard_set` | La lectura devuelve el texto del portapapeles, que puede superar el límite de resultado. La escritura devuelve una confirmación breve. |
 | `windows`, `app_list`, `ui_tree` | Las listas de ventanas, aplicaciones y accesibilidad pueden superar el límite. Para `ui_tree`, pide menos niveles o nodos. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos, igual que `app_open` en un teléfono con la aplicación Deskway, hasta que la otra aplicación esté en primer plano. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Realizan una acción y devuelven un resultado breve en el uso normal. `app_quit` puede esperar hasta cinco segundos, igual que `app_open` en un teléfono con la aplicación Deyrion, hasta que la otra aplicación esté en primer plano. |
 | `app_install`, `app_uninstall` | Devuelven un resultado breve cuando el dispositivo termina. Una aplicación grande tarda lo que necesite el dispositivo. |
 | `logs` | Las últimas 200 líneas de forma predeterminada, 5.000 como máximo. Usa `filter` y menos `lines` si el resultado supera el límite. |
 | `notifications` | La lista crece con las notificaciones que se muestran. Responder a una o borrarla devuelve un resultado breve. |
@@ -319,7 +319,7 @@ esperas y salidas propias de las herramientas una vez lista la conexión.
 
 Reinstala el cliente de IA local solo cuando una actualización del servidor cambie la versión del protocolo. En un
 navegador con la sesión iniciada, abre **Mis dispositivos → Agregar un cliente de IA**, copia el prompt de instalación y
-vuelve a dárselo a tu IA. Conserva tu inicio de sesión y la clave del dispositivo, y reemplaza Deskway en su
+vuelve a dárselo a tu IA. Conserva tu inicio de sesión y la clave del dispositivo, y reemplaza Deyrion en su
 ruta actual. Si el programa en ejecución bloquea el archivo, cambia el nombre del archivo antiguo en la misma carpeta (por ejemplo, a
 `deskway.old.exe`) y guarda el nuevo con el nombre original. La entrada MCP existente
 ya apunta a esa ruta. Instala o reinstala solo desde un servidor de confianza.
@@ -352,22 +352,22 @@ dispositivos de la cuenta y, en `missing_tools`, las herramientas que un disposi
 | | `ui_act` | Básico | todos los que tienen pantalla |
 | Comandos | `run` | Completo | todos menos iOS |
 | Programas | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Completo | hosts |
-| Terminales de Deskway | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Completo | hosts |
+| Terminales de Deyrion | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Completo | hosts |
 | Archivos | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Completo | todos |
 | Portapapeles | `clipboard_get`, `clipboard_set` | Completo | todos los que tienen pantalla |
 | Instalar aplicaciones | `app_install`, `app_uninstall` | Completo | teléfonos |
 | Registro del sistema | `logs` | Completo | teléfonos |
-| Notificaciones | `notifications` (enumerar, responder, borrar) | Completo | teléfonos con la aplicación Deskway |
+| Notificaciones | `notifications` (enumerar, responder, borrar) | Completo | teléfonos con la aplicación Deyrion |
 | Simuladores | `virtual_devices` (enumerar, crear, iniciar, detener, borrar el contenido, eliminar) | Completo | un Mac con Xcode |
 | Red | `tunnel` (accede desde la máquina de la IA a un puerto de la interfaz de bucle invertido del dispositivo), `tunnel_list`, `tunnel_close` | Completo | hosts |
 
-Los hosts son los equipos y teléfonos que ejecutan Deskway por sí mismos. «Teléfonos» incluye aquí tabletas, emuladores
+Los hosts son los equipos y teléfonos que ejecutan Deyrion por sí mismos. «Teléfonos» incluye aquí tabletas, emuladores
 y simuladores. A algunos dispositivos les falta alguna herramienta de su grupo:
 
 - **Un equipo Linux** tiene las herramientas de pantalla cuando se instala su
   [escritorio virtual](install-host-linux.md#virtual-desktop-optional). Hasta entonces, `device_info` informa una lista de
   pantallas vacía. `signed_in` es `true` para el usuario que ejecuta el host.
-- **La aplicación Deskway para Android** no puede leer el portapapeles, cerrar aplicaciones, instalarlas ni leer el
+- **La aplicación Deyrion para Android** no puede leer el portapapeles, cerrar aplicaciones, instalarlas ni leer el
   registro. Sus comandos y archivos llegan al almacenamiento del teléfono cuando se permite **Archivos** en
   la aplicación (`device_info` indica entonces la carpeta como `files`); antes, solo a las carpetas de la aplicación.
 - **Un iPhone o iPad real** no tiene `run` ni herramientas de archivos, portapapeles o registro. A los simuladores solo
@@ -396,7 +396,7 @@ desconocido el resultado de una llamada enviada. Después de reconectarte, revis
 antes de repetir el trabajo. Usa `proc_read` para obtener la salida y el código de salida. Un desplazamiento más allá del final
 devuelve texto vacío y el desplazamiento final actual.
 
-Los terminales de Deskway son los que las personas abren en la ventana Shell o en el navegador. Los programas
+Los terminales de Deyrion son los que las personas abren en la ventana Shell o en el navegador. Los programas
 iniciados con `run` y `proc_start` no forman parte de ellos. `terminal_list` muestra cada terminal con el número
 y el nombre que ven las personas. `terminal_read` devuelve la pantalla actual o la salida desde un desplazamiento,
 sin tomar el terminal. `terminal_write` escribe en él, y el cliente de IA lo mantiene como lo haría el dispositivo
@@ -421,7 +421,7 @@ disponibles, aunque **Acceso con el equipo bloqueado** esté activado.
 |---|---|
 | El inicio de sesión local se rechaza de inmediato | Vuelve a hacer clic en **Copiar prompt de instalación** en **Agregar un cliente de IA**. Los nuevos inicios de sesión locales se aceptan durante diez minutos después de copiarlo. |
 | `timed out waiting for OAuth callback` | Revisa **Conexión remota**. Si la aprobación se completó y el código caducó, vuelve a empezar desde la aplicación y aprueba en ese equipo con un navegador con la sesión iniciada. |
-| `invalid_client` que menciona el documento de metadatos de cliente | La aplicación se identifica con un documento de metadatos de cliente (CIMD). Deskway no pudo obtenerlo, o no incluye ninguna dirección de devolución de llamada que Deskway acepte: `https`, `http://127.0.0.1` o `http://[::1]`. Las direcciones de devolución de llamada en `localhost` no se admiten. Si la aplicación ofrece el registro dinámico de clientes (DCR), úsalo en su lugar. |
+| `invalid_client` que menciona el documento de metadatos de cliente | La aplicación se identifica con un documento de metadatos de cliente (CIMD). Deyrion no pudo obtenerlo, o no incluye ninguna dirección de devolución de llamada que Deyrion acepte: `https`, `http://127.0.0.1` o `http://[::1]`. Las direcciones de devolución de llamada en `localhost` no se admiten. Si la aplicación ofrece el registro dinámico de clientes (DCR), úsalo en su lugar. |
 | `invalid_request` con un `resource` repetido | Revisa `error_description`. La solicitud de autorización debe enviar `resource` una sola vez, con la dirección MCP exacta que termina en `/mcp`. Quita la configuración de recurso duplicada si la aplicación la agregó automáticamente. |
 | El SHA-256 no coincide | No ejecutes el archivo. Vuelve a descargarlo del servidor; si sigue sin coincidir, avisa al administrador del servidor |
 | `devices` muestra un dispositivo, pero las llamadas se rechazan con `ai_off` | Elige un nivel junto al nombre del dispositivo en **Mis dispositivos**. Si alguien detuvo el control por IA en el equipo, vuelve a elegirlo allí |

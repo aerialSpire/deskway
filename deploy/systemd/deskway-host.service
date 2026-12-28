@@ -1,5 +1,5 @@
 [Unit]
-Description=Deskway Host
+Description=Deyrion Host
 After=network-online.target
 Wants=network-online.target
 

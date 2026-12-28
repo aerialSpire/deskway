@@ -143,7 +143,7 @@ test('a reading during a press preserves the control and the computer heading', 
           await capture(page, state.state);
         }
         await clickSteady(page, "document.querySelector('.terminal-portrait-computer > .computer-row .computer-state[data-tip]')", tap);
-        await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deskway')", 'permission details');
+        await page.until("document.querySelector('#clip-tip:not([hidden])')?.textContent.includes('Open Deyrion')", 'permission details');
         assert.equal(await page.eval(`document.querySelector('${root} .computer-fold').ariaExpanded`), 'true', 'status details leave the computer expanded');
       }
       await page.eval(`reading(12); window.targetControl = document.querySelector('${target}');
@@ -340,7 +340,7 @@ for (const stale of [true, false]) test('the filter shows the ' + (stale ? 'stal
     })`);
     await press('.menu:popover-open .menu-choice ' + (stale ? '.lat' : '.computer-state[data-tip]'));
     const tip = '.text-tip:not([hidden])';
-    await page.until(`document.querySelector('${tip}')?.innerText.includes('${stale ? 'Latency is out of date' : 'Open Deskway'}')`, 'explanation');
+    await page.until(`document.querySelector('${tip}')?.innerText.includes('${stale ? 'Latency is out of date' : 'Open Deyrion'}')`, 'explanation');
     await settle(page);
     await capture(page, 'filter-' + stale + '-' + phone);
     assert.ok(await page.eval(`(() => {

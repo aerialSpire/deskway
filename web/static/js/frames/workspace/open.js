@@ -80,12 +80,12 @@ onWindowView((view, target) => { if (ownComputer && !ownDesktop && state.me) voi
 // A window of its own says what it is for: the installed terminals, or one computer.
 export function nameOwnWindow() {
   if (ownTerminals) {
-    document.title = `${t('terminal.label')} · Deskway`;
+    document.title = `${t('terminal.label')} · Deyrion`;
     document.querySelector('link[rel="icon"]').href = new URL('../../../icons/terminal-192.png', import.meta.url);
     return;
   }
   const d = ownComputer && state.devices.find(({ id }) => id === ownComputer);
   if (!d) return;
-  if (!ownDesktop) document.title = `${d.name} · Deskway`;
+  if (!ownDesktop) document.title = `${d.name} · Deyrion`;
   nameOwnLaunch(d.name);
 }

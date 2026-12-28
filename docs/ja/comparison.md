@@ -1,10 +1,10 @@
-# Deskway とほかのツールの比較
+# Deyrion とほかのツールの比較
 
 [English](../comparison.md) · [简体中文](../zh-Hans/comparison.md) · [繁體中文](../zh-Hant/comparison.md) · 日本語 · [Deutsch](../de/comparison.md) · [Español](../es/comparison.md) · [Português (Brasil)](../pt-BR/comparison.md)
 
-このページでは、Deskway、RustDesk、Chrome リモート デスクトップを比較します。内容は、2026 年 11 月時点の各プロジェクトの公開ドキュメントとリポジトリに基づいています。Deskway の機能については [Deskway の概要](overview.md)を、RustDesk と Chrome リモート デスクトップについては下記の出典を参照してください。記載内容が古い場合や誤りがある場合は、出典へのリンクを添えて Issue を作成してください。
+このページでは、Deyrion、RustDesk、Chrome リモート デスクトップを比較します。内容は、2026 年 11 月時点の各プロジェクトの公開ドキュメントとリポジトリに基づいています。Deyrion の機能については [Deyrion の概要](overview.md)を、RustDesk と Chrome リモート デスクトップについては下記の出典を参照してください。記載内容が古い場合や誤りがある場合は、出典へのリンクを添えて Issue を作成してください。
 
-| | Deskway | RustDesk | Chrome リモート デスクトップ |
+| | Deyrion | RustDesk | Chrome リモート デスクトップ |
 |---|---|---|---|
 | MCP による AI の操作 | 標準搭載 | コミュニティのプロジェクトあり。標準搭載はアップストリームのプルリクエストで提案中だが、未マージ [1](#source-1) [2](#source-2) | なし [6](#source-6) |
 | AI のアクセス制御 | AI クライアントごとに承認し、デバイスごとに 3 段階の権限で許可 | 同じ未マージのプルリクエストで提案中。コミュニティのプロジェクトでは、トークンによるサインインかツールごとの確認にとどまる [2](#source-2) [3](#source-3) | なし [6](#source-6) |
@@ -14,7 +14,7 @@
 | Web クライアント | 自分のサーバーから配信 | 一定規模以上の Server Pro プランでセルフホストの Web クライアントを提供 [4](#source-4) | Google が remotedesktop.google.com で提供 [6](#source-6) |
 | アカウント | 自分のサーバーで管理 | デバイス ID とパスワード。Server Pro ではユーザーアカウント、OIDC シングルサインオン、LDAP [4](#source-4) | Google アカウント [7](#source-7) |
 | 操作する側のデバイス | デスクトップとモバイルのブラウザー | デスクトップ、モバイル、Web のクライアント [5](#source-5) | コンピューターの Web ブラウザー、モバイルアプリ [6](#source-6) |
-| 操作される側のデバイス | Windows、macOS、Linux（ターミナル、ファイル、AI ツール、任意で仮想デスクトップ）。コンピューターにつながる Android、iPhone、iPad とそのエミュレーター、シミュレーター。Deskway アプリを入れた Android | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
+| 操作される側のデバイス | Windows、macOS、Linux（ターミナル、ファイル、AI ツール、任意で仮想デスクトップ）。コンピューターにつながる Android、iPhone、iPad とそのエミュレーター、シミュレーター。Deyrion アプリを入れた Android | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
 
 Chrome リモート デスクトップの AI 関連の行の「なし」は、そのドキュメントにそうした機能の記載がないことを意味します。
 

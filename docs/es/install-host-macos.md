@@ -1,8 +1,8 @@
-# Instalar Deskway Host en macOS
+# Instalar Deyrion Host en macOS
 
 [English](../install-host-macos.md) · [简体中文](../zh-Hans/install-host-macos.md) · [繁體中文](../zh-Hant/install-host-macos.md) · [日本語](../ja/install-host-macos.md) · [Deutsch](../de/install-host-macos.md) · Español · [Português (Brasil)](../pt-BR/install-host-macos.md)
 
-Deskway Host se ejecuta en el Mac que quieres controlar y reside en la barra de menús. En el navegador,
+Deyrion Host se ejecuta en el Mac que quieres controlar y reside en la barra de menús. En el navegador,
 abre el escritorio del Mac para usar su pantalla, su teclado, su portapapeles y la transferencia de archivos del escritorio.
 El control del escritorio requiere los permisos de Grabación de pantalla y Accesibilidad. También puedes usar **Terminal**
 o **Archivos** en la página del equipo. Hasta que inicies sesión en macOS, el Mac aparece sin conexión.
@@ -11,7 +11,7 @@ Necesitas:
 
 - macOS 15 o posterior, en Apple silicon o Intel. La app publicada es un binario universal, así que la
   misma descarga funciona en ambos.
-- La dirección de un servidor de Deskway, como `https://desk.example.net`, y la cuenta a la que pertenece
+- La dirección de un servidor de Deyrion, como `https://desk.example.net`, y la cuenta a la que pertenece
   el Mac. Para ejecutar tu propio servidor, consulta [Autoalojamiento](self-hosting.md).
 
 <a name="1-download-and-install"></a>
@@ -22,10 +22,10 @@ Necesitas:
    **`DeskwayHost-macos-universal.dmg`** de su lista **Assets**. (Los archivos `deskway-macos-arm64` y
    `deskway-macos-x64` de esa lista son los programas cliente de IA, no el host).
 2. Abre el DMG y arrastra **Deskway.app** a **Aplicaciones**.
-3. Abre Deskway desde Aplicaciones. Busca el icono oscuro con el teléfono de cristal y la lupa.
+3. Abre Deyrion desde Aplicaciones. Busca el icono oscuro con el teléfono de cristal y la lupa.
 
 La app publicada tiene una firma ad hoc y no está notarizada por Apple. Si macOS indica que no puede verificar la app,
-abre **Ajustes del Sistema → Privacidad y seguridad**, busca el mensaje sobre Deskway cerca del final y
+abre **Ajustes del Sistema → Privacidad y seguridad**, busca el mensaje sobre Deyrion cerca del final y
 elige **Abrir igualmente**. Esto es necesario una vez por cada versión.
 
 Si prefieres compilarla tú mismo, consulta [Compilar desde el código fuente](#building-from-source).
@@ -59,13 +59,13 @@ Los archivos están en `~/Library/Application Support/Deskway/local-server/`.
 
 ## 3. Conceder permisos
 
-Haz clic en el icono monocromo de Deskway Host en la barra de menús para abrir su panel. Mientras falte un permiso
+Haz clic en el icono monocromo de Deyrion Host en la barra de menús para abrir su panel. Mientras falte un permiso
 necesario, el estado muestra **Se necesitan permisos de macOS**.
 
-1. Haz clic en **Permitir Grabación de pantalla** y activa Deskway Host en la página de Ajustes del Sistema que
-   se abre. Cuando macOS ofrezca salir de la app y volver a abrirla, acepta, o haz clic en **Reiniciar Deskway** en el
+1. Haz clic en **Permitir Grabación de pantalla** y activa Deyrion Host en la página de Ajustes del Sistema que
+   se abre. Cuando macOS ofrezca salir de la app y volver a abrirla, acepta, o haz clic en **Reiniciar Deyrion** en el
    panel.
-2. Haz clic en **Permitir Accesibilidad** y activa Deskway Host en Ajustes del Sistema. Así, la entrada remota del
+2. Haz clic en **Permitir Accesibilidad** y activa Deyrion Host en Ajustes del Sistema. Así, la entrada remota del
    mouse y el teclado llega al Mac.
 
 A medida que concedes los permisos necesarios, el panel muestra **Grabación de pantalla permitida** o
@@ -73,8 +73,8 @@ A medida que concedes los permisos necesarios, el panel muestra **Grabación de 
 **Abrir ajustes de Grabación de pantalla** o **Abrir ajustes de Accesibilidad**.
 
 Para evitar las solicitudes carpeta por carpeta durante las transferencias de archivos o las operaciones de archivos de la IA, haz clic en
-**Abrir ajustes de Acceso total al disco** en el panel y activa este permiso opcional para Deskway
-Host. Elige **Salir y volver a abrir** cuando macOS lo ofrezca, o haz clic en **Reiniciar Deskway** en el panel para
+**Abrir ajustes de Acceso total al disco** en el panel y activa este permiso opcional para Deyrion
+Host. Elige **Salir y volver a abrir** cuando macOS lo ofrezca, o haz clic en **Reiniciar Deyrion** en el panel para
 que Host vuelva a abrirse.
 
 La firma ad hoc identifica una compilación concreta, así que macOS puede volver a pedir estos permisos
@@ -84,7 +84,7 @@ después de una actualización. Cuando el panel muestra **En línea**, el Mac ap
 
 ## Conectarse desde un navegador
 
-Inicia sesión en el sitio web de Deskway con la contraseña de la cuenta y abre el equipo desde la lista. Usa **Mis dispositivos** para quitar un inicio de sesión. Si el equipo muestra **Vuelve a iniciar sesión en este equipo**, inicia sesión desde el panel de Host con la contraseña actual.
+Inicia sesión en el sitio web de Deyrion con la contraseña de la cuenta y abre el equipo desde la lista. Usa **Mis dispositivos** para quitar un inicio de sesión. Si el equipo muestra **Vuelve a iniciar sesión en este equipo**, inicia sesión desde el panel de Host con la contraseña actual.
 
 <a name="starting-at-login-and-staying-awake"></a>
 
@@ -92,20 +92,20 @@ Inicia sesión en el sitio web de Deskway con la contraseña de la cuenta y abre
 
 Al completar la configuración se activan **Abrir al iniciar sesión** y **Mantener este equipo activo**.
 
-- **Abrir al iniciar sesión** abre Deskway Host después de que inicies sesión en macOS. Si el panel muestra
+- **Abrir al iniciar sesión** abre Deyrion Host después de que inicies sesión en macOS. Si el panel muestra
   **Ítem de inicio de sesión pendiente de aprobación**, haz clic en **Aprueba el ítem de inicio de sesión en Ajustes del Sistema** y permite
-  Deskway en **General → Ítems de inicio de sesión y extensiones**.
-- **Mantener este equipo activo** evita la suspensión del sistema por inactividad mientras Deskway Host se ejecuta. Con la batería
-  por debajo del 15 %, Deskway retira la solicitud de esta opción y la vuelve a aplicar con alimentación externa o cuando la batería
+  Deyrion en **General → Ítems de inicio de sesión y extensiones**.
+- **Mantener este equipo activo** evita la suspensión del sistema por inactividad mientras Deyrion Host se ejecuta. Con la batería
+  por debajo del 15 %, Deyrion retira la solicitud de esta opción y la vuelve a aplicar con alimentación externa o cuando la batería
   alcanza el 15 % o más. Las sesiones activas mantienen sus propias solicitudes. La pantalla puede apagarse igualmente entre
   sesiones. Una sesión de escritorio reactiva la pantalla.
 
 Cuando el servicio local está detenido, puedes activar o desactivar cada opción por separado. Cerrar sesión en el panel también quita el ítem de inicio de sesión y deja de mantener
-el Mac activo. Si macOS conserva el ítem de inicio de sesión, Deskway Host lo quita la próxima vez que se abra
+el Mac activo. Si macOS conserva el ítem de inicio de sesión, Deyrion Host lo quita la próxima vez que se abra
 sin sesión iniciada.
 
 Un portátil Mac entra en reposo al cerrar la tapa, salvo que esté en el modo de pantalla cerrada de macOS, que
-requiere alimentación externa, una pantalla externa y un teclado y un mouse o trackpad. Deskway
+requiere alimentación externa, una pantalla externa y un teclado y un mouse o trackpad. Deyrion
 no puede cambiar este comportamiento de macOS.
 
 <a name="using-a-mac-remotely"></a>
@@ -115,11 +115,11 @@ no puede cambiar este comportamiento de macOS.
 - Usa la tecla Comando del teclado remoto para los atajos del Mac, como ⌘C y ⌘V.
 - Con varias pantallas, el navegador muestra una vista previa de cada una y permite cambiar entre ellas.
 - Los navegadores actuales dibujan el puntero localmente. En navegadores más antiguos, el puntero se dibuja en el
-  video. Para excluirlo del video, inicia Deskway Host con `DESKWAY_CAPTURE_CURSOR=0` en su
+  video. Para excluirlo del video, inicia Deyrion Host con `DESKWAY_CAPTURE_CURSOR=0` en su
   entorno.
 - Para bloquear el Mac, envía Control-Command-Q con el teclado remoto. Mientras mantengas la sesión iniciada en
   macOS y los permisos estén concedidos, puedes escribir la contraseña del Mac en la pantalla de bloqueo desde la
-  vista remota. Cerrar sesión en macOS cierra Deskway Host.
+  vista remota. Cerrar sesión en macOS cierra Deyrion Host.
 - El uso compartido del portapapeles está desactivado hasta que lo actives en la barra de herramientas de la sesión. Una vez activado, el texto, el HTML
   y las imágenes copiados en un lado se pueden pegar en el otro. Los archivos copiados en el Mac se pueden
   obtener con **Traer aquí**.
@@ -127,10 +127,10 @@ no puede cambiar este comportamiento de macOS.
   Es posible que macOS solicite acceso a Descargas la primera vez. Consulta [Control remoto](overview.md#remote-control)
   para el uso compartido del portapapeles y la obtención de archivos del Mac.
 - El Mac se puede controlar sin un monitor conectado siempre que macOS proporcione una pantalla que capturar.
-- Durante una sesión, el menú y el panel de Deskway Host aparecen en el video. El aviso con el
+- Durante una sesión, el menú y el panel de Deyrion Host aparecen en el video. El aviso con el
   botón de desconexión y el borde siguen visibles en el propio Mac. Pasa el puntero sobre el aviso o
   haz clic en su icono de advertencia y, después, elige **Desactivar acceso remoto** y **Confirmar** para terminar las sesiones
-  remotas, mantener en ejecución los shells de Deskway y detener los programas iniciados por clientes de IA.
+  remotas, mantener en ejecución los shells de Deyrion y detener los programas iniciados por clientes de IA.
 
 La configuración y el token de inicio de sesión se guardan en `~/Library/Application Support/Deskway/host.json`.
 
@@ -141,7 +141,7 @@ sus confirmaciones y la franja de control permanecen visibles localmente. La ven
 cubierta. La entrada del mouse y el teclado sigue funcionando, incluida la entrada en el propio Mac. La cubierta no puede aparecer
 en la pantalla de inicio de sesión ni en la de bloqueo de macOS.
 
-Los comandos de IA normales usan `$SHELL -lc`, o `/bin/zsh -lc` si `SHELL` no está definido. Deskway agrega
+Los comandos de IA normales usan `$SHELL -lc`, o `/bin/zsh -lc` si `SHELL` no está definido. Deyrion agrega
 los directorios que tu shell interactivo agrega a PATH. Un perfil de inicio de sesión que restablece PATH los
 descarta.
 
@@ -149,19 +149,19 @@ descarta.
 
 ## Terminal y Archivos
 
-Elegir **Salir** en el Dock o pulsar **Command+Q** cierra el panel y la ventana de Deskway Shell. Deskway Host sigue ejecutándose en la barra de menús. Para detener el host, elige **Salir** en el menú de su icono de la barra de menús.
+Elegir **Salir** en el Dock o pulsar **Command+Q** cierra el panel y la ventana de Deyrion Shell. Deyrion Host sigue ejecutándose en la barra de menús. Para detener el host, elige **Salir** en el menú de su icono de la barra de menús.
 
 **Archivos** se abre en tu carpeta de inicio y te permite examinar, subir y descargar
 con los permisos de tu cuenta de macOS. Terminal y Archivos funcionan sin Grabación de pantalla ni
 Accesibilidad. Si macOS bloquea el acceso a una carpeta, Archivos muestra la denegación en esa carpeta.
 El panel del host tiene un botón opcional **Abrir ajustes de Acceso total al disco**. El shell se ejecuta con los
-permisos de privacidad de Deskway Host, que pueden ser distintos de los de la app Terminal.
+permisos de privacidad de Deyrion Host, que pueden ser distintos de los de la app Terminal.
 
 Abre **Terminal** en la página del equipo para elegir un shell en ejecución o iniciar uno.
 La [barra lateral](overview.md#workspace) muestra los terminales del equipo; los iconos de herramientas de la parte superior
 permiten cambiar a Escritorio y Archivos. Consulta [Terminal](overview.md#terminal) para la selección del shell y la carpeta inicial.
 Mientras la pantalla está bloqueada, escribe en Terminal o Archivos la contraseña de la cuenta local de macOS
-con la sesión iniciada. La pantalla sigue bloqueada. Este dispositivo puede volver a conectarse con el mismo inicio de sesión de Deskway
+con la sesión iniciada. La pantalla sigue bloqueada. Este dispositivo puede volver a conectarse con el mismo inicio de sesión de Deyrion
 sin volver a escribir la contraseña hasta que se desbloquee el Mac. **Acceso con el equipo bloqueado**, desactivado de forma predeterminada, omite la contraseña para los navegadores autorizados del usuario con la sesión iniciada; el escritorio sigue bloqueado y el acceso de la IA no cambia. Los terminales conservados
 siguen ejecutándose, y las transferencias interrumpidas pueden reanudarse en la misma página. Cambiar de usuario
 termina el acceso al espacio de trabajo. Cerrar la sesión termina el host y sus terminales.
@@ -169,9 +169,9 @@ Un equipo configurado como solo visualización ofrece únicamente la visualizaci
 
 <a name="deskway-shell"></a>
 
-### Deskway Shell
+### Deyrion Shell
 
-En el panel de Host, elige **Abrir** en la fila **Terminal** para usar Deskway Shell. Usa **+** para abrir una pestaña y los atajos de división de **Configuración** para
+En el panel de Host, elige **Abrir** en la fila **Terminal** para usar Deyrion Shell. Usa **+** para abrir una pestaña y los atajos de división de **Configuración** para
 crear paneles. Arrastra un divisor para cambiar el tamaño de los paneles. Configuración también muestra las fuentes monoespaciadas instaladas
 y te permite ajustar el tamaño del texto, cambiar los atajos y restaurar los valores predeterminados.
 
@@ -206,13 +206,13 @@ el panel se vuelve a conectar y muestra la salida reciente. Si se pierde la cone
 La confirmación de cierre de una pestaña indica qué shells ocupados permanecerán abiertos. Vuelven a aparecer como pestañas
 nuevas cuando se liberan.
 
-Deskway permanece en el Dock mientras su panel o la ventana de Shell están abiertos, aunque estén minimizados.
+Deyrion permanece en el Dock mientras su panel o la ventana de Shell están abiertos, aunque estén minimizados.
 
 <a name="updating"></a>
 
 ## Actualización
 
-Sal de Deskway Host (**Salir** en su menú de la barra de menús), descarga el DMG de la nueva versión y reemplaza
+Sal de Deyrion Host (**Salir** en su menú de la barra de menús), descarga el DMG de la nueva versión y reemplaza
 `Deskway.app` en Aplicaciones. Es posible que macOS vuelva a pedir los permisos.
 
 <a name="uninstalling"></a>
@@ -224,8 +224,8 @@ los datos del servidor local y cerrar la sesión del Mac en él, selecciona **El
 De forma predeterminada, los datos se conservan en `~/Library/Application Support/Deskway/local-server/`.
 
 Haz clic en **Cerrar sesión** en el panel de Host. Si este Mac ejecutaba su propio servidor local, aprueba cualquier solicitud de macOS
-para quitar la raíz que agregó Deskway Host. Después, en el navegador, abre la página del Mac desde **Mis dispositivos** y elige **Quitar de la cuenta** en su menú,
-sal de Deskway Host y mueve `Deskway.app` de Aplicaciones a la Papelera. Para quitar también su
+para quitar la raíz que agregó Deyrion Host. Después, en el navegador, abre la página del Mac desde **Mis dispositivos** y elige **Quitar de la cuenta** en su menú,
+sal de Deyrion Host y mueve `Deskway.app` de Aplicaciones a la Papelera. Para quitar también su
 configuración, elimina `~/Library/Application Support/Deskway`.
 
 <a name="building-from-source"></a>
@@ -250,8 +250,8 @@ y las herramientas de desarrollo de línea de comandos de Apple (`xcode-select -
 
 | Síntoma | Qué comprobar |
 |---|---|
-| El navegador muestra una pantalla negra | Grabación de pantalla está permitida para el Deskway Host instalado, y la app se volvió a abrir después de permitirla |
-| El video funciona, pero el mouse y el teclado no | Accesibilidad está permitida para Deskway Host |
-| Los permisos están activados, pero tras una actualización se siguen indicando como ausentes | Quita Deskway Host de ambas listas en Ajustes del Sistema y vuelve a permitirlo |
+| El navegador muestra una pantalla negra | Grabación de pantalla está permitida para el Deyrion Host instalado, y la app se volvió a abrir después de permitirla |
+| El video funciona, pero el mouse y el teclado no | Accesibilidad está permitida para Deyrion Host |
+| Los permisos están activados, pero tras una actualización se siguen indicando como ausentes | Quita Deyrion Host de ambas listas en Ajustes del Sistema y vuelve a permitirlo |
 | **No se puede conectar con el servidor** | La dirección del servidor se abre en Safari en este Mac |
 | **Vuelve a iniciar sesión en este equipo** | Inicia sesión localmente con la contraseña actual de la cuenta |

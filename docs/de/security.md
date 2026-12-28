@@ -27,7 +27,7 @@ Medien und Eingaben.
 Unter **Meine Geräte** lässt sich eine einzelne Anmeldung widerrufen. Ein erreichbarer Computer schließt alle Desktop- und Arbeitsbereichssitzungen dieser Anmeldung und verwirft deren vorbereitete Übertragungen. Eine bestehende Sitzung kann während eines Ausfalls der Signalisierung fortbestehen. Bei der erneuten Verbindung prüft der Computer seinen Registrierungsstatus, wendet Widerrufe an und synchronisiert seine Warteschlange, bevor er neue Sitzungen annimmt.
 
 Unter Windows setzt der Fernzugriff zusätzlich ein verbundenes Host-Panel des Benutzers voraus, der an der
-Konsole angemeldet ist. Melden Sie sich lokal an und öffnen Sie das Deskway-Panel, um den Zugriff wiederherzustellen. Der Netzwerkdienst
+Konsole angemeldet ist. Melden Sie sich lokal an und öffnen Sie das Deyrion-Panel, um den Zugriff wiederherzustellen. Der Netzwerkdienst
 identifiziert das Panel anhand seines Windows-Kontos und seiner Sitzung. Abmeldung oder Verlust des Panels beenden alle Remotesitzungen
 und entziehen neuen Zugriff, Vorschauen, den Systemstatus und Remote-Lesezugriffe auf das Audit-Protokoll. Nur LocalSystem kann
 die Anwesenheit des Panels über die UI-Pipe abfragen. Nur Administratoren und SYSTEM können dem Netzwerkdienst
@@ -37,8 +37,8 @@ Ein gesperrter Windows- oder macOS-Computer kann weiterhin eine Arbeitsbereichsv
 Computerpassworts gewährt der authentifizierten Browseranmeldung Terminal und Dateien für die aktuelle
 Sperre und den angemeldeten Benutzer des Arbeitsbereichs, auch bei erneuter Verbindung. Der Host hält die Prüfung nur
 im Arbeitsspeicher. Sie verfällt beim Entsperren des Bildschirms, bei einem Benutzerwechsel oder einer Abmeldung, beim Beenden des Hosts, beim Widerruf der Anmeldung,
-bei einer Änderung des Deskway-Kontopassworts oder wenn der Fernzugriff deaktiviert wird. Ist **Zugriff im
-gesperrten Zustand** in Deskway Host aktiviert (standardmäßig deaktiviert), überspringt der Host diese Prüfung für
+bei einer Änderung des Deyrion-Kontopassworts oder wenn der Fernzugriff deaktiviert wird. Ist **Zugriff im
+gesperrten Zustand** in Deyrion Host aktiviert (standardmäßig deaktiviert), überspringt der Host diese Prüfung für
 zugelassene Browser des angemeldeten Benutzers des Arbeitsbereichs. Der Desktop bleibt gesperrt, und KI-Sitzungen sind
 nicht betroffen.
 
@@ -77,7 +77,7 @@ das ein Computer bereitstellt, lässt niemanden zu, bis ein solcher Schalter ein
 keinen Zugriff. Der Computer gibt diesen Geräten zufällig aussehende IDs und sendet dem Server nie eine Seriennummer,
 UDID oder Adresse.
 
-**Voll** auf einem Computer entspricht den Rechten des Benutzers, der Deskway Host ausführt. Dazu gehören auch ein ADB-Server
+**Voll** auf einem Computer entspricht den Rechten des Benutzers, der Deyrion Host ausführt. Dazu gehören auch ein ADB-Server
 und WebDriverAgent auf diesem Computer. **Voll** reicht dort also bis zu den angeschlossenen Smartphones, unabhängig von
 deren eigenen Schaltern. Mit **Standard** lässt sich alles auf dem Bildschirm bedienen, auch ein Terminalfenster.
 
@@ -92,5 +92,5 @@ deren eigenen Schaltern. Mit **Standard** lässt sich alles auf dem Bildschirm b
 - Namen, Art und Zustand der Geräte, Vorschauen mit 480 Pixeln und KI-Audit-Einträge sind für den Server lesbar. Passwortnachweise und Computerschlüssel schützen den Sitzungsaufbau, der Server steuert jedoch weiterhin das Routing und kann den Zugriff unterbrechen.
 - Solange WebDriverAgent läuft, kann jedes Programm auf diesem Computer das iPhone, iPad oder den Simulator darüber steuern. Er lauscht nur auf dem Loopback. Für einen ADB-Server und die daran angeschlossenen Android-Geräte gilt dasselbe.
 - Unter Windows autorisiert ein Administrator die Anmeldung des Hosts. Das Installationsprogramm ist nicht signiert.
-- Für Benachrichtigungen erfährt der Server, welche Terminals auf eine Antwort warten oder ein ungelesenes Ergebnis haben – anhand ihrer ID, nie ihre Namen oder Ausgaben. Ist **Auch wenn Deskway geschlossen ist** aktiviert, läuft die Benachrichtigung über den Push-Dienst des Browsers, der die Adresse des Servers, den Zeitpunkt und eine für diesen Browser verschlüsselte Nachricht sieht. Web Push nutzt nur die Push-Dienste von Google, Apple, Mozilla und Microsoft.
+- Für Benachrichtigungen erfährt der Server, welche Terminals auf eine Antwort warten oder ein ungelesenes Ergebnis haben – anhand ihrer ID, nie ihre Namen oder Ausgaben. Ist **Auch wenn Deyrion geschlossen ist** aktiviert, läuft die Benachrichtigung über den Push-Dienst des Browsers, der die Adresse des Servers, den Zeitpunkt und eine für diesen Browser verschlüsselte Nachricht sieht. Web Push nutzt nur die Push-Dienste von Google, Apple, Mozilla und Microsoft.
 - Ein optionaler Webhook sendet Nummer und Status des Terminals an eine öffentliche HTTPS-Adresse Ihrer Wahl. Name und Ausgabe bleiben privat. Schützen Sie die Zustandsdatei des Servers und ihre Sicherungen. Sie enthalten die Webhook-URL und die Push-Schlüssel.

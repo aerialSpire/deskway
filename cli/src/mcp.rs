@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use wire::tools::ToolSpec;
 
-pub const INSTRUCTIONS: &str = "Each tool acts on one Deskway device of the account: a computer, or a phone, tablet, emulator or simulator a computer reaches. Call `devices` first to see their ids, which are online and where AI is allowed and at which level, then pass `device` to the others. A device allows AI only after a person turns on AI control for it in My devices; errors say what to do next. Other AI clients and the person may work on the same device. Files and the clipboard are shared. On `screen_changed`, take a new screenshot and decide again.";
+pub const INSTRUCTIONS: &str = "Each tool acts on one Deyrion device of the account: a computer, or a phone, tablet, emulator or simulator a computer reaches. Call `devices` first to see their ids, which are online and where AI is allowed and at which level, then pass `device` to the others. A device allows AI only after a person turns on AI control for it in My devices; errors say what to do next. Other AI clients and the person may work on the same device. Files and the clipboard are shared. On `screen_changed`, take a new screenshot and decide again.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {

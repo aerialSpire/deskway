@@ -1,8 +1,8 @@
-# Install Deskway Host on Linux
+# Install Deyrion Host on Linux
 
 English · [简体中文](zh-Hans/install-host-linux.md) · [繁體中文](zh-Hant/install-host-linux.md) · [日本語](ja/install-host-linux.md) · [Deutsch](de/install-host-linux.md) · [Español](es/install-host-linux.md) · [Português (Brasil)](pt-BR/install-host-linux.md)
 
-Deskway Host runs as a headless service on Linux. Use the browser for terminal and file access, or an approved AI client for commands, files and tunnels.
+Deyrion Host runs as a headless service on Linux. Use the browser for terminal and file access, or an approved AI client for commands, files and tunnels.
 It can also run an optional [virtual desktop](#virtual-desktop-optional) of its own.
 
 ## What you need
@@ -11,7 +11,7 @@ It can also run an optional [virtual desktop](#virtual-desktop-optional) of its 
   The release builds use glibc 2.35 and dynamically link OpenSSL 3.0
   (`libssl.so.3` and `libcrypto.so.3`). Install your distribution's OpenSSL runtime and CA
   certificates.
-- A Deskway server address, the account's name and password, and a browser signed in
+- A Deyrion server address, the account's name and password, and a browser signed in
   to that account. See [Self-hosting](self-hosting.md) to run your own server.
 - Administrator access to install the service and a dedicated ordinary user with a home
   directory to run it. A signed-in browser or an approved AI client can do what this user can do. Use
@@ -39,7 +39,7 @@ The checksum check must print `OK` for the archive before it is extracted.
 
 ## 2. Install and enroll
 
-This example uses the Linux user `deskway-host`. Replace the server address and Deskway account
+This example uses the Linux user `deskway-host`. Replace the server address and Deyrion account
 name with your own. Enter the account password at the prompt.
 
 ```sh
@@ -97,17 +97,17 @@ Transfers resume automatically after the session reconnects while the same page 
 The list marks files that passed SHA-256 verification. Use **Try again** on a failed or cancelled
 transfer while its source is available.
 
-Uploads have no Deskway size limit. If the name belongs to a regular file, choose **Skip** or
+Uploads have no Deyrion size limit. If the name belongs to a regular file, choose **Skip** or
 **Replace** after comparing the two files' sizes and dates. A choice can apply to the remaining
 name conflicts in that batch. When replacing a file, the original stays intact until the upload
 is complete and verified. If the original changes, Files asks again. Use **Choose** on the
 transfer row to reopen the question. Folders and symbolic links are refused.
 
 Where the browser offers a save picker with writable file access, it streams to the selected
-file without a Deskway size limit. Cancel is available until the browser starts closing the
+file without a Deyrion size limit. Cancel is available until the browser starts closing the
 file. A file newly created by the picker may remain empty if the transfer is cancelled.
-If the page is controlled by Deskway’s file-stream service worker, Files can stream directly
-to the browser’s download manager without a Deskway size limit. If neither method is available,
+If the page is controlled by Deyrion’s file-stream service worker, Files can stream directly
+to the browser’s download manager without a Deyrion size limit. If neither method is available,
 Files keeps up to 64 MiB per download in memory. After verification, select **Save** on the
 transfer row to hand the file to the browser. Dismissing the row or leaving the session
 releases the download from memory.
@@ -126,14 +126,14 @@ Choose **Terminal** on the computer’s page to open an existing shell or start 
 for shell selection, the starting folder and terminal controls.
 
 **Disconnect** leaves the terminal and its programs running. If another device or tab holds the
-computer, Deskway asks before taking over. On return, replay restores private modes
+computer, Deyrion asks before taking over. On return, replay restores private modes
 such as bracketed paste and the alternate screen. Colours, cursor position for
 non-full-screen programs, scroll regions and character sets can be lost when older output
 is discarded. Full-screen programs redraw when notified of the terminal size, and shells
 redraw their prompts.
 
 In the terminal's Disconnect dialog, choose **Close the terminal and disconnect** to end the
-shell and its jobs. If closing fails, Deskway shows an error in the attached terminal.
+shell and its jobs. If closing fails, Deyrion shows an error in the attached terminal.
 You can also type `exit`. Shells stay running when detached or when remote access is turned off.
 Stopping, updating or rebooting the host ends all its terminals and their jobs.
 The host writes terminal opens, departures, returns and closures to its output, which systemd
@@ -143,7 +143,7 @@ To use another browser, sign in there with the account password.
 Approved AI clients can also run commands, work with files and open tunnels. You approve
 the computer and manage its AI access in the browser.
 
-AI commands use `$SHELL -lc` or `/bin/sh -lc` if `SHELL` is unset. Deskway appends the
+AI commands use `$SHELL -lc` or `/bin/sh -lc` if `SHELL` is unset. Deyrion appends the
 directories the host user's interactive shell adds to PATH. A login profile that resets PATH,
 as Debian's does, drops them.
 
@@ -179,10 +179,10 @@ sudo systemctl restart deskway-host.service
 
 Without these packages the host offers terminals and files only, as before.
 
-The desktop's picture is encoded with Cisco's OpenH264 library. Deskway does not include it:
+The desktop's picture is encoded with Cisco's OpenH264 library. Deyrion does not include it:
 the first time the desktop starts, the host downloads Cisco's build for the computer's
 processor from `ciscobinary.openh264.org` (about 0.7 MB), checks it against the checksum
-recorded in Deskway, and keeps it in the desktop's folder. Later starts check the saved copy
+recorded in Deyrion, and keeps it in the desktop's folder. Later starts check the saved copy
 again. If it cannot be downloaded, for example without internet access, the desktop does not
 start and the host reports why. The host's proxy settings (`HTTPS_PROXY`) apply to the
 download. Cisco's binary is used only while the virtual desktop runs. Stop the desktop to stop
@@ -286,4 +286,4 @@ sudo rm /etc/systemd/system/deskway-host.service /usr/local/bin/deskway-host
 sudo systemctl daemon-reload
 ```
 
-To erase the local sign-in and settings too, delete the host user's Deskway state directory.
+To erase the local sign-in and settings too, delete the host user's Deyrion state directory.

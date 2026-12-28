@@ -60,7 +60,7 @@ func TestNotificationSettings(t *testing.T) {
 }
 
 func TestWebhookDelivery(t *testing.T) {
-	event := notification{"waiting", 2, "Deskway · #2 · waiting"}
+	event := notification{"waiting", 2, "Deyrion · #2 · waiting"}
 	for _, format := range []string{"json", "text"} {
 		receiver := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var body map[string]any
@@ -73,7 +73,7 @@ func TestWebhookDelivery(t *testing.T) {
 				}
 			} else {
 				content, _ := body["content"].(map[string]any)
-				if body["msg_type"] != "text" || content["text"] != "Deskway · #2 · waiting" {
+				if body["msg_type"] != "text" || content["text"] != "Deyrion · #2 · waiting" {
 					t.Errorf("unexpected text %v", body)
 				}
 				io.WriteString(w, `{"code":1001}`)

@@ -2,7 +2,7 @@
 <resources>
     <string name="channel_status">状态</string>
 
-    <string name="sign_in_title">登录到你的 Deskway 服务器</string>
+    <string name="sign_in_title">登录到你的 Deyrion 服务器</string>
     <string name="field_server">服务器地址</string>
     <string name="field_user">账号</string>
     <string name="field_password">密码</string>
@@ -31,7 +31,7 @@
     <string name="licences">开源许可</string>
 
     <string name="cap_interactive">操控</string>
-    <string name="cap_interactive_hint">点按、手势、输入和导航。需要开启 Deskway 无障碍服务。</string>
+    <string name="cap_interactive_hint">点按、手势、输入和导航。需要开启 Deyrion 无障碍服务。</string>
     <string name="cap_screenshots">截图</string>
     <string name="cap_screenshots_hint">随操控一起开启。受保护的画面显示为黑色。</string>
     <string name="cap_live">实时画面</string>
@@ -48,6 +48,6 @@
     <string name="bg_unlocked">不设锁屏密码</string>
     <string name="bg_unlocked_hint">设有密码时，手机锁屏后要有人在手机上解锁，才能远程操控。</string>
 
-    <string name="accessibility_label">Deskway 操控</string>
-    <string name="accessibility_description">仅在 Deskway 主机运行时，允许你 Deskway 账号中的设备点按、输入、导航、截图并读取屏幕内容。可随时在此关闭。</string>
+    <string name="accessibility_label">Deyrion 操控</string>
+    <string name="accessibility_description">仅在 Deyrion 主机运行时，允许你 Deyrion 账号中的设备点按、输入、导航、截图并读取屏幕内容。可随时在此关闭。</string>
 </resources>

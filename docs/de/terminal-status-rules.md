@@ -2,12 +2,12 @@
 
 [English](../terminal-status-rules.md) · [简体中文](../zh-Hans/terminal-status-rules.md) · [繁體中文](../zh-Hant/terminal-status-rules.md) · [日本語](../ja/terminal-status-rules.md) · Deutsch · [Español](../es/terminal-status-rules.md) · [Português (Brasil)](../pt-BR/terminal-status-rules.md)
 
-Deskway erfasst für jede Shell die jüngste Ausgabe, Terminalglocken und Benachrichtigungen. Es akzeptiert
+Deyrion erfasst für jede Shell die jüngste Ausgabe, Terminalglocken und Benachrichtigungen. Es akzeptiert
 OSC-9-Textbenachrichtigungen und OSC 777 `notify;title;body`. Glocken und Benachrichtigungen werden zurückgesetzt, sobald sich ein
 Steuergerät verbindet oder der lokale Terminalbereich den Fokus erhält.
 
 Eine Glocke oder Benachrichtigung ist eine Erinnerung. Der Filter „Wartet“ und die Tastenkombination für das nächste wartende Terminal erfassen Terminals, die eine Eingabe benötigen.
-Codex kann weiterlaufen, während eine Frage offen ist. Deskway führt dieses Terminal unter
+Codex kann weiterlaufen, während eine Frage offen ist. Deyrion führt dieses Terminal unter
 **Erfordert Aufmerksamkeit**, bis die Frage beantwortet ist. Das Ansehen eines Terminals bestätigt Hinweise und ungelesene Ergebnisse.
 Es beantwortet jedoch keine Frage und erteilt keine Berechtigung. **Erfordert Aufmerksamkeit** fasst aktive Wartezustände
 sowie ungelesene Fehler und Abschlüsse in dieser Reihenfolge zusammen. Der Zähler öffnet die computerübergreifende Liste.
@@ -38,7 +38,7 @@ können verhindern, dass Antworten das Programm erreichen.
 ## Ersatzregeln
 
 Eine Statusregel ergänzt einen Zustand `working`, `waiting` oder `done`, wenn ein Terminalprogramm genügend
-Informationen ausgibt, um seinen Fortschritt zu erkennen. Regeldateien enthalten JSON und können keine Befehle ausführen. Die Terminals im Browser und Deskway Shell
+Informationen ausgibt, um seinen Fortschritt zu erkennen. Regeldateien enthalten JSON und können keine Befehle ausführen. Die Terminals im Browser und Deyrion Shell
 zeigen anhand dieser Zustände einen Aktivitätsring, ein Abschlusszeichen oder einen Hinweis auf erforderliche Aufmerksamkeit. Die Anzeigen für Gruppen und Zeilen beschreibt
 [Terminalgruppen](overview.md#terminal-groups).
 
@@ -64,7 +64,7 @@ der Reihenfolge ihrer Dateinamen gelesen. Jede ungültige Datei wird übersprung
 Die eingebetteten Regel-IDs `claude-code` und `codex` lassen sich mit lokal geprüften
 Mustern überschreiben. Setzen Sie in Claude Code `preferredNotifChannel` auf `iterm2`, um OSC-9-Benachrichtigungen zu erhalten.
 Aktivieren Sie in Codex `tui.notifications` für Terminalbenachrichtigungen. Ob Benachrichtigungen zugestellt werden, hängt
-vom Programm und vom Fokus des Terminals ab. Deskway liest die Signale, die die CLI ausgibt.
+vom Programm und vom Fokus des Terminals ab. Deyrion liest die Signale, die die CLI ausgibt.
 
 Die Vorgabe für Claude Code erkennt wechselnde Titel, die Rückkehr zu einem bekannten Ruhetitel nach getaner
 Arbeit sowie ausdrückliche Hinweise zu Berechtigungen und Eingaben. Codex nutzt den Aktivitäts-Spinner, den ausdrücklichen Hinweis „Agent turn complete“ nach getaner Arbeit, beide

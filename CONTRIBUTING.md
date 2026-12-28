@@ -1,4 +1,4 @@
-# Contributing to Deskway
+# Contributing to Deyrion
 
 ## Before you start
 
@@ -42,7 +42,7 @@ each piece of state and sets out the rules every change follows.
 
 ## Contributor License Agreement
 
-Deskway is published under the [AGPL-3.0](LICENSE). Its maintainer may also license it under
+Deyrion is published under the [AGPL-3.0](LICENSE). Its maintainer may also license it under
 other terms, including commercial ones. To make that possible, every contributor accepts the
 [Deskway Contributor License Agreement](CLA.md) before their first pull request is merged. You
 keep the copyright in your contributions; the agreement gives the maintainer a licence to use

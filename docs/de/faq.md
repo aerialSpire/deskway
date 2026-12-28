@@ -2,19 +2,19 @@
 
 [English](../faq.md) · [简体中文](../zh-Hans/faq.md) · [繁體中文](../zh-Hant/faq.md) · [日本語](../ja/faq.md) · Deutsch · [Español](../es/faq.md) · [Português (Brasil)](../pt-BR/faq.md)
 
-Kurze Antworten auf häufige Fragen zu Deskway – von Kosten und unterstützten KI-Clients bis zu Sicherheit, Hosting und Datenfluss.
+Kurze Antworten auf häufige Fragen zu Deyrion – von Kosten und unterstützten KI-Clients bis zu Sicherheit, Hosting und Datenfluss.
 
 <a name="is-deskway-free"></a>
 
-## Ist Deskway kostenlos?
+## Ist Deyrion kostenlos?
 
-Ja. Deskway ist Open Source unter der AGPL-3.0 und kostenlos nutzbar.
+Ja. Deyrion ist Open Source unter der AGPL-3.0 und kostenlos nutzbar.
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
 ## Können Claude Code oder Codex einen anderen Computer steuern als den, auf dem sie laufen?
 
-Ja. Über MCP mit Deskway verbunden, können sie jeden Computer des Kontos nutzen, auf dem die KI-Steuerung aktiviert ist, und die daran angeschlossenen [Smartphones, Tablets, Emulatoren und Simulatoren](devices.md). [KI-Clients](ai-clients.md)
+Ja. Über MCP mit Deyrion verbunden, können sie jeden Computer des Kontos nutzen, auf dem die KI-Steuerung aktiviert ist, und die daran angeschlossenen [Smartphones, Tablets, Emulatoren und Simulatoren](devices.md). [KI-Clients](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -38,7 +38,7 @@ Die KI-Steuerung ist auf jedem Gerät deaktiviert, bis Sie sie auf der gewählte
 
 ## Brauche ich eine Domain oder einen öffentlichen Server?
 
-Für ein lokales Netzwerk wählen Sie in Deskway Host unter Windows oder macOS **Lokalen Dienst hier ausführen**. Für den Zugriff über das Internet siehe [Selbst hosten](self-hosting.md#quick-install).
+Für ein lokales Netzwerk wählen Sie in Deyrion Host unter Windows oder macOS **Lokalen Dienst hier ausführen**. Für den Zugriff über das Internet siehe [Selbst hosten](self-hosting.md#quick-install).
 
 Befinden sich die Geräte in einem gemeinsamen [virtuellen LAN](self-hosting.md#virtual-lan), kann der zu steuernde Computer den lokalen Dienst ohne separaten Server ausführen.
 
@@ -52,13 +52,13 @@ Ein registrierter Computer ist unbeaufsichtigt erreichbar, solange er online und
 
 ## Muss ich eine App installieren, um mich zu verbinden?
 
-Nein. Öffnen Sie die Serveradresse in einem Browser auf einem Smartphone, Tablet oder Computer. Die Installation als App (PWA) ist optional. Nur die zu steuernden Computer benötigen Deskway Host.
+Nein. Öffnen Sie die Serveradresse in einem Browser auf einem Smartphone, Tablet oder Computer. Die Installation als App (PWA) ist optional. Nur die zu steuernden Computer benötigen Deyrion Host.
 
 <a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
 
 ## Kann ich ein Smartphone, einen Emulator oder einen Simulator steuern?
 
-Ja. Schließen Sie das Gerät an einen Computer mit Deskway Host an und schalten Sie es unter **Meine Geräte** ein. Auf einem Android-Smartphone kann auch die Deskway-App laufen, dann braucht es keinen Computer. [Geräte](devices.md)
+Ja. Schließen Sie das Gerät an einen Computer mit Deyrion Host an und schalten Sie es unter **Meine Geräte** ein. Auf einem Android-Smartphone kann auch die Deyrion-App laufen, dann braucht es keinen Computer. [Geräte](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -68,9 +68,9 @@ Bildschirm, Desktopton und Eingaben sind Ende-zu-Ende-verschlüsselt. Sie werden
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
-## Worin unterscheidet sich Deskway von RustDesk?
+## Worin unterscheidet sich Deyrion von RustDesk?
 
-Deskway und RustDesk lassen sich selbst hosten; Chrome Remote Desktop läuft über den Dienst von Google. Deskway hat MCP integriert, mit Zugriffskontrolle für KI und einem Aktivitätsprotokoll. RustDesk zeigt auch den Desktop, den ein Linux-Computer bereits hat. Deskway betreibt unter Linux einen eigenen virtuellen Desktop. [Vollständiger Vergleich](comparison.md)
+Deyrion und RustDesk lassen sich selbst hosten; Chrome Remote Desktop läuft über den Dienst von Google. Deyrion hat MCP integriert, mit Zugriffskontrolle für KI und einem Aktivitätsprotokoll. RustDesk zeigt auch den Desktop, den ein Linux-Computer bereits hat. Deyrion betreibt unter Linux einen eigenen virtuellen Desktop. [Vollständiger Vergleich](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 
@@ -82,4 +82,4 @@ Nein. Wenn Sie einen Bereich oder Browsertab schließen, läuft das Terminal auf
 
 ## Warum verlangt ein gesperrter Computer ein Passwort?
 
-Standardmäßig verlangen Terminal und Dateien bei gesperrtem Computer das Systempasswort des angemeldeten Benutzers. **Zugriff im gesperrten Zustand** in Deskway Host schaltet diese Prüfung unter Windows und macOS ab. Siehe [Sitzungsaufbau](security.md#session-admission).
+Standardmäßig verlangen Terminal und Dateien bei gesperrtem Computer das Systempasswort des angemeldeten Benutzers. **Zugriff im gesperrten Zustand** in Deyrion Host schaltet diese Prüfung unter Windows und macOS ab. Siehe [Sitzungsaufbau](security.md#session-admission).

@@ -2213,7 +2213,7 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
     host.report();
     let mut delay = Duration::from_secs(1);
     let mut browse = None;
-    eprintln!("Deskway host: {:?} -> {:?}{}", cfg.name, cfg.server, if view_only { " (view only)" } else { "" });
+    eprintln!("Deyrion host: {:?} -> {:?}{}", cfg.name, cfg.server, if view_only { " (view only)" } else { "" });
     while !host.quit {
         if host.cfg.enrollment.is_none() || host.transport.is_none() {
             host.problem = Some(crate::i18n::t("problem.sign_in_again"));

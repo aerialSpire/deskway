@@ -1,8 +1,8 @@
-# Visão geral do Deskway
+# Visão geral do Deyrion
 
 [English](../overview.md) · [简体中文](../zh-Hans/overview.md) · [繁體中文](../zh-Hant/overview.md) · [日本語](../ja/overview.md) · [Deutsch](../de/overview.md) · [Español](../es/overview.md) · Português (Brasil)
 
-O Deskway é uma solução de controle remoto de código aberto e auto-hospedada, com MCP integrado: você e seus agentes de IA trabalham nos mesmos computadores e nos [celulares, tablets, emuladores e simuladores](devices.md) conectados a eles. Execute o servidor em uma máquina Linux pública ou na sua própria rede, no modo local, e instale o Deskway Host em cada computador que quiser acessar.
+O Deyrion é uma solução de controle remoto de código aberto e auto-hospedada, com MCP integrado: você e seus agentes de IA trabalham nos mesmos computadores e nos [celulares, tablets, emuladores e simuladores](devices.md) conectados a eles. Execute o servidor em uma máquina Linux pública ou na sua própria rede, no modo local, e instale o Deyrion Host em cada computador que quiser acessar.
 
 <a name="parts"></a>
 
@@ -12,8 +12,8 @@ O Deskway é uma solução de controle remoto de código aberto e auto-hospedada
 |---|---|---|
 | Servidor (`deskway-server`) | Um servidor Linux gerenciado por você ou um computador da sua rede local | Contas, registro de computadores, sinalização, o relay TURN e o cliente web, em um único binário Go |
 | Cliente web | Um navegador compatível | Onde você entra, gerencia dispositivos e controla computadores. Pode ser instalado como aplicativo (PWA) |
-| Deskway Host | Computadores Windows, macOS e Linux | Acesso à área de trabalho no Windows e no macOS. Terminal, arquivos e ferramentas de IA nos três sistemas. Uma área de trabalho virtual opcional no Linux |
-| Deskway para Android | Um celular com Android 11 ou posterior | Torna o celular um dispositivo da conta, sem precisar de um computador. Consulte [o app](devices.md#the-deskway-app-for-android) |
+| Deyrion Host | Computadores Windows, macOS e Linux | Acesso à área de trabalho no Windows e no macOS. Terminal, arquivos e ferramentas de IA nos três sistemas. Uma área de trabalho virtual opcional no Linux |
+| Deyrion para Android | Um celular com Android 11 ou posterior | Torna o celular um dispositivo da conta, sem precisar de um computador. Consulte [o app](devices.md#the-deskway-app-for-android) |
 | `deskway` | A máquina que executa um cliente de IA | Conecta clientes MCP, como o Claude Code, aos seus computadores. Windows, macOS e Linux |
 
 Quando a rede permite, vídeo e entrada trafegam diretamente entre o navegador e o computador via WebRTC. Caso contrário, passam por um relay TURN gerenciado por você, que apenas encaminha tráfego criptografado. O servidor inclui um relay e, no modo público, aceita [nós de relay adicionais](self-hosting.md#relay-nodes).
@@ -34,8 +34,8 @@ Ao conectar ou reconectar, o navegador guarda as rotas informadas pelo computado
   ficam conectados. As demais conexões são encerradas após dois minutos sem uso. Um computador mantido
   conectado exibe um ícone de link ao lado do indicador de sinal.
 - Navegadores conectados podem acessar o computador sem ninguém presente quando o host está online e suas configurações permitem acesso
-  remoto. O Deskway Host fica na área de notificação do Windows ou na barra de menus do macOS.
-- No Windows, alguém precisa entrar localmente primeiro. Com o painel do Deskway Host desse usuário conectado,
+  remoto. O Deyrion Host fica na área de notificação do Windows ou na barra de menus do macOS.
+- No Windows, alguém precisa entrar localmente primeiro. Com o painel do Deyrion Host desse usuário conectado,
   o acesso à área de trabalho funciona na tela de bloqueio e nos avisos do Controle de Conta de Usuário (UAC). Se o painel se desconectar, as
   sessões remotas são encerradas. No macOS, a visualização da área de trabalho exige a permissão Gravação de Tela. Um Mac sem monitor
   ainda pode ser controlado se o macOS disponibilizar uma tela para captura. Consulte os guias do [Windows](install-host-windows.md)
@@ -50,11 +50,11 @@ Ao conectar ou reconectar, o navegador guarda as rotas informadas pelo computado
 - Em **Configurações**, na seção **Imagem**, **Mais nítida** mantém o texto bem definido e **Mais fluida** chega
   a 24 fps. O ícone de imagem na barra da área de trabalho alterna entre os mesmos modos.
 - Abra **Aparência**, ao lado do botão de idioma, para escolher **Seguir o sistema**, **Claro** ou
-  **Escuro**. A escolha fica salva neste navegador e vale para todas as janelas do Deskway abertas nele.
+  **Escuro**. A escolha fica salva neste navegador e vale para todas as janelas do Deyrion abertas nele.
 - Nos navegadores compatíveis, o aplicativo web pode ser instalado na área de trabalho ou na tela inicial. O ícone é
-  um celular de vidro com uma lente sobre o bloco colorido Aurora. O Deskway Host usa o bloco escuro Night.
+  um celular de vidro com uma lente sobre o bloco colorido Aurora. O Deyrion Host usa o bloco escuro Night.
   Nos sistemas compatíveis, o atalho Terminal do aplicativo instalado abre os terminais em uma janela própria.
-- Para ouvir o computador no navegador, ative **Transmitir som durante o controle** no Deskway Host, no Windows ou no macOS, e use **Som** na barra da área de trabalho. O mesmo botão silencia a reprodução. Escolha **Reproduzir** se o navegador pausar o som. O controle só aparece quando uma faixa de áudio é negociada. O som para ao sair da visualização da área de trabalho. Hosts Linux oferecem acesso ao terminal e a arquivos, sem som da área de trabalho.
+- Para ouvir o computador no navegador, ative **Transmitir som durante o controle** no Deyrion Host, no Windows ou no macOS, e use **Som** na barra da área de trabalho. O mesmo botão silencia a reprodução. Escolha **Reproduzir** se o navegador pausar o som. O controle só aparece quando uma faixa de áudio é negociada. O som para ao sair da visualização da área de trabalho. Hosts Linux oferecem acesso ao terminal e a arquivos, sem som da área de trabalho.
 - Abra **Detalhes da conexão** pelo status da conexão na barra. **Rota** mostra o caminho usado, e **Envio** informa se a imagem está aguardando a rede. **Método de conexão** muda a forma como este computador se conecta ou ajusta sua taxa de envio, e mostra a melhor taxa de recepção alcançada com cada método testado. O navegador lembra a escolha para este computador. **Medir a velocidade novamente** reinicia a estimativa de largura de banda do host, quando disponível na visualização da área de trabalho.
 - **Área de transferência** oferece **Compartilhar a área de transferência com este computador**. Com o compartilhamento ativado, texto e HTML circulam entre os dispositivos. Imagens, arquivos e textos que exigem um gesto no navegador podem ser obtidos com **Trazer para cá**. O texto é sincronizado silenciosamente quando o navegador permite. Use **Colar no remoto** no painel ou **Colar** em um cartão de imagem ou de permissão para colar na posição do cursor remoto. **Enviar arquivos ou imagens** coloca uma única imagem na área de transferência remota. Os demais arquivos também vão para `Downloads/Deskway`.
 
@@ -67,7 +67,7 @@ Ao conectar ou reconectar, o navegador guarda as rotas informadas pelo computado
 ### O espaço de trabalho
 
 **Meus computadores** mostra cada computador como um cartão. Clique na imagem ou no nome para abrir a página do computador.
-Clique no alerta sobre uma imagem para abrir o terminal de maior prioridade que precisa de atenção. Os três ícones ao lado do logotipo do Deskway abrem
+Clique no alerta sobre uma imagem para abrir o terminal de maior prioridade que precisa de atenção. Os três ícones ao lado do logotipo do Deyrion abrem
 **Terminal**, **Área de trabalho** e **Arquivos**. No modo retrato, um único botão abre o menu.
 No modo paisagem, volte ao último terminal aberto, ao mural de telas ou à lista de unidades.
 Arraste um recurso até a borda de um painel para dividir a aba e arraste um divisor para redimensionar os painéis. Clique duas vezes em uma aba para dar um nome a ela.
@@ -85,7 +85,7 @@ a uma coluna de ícones com o botão no rodapé; as três ferramentas compartilh
 
 - **Área de trabalho** mostra as telas de todos os computadores ou a imagem de um único computador, com suas telas como abas.
   A barra de ferramentas rola na horizontal. Clique no indicador de sinal ao lado da qualidade da imagem para ver os detalhes da conexão em tempo real. Abra **Mouse**
-  para travar o ponteiro. Em tela cheia, use a aba no topo para trazer de volta a barra de ferramentas. O Deskway pede confirmação antes de
+  para travar o ponteiro. Em tela cheia, use a aba no topo para trazer de volta a barra de ferramentas. O Deyrion pede confirmação antes de
   mostrar o computador que você está usando. No modo paisagem, use **Abrir em uma janela separada** em um painel para tirá-lo do layout.
   Você também pode configurar as áreas de trabalho para abrirem diretamente em janelas separadas. Nesse caso, selecionar um computador não
   altera o espaço de trabalho. Se o navegador bloquear a nova janela, a área de trabalho abre no espaço de trabalho.
@@ -124,13 +124,13 @@ em uma janela própria.
 
 O status do computador explica uma recusa. Quando um computador está bloqueado e a conta está
 disponível, digite a senha de login dessa conta para usar o Terminal e os Arquivos enquanto a área de trabalho continua bloqueada.
-A verificação da senha vale para todas as páginas e reconexões com o mesmo login do Deskway neste
-dispositivo até que o computador seja desbloqueado. No Windows e no macOS, **Acesso com a tela bloqueada** no Deskway
+A verificação da senha vale para todas as páginas e reconexões com o mesmo login do Deyrion neste
+dispositivo até que o computador seja desbloqueado. No Windows e no macOS, **Acesso com a tela bloqueada** no Deyrion
 Host dispensa essa verificação para os navegadores admitidos do usuário conectado. A opção vem desativada por padrão, mantém a
 área de trabalho bloqueada e não altera o acesso da IA.
 No macOS, o protetor de tela restringe o acesso quando o sistema passa a exigir senha.
 
-O Deskway escolhe o layout paisagem ou retrato quando a janela é aberta. A escolha permanece com
+O Deyrion escolhe o layout paisagem ou retrato quando a janela é aberta. A escolha permanece com
 essa janela ao redimensioná-la, girá-la ou recarregá-la. Use o botão de layout na barra superior ou
 o menu da conta para alternar sem fechar os terminais abertos.
 
@@ -145,10 +145,10 @@ Ao digitar na pesquisa, as ações correspondentes também aparecem, com seus at
 
 Em **Notificações**, ative o Web Push e **Notificações do terminal** para receber uma notificação do sistema quando um terminal começar
 a aguardar uma resposta ou terminar sem que ninguém tenha visto o resultado. Uma espera só conta após cinco
-segundos. O navegador não exibe notificações do sistema enquanto uma página do Deskway deste navegador estiver em primeiro plano ou enquanto o terminal
-estiver em foco no Deskway Shell do computador. **Também com o Deskway fechado** entrega a notificação por
+segundos. O navegador não exibe notificações do sistema enquanto uma página do Deyrion deste navegador estiver em primeiro plano ou enquanto o terminal
+estiver em foco no Deyrion Shell do computador. **Também com o Deyrion fechado** entrega a notificação por
 web push, pelo serviço de push do seu navegador (Google, Apple, Mozilla ou Microsoft), que transporta apenas
-uma mensagem criptografada. Essa opção vem desativada por padrão. No iPhone e no iPad, adicione primeiro o Deskway à Tela de Início.
+uma mensagem criptografada. Essa opção vem desativada por padrão. No iPhone e no iPad, adicione primeiro o Deyrion à Tela de Início.
 Selecionar uma notificação abre o terminal, e o ícone do app mostra quantos terminais requerem atenção.
 
 Configure um [webhook](terminal-status-rules.md) na conta para receber avisos mesmo com o navegador em primeiro plano. O sino pausa os dois canais. Você pode escolher separadamente os avisos de espera, conclusão e falha.
@@ -173,8 +173,8 @@ Fechar um painel ou uma aba devolve o terminal ao computador e mantém os progra
 a ferramenta também os mantém em execução. Este navegador memoriza suas abas e painéis para a conta. Para encerrar os
 programas, escolha **Encerrar terminal** no menu do painel ou da barra lateral e confirme.
 
-Com **Reabrir terminais após reiniciar** ativado no Deskway Host, um novo shell é iniciado na pasta de cada terminal,
-com o grupo e o nome dele, depois que o computador ou o Deskway Host reinicia. Nada do que era executado no
+Com **Reabrir terminais após reiniciar** ativado no Deyrion Host, um novo shell é iniciado na pasta de cada terminal,
+com o grupo e o nome dele, depois que o computador ou o Deyrion Host reinicia. Nada do que era executado no
 terminal antigo é restaurado e nenhum comando é executado: um terminal que executava o Codex reabre como um shell
 naquela pasta. Se a pasta não existir mais, o shell começa onde os novos terminais normalmente começam. A opção vem desativada por padrão.
 
@@ -194,28 +194,28 @@ ou anterior mesmo com o foco no terminal.
 - **Pesquisar**, na seção **Terminal**, está disponível para o buffer normal. A opção fica oculta enquanto um programa de tela cheia usa a tela alternativa. Em telas sensíveis ao toque, deslize um dedo para rolar ou faça o gesto de pinça para redimensionar o texto. Toque e mantenha pressionada a saída comum para entrar no modo de cópia, selecione o texto e escolha **Copiar** ou **Concluído**.
 - Defina **Linhas do histórico de rolagem** em **Configurações**. No início do buffer normal, **Carregar saída anterior** fica disponível quando o host tem saída anterior e o buffer ainda tem espaço.
 - Na barra do teclado, abra **Gerenciar comandos** para salvar ou editar comandos de uma linha. Arraste a alça para reordená-los. Ao escolher um comando em **cmd**, ele é executado imediatamente. O navegador salva listas separadas por conta e programa. Evite salvar senhas ou chaves.
-- Quando o shell marca seus comandos (OSC 133: o fish faz isso por conta própria; outros shells, depois que a integração de shell é configurada), cada comando concluído ganha uma barra ao lado, verde quando foi bem-sucedido e vermelha quando falhou. Selecione a barra para copiar o comando ou a saída dele, ou para devolver o comando ao prompt, onde você pressiona Enter para executá-lo. Enquanto você lê a saída longa de um comando, o prompt dele fica fixo no topo; selecione-o para voltar. **Ctrl+Up** e **Ctrl+Down** (**Command+Up** e **Command+Down** no macOS) navegam entre os comandos. O Deskway nunca altera o seu shell para adicionar as marcas; sem elas, essas teclas vão para o programa.
-- Colar várias linhas em um programa que não ativou o bracketed paste executaria cada linha. Por isso, o Deskway mostra as linhas e pede confirmação antes.
+- Quando o shell marca seus comandos (OSC 133: o fish faz isso por conta própria; outros shells, depois que a integração de shell é configurada), cada comando concluído ganha uma barra ao lado, verde quando foi bem-sucedido e vermelha quando falhou. Selecione a barra para copiar o comando ou a saída dele, ou para devolver o comando ao prompt, onde você pressiona Enter para executá-lo. Enquanto você lê a saída longa de um comando, o prompt dele fica fixo no topo; selecione-o para voltar. **Ctrl+Up** e **Ctrl+Down** (**Command+Up** e **Command+Down** no macOS) navegam entre os comandos. O Deyrion nunca altera o seu shell para adicionar as marcas; sem elas, essas teclas vão para o programa.
+- Colar várias linhas em um programa que não ativou o bracketed paste executaria cada linha. Por isso, o Deyrion mostra as linhas e pede confirmação antes.
 - Ao abrir um terminal, o progresso é exibido enquanto o canal se conecta, o histórico chega e a saída é renderizada. Se a abertura de um terminal existente exceder o tempo limite, ela é repetida automaticamente uma vez. **Não foi possível abrir #{id}** oferece **Tentar novamente** e **Escolher outro terminal**. Se a solicitação de um novo terminal exceder o tempo limite, o seletor é aberto para que a lista possa ser conferida antes de iniciar outro shell.
 
 <a name="terminal-groups"></a>
 
 #### Grupos de terminais
 
-Por padrão, cada terminal começa no grupo da pasta inicial e acompanha a pasta de trabalho do shell local conforme ela muda. Os terminais que você move para um grupo personalizado permanecem nele. Os grupos personalizados aparecem primeiro, seguidos dos grupos de pastas em ordem alfabética. Use **Novo grupo…** para criar um grupo personalizado. O menu dele permite renomeá-lo, mudar a cor e definir uma **Pasta inicial…**. A ordem manual fica armazenada no computador e é compartilhada pelos terminais do navegador e pelo Deskway Shell.
+Por padrão, cada terminal começa no grupo da pasta inicial e acompanha a pasta de trabalho do shell local conforme ela muda. Os terminais que você move para um grupo personalizado permanecem nele. Os grupos personalizados aparecem primeiro, seguidos dos grupos de pastas em ordem alfabética. Use **Novo grupo…** para criar um grupo personalizado. O menu dele permite renomeá-lo, mudar a cor e definir uma **Pasta inicial…**. A ordem manual fica armazenada no computador e é compartilhada pelos terminais do navegador e pelo Deyrion Shell.
 
-Na ferramenta de terminais e no Deskway Shell, arraste um terminal para um grupo ou entre as linhas dele para posicioná-lo. Grupos de pastas aceitam apenas terminais que estão naquela pasta no momento. **Mover pasta para o grupo** direciona os terminais dessa pasta para um grupo personalizado. **Remover do grupo personalizado** coloca o terminal no grupo da pasta atual até que ele mude de pasta. Os cabeçalhos dos grupos mostram a quantidade de terminais em execução e o total. As linhas de terminal marcam **Trabalhando** com um anel e podem mostrar **Concluído**, **Aguardando** atenção ou **Saída não vista**. Uma rodada com falha mostra **Falhou**. Visualizar um resultado remove a marca de não lido. Notificações comuns não contam como pedidos de entrada. Consulte [Regras de status do terminal](terminal-status-rules.md) para regras personalizadas.
+Na ferramenta de terminais e no Deyrion Shell, arraste um terminal para um grupo ou entre as linhas dele para posicioná-lo. Grupos de pastas aceitam apenas terminais que estão naquela pasta no momento. **Mover pasta para o grupo** direciona os terminais dessa pasta para um grupo personalizado. **Remover do grupo personalizado** coloca o terminal no grupo da pasta atual até que ele mude de pasta. Os cabeçalhos dos grupos mostram a quantidade de terminais em execução e o total. As linhas de terminal marcam **Trabalhando** com um anel e podem mostrar **Concluído**, **Aguardando** atenção ou **Saída não vista**. Uma rodada com falha mostra **Falhou**. Visualizar um resultado remove a marca de não lido. Notificações comuns não contam como pedidos de entrada. Consulte [Regras de status do terminal](terminal-status-rules.md) para regras personalizadas.
 
 <a name="files-and-clipboard-from-a-terminal"></a>
 
 #### Arquivos e área de transferência a partir do terminal
 
-- Clique ou toque em um caminho na saída do terminal, mesmo que ele ocupe mais de uma linha. O Deskway verifica o caminho no computador que executa o terminal. Para arquivos locais que aceitam as duas ações, escolha **Abrir** para usar o aplicativo padrão ou **Mostrar no gerenciador de arquivos do sistema** para selecionar o arquivo no Explorador de Arquivos ou no Finder. Também é possível copiar o caminho ou visualizar arquivos compatíveis.
+- Clique ou toque em um caminho na saída do terminal, mesmo que ele ocupe mais de uma linha. O Deyrion verifica o caminho no computador que executa o terminal. Para arquivos locais que aceitam as duas ações, escolha **Abrir** para usar o aplicativo padrão ou **Mostrar no gerenciador de arquivos do sistema** para selecionar o arquivo no Explorador de Arquivos ou no Finder. Também é possível copiar o caminho ou visualizar arquivos compatíveis.
 - Selecione um caminho na saída e abra o menu de contexto, ou toque e mantenha pressionado um caminho. Escolha **Abrir**, **Visualizar**, **Baixar**, **Mostrar em Arquivos** ou **Copiar caminho**. As ações de arquivo dependem do item resolvido. Visualizar e Mostrar em Arquivos abrem na camada.
 - Em um terminal remoto, clique em um link da web para escolher qual dispositivo o abre ou para copiar o link. Para localhost e
   endereços privados, o computador remoto aparece primeiro quando disponível. Depois de abrir o link no computador remoto, selecione **Ver área de trabalho**
   na confirmação para acompanhá-lo. Links da web locais abrem diretamente. Clique com o botão direito, mantenha uma tecla modificadora pressionada ou toque e mantenha pressionado para ver as opções.
-- `deskway-send` está disponível nos terminais gerenciados pelo Deskway no Windows, no macOS e no Linux. Passe a ele um ou mais caminhos de arquivo. O navegador mostra os nomes dos arquivos e **Salvar**, com **Visualizar** para um único arquivo compatível.
+- `deskway-send` está disponível nos terminais gerenciados pelo Deyrion no Windows, no macOS e no Linux. Passe a ele um ou mais caminhos de arquivo. O navegador mostra os nomes dos arquivos e **Salvar**, com **Visualizar** para um único arquivo compatível.
 - Um programa ativo no terminal pode usar OSC 52 para substituir automaticamente o texto da sua área de transferência, inclusive quando é executado em outro computador. Se o navegador recusar a gravação, uma prévia permite escolher **Copiar** para tentar novamente. Reproduzir a saída anterior não altera a sua área de transferência.
 
 <a name="files"></a>
@@ -237,9 +237,9 @@ Na ferramenta de terminais e no Deskway Shell, arraste um terminal para um grupo
 - Downloads maiores podem ser salvos pelo gerenciador de downloads do navegador quando a página tem um
   service worker no controle. O limite de 64 MiB se aplica ao método alternativo em memória.
 - Selecione arquivos ou pastas com as caixas de seleção. A barra de seleção oferece **Baixar**, **Mover para…**, **Copiar para…**, exclusão e **Limpar seleção**. Use o menu da pasta para compactar ou enviar a seleção.
-- Mover e copiar usam um seletor de pastas que mostra o espaço disponível e oferece a ação **Nova pasta**. O Deskway pergunta sobre nomes iguais à medida que os encontra. Uma movimentação entre unidades verifica a cópia antes de remover a origem.
+- Mover e copiar usam um seletor de pastas que mostra o espaço disponível e oferece a ação **Nova pasta**. O Deyrion pergunta sobre nomes iguais à medida que os encontra. Uma movimentação entre unidades verifica a cópia antes de remover a origem.
 - Excluir move os itens para a Lixeira do Windows ou o Lixo do macOS, quando disponíveis. **Excluir permanentemente** remove os itens selecionados e todo o conteúdo deles. No Linux sem interface gráfica, a exclusão é permanente.
-- Baixe uma pasta ou vários itens como um único ZIP. **Compactar** salva um ZIP com nome na pasta atual. **Extrair…** pode criar uma pasta ou usar a atual. O Deskway recusa arquivos compactados inseguros ou incompatíveis.
+- Baixe uma pasta ou vários itens como um único ZIP. **Compactar** salva um ZIP com nome na pasta atual. **Extrair…** pode criar uma pasta ou usar a atual. O Deyrion recusa arquivos compactados inseguros ou incompatíveis.
 - **Editar texto** abre arquivos UTF-8 de até 1 MiB. O editor preserva a marca de ordem de bytes (BOM) e quebras de linha consistentes. Se o arquivo mudar no disco, escolha **Recarregar** ou **Salvar mesmo assim**. Uma nova alteração faz a pergunta outra vez.
 - **Enviar para outro computador…** abre uma conexão recém-autorizada no modo compatível do destino. Mantenha este navegador aberto enquanto ele retransmite os arquivos. Cópia, movimentação, ZIP, extração e retransmissão mostram o progresso e a opção de cancelar na faixa de transferências.
 
@@ -297,12 +297,12 @@ O modelo completo está em [Segurança](security.md).
 |---|---|
 | Servidor | Linux com systemd (x86-64 ou ARM64). Compila em qualquer plataforma que rode Go 1.26+ |
 | Cliente web | Versões atuais do Chrome, Edge e Safari, em desktop e em dispositivos móveis. Outros navegadores com WebRTC e H.264 podem funcionar. Os testes automatizados usam o Chrome |
-| Deskway Host | Windows 10 e 11 (x64), macOS 15 ou posterior (Apple silicon e Intel), Debian 12 ou Ubuntu 22.04 e posteriores (x86-64 e ARM64; terminal, arquivos e ferramentas de IA, com uma área de trabalho virtual opcional) |
-| Deskway para Android | Android 11 e posteriores |
+| Deyrion Host | Windows 10 e 11 (x64), macOS 15 ou posterior (Apple silicon e Intel), Debian 12 ou Ubuntu 22.04 e posteriores (x86-64 e ARM64; terminal, arquivos e ferramentas de IA, com uma área de trabalho virtual opcional) |
+| Deyrion para Android | Android 11 e posteriores |
 | Dispositivos conectados a um computador | Android por ADB, iPhones e iPads por USB, emuladores Android. Os simuladores iOS precisam de um Mac com Xcode |
 | `deskway` (clientes de IA) | Windows (x64, ARM64); macOS (Apple silicon, Intel); Linux (x86-64, ARM64) |
 
-O Deskway não mostra a área de trabalho que um computador Linux já tem: a área de trabalho virtual é outra, separada. O Deskway foi projetado para o acesso não assistido aos seus próprios dispositivos. Para prestar suporte pontual no computador de outra pessoa, use outra ferramenta. A hospedagem pública exige um servidor Linux e um domínio. O modo local roda na sua própria rede.
+O Deyrion não mostra a área de trabalho que um computador Linux já tem: a área de trabalho virtual é outra, separada. O Deyrion foi projetado para o acesso não assistido aos seus próprios dispositivos. Para prestar suporte pontual no computador de outra pessoa, use outra ferramenta. A hospedagem pública exige um servidor Linux e um domínio. O modo local roda na sua própria rede.
 
 <a name="where-to-go-next"></a>
 
@@ -315,4 +315,4 @@ O Deskway não mostra a área de trabalho que um computador Linux já tem: a ár
 - Para conectar um cliente de IA, consulte [Clientes de IA](ai-clients.md).
 - [Contas](accounts.md) explica o login e o gerenciamento de dispositivos.
 - [Arquitetura](../architecture.md), [Protocolo](../protocol.md) e
-  [Ciclo de vida da sessão](../session-lifecycle.md) descrevem como o Deskway foi construído (em inglês).
+  [Ciclo de vida da sessão](../session-lifecycle.md) descrevem como o Deyrion foi construído (em inglês).

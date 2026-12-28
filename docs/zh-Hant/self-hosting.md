@@ -1,14 +1,14 @@
-# 自行架設 Deskway 伺服器
+# 自行架設 Deyrion 伺服器
 
 [English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · 繁體中文 · [日本語](../ja/self-hosting.md) · [Deutsch](../de/self-hosting.md) · [Español](../es/self-hosting.md) · [Português (Brasil)](../pt-BR/self-hosting.md)
 
-| 架設方式 | 適用情境 | Deskway 服務執行於 |
+| 架設方式 | 適用情境 | Deyrion 服務執行於 |
 |---|---|---|
 | [公開伺服器](#quick-install) | 裝置位於不同網路，且未加入虛擬區域網路 | 具備網域的公開伺服器，可使用安裝指令碼或 Docker |
 | [區域網路](#local-mode) | 裝置在同一個家庭或辦公室網路 | Windows 或 macOS 電腦上的本機服務 |
 | [虛擬區域網路](#virtual-lan) | 不同地點的裝置加入同一個私人網路 | 同樣是本機服務，不需要另外的伺服器 |
 
-兩種區域網路方式都使用本機模式，瀏覽器和電腦之間都必須能建立 WebRTC 直連。登入和權限仍由 Deskway 管理。
+兩種區域網路方式都使用本機模式，瀏覽器和電腦之間都必須能建立 WebRTC 直連。登入和權限仍由 Deyrion 管理。
 
 <a name="local-mode"></a>
 
@@ -16,7 +16,7 @@
 
 在家庭或辦公室網路內的一台電腦上執行伺服器。本機模式在同一個網路內直連，不需要網域、對外開放的伺服器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，開啟 Deskway Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。在 Deskway Host 中選擇「輸入本機服務密碼」讓這台電腦登入。選擇「開啟」可在預設瀏覽器中瀏覽本機服務。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和登入記錄，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
+在 Windows 或 macOS 上，開啟 Deyrion Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。在 Deyrion Host 中選擇「輸入本機服務密碼」讓這台電腦登入。選擇「開啟」可在預設瀏覽器中瀏覽本機服務。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和登入記錄，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
 
 套用變更之前，Host 會先移走資料目錄。移動失敗時，資料和設定會保持原樣。Host 會在啟動時重試清除殘留檔案。
 
@@ -38,7 +38,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 在本機服務面板選擇「完成設定」建立管理員，再選「輸入本機服務密碼」註冊這台電腦。「開啟」會進入網頁登入畫面。
 
-要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器輸入 AI 用戶端顯示的確認碼。
+要從 Deyrion Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器輸入 AI 用戶端顯示的確認碼。
 
 Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 Windows 或 macOS 上，若本機服務由這台 Host 執行，Host 還可以把該服務的根憑證新增到瀏覽器信任儲存區。開啟設定或帳號連結時，請按系統提示確認。Host 登出時會移除自己新增的根憑證。若要在瀏覽器中開啟另一台本機伺服器，請按該伺服器的憑證指南操作。
 
@@ -46,7 +46,7 @@ Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 
 
 ## 虛擬區域網路
 
-在外用手機存取家中的電腦時，可在受控的 Windows 或 macOS 電腦上執行本機服務，並讓兩端加入同一個虛擬網路，不需要另外架設 Deskway 伺服器或公開網域。使用期間，這台電腦和它的虛擬網路用戶端都要保持連線。
+在外用手機存取家中的電腦時，可在受控的 Windows 或 macOS 電腦上執行本機服務，並讓兩端加入同一個虛擬網路，不需要另外架設 Deyrion 伺服器或公開網域。使用期間，這台電腦和它的虛擬網路用戶端都要保持連線。
 
 本機模式只接受兩端位址皆為私有位址的連線：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、鏈路本機位址或 IPv6 唯一本機位址。虛擬網路請選用其中與現有網路不重疊的網段。
 
@@ -226,7 +226,7 @@ sudo systemctl enable --now deskway
 
 ## 7. 首次登入與新增成員
 
-開啟安裝程式產生的一次性連結。手動安裝後，或需要新連結時，在 Deskway 服務執行期間，以執行服務的使用者身分執行下列指令。這樣服務才能存取指令產生的連結檔案和鎖檔案。
+開啟安裝程式產生的一次性連結。手動安裝後，或需要新連結時，在 Deyrion 服務執行期間，以執行服務的使用者身分執行下列指令。這樣服務才能存取指令產生的連結檔案和鎖檔案。
 
 ```sh
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
@@ -240,11 +240,11 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 
 ## 8. 新增第一台電腦
 
-在需要控制的電腦上安裝 Deskway Host，並用該電腦所屬的帳號登入 `https://desk.example.net`。
+在需要控制的電腦上安裝 Deyrion Host，並用該電腦所屬的帳號登入 `https://desk.example.net`。
 
-- Windows：[在 Windows 上安裝 Deskway Host](install-host-windows.md)
-- macOS：[在 macOS 上安裝 Deskway Host](install-host-macos.md)
-- Linux：[在 Linux 上安裝 Deskway Host](install-host-linux.md)
+- Windows：[在 Windows 上安裝 Deyrion Host](install-host-windows.md)
+- macOS：[在 macOS 上安裝 Deyrion Host](install-host-macos.md)
+- Linux：[在 Linux 上安裝 Deyrion Host](install-host-linux.md)
 
 每個帳號最多可以新增 10 台電腦。
 
@@ -358,17 +358,17 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 - **使用安裝程式。** 執行帶有 `--remote-mcp` 的[快速安裝指令](#quick-install)。已有用安裝程式架設的伺服器，可用相同引數和網域開啟，用 `--no-remote-mcp` 關閉。重新執行安裝程式時若兩個選項都省略，或執行 `deskway-server upgrade`，都會保留原設定。安裝程式只能修改保留原始空格格式、帶或不帶 `-remote-mcp` 的隨附 `ExecStart` 指令。自訂了指令或使用 `ExecStart` 覆蓋設定時，請按下文手動操作。安裝程式開啟 MCP 之前，新伺服器程式會檢查 AI 用戶端程式。如果切換後服務無法啟動，安裝程式會顯示近期記錄，恢復之前的服務單元並重新啟動。
 - **手動開啟。** 在單元的 `ExecStart` 行加入 `-remote-mcp`，再執行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart deskway`。移除引數並重復兩條指令即可關閉。要事先檢查 AI 用戶端程式，請以執行服務的使用者身分執行 `deskway-server remote-mcp-check -data /var/lib/deskway/state.json`。如果服務設定了 `-clients` 目錄，執行檢查時也要傳入。檢查使用磁碟上的程式，可在服務執行時執行。
 
-如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）轉發給 Deskway。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
+如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）轉發給 Deyrion。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
 
 伺服器把已核准的遠端應用程式金鑰存放在狀態檔案旁的 `mcp/` 資料夾。關閉遠端 MCP 會讓相關路由無法存取，但保留已核准應用程式的紀錄和設定檔。若要結束某個應用程式的全部登入，請在「我的裝置」中開啟「遠端應用程式 · HTTPS」項目的選單，選擇「移除」。詳見[安全](security.md#limits)。
 
-在網頁端開啟「新增 AI 用戶端」→「遠端連線」，點選「複製 MCP 位址」。在瀏覽器所在的電腦上進入 Deskway 原始碼目錄，用 Node.js 20 或更新版本執行下列指令，並填入複製的位址。
+在網頁端開啟「新增 AI 用戶端」→「遠端連線」，點選「複製 MCP 位址」。在瀏覽器所在的電腦上進入 Deyrion 原始碼目錄，用 Node.js 20 或更新版本執行下列指令，並填入複製的位址。
 
 ```sh
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-在已登入的瀏覽器中開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
+在已登入的瀏覽器中開啟指令輸出的授權 URL，並核准「Deyrion MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deyrion MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
 
 伺服器允許每個位址有 16 項待核准的授權，總計 256 項。每個位址可有 32 個未使用的用戶端註冊，總計可有 1,024 個註冊。每個帳號可有 32 份授權。沒有有效授權的註冊在 24 小時未使用後會過期。MCP 端點每分鐘最多接受每份已認證授權 240 個請求。未認證請求按位址計算，上限也是每分鐘 240 個。
 
@@ -376,19 +376,19 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 
 ### 使用自己的憑證
 
-把單元中的 `-domain @DOMAIN@` 換成 `-tls-cert /etc/deskway/fullchain.pem -tls-key /etc/deskway/privkey.pem`。`deskway` 使用者須能讀取這兩個檔案，例如所有者為 `root`、組為 `deskway`、權限為 `640`。`ProtectSystem=strict` 保持 `/etc` 可讀。使用 `-public-ip` 開啟中繼時，如果憑證只有一個不含萬用字元的 DNS 名稱，Deskway 會據此推斷 TURN 主機名。憑證有多個 DNS 名稱或含萬用字元時，用 `-public-host` 指定憑證覆蓋的具體公開網路主機名，例如為 `*.example.net` 指定 `desk.example.net`。伺服器在啟動時讀取憑證，續期後執行 `sudo systemctl restart deskway`。
+把單元中的 `-domain @DOMAIN@` 換成 `-tls-cert /etc/deskway/fullchain.pem -tls-key /etc/deskway/privkey.pem`。`deskway` 使用者須能讀取這兩個檔案，例如所有者為 `root`、組為 `deskway`、權限為 `640`。`ProtectSystem=strict` 保持 `/etc` 可讀。使用 `-public-ip` 開啟中繼時，如果憑證只有一個不含萬用字元的 DNS 名稱，Deyrion 會據此推斷 TURN 主機名。憑證有多個 DNS 名稱或含萬用字元時，用 `-public-host` 指定憑證覆蓋的具體公開網路主機名，例如為 `*.example.net` 指定 `desk.example.net`。伺服器在啟動時讀取憑證，續期後執行 `sudo systemctl restart deskway`。
 
 <a name="behind-a-reverse-proxy"></a>
 
 ### 使用反向 Proxy
 
-建議讓 Deskway 直接監聽連接埠 443。如果另一台網頁伺服器已使用此連接埠，Deskway 可在它之後執行，並受以下限制。
+建議讓 Deyrion 直接監聽連接埠 443。如果另一台網頁伺服器已使用此連接埠，Deyrion 可在它之後執行，並受以下限制。
 
 - 代理必須轉發 WebSocket 升級，並設定 `X-Forwarded-Proto: https`。
 - 保留網頁資源的 `Cache-Control`、`ETag` 和 `Vary: Accept-Encoding` 回應標頭。`/v/<version>/` 下的檔案內容固定。入口頁、應用程式資訊清單、Service Worker 和 `/client-build.json` 部署後可能變更，代理須重新驗證這些回應。
-- Deskway 會把所有請求視為來自代理。AI 用戶端的核准提示顯示代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
-- Deskway 不使用由代理轉發的用戶端位址標頭，因此按呼叫方位址計數的 MCP 上限使用代理的套接字位址。
-- 在代理後使用純 HTTP 監聽時，中繼仍直接使用連接埠 3478 和 49160–49359。要在 HTTPS 連接埠提供 TURN over TLS，TLS 必須由 Deskway 終止。
+- Deyrion 會把所有請求視為來自代理。AI 用戶端的核准提示顯示代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
+- Deyrion 不使用由代理轉發的用戶端位址標頭，因此按呼叫方位址計數的 MCP 上限使用代理的套接字位址。
+- 在代理後使用純 HTTP 監聽時，中繼仍直接使用連接埠 3478 和 49160–49359。要在 HTTPS 連接埠提供 TURN over TLS，TLS 必須由 Deyrion 終止。
 
 Caddy 預設滿足這兩項代理要求。最小設定如下。
 
@@ -398,7 +398,7 @@ desk.example.net {
 }
 ```
 
-在 Deskway 單元中，把 `-listen :443 -domain @DOMAIN@` 換成 `-listen 127.0.0.1:8080`，移除 `AmbientCapabilities=` 和 `CapabilityBoundingSet=` 兩行。它們只用於讓伺服器繫結連接埠 443。
+在 Deyrion 單元中，把 `-listen :443 -domain @DOMAIN@` 換成 `-listen 127.0.0.1:8080`，移除 `AmbientCapabilities=` 和 `CapabilityBoundingSet=` 兩行。它們只用於讓伺服器繫結連接埠 443。
 
 <a name="upgrading"></a>
 
@@ -437,11 +437,11 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 ### 升級後
 
-更新每台電腦上的 Deskway Host。Windows 上執行新版 `DeskwayHost-Setup-windows-x64.exe`，選擇「更新」。macOS 上退出 Deskway Host，在「應用程式」中替換 `Deskway.app`。Linux 請按[更新指南](install-host-linux.md#updating)操作。詳見[相容版本範圍](../protocol.md#versions-and-capabilities)。
+更新每台電腦上的 Deyrion Host。Windows 上執行新版 `DeskwayHost-Setup-windows-x64.exe`，選擇「更新」。macOS 上退出 Deyrion Host，在「應用程式」中替換 `Deskway.app`。Linux 請按[更新指南](install-host-linux.md#updating)操作。詳見[相容版本範圍](../protocol.md#versions-and-capabilities)。
 
 手動升級時，請用驗證過的新發行套件中的 `clients/` 資料夾替換舊資料夾。安裝程式和 `deskway-server upgrade` 會替換套件隨附的程式。[用戶端資料夾](#5-ai-client-programs)裡自行放置的程式仍優先使用，請一併更換要繼續提供的檔案。
 
-只有通訊協定版本變更時，才需要重新安裝本機 AI 用戶端。請在已登入的瀏覽器開啟「我的裝置 → 新增 AI 用戶端」，把安裝提示詞再交給 AI。登入狀態和原有核准都會保留。瀏覽器載入新版網頁端時，會提示「Deskway 有新版本，重新載入後生效」。
+只有通訊協定版本變更時，才需要重新安裝本機 AI 用戶端。請在已登入的瀏覽器開啟「我的裝置 → 新增 AI 用戶端」，把安裝提示詞再交給 AI。登入狀態和原有核准都會保留。瀏覽器載入新版網頁端時，會提示「Deyrion 有新版本，重新載入後生效」。
 
 <a name="backup-and-restore"></a>
 
@@ -471,7 +471,7 @@ sudo systemctl start deskway
 | 記錄有憑證錯誤 | 連接埠 443 必須直達此伺服器。Let's Encrypt 會限制重複失敗的請求。解決問題後稍等再試 |
 | 管理員連結過期或已使用 | 按第 7 步產生新連結 |
 | 在同一個網路能連線，使用行動數據則失敗 | `-public-ip` 須為伺服器的公開網路位址，兩處防火牆均須開放 TCP/UDP 3478 和 UDP 49160–49359 |
-| 網路只允許 TCP 443，能登入但連不上電腦 | 開啟 `-public-ip`，由 Deskway 在連接埠 443 終止 TLS。確認記錄顯示 `TURN over TLS at` 及公開網路主機名，並且瀏覽器和主機均信任憑證 |
-| 電腦顯示需要重新登入 | 在這台電腦的 Deskway Host 中輸入帳號密碼 |
+| 網路只允許 TCP 443，能登入但連不上電腦 | 開啟 `-public-ip`，由 Deyrion 在連接埠 443 終止 TLS。確認記錄顯示 `TURN over TLS at` 及公開網路主機名，並且瀏覽器和主機均信任憑證 |
+| 電腦顯示需要重新登入 | 在這台電腦的 Deyrion Host 中輸入帳號密碼 |
 | 「新增 AI 用戶端」→「本機安裝」提示伺服器沒有用戶端程式 | 檢查頁面提示及伺服器記錄。使用手動放置的程式時，按第 5 步核對檔名 |
-| 瀏覽器顯示「這台電腦需要更新」 | 把該電腦的 Deskway Host 更新到伺服器所用的版本 |
+| 瀏覽器顯示「這台電腦需要更新」 | 把該電腦的 Deyrion Host 更新到伺服器所用的版本 |

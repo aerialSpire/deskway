@@ -1,6 +1,6 @@
 # Design standard
 
-Every Deskway surface uses the same visual language: the browser client (`web/static`) and the
+Every Deyrion surface uses the same visual language: the browser client (`web/static`) and the
 host's panel, setup window, terminal window and in-session bar (`host/src/ui`). The host keeps its own
 copy of the web parts it uses (`host/src/ui/web`, frozen); this standard describes the browser client's.
 
@@ -57,7 +57,7 @@ U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U
 U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD
 ```
 
-The browser terminal, Deskway Shell and its settings sample share the font stack built by
+The browser terminal, Deyrion Shell and its settings sample share the font stack built by
 `terminal-font.js`. The stack starts with `Deskway Maple Mono` or the installed family selected in
 Settings, then lists `ui-monospace`, `SFMono-Regular`, `SF Mono`, `Menlo`, `Monaco`,
 `Cascadia Mono`, `Consolas`, `Courier New`, `DejaVu Sans Mono`, `Liberation Mono`,
@@ -74,7 +74,7 @@ face fails or the wait expires. A later terminal can use Maple Mono once both fa
 Both emulators disable ligatures. Local CJK fonts keep the 140 MB CJK variant out of the bundle.
 [Vendored font details](../web/static/vendor/README.md#maple-mono)
 
-## Deskway mark
+## Deyrion mark
 
 `host/src/icon.rs` draws a phone 170 units wide and 300 tall with 32-unit corners. A round
 lens with a 150-unit radius sits on the phone's right edge. Beside the name in the app
@@ -90,7 +90,7 @@ status notification shows the one-colour mark. The iOS Home Screen icon fills it
 rounded corners. The macOS app tile sits inside the system icon grid.
 
 A prompt badge identifies the host's terminal window and the controller's Terminal favicon
-and installed shortcut. The Windows tray menu shows a small Night tile for Deskway and a
+and installed shortcut. The Windows tray menu shows a small Night tile for Deyrion and a
 prompt tile for Terminal. In the notification area, a cut-out separates the state badge from
 the Night tile. The badge is blue while a person or AI client controls the computer and amber
 after five seconds of an unreachable server or failed local service. The macOS menu bar uses a
@@ -235,7 +235,7 @@ the dialog uses it and mentions the one-time certificate install. Forms are at m
 
 The title area holds the way back and the title at the start and the page's actions at the end (search, filter); in
 portrait its type and icons are two steps smaller. There are no subtitles. The way back uses browser history when the
-previous entry is a Deskway page, and replaces the current entry with its fallback page otherwise. A line below the title,
+previous entry is a Deyrion page, and replaces the current entry with its fallback page otherwise. A line below the title,
 such as a status, starts where the title starts and wraps without shifting anything on the row. A refresh never moves
 anything on the screen: rows and cards keep their place (Rows and cards).
 
@@ -343,7 +343,7 @@ with the full text on hover, alongside **Sign out**. At the
 bottom of the home view, **Advanced** offers to run the local service when available and off.
 An active or failed service shows its status and actions at the top of the content.
 
-The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
+The host panel puts **Terminal** last among its activity rows. Deyrion Shell uses the panel’s inset window buttons on Windows and native traffic lights on
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
 maximize button uses a native hit region so Windows 11 can open Snap Layouts. Tab width follows its content
 and stays steady when selected. Idle tabs have a short divider, including next to the add button. Hovering the
@@ -387,7 +387,7 @@ the thirds of the centre column, and the overlay labels the split or swap. A pan
 device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
 size, and record keyboard shortcuts for windows, panes, terminal navigation, appearance and editing.
 It saves only shortcuts that differ from the platform defaults. Terminal text defaults
-to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.
+to 12 px in Deyrion Shell and the browser client. Each uses its saved size when available.
 Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
 saved window placement when the original display can still fit it.
 The Shell window shows a centred loading spinner before its first terminal list or availability

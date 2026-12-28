@@ -132,7 +132,7 @@ pub fn first_instance() -> bool {
     match super::unix::lock_host() {
         Ok(file) => LOCK.set(file).is_ok(),
         Err(error) => {
-            eprintln!("cannot lock Deskway host: {error}");
+            eprintln!("cannot lock Deyrion host: {error}");
             false
         }
     }

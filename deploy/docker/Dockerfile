@@ -1,4 +1,4 @@
-# The Deskway server image. The build context is a folder holding prebuilt binaries at
+# The Deyrion server image. The build context is a folder holding prebuilt binaries at
 # linux-<arch>/deskway-server and the release notices (see .github/workflows/release.yml); nothing is compiled
 # here, so one build produces every architecture without emulation.
 
@@ -14,7 +14,7 @@ RUN chmod 755 /out/clients/deskway-* \
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 LABEL org.opencontainers.image.source="https://github.com/aerialSpire/deskway" \
-      org.opencontainers.image.description="Deskway server: accounts, signaling, TURN relay and the web client" \
+      org.opencontainers.image.description="Deyrion server: accounts, signaling, TURN relay and the web client" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=prepare /out/deskway-server /usr/local/bin/deskway-server
 COPY --from=prepare /out/clients/ /usr/local/share/deskway/clients/

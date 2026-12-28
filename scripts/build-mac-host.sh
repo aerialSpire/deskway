@@ -85,7 +85,7 @@ if [ "$mode" != install ]; then
         ln -s /Applications "$staging/image/Applications"
         # hdiutil can fail with "Resource busy" while the system still scans the fresh bundle.
         attempt=1
-        until hdiutil create -volname 'Deskway Host' -srcfolder "$staging/image" -format UDZO "$staging/$package"; do
+        until hdiutil create -volname 'Deyrion Host' -srcfolder "$staging/image" -format UDZO "$staging/$package"; do
             [ "$attempt" -lt 5 ] || exit 1
             rm -f "$staging/$package"
             attempt=$((attempt + 1))
@@ -112,7 +112,7 @@ stop_app() {
     remaining=50
     while [ -n "$(app_pids "$1")" ]; do
         if [ "$remaining" -eq 0 ]; then
-            echo "Deskway did not exit at $1." >&2
+            echo "Deyrion did not exit at $1." >&2
             return 1
         fi
         remaining=$((remaining - 1))
@@ -120,7 +120,7 @@ stop_app() {
     done
 }
 
-# Only replace Deskway bundles at the two paths used by this script.
+# Only replace Deyrion bundles at the two paths used by this script.
 for old in "$app" "$legacy"; do
     if [ -e "$old" ] || [ -L "$old" ]; then
         if [ -L "$old" ] || [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$old/Contents/Info.plist" 2>/dev/null)" != com.deskway.host ]; then
@@ -147,7 +147,7 @@ fi
 if [ -d "$legacy" ]; then
     # Rebind the enabled login item while its old bundle still exists.
     if ! "$app/Contents/MacOS/deskway-host" refresh-login-item || ! mv "$legacy" "$staging/legacy"; then
-        echo "Could not migrate the previous Deskway bundle at $legacy." >&2
+        echo "Could not migrate the previous Deyrion bundle at $legacy." >&2
         # Keep the installed bundle usable if the login item needs attention.
         open -a "$app"
         exit 1
@@ -159,7 +159,7 @@ launch_app() {
     remaining=100
     until [ -n "$(app_pids "$app")" ]; do
         if [ "$remaining" -eq 0 ]; then
-            echo "Deskway did not start at $app." >&2
+            echo "Deyrion did not start at $app." >&2
             return 1
         fi
         remaining=$((remaining - 1))

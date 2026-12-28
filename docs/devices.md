@@ -2,16 +2,16 @@
 
 English · [简体中文](zh-Hans/devices.md) · [繁體中文](zh-Hant/devices.md) · [日本語](ja/devices.md) · [Deutsch](de/devices.md) · [Español](es/devices.md) · [Português (Brasil)](pt-BR/devices.md)
 
-An account's devices are its computers running Deskway Host, and the phones, tablets,
+An account's devices are its computers running Deyrion Host, and the phones, tablets,
 emulators and simulators a computer reaches for it. People and AI clients see the same list
 and use each device under its own switches.
 
 | Kind | How it joins | Its host |
 |---|---|---|
-| Computer (Windows, macOS, Linux) | Deskway Host signs in with the account | itself |
+| Computer (Windows, macOS, Linux) | Deyrion Host signs in with the account | itself |
 | Android phone or tablet, Android emulator | over ADB on a computer | that computer |
 | iPhone, iPad, iOS simulator | over WebDriverAgent on a computer | that computer |
-| Android phone or tablet running the Deskway app | the app signs in with the account | itself |
+| Android phone or tablet running the Deyrion app | the app signs in with the account | itself |
 
 Each device has an opaque id. A computer keeps the id it has always had; a device a computer
 reaches gets an id from that computer, which never shows its serial number, UDID or address.
@@ -30,7 +30,7 @@ turned off yourself stays off, and access stays off until you allow it. The sett
 the computer has found a device.
 
 **Turn off** in a device's menu takes it out of the workspace and clears its access settings,
-its link and its AI record in Deskway's pages. You can turn it on again as long as its computer
+its link and its AI record in Deyrion's pages. You can turn it on again as long as its computer
 finds it.
 
 A server allows 10 computers per account and 32 turned-on devices per computer by default
@@ -45,17 +45,17 @@ is also beside the device's name in **My devices**. Letting AI do more asks firs
 
 | Setting | What it allows |
 |---|---|
-| **Allow browser access** | the account's browsers open the device's screen (and, of one that runs Deskway itself, its terminals and files) |
+| **Allow browser access** | the account's browsers open the device's screen (and, of one that runs Deyrion itself, its terminals and files) |
 | **Allow AI control**: **View** | screenshots, waiting for the screen, reading the UI tree, windows and apps |
 | **Basic** | View, plus taps, clicks, gestures, keys, typing, opening and quitting apps |
 | **Full** | Basic, plus commands, files, the clipboard, installing and removing apps, logs, notifications and developer tools; on a Windows computer or a Mac also commands as an administrator |
 
-A computer, and a phone running the Deskway app, lets the account's browsers in until you turn
+A computer, and a phone running the Deyrion app, lets the account's browsers in until you turn
 that off. A device reached through a computer lets nobody in until you allow it.
 
 Turning a switch off or down applies to sessions already open, from their next call. The
 system's own permissions still apply: Android's and iOS's prompts, macOS privacy settings.
-On a computer, AI tools act with the rights of the user running Deskway Host, so Full on a
+On a computer, AI tools act with the rights of the user running Deyrion Host, so Full on a
 computer reaches whatever that user can. Basic can use anything on the screen, a terminal window
 included.
 
@@ -63,7 +63,7 @@ A switch made before devices existed keeps what it allowed: AI control that was 
 
 ## Two entries of one phone
 
-A phone running the Deskway app and also connected to a computer has two entries. So has a phone
+A phone running the Deyrion app and also connected to a computer has two entries. So has a phone
 connected to two computers. To link two entries, open the page of one of them and choose the
 other under **Same device as**. The same menu then has two more choices:
 
@@ -86,7 +86,7 @@ entry. A call that was sent is never sent again through the other entry.
 | Computer with a screen | yes | no | yes | yes | yes |
 | Android over ADB | yes | yes | text | no | no |
 | iPhone, iPad, iOS simulator | yes | yes | no | no | no |
-| Deskway app for Android | yes | yes | no | no | yes, once **Files** is allowed on the phone |
+| Deyrion app for Android | yes | yes | no | no | yes, once **Files** is allowed on the phone |
 
 AI clients reach more than this. What each device's tools can do is in
 [AI clients](ai-clients.md#tools).
@@ -101,7 +101,7 @@ offer it.
 | **Apps** | installed apps; on a computer also the programs that are running | open, quit; on a phone also uninstall | all with a screen |
 | **Elements** | the elements of a window: role, value, position. The chosen one is outlined on the screen | press, focus, set a value, toggle, select, expand, collapse | all with a screen |
 | **Log** | the newest lines of the system log | filter, pause | Android over ADB, simulators |
-| **Notifications** | what the phone shows now | reply | the Deskway app for Android |
+| **Notifications** | what the phone shows now | reply | the Deyrion app for Android |
 
 - **A phone, emulator or simulator.** Press **Device tools** in the toolbar of its screen. The panel
   opens beside the screen, or below it in a narrow window. **Open in its own view** in the panel
@@ -122,16 +122,16 @@ device, keep its desktop open on the same page.
 
 ## Android over ADB
 
-A computer reaches Android devices through its ADB server. If one is already running, Deskway
+A computer reaches Android devices through its ADB server. If one is already running, Deyrion
 uses it. If there is none, install `adb` in one of two ways:
 
 - `deskway-host android setup --install-adb --accept-sdk-license` downloads Google's Platform-Tools
-  into Deskway's own folder. The option says that you accept
-  [Google's terms](https://developer.android.com/studio/terms). Deskway then starts this ADB
+  into Deyrion's own folder. The option says that you accept
+  [Google's terms](https://developer.android.com/studio/terms). Deyrion then starts this ADB
   server whenever none is running. Google has no build for Linux on ARM64: install your
   distribution's `adb` package there.
 - Use an `adb` you already have, and run `adb start-server` after each start of the computer.
-  Deskway does not start an `adb` that it did not install.
+  Deyrion does not start an `adb` that it did not install.
 
 Then connect the device:
 
@@ -197,13 +197,13 @@ What differs from a computer or an Android phone:
 - A touch is played on the device once the finger is lifted, so a drag shows after it ends.
 - AI tools for files, logs and the clipboard are for simulators only. A file path starts with the
   app: `/<bundle id>/…` is that app's data folder, such as `/com.example.app/Documents`.
-- On a Mac, a real device's screen comes over USB when macOS lets Deskway Host use the camera,
+- On a Mac, a real device's screen comes over USB when macOS lets Deyrion Host use the camera,
   which is how macOS treats it; otherwise WebDriverAgent sends it, at a lower frame rate.
 - WebDriverAgent has no sign-in of its own. It listens on this computer's loopback only, so
   nothing on the network reaches it, but while it runs any program on this computer can control
   the device through it.
 
-## The Deskway app for Android
+## The Deyrion app for Android
 
 The app makes an Android 11 or later phone a host of its own. It needs no root, ADB or computer.
 
@@ -212,12 +212,12 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
    [Sign a release](../android/README.md#sign-a-release) shows. Android installs signed apps only.
    Keep the key: an update must be signed with the same one.
 2. Install the signed APK on the phone and open it.
-3. Sign in to your own Deskway server with the account's name and password.
+3. Sign in to your own Deyrion server with the account's name and password.
 4. Check the account and server. Choose **Allow remote access** to connect or **Not now** to stay signed in without allowing connections. You can change this under **Remote access**. Then allow the features you need:
 
 | In the app | Android's permission | What it is for |
 |---|---|---|
-| **Control** | the Deskway accessibility service | input from the browser and AI clients, screenshots, reading the elements on the screen, opening apps |
+| **Control** | the Deyrion accessibility service | input from the browser and AI clients, screenshots, reading the elements on the screen, opening apps |
 | **Live view** | screen recording. Android asks each time it starts | the live screen in the browser |
 | **Notifications** | notification access | listing notifications, and answering or clearing one |
 | **Files** | access to all files | the phone's photos, downloads, documents and other files, in the browser's Files and terminals and for AI clients |
@@ -238,7 +238,7 @@ off. Anyone who picks it up can then use it. **No screen lock** in the app shows
 set and opens that setting.
 
 Xiaomi, Redmi and POCO phones also keep an app from opening another one, and say nothing. For
-`app_open`, allow Deskway to open new windows while it runs in the background, among its
+`app_open`, allow Deyrion to open new windows while it runs in the background, among its
 permissions in the phone's settings.
 
 What the app can't do, because Android lets no app do it:
@@ -268,7 +268,7 @@ switches.
   stopped desktop. It keeps running, with its apps, when nobody is connected.
 - **What is on it.** A Dock with a terminal, files, Firefox and a text editor, a search for apps
   and windows (**Super+Space**), and Pinyin input (**Ctrl+Space**).
-- **Where it shows.** In Deskway alone: its programs never open on a desktop that the computer
+- **Where it shows.** In Deyrion alone: its programs never open on a desktop that the computer
   itself shows.
 - **AI tools.** The screen tools, the clipboard, `windows`, `window_act`, `app_list`, `app_open`,
   `app_quit`, `ui_tree` and `ui_act`. Programs describe their controls over AT-SPI: GTK, Qt and
@@ -278,8 +278,8 @@ switches.
 
 ## Optional components
 
-Deskway Host does not include these. It downloads each from its publisher when it is first
-needed, or when you run its command, and checks it against a SHA-256 kept in Deskway. A download
+Deyrion Host does not include these. It downloads each from its publisher when it is first
+needed, or when you run its command, and checks it against a SHA-256 kept in Deyrion. A download
 that does not match is deleted and never used. The computer's proxy settings (`HTTPS_PROXY`)
 apply.
 
@@ -294,7 +294,7 @@ apply.
 
 scrcpy-server and OpenH264 are checked again before each use, and one that fails its checksum is
 fetched again. Platform-Tools, go-ios and WebDriverAgent are checked before they are unpacked. To
-repair one of them, delete its unpacked folder in Deskway Host's folder (`android` for
+repair one of them, delete its unpacked folder in Deyrion Host's folder (`android` for
 Platform-Tools, `ios` for the other two) and run its command again.
 
 ## Records

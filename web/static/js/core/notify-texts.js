@@ -1,6 +1,6 @@
 // What a notification about a terminal says, the same from the page and from the service worker (sw.js). The page
 // keeps the computers' and terminals' names and the state words in this browser (IndexedDB), so a web push read while
-// Deskway is closed says them too: the server sends only which terminal on which computer (notify), never names.
+// Deyrion is closed says them too: the server sends only which terminal on which computer (notify), never names.
 //
 // Public surface: saveNotifyTexts(texts), clearNotifyTexts(), readNotifyTexts(), notificationOf(message, texts).
 // texts: { computers: { [device]: { name, terminals: { [id]: label } } }, states: { waiting, done, failed } }.
@@ -20,7 +20,7 @@ export function notificationOf({ device, terminal, number, state }, { computers 
   const computer = computers[device];
   const label = computer?.terminals?.[terminal];
   return {
-    title: computer?.name || 'Deskway',
+    title: computer?.name || 'Deyrion',
     options: {
       body: `${label ? `${label} ` : ''}#${number} · ${states[state] ?? state}`,
       tag: `${device}:${terminal}`, renotify: true, icon: '/icons/icon-192.png', data: { device, terminal },

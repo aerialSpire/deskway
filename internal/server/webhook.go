@@ -100,7 +100,7 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	case "test-webhook", "test-push":
 		ok := false
 		if in.Action == "test-webhook" && hook != nil {
-			ok = hook.send(r.Context(), s.webhookClient, notification{Event: "test", Text: "Deskway · Test"})
+			ok = hook.send(r.Context(), s.webhookClient, notification{Event: "test", Text: "Deyrion · Test"})
 		}
 		if in.Action == "test-push" {
 			if sub := s.store.pushOf(browser); sub != nil {
@@ -182,7 +182,7 @@ func (s *Server) sendWebhook(owner string, msg proto.Msg) {
 	if hook == nil {
 		return
 	}
-	event := notification{msg.State, msg.Number, fmt.Sprintf("Deskway · #%d · %s", msg.Number, msg.State)}
+	event := notification{msg.State, msg.Number, fmt.Sprintf("Deyrion · #%d · %s", msg.Number, msg.State)}
 	select {
 	case s.webhookSlots <- struct{}{}:
 		s.active.Go(func() {

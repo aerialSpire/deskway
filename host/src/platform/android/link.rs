@@ -30,7 +30,7 @@ pub struct Link {
 
 /// Connects to the app and exchanges greetings.
 pub fn connect() -> Result<Link> {
-    let name = std::env::var(SOCKET_ENV).with_context(|| format!("{SOCKET_ENV} is not set: this program is started by the Deskway app"))?;
+    let name = std::env::var(SOCKET_ENV).with_context(|| format!("{SOCKET_ENV} is not set: this program is started by the Deyrion app"))?;
     let stream = UnixStream::connect_addr(&SocketAddr::from_abstract_name(name.as_bytes())?).context("connect to the app")?;
     ensure!(peer_uid(&stream)? == unsafe { libc::getuid() }, "the bridge is not the app's");
     let mut reader = BufReader::new(stream.try_clone()?);

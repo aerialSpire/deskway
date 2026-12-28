@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/images/logo.png" width="96" alt="Deskway 标志"></p>
+<p align="center"><img src="docs/images/logo.png" width="96" alt="Deyrion 标志"></p>
 
-<h1 align="center">Deskway</h1>
+<h1 align="center">Deyrion</h1>
 
 <p align="center"><b>随时随地，方便地使用每一台设备</b></p>
 
@@ -12,7 +12,9 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。接入电脑的手机、平板和模拟器也用同样的方式打开。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
+Deyrion 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。接入电脑的手机、平板和模拟器也用同样的方式打开。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
+
+Deskway 已更名为 Deyrion。`deskway` 命令、发布文件名和数据目录保持不变。
 
 <p align="center"><img src="docs/images/workspace-zh-hans.png" width="860" alt="左侧是远程桌面，右侧上方是终端，下方是项目文件"></p>
 
@@ -57,7 +59,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 - **AI 远程操控**　通过 MCP 接入 AI 客户端，一台电脑最多可同时供八个 AI 设备和你使用。
 - **远程办公**　在手机、平板或电脑的浏览器中打开远程桌面、终端或文件。
 - **跨平台远程控制**　Windows 和 macOS 支持完整的远程桌面。Linux 支持终端、文件和 AI 操作，可选装虚拟桌面。电脑在线时，已登录的浏览器可在无人值守的情况下连接。
-- **手机和模拟器**　电脑可以接入 Android 设备、iPhone、iPad 和模拟器。Android 手机也可以安装 Deskway 应用。[设备](docs/zh-Hans/devices.md)
+- **手机和模拟器**　电脑可以接入 Android 设备、iPhone、iPad 和模拟器。Android 手机也可以安装 Deyrion 应用。[设备](docs/zh-Hans/devices.md)
 - **私有化部署与权限管理**　账号、网页端和中继运行在自建服务器上。电脑和浏览器使用账号密码登录，AI 按设备逐台授权，分三个权限级别，AI 操作留有记录。
 
 ## 快速开始
@@ -68,13 +70,13 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
+   如需在局域网内使用，在 Windows 或 macOS 的 Deyrion Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
    设备已加入同一个虚拟局域网时，在受控电脑上运行本地服务即可。[虚拟局域网](docs/zh-Hans/self-hosting.md#virtual-lan)
 
-2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
+2. **安装 Deyrion Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 
-   如有他人提供账号并要求安装 Deskway，尤其以退款、解冻账户等为由，请勿安装，谨防诈骗。[如何举报](SECURITY.md#reporting-abuse)
+   如有他人提供账号并要求安装 Deyrion，尤其以退款、解冻账户等为由，请勿安装，谨防诈骗。[如何举报](SECURITY.md#reporting-abuse)
 3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [本地安装 AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client-with-a-local-install) · [连接远程 AI 应用](docs/zh-Hans/ai-clients.md#connect-a-remote-application)
 
 ## 文档
@@ -93,13 +95,13 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 | [主机资源占用](docs/zh-Hans/host-resources.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |
 | [常见问题](docs/zh-Hans/faq.md) | 费用、AI 客户端、权限机制与数据流向。 |
 | [安全](docs/zh-Hans/security.md) | 设备密钥、会话加密及信任边界。 |
-| [产品对比](docs/zh-Hans/comparison.md) | Deskway、RustDesk 和 Chrome 远程桌面的功能对比。 |
+| [产品对比](docs/zh-Hans/comparison.md) | Deyrion、RustDesk 和 Chrome 远程桌面的功能对比。 |
 
 [文档索引](docs/zh-Hans/README.md)
 
 ## 产品对比
 
-Deskway 内置 MCP，网页端由自建服务器提供。RustDesk 支持自行部署信令和中继服务，Chrome 远程桌面使用 Google 的服务。[完整对比](docs/zh-Hans/comparison.md)
+Deyrion 内置 MCP，网页端由自建服务器提供。RustDesk 支持自行部署信令和中继服务，Chrome 远程桌面使用 Google 的服务。[完整对比](docs/zh-Hans/comparison.md)
 
 ## 参与贡献与安全
 
@@ -109,7 +111,7 @@ Deskway 内置 MCP，网页端由自建服务器提供。RustDesk 支持自行�
 
 ## 许可证
 
-Deskway 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）。通过网络向他人提供修改版时，必须向这些用户提供其源代码。
+Deyrion 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）。通过网络向他人提供修改版时，必须向这些用户提供其源代码。
 
 各发布渠道的许可证声明和对应源码见[发布源码与许可证](docs/release-licenses.md)。
 
@@ -117,4 +119,4 @@ Deskway 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）。
 
 ### WebView2 Loader 附加许可
 
-根据 GNU Affero 通用公共许可证第 3 版第 7 条授予的附加许可，可将 Deskway 与 Microsoft 官方 WebView2 SDK 中未经修改的 Microsoft WebView2 Loader 链接，并可在不将该加载器的源代码纳入对应源码的情况下分发生成的作品。AGPL 的源码要求仍适用于受该许可证约束的其余部分。该加载器仍受其自身许可证约束。
+根据 GNU Affero 通用公共许可证第 3 版第 7 条授予的附加许可，可将 Deyrion 与 Microsoft 官方 WebView2 SDK 中未经修改的 Microsoft WebView2 Loader 链接，并可在不将该加载器的源代码纳入对应源码的情况下分发生成的作品。AGPL 的源码要求仍适用于受该许可证约束的其余部分。该加载器仍受其自身许可证约束。

@@ -8,7 +8,7 @@ Cada cuenta tiene sus propios equipos, inicios de sesión en navegadores y clien
 
 ## Iniciar sesión
 
-Abre la invitación y define una contraseña de al menos ocho caracteres que contenga letras y dígitos. Usa esa contraseña para iniciar sesión en un navegador. Para registrar un equipo, escribe en Deskway Host la dirección del servidor, el nombre de la cuenta y la contraseña. Para quitar de un navegador sus claves locales de inicio de sesión, borra el almacenamiento del sitio.
+Abre la invitación y define una contraseña de al menos ocho caracteres que contenga letras y dígitos. Usa esa contraseña para iniciar sesión en un navegador. Para registrar un equipo, escribe en Deyrion Host la dirección del servidor, el nombre de la cuenta y la contraseña. Para quitar de un navegador sus claves locales de inicio de sesión, borra el almacenamiento del sitio.
 
 Las contraseñas solo pueden contener caracteres definidos en Unicode 15.0.
 

@@ -1,8 +1,8 @@
-# Deskway overview
+# Deyrion overview
 
 English · [简体中文](zh-Hans/overview.md) · [繁體中文](zh-Hant/overview.md) · [日本語](ja/overview.md) · [Deutsch](de/overview.md) · [Español](es/overview.md) · [Português (Brasil)](pt-BR/overview.md)
 
-Deskway is open-source, self-hosted remote control with built-in MCP. You and your AI agents can work on the same computers, and on the [phones, tablets, emulators and simulators](devices.md) connected to them. Run the server on a public Linux machine or on your own network in local mode. Install Deskway Host on each computer you want to reach.
+Deyrion is open-source, self-hosted remote control with built-in MCP. You and your AI agents can work on the same computers, and on the [phones, tablets, emulators and simulators](devices.md) connected to them. Run the server on a public Linux machine or on your own network in local mode. Install Deyrion Host on each computer you want to reach.
 
 ## Parts
 
@@ -10,8 +10,8 @@ Deskway is open-source, self-hosted remote control with built-in MCP. You and yo
 |---|---|---|
 | Server (`deskway-server`) | A Linux server you run, or a computer on your local network | Accounts, computer enrollment, signaling, the TURN relay and the web client, in one Go binary |
 | Web client | A supported browser | Where you sign in, manage devices and control computers. Can be installed as an app (PWA) |
-| Deskway Host | Windows, macOS and Linux computers | Desktop access on Windows and macOS. Terminal, files and AI tools on all three. An optional virtual desktop on Linux |
-| Deskway for Android | An Android 11 or later phone | Makes the phone a device of the account without a computer. See [the app](devices.md#the-deskway-app-for-android) |
+| Deyrion Host | Windows, macOS and Linux computers | Desktop access on Windows and macOS. Terminal, files and AI tools on all three. An optional virtual desktop on Linux |
+| Deyrion for Android | An Android 11 or later phone | Makes the phone a device of the account without a computer. See [the app](devices.md#the-deyrion-app-for-android) |
 | `deskway` | The machine running an AI client | Connects MCP clients such as Claude Code to your computers. Windows, macOS and Linux |
 
 Video and input go directly between the browser and the computer over WebRTC when the network
@@ -32,8 +32,8 @@ being verified, so it can try them as soon as that answer is applied.
   kept connected by default. Other connections close after two minutes without use. A computer kept
   connected shows a link mark beside its signal.
 - Signed-in browsers can connect unattended when the host is online and its settings allow remote
-  access. Deskway Host runs in the Windows notification area or the macOS menu bar.
-- On Windows, someone must sign in locally first. With that user’s Deskway Host panel connected,
+  access. Deyrion Host runs in the Windows notification area or the macOS menu bar.
+- On Windows, someone must sign in locally first. With that user’s Deyrion Host panel connected,
   desktop access works at the lock screen and at UAC prompts. If the panel disconnects, remote
   sessions end. macOS desktop viewing requires Screen Recording. A Mac without a monitor can
   still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
@@ -48,11 +48,11 @@ being verified, so it can try them as soon as that answer is applied.
 - In **Settings**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
   to 30 fps on a fast connection. The picture icon in the desktop's bar switches between the same modes.
 - Open **Appearance** beside the language button to choose **Follow system**, **Light**, or
-  **Dark**. The choice is saved in this browser and applies to all its Deskway windows.
+  **Dark**. The choice is saved in this browser and applies to all its Deyrion windows.
 - The web app can be installed on a desktop or home screen in supported browsers. Look for a
-  glass phone and lens on the colourful Aurora tile. The Deskway Host uses the dark Night tile.
+  glass phone and lens on the colourful Aurora tile. The Deyrion Host uses the dark Night tile.
   On supported systems, the installed app's Terminal shortcut opens the terminals in a window of their own.
-- To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop's bar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
+- To hear the computer in the browser, enable **Send sound when controlled** in Deyrion Host on Windows or macOS and use **Sound** in the desktop's bar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
 - Open **Connection details** from the connection status in the bar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. **Connection method** changes how this computer connects or adjusts its sending rate, and shows the best received rate reached with each tried method. The browser remembers the choice for this computer. **Measure speed again** restarts the host’s bandwidth estimate when available in the desktop view.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. Text syncs silently when the browser permits it. Use **Paste to remote** in the panel or **Paste** on a picture or permission card to paste at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
 
@@ -63,7 +63,7 @@ being verified, so it can try them as soon as that answer is applied.
 ### The workspace
 
 **My computers** shows each computer as a card. Press its picture or name to open the computer page.
-Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deskway mark open
+Press the alert on a picture to open the highest-priority terminal needing attention. The three icons beside the Deyrion mark open
 **Terminal**, **Desktop** and **Files**. In portrait one button opens the menu.
 In landscape, switch back to the last open terminal, the screen wall or the drive list.
 Drag a resource to the edge of a pane to split the tab, and drag a divider to resize the panes. Double-click a tab to name it.
@@ -81,7 +81,7 @@ icons with the button at its foot; the three tools share its width and folded st
 
 - **Desktop** shows the screens of all computers, or one computer's picture with its displays as tabs.
   The toolbar scrolls sideways. Press the signal beside picture quality for live connection details. Open **Mouse**
-  to lock the pointer. In full screen, use the tab at the top to bring the toolbar back. Deskway asks before
+  to lock the pointer. In full screen, use the tab at the top to bring the toolbar back. Deyrion asks before
   showing the computer you're using. In landscape, use **Open in a separate window** on a pane to move it out of the layout.
   You can also set desktops to open directly in separate windows. Selecting a computer then leaves the workspace
   unchanged. If the browser blocks the new window, the desktop opens in the workspace.
@@ -116,13 +116,13 @@ them in a window of their own.
 
 The computer's status explains a refusal. When a computer is locked and the account is
 available, enter its sign-in password to use Terminal and Files while the desktop stays locked.
-The password check applies to all pages and reconnections with the same Deskway login on this
-device until the computer is unlocked. On Windows and macOS, **Access while locked** in Deskway
+The password check applies to all pages and reconnections with the same Deyrion login on this
+device until the computer is unlocked. On Windows and macOS, **Access while locked** in Deyrion
 Host skips this check for admitted browsers of the signed-in user. It is off by default, keeps the
 desktop locked and does not change AI access.
 On macOS, a screen saver restricts access when the system starts requiring a password.
 
-Deskway chooses a landscape or portrait layout when the window opens. The choice stays with
+Deyrion chooses a landscape or portrait layout when the window opens. The choice stays with
 that window when you resize it, rotate it or reload. Use the layout button in the bar at the top or
 the account menu to switch while keeping your open terminals.
 
@@ -137,10 +137,10 @@ Typing in the search also lists the matching actions, with their shortcuts, afte
 
 Under **Notifications**, turn on Web Push and **Terminal notifications** to get a system notification when a terminal starts
 waiting for an answer, or finishes while nobody has looked at its result. A wait counts after five
-seconds. This browser suppresses system notifications while a Deskway page of this browser is in front, or while the terminal has
-focus in Deskway Shell on the computer. **Also when Deskway is closed** delivers the notification by
+seconds. This browser suppresses system notifications while a Deyrion page of this browser is in front, or while the terminal has
+focus in Deyrion Shell on the computer. **Also when Deyrion is closed** delivers the notification by
 web push through your browser's push service (Google, Apple, Mozilla or Microsoft), which carries only
-an encrypted message. It is off by default. On iPhone and iPad, add Deskway to the Home Screen first.
+an encrypted message. It is off by default. On iPhone and iPad, add Deyrion to the Home Screen first.
 Selecting a notification opens the terminal, and the app icon shows how many terminals need attention.
 
 For alerts even while this browser is in front, configure an account [webhook](terminal-status-rules.md). The bell pauses both channels. Choose which events to receive for waiting, completed and failed tasks.
@@ -165,8 +165,8 @@ Closing a pane or tab puts the terminal back and leaves its programs running. Cl
 the tool also leaves them running. This browser remembers your tabs and panes for the account. To stop the
 programs, choose **End terminal** from the pane or sidebar menu and confirm.
 
-With **Reopen terminals after a restart** on in Deskway Host, a new shell starts in each terminal's
-folder after the computer or Deskway Host restarts, with its group and name. Nothing that ran in
+With **Reopen terminals after a restart** on in Deyrion Host, a new shell starts in each terminal's
+folder after the computer or Deyrion Host restarts, with its group and name. Nothing that ran in
 the old terminal comes back and no command is run: a terminal that ran Codex reopens as a shell in
 that folder. A folder that is gone starts the shell where new terminals usually start. The switch is off by default.
 
@@ -186,24 +186,24 @@ or previous match even with focus in the terminal.
 - **Search** in the **Terminal** section is available for the normal buffer. It is hidden while a full-screen program uses the alternate screen. On touchscreens, swipe with one finger to scroll or pinch to resize text. Touch and hold ordinary output to enter copy mode, select text, then choose **Copy** or **Done**.
 - Set **Scrollback lines** in **Settings**. At the top of the normal buffer, **Load earlier output** is available when the host has earlier output and the buffer still has room.
 - On the keyboard bar, open **Manage commands** to save or edit a single line. Drag the handle to reorder commands. Choose a command under **cmd** to run it immediately. This browser stores lists separately for each account and program. Avoid saving secrets.
-- When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deskway never changes your shell to add the marks; without them, these keys go to the program.
-- Pasting several lines into a program that has not turned on bracketed paste would run each line. Deskway shows the lines and asks first.
+- When the shell marks its commands (OSC 133: fish does by itself, other shells once their shell integration is set up), each finished command gets a bar beside it, green when it succeeded and red when it failed. Select the bar to copy the command or its output, or to put the command back at the prompt, where you press Enter to run it. While you read a command's long output, its prompt stays at the top; select it to go back. **Ctrl+Up** and **Ctrl+Down** (**Command+Up** and **Command+Down** on macOS) move between commands. Deyrion never changes your shell to add the marks; without them, these keys go to the program.
+- Pasting several lines into a program that has not turned on bracketed paste would run each line. Deyrion shows the lines and asks first.
 - Opening a terminal shows progress while the channel connects, history arrives and output renders. An existing terminal is retried once automatically if opening times out. **Couldn’t open #{id}** offers **Retry** and **Choose another terminal**. If a new terminal request times out, the chooser opens so the list can be checked before starting another shell.
 
 #### Terminal groups
 
-By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the browser's terminals and Deskway Shell.
+By default, each terminal starts in the group for its starting folder and follows the local shell's working folder as it changes. Terminals you move to a custom group stay in that group. Custom groups appear first, followed by folder groups in name order. Use **New group…** to create a custom group. Its menu can rename it, change its colour and set a **Starting folder…**. The manual order is stored on the computer and shared by the browser's terminals and Deyrion Shell.
 
-In the terminal tool and in Deskway Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. A failed turn shows **Failed**. Viewing a result clears its unread mark. Ordinary notifications do not count as requests for input. See [Terminal status rules](terminal-status-rules.md) for custom rules.
+In the terminal tool and in Deyrion Shell, drag a terminal onto a group or between its rows to place it. Folder groups accept only terminals currently in that folder. **Move folder to group** routes terminals in that folder to a custom group. **Remove from custom group** puts a terminal in its current folder group until it changes folders. Group headers show working and total counts. Terminal rows mark **Working** with a ring, and can show **Done**, **Waiting** for attention or **Unseen output**. A failed turn shows **Failed**. Viewing a result clears its unread mark. Ordinary notifications do not count as requests for input. See [Terminal status rules](terminal-status-rules.md) for custom rules.
 
 #### Files and clipboard from a terminal
 
-- Click or tap a path in terminal output, even if it wraps across lines. Deskway checks the path on the computer running the terminal. For local files that support both actions, choose **Open** to use the default app or **Show in system file manager** to select the file in Explorer or Finder. You can also copy the path or preview supported files.
+- Click or tap a path in terminal output, even if it wraps across lines. Deyrion checks the path on the computer running the terminal. For local files that support both actions, choose **Open** to use the default app or **Show in system file manager** to select the file in Explorer or Finder. You can also copy the path or preview supported files.
 - Select a path in the output and open its context menu, or touch and hold a path. Choose **Open**, **Preview**, **Download**, **Show in Files** or **Copy path**. File actions depend on the resolved item. Preview and Show in Files open in the layer.
 - In a remote terminal, press a web link to choose which device opens it or copy the link. For localhost and
   private addresses, the remote computer appears first when available. After a remote open, select **View desktop**
   in the confirmation to see it. Local web links open directly. Right-click, hold a modifier or touch and hold for options.
-- `deskway-send` is available in Deskway-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
+- `deskway-send` is available in Deyrion-managed terminals on Windows, macOS and Linux. Pass one or more file paths to it. The browser shows the filenames and **Save**, with **Preview** for a single supported file.
 - A live terminal program can use OSC 52 to replace your clipboard text automatically, including when it runs on another computer. If the browser refuses the write, a preview lets you choose **Copy** to try again. Replaying earlier output does not change your clipboard.
 
 ### Files
@@ -223,9 +223,9 @@ In the terminal tool and in Deskway Shell, drag a terminal onto a group or betwe
 - Larger downloads can save through the browser's download manager when the page has a
   controlling service worker. The 64 MiB limit applies to the in-memory fallback.
 - Select files or folders with the checkboxes. The selection bar offers **Download**, **Move to…**, **Copy to…**, deletion and **Clear selection**. Use the folder menu to compress or send the selection.
-- Move and copy use a folder picker with available space and a **New folder** action. Deskway asks about matching names as it reaches them. A move across drives verifies the copy before removing its source.
+- Move and copy use a folder picker with available space and a **New folder** action. Deyrion asks about matching names as it reaches them. A move across drives verifies the copy before removing its source.
 - Delete moves items to the Windows Recycle Bin or macOS Trash where available. **Delete permanently** removes the selected items and their contents. Headless Linux offers permanent deletion.
-- Download a folder or multiple items as a single ZIP. **Compress** saves a named ZIP in the current folder. **Extract…** can create a folder or use the current one. Deskway refuses unsafe or unsupported archives.
+- Download a folder or multiple items as a single ZIP. **Compress** saves a named ZIP in the current folder. **Extract…** can create a folder or use the current one. Deyrion refuses unsafe or unsupported archives.
 - **Edit text** opens UTF-8 files up to 1 MiB. The editor preserves the byte-order mark and consistent line endings. If the file changes on disk, choose **Reload** or **Save anyway**. A further change asks again.
 - **Send to another computer…** opens a freshly authorized connection in the destination's supported mode. Keep this browser open while it relays the files. Copy, move, ZIP, extract, and relay show progress and cancellation in the transfer strip.
 
@@ -274,12 +274,12 @@ The full model is in [Security](security.md).
 |---|---|
 | Server | Linux with systemd (x86-64 or ARM64). Builds anywhere Go 1.26+ runs |
 | Web client | Current Chrome, Edge and Safari, on desktop and mobile. Other browsers with WebRTC and H.264 may work. The automated tests use Chrome |
-| Deskway Host | Windows 10 and 11 (x64), macOS 15 or later (Apple silicon and Intel), Debian 12 or Ubuntu 22.04 and later (x86-64 and ARM64: terminal, files and AI tools, with an optional virtual desktop) |
-| Deskway for Android | Android 11 and later |
+| Deyrion Host | Windows 10 and 11 (x64), macOS 15 or later (Apple silicon and Intel), Debian 12 or Ubuntu 22.04 and later (x86-64 and ARM64: terminal, files and AI tools, with an optional virtual desktop) |
+| Deyrion for Android | Android 11 and later |
 | Devices through a computer | Android over ADB, iPhones and iPads over USB, Android emulators. iOS simulators need a Mac with Xcode |
 | `deskway` (AI clients) | Windows (x64, ARM64); macOS (Apple silicon, Intel); Linux (x86-64, ARM64) |
 
-Deskway does not show the desktop a Linux computer already has: its virtual desktop is a separate one. Deskway is designed for unattended access to your own devices. Use another tool for one-off support on someone else’s computer. Public hosting requires a Linux server and a domain. Local mode runs on your own network.
+Deyrion does not show the desktop a Linux computer already has: its virtual desktop is a separate one. Deyrion is designed for unattended access to your own devices. Use another tool for one-off support on someone else’s computer. Public hosting requires a Linux server and a domain. Local mode runs on your own network.
 
 ## Where to go next
 
@@ -290,4 +290,4 @@ Deskway does not show the desktop a Linux computer already has: its virtual desk
 - To connect an AI client, see [AI clients](ai-clients.md).
 - [Accounts](accounts.md) explains account sign-in and device management.
 - [Architecture](architecture.md), [Protocol](protocol.md) and
-  [Session lifecycle](session-lifecycle.md) describe how Deskway is built.
+  [Session lifecycle](session-lifecycle.md) describe how Deyrion is built.

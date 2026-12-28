@@ -1,4 +1,4 @@
-//! The Deskway terminals, for AI clients: open, list, read, type into, name and close them. An
+//! The Deyrion terminals, for AI clients: open, list, read, type into, name and close them. An
 //! AI session holds a terminal as a person's device does (`registry::AiTerminals`); this is only
 //! translation between the tools' arguments and the registry.
 
@@ -162,7 +162,7 @@ fn taking(take: bool, force: bool) -> Result<Take, ToolError> {
 
 fn lease(ctx: &Ctx) -> Result<Lease, ToolError> {
     let terminals = ctx.terminals.as_ref()
-        .ok_or_else(|| ToolError::new("unsupported", "this computer has no Deskway terminals", "Use run or proc_start."))?;
+        .ok_or_else(|| ToolError::new("unsupported", "this computer has no Deyrion terminals", "Use run or proc_start."))?;
     terminals.lease(&ctx.session, &ctx.client.name).map_err(|reason| failed(AiError::Refused(reason)))
 }
 
@@ -184,7 +184,7 @@ fn failed(error: AiError) -> ToolError {
             wire::types::Reason::ViewOnly => "This computer is view only.",
             _ => "Call device_info to see what the computer allows now.",
         }),
-        AiError::Gone => ToolError::new("not_found", "no such terminal now", "Call terminal_list: it ended, or Deskway restarted and numbered its terminals again."),
+        AiError::Gone => ToolError::new("not_found", "no such terminal now", "Call terminal_list: it ended, or Deyrion restarted and numbered its terminals again."),
         AiError::Held(name) => ToolError::new("held", format!("{name} has this terminal open"), "Pass take to take it over. If they took it from you, leave it to them for at least 20 seconds."),
         AiError::Typing(name) => ToolError::new("typing", format!("{name} typed in this terminal in the last seconds"), "Wait, or pass take and force to take it anyway."),
         AiError::Io(e) => ToolError::new("io", e.to_string(), "Call terminal_read before retrying."),

@@ -8,7 +8,7 @@ Cada conta tem os próprios computadores, logins de navegador e clientes de IA. 
 
 ## Entrar
 
-Abra o convite e defina uma senha de pelo menos oito caracteres, com letras e números. Use essa senha para entrar em um navegador. Em um computador, insira o endereço do servidor, o nome da conta e a senha no Deskway Host para registrá-lo. Para remover as chaves de login locais de um navegador, apague os dados armazenados do site.
+Abra o convite e defina uma senha de pelo menos oito caracteres, com letras e números. Use essa senha para entrar em um navegador. Em um computador, insira o endereço do servidor, o nome da conta e a senha no Deyrion Host para registrá-lo. Para remover as chaves de login locais de um navegador, apague os dados armazenados do site.
 
 As senhas só podem conter caracteres definidos no Unicode 15.0.
 

@@ -57,7 +57,7 @@ export function appBar(actions) {
     relabel();
     return bar = { el, transfers, relabel, update: relabel };
   }
-  const brandName = 'Deskway';
+  const brandName = 'Deyrion';
   const word = h('span', { class: 'app-bar-word' }, brandName);
   const brand = h('button', { class: 'app-bar-brand', type: 'button', onclick: () => actions.home() },
     appMark(), word);

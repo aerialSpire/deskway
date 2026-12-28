@@ -23,7 +23,7 @@ media and input.
 **My devices** can revoke an individual login. A reachable computer closes all desk and workspace sessions for that login and clears its staged transfers. An established session can continue during a signaling outage. On reconnect the computer checks enrollment status, applies revocations and synchronizes its queue before taking new sessions.
 
 On Windows, remote access also requires a connected panel belonging to the user signed in at the
-console. Sign in locally and open the Deskway panel to restore access. The network service
+console. Sign in locally and open the Deyrion panel to restore access. The network service
 identifies the panel by its Windows account and session. Sign-out or panel loss ends all remote
 sessions and withdraws new access, previews, vitals and remote audit reads. Only LocalSystem can
 query panel presence on the UI pipe. Only administrators and SYSTEM can send the network service
@@ -33,8 +33,8 @@ A locked Windows or macOS computer can still admit a workspace connection. Verif
 computer password grants Terminal and Files to the authenticated browser login for the current
 lock and signed-in workspace user, including on reconnect. The host keeps the verification only
 in memory. It expires on screen unlock, user change or sign-out, host stop, login revocation,
-Deskway account password change, or when remote access is turned off. With **Access while
-locked** turned on in Deskway Host, which is off by default, the host skips this verification for
+Deyrion account password change, or when remote access is turned off. With **Access while
+locked** turned on in Deyrion Host, which is off by default, the host skips this verification for
 admitted browsers of the signed-in workspace user. The desktop stays locked, and AI sessions are
 not affected.
 
@@ -65,7 +65,7 @@ anything on. A device that a computer provides admits nobody until such a switch
 Discovery and turning a device on grant nothing. The computer gives these devices random-looking
 ids and never sends the server a serial number, UDID or address.
 
-Full on a computer has the rights of the user running Deskway Host. That includes any ADB server and
+Full on a computer has the rights of the user running Deyrion Host. That includes any ADB server and
 WebDriverAgent on that computer, so Full there can reach the phones connected to it, whatever their own
 switches say. Basic can use anything on the screen, a terminal window included.
 
@@ -83,5 +83,5 @@ fails, the host keeps AI stopped in memory, warns in the panel and retries on a 
 - Names, kinds and states of devices, 480-pixel previews and AI audit records are readable by the server. Password proofs and computer keys protect session admission, while the server still controls routing and can interrupt access.
 - While WebDriverAgent runs, any program on that computer can control the iPhone, iPad or simulator through it. It listens on loopback only. An ADB server has the same reach over the Android devices connected to it.
 - On Windows, an administrator authorizes Host sign-in. The installer is unsigned.
-- To notify, the server learns which terminals wait for an answer or have an unread result, by ID, never their names or output. With **Also when Deskway is closed** on, the notification goes through the browser's push service, which sees the server's address, the time and a message encrypted for that browser. Web Push uses only Google, Apple, Mozilla or Microsoft push services.
+- To notify, the server learns which terminals wait for an answer or have an unread result, by ID, never their names or output. With **Also when Deyrion is closed** on, the notification goes through the browser's push service, which sees the server's address, the time and a message encrypted for that browser. Web Push uses only Google, Apple, Mozilla or Microsoft push services.
 - An optional account webhook sends the terminal number and state to a public HTTPS endpoint you choose. It excludes terminal names and output. Protect the server state file and backups because they contain the webhook URL and push keys.

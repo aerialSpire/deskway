@@ -1,11 +1,11 @@
-# Deskway privacy notes
+# Deyrion privacy notes
 
-## Using Deskway
+## Using Deyrion
 
 The person or organization running your server controls account and device records.
 The server can read device names, status, preview images and AI audit records. Remote
 MCP also stores client keys there. Ask your server operator about access, retention and
-removal. Deskway maintainers don't operate a shared server for these records.
+removal. Deyrion maintainers don't operate a shared server for these records.
 
 An approved AI client can send tool results such as screenshots and file contents to
 its provider, subject to the permissions you grant and the client's settings. Check

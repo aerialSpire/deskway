@@ -114,7 +114,7 @@ The browser measures round trips to the computer locally from WebRTC statistics.
 
 Each `TerminalStatus` in a host's `status` carries `attention` while the terminal needs someone:
 `waiting` (it waits for an answer, or a question is pending while it works), `done` or `failed`
-(a result nobody has seen). A terminal whose pane has focus in the computer's Deskway Shell reports
+(a result nobody has seen). A terminal whose pane has focus in the computer's Deyrion Shell reports
 none (pane `focus`, then `blur`). The host sends a new status when the set changes.
 
 Every page sends `visible {on}` on each new socket and when it comes to the front or leaves it. When
@@ -136,7 +136,7 @@ Use `webhook` with a public HTTPS `url` on port 443 and a `format` of `json` or 
 change the format, `test-webhook` to test delivery and `clear` to remove the webhook. Browser visibility
 does not suppress webhooks. The server posts JSON once without following redirects or retrying.
 The `json` format includes `event`, `terminal` (number) and `text`. The `text` format sends
-`{"msg_type":"text","content":{"text":"Deskway · #3 · done"}}` for a completed task on terminal 3.
+`{"msg_type":"text","content":{"text":"Deyrion · #3 · done"}}` for a completed task on terminal 3.
 
 ## The computer you are using
 
@@ -347,7 +347,7 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   clears the failure count and lifts the lock refusal for the authenticated login during
   the current lock and console sign-in. Its pages and reconnections receive a ready workspace
   status. The physical desktop stays locked. The verification is held in host memory and expires
-  on screen unlock, workspace user change or sign-out, host stop, login revocation, Deskway
+  on screen unlock, workspace user change or sign-out, host stop, login revocation, Deyrion
   account password change, or remote access off. The audit log records actual password checks.
 
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
@@ -626,7 +626,7 @@ The host waits for the browser's control hello before sending its own. `opened` 
 carries the terminal's `id` and display `number`.
 
 A browser admitted to a `workspace` sends `open{id, take: true}` when the person chooses a
-terminal. A bound pane in Deskway Shell uses the same request. If the current attachment sent
+terminal. A bound pane in Deyrion Shell uses the same request. If the current attachment sent
 input bytes in the last ten seconds, the host replies `error{why: "typing", holder}`. The
 person can confirm with a fresh `open{id, take: true, force: true}` request.
 The displaced attachment receives `detached{reason: "taken"}`. The session, Files and active
@@ -673,7 +673,7 @@ A decompression failure ends the attachment as a protocol error.
 Once the emulator acknowledges replay, the host applies the latest size and attempts to
 notify the foreground program even when the dimensions are identical. It logs a failure
 and continues with live I/O. On Windows the size is set with `ResizePseudoConsole`.
-ConPTY controls whether it emits a redraw at the same size. Deskway forwards the emulator's
+ConPTY controls whether it emits a redraw at the same size. Deyrion forwards the emulator's
 UTF-8 bytes and replay restores the modes observed in ConPTY's output. ConPTY can remove
 bracketed-paste markers for a program without virtual terminal input enabled, in which case
 the paste arrives as text.
@@ -722,7 +722,7 @@ uses the workspace user's home. The workspace user's file manager resolves and s
 directory and optional file row needed by the existing Files actions. An unavailable working directory
 returns `no_directory`. A missing path returns `not_found`.
 
-Deskway adds its data directory's `bin` to the PATH of its interactive terminals. Running
+Deyrion adds its data directory's `bin` to the PATH of its interactive terminals. Running
 `deskway-send <file…>` accepts up to 20 regular files. The command writes a single
 `OSC 7799;send;<token>;<base64url of {"paths":[…]}> ST` limited to the 4096-byte OSC body budget.
 The host checks the 128-bit per-terminal token and sends `terminal-send-offer{id,paths:[...]}`

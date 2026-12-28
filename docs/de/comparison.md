@@ -1,12 +1,12 @@
-# Deskway im Vergleich
+# Deyrion im Vergleich
 
 [English](../comparison.md) · [简体中文](../zh-Hans/comparison.md) · [繁體中文](../zh-Hant/comparison.md) · [日本語](../ja/comparison.md) · Deutsch · [Español](../es/comparison.md) · [Português (Brasil)](../pt-BR/comparison.md)
 
-Diese Seite vergleicht Deskway, RustDesk und Chrome Remote Desktop auf Grundlage der öffentlichen Dokumentation und Repositorys der jeweiligen Projekte, Stand
-November 2026. Die Funktionen von Deskway beschreibt der [Überblick über Deskway](overview.md); die Quellen zu RustDesk und Chrome Remote Desktop finden Sie unten. Ist hier etwas
+Diese Seite vergleicht Deyrion, RustDesk und Chrome Remote Desktop auf Grundlage der öffentlichen Dokumentation und Repositorys der jeweiligen Projekte, Stand
+November 2026. Die Funktionen von Deyrion beschreibt der [Überblick über Deyrion](overview.md); die Quellen zu RustDesk und Chrome Remote Desktop finden Sie unten. Ist hier etwas
 veraltet oder falsch, eröffnen Sie bitte ein Issue mit einem Link zur Quelle.
 
-| | Deskway | RustDesk | Chrome Remote Desktop |
+| | Deyrion | RustDesk | Chrome Remote Desktop |
 |---|---|---|---|
 | KI-Steuerung über MCP | Integriert | Community-Projekte; integrierte Unterstützung in einem noch nicht gemergten Upstream-Pull-Request vorgeschlagen [1](#source-1) [2](#source-2) | Nein [6](#source-6) |
 | Zugriffskontrolle für KI | Jeden KI-Client genehmigen, dann pro Gerät auf einer von drei Stufen zulassen | Im selben, nicht gemergten Pull Request vorgeschlagen; Community-Projekte bieten höchstens Token-Anmeldung oder Bestätigung pro Tool [2](#source-2) [3](#source-3) | Nein [6](#source-6) |
@@ -16,7 +16,7 @@ veraltet oder falsch, eröffnen Sie bitte ein Issue mit einem Link zur Quelle.
 | Web-Client | Von Ihrem Server bereitgestellt | Selbst gehosteter Web-Client in Server-Pro-Tarifen ab einer bestimmten Größe [4](#source-4) | Von Google unter remotedesktop.google.com bereitgestellt [6](#source-6) |
 | Konten | Auf Ihrem Server verwaltet | Geräte-ID und Passwort; Benutzerkonten, OIDC-Single-Sign-on und LDAP in Server Pro [4](#source-4) | Google-Konto [7](#source-7) |
 | Steuerndes Gerät | Desktop- und Mobilbrowser | Desktop-, Mobil- und Web-Clients [5](#source-5) | Webbrowser auf einem Computer, mobile Apps [6](#source-6) |
-| Gesteuerte Geräte | Windows, macOS, Linux (Terminal, Dateien und KI-Tools, optional ein virtueller Desktop); Android, iPhone, iPad und deren Emulatoren und Simulatoren über einen Computer; Android mit der Deskway-App | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Gesteuerte Geräte | Windows, macOS, Linux (Terminal, Dateien und KI-Tools, optional ein virtueller Desktop); Android, iPhone, iPad und deren Emulatoren und Simulatoren über einen Computer; Android mit der Deyrion-App | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 „Nein“ bei Chrome Remote Desktop in den KI-Zeilen bedeutet, dass die Dokumentation keine solche Funktion beschreibt.
 

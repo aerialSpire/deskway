@@ -79,7 +79,7 @@ test('remote diagnostics serialize only the allowed fields', () => {
     redirect: 'http://127.0.0.1:3123/callback?code=secret', code_until: 1767225720,
   };
   assert.deepEqual(remoteDiagnostics(progress, info).split('\n'), [
-    'Deskway server origin: https://desk.example',
+    'Deyrion server origin: https://desk.example',
     'Access method: remote MCP (HTTPS)',
     'MCP address: https://desk.example/mcp',
     'Stage: approved',

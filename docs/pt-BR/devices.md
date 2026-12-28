@@ -2,14 +2,14 @@
 
 [English](../devices.md) · [简体中文](../zh-Hans/devices.md) · [繁體中文](../zh-Hant/devices.md) · [日本語](../ja/devices.md) · [Deutsch](../de/devices.md) · [Español](../es/devices.md) · Português (Brasil)
 
-Os dispositivos de uma conta são os computadores com o Deskway Host e os celulares, tablets, emuladores e simuladores conectados a eles. Pessoas e clientes de IA veem a mesma lista e usam cada dispositivo de acordo com as permissões dele.
+Os dispositivos de uma conta são os computadores com o Deyrion Host e os celulares, tablets, emuladores e simuladores conectados a eles. Pessoas e clientes de IA veem a mesma lista e usam cada dispositivo de acordo com as permissões dele.
 
 | Tipo | Como entra na conta | Host |
 |---|---|---|
-| Computador (Windows, macOS, Linux) | o Deskway Host entra na conta | ele mesmo |
+| Computador (Windows, macOS, Linux) | o Deyrion Host entra na conta | ele mesmo |
 | Celular, tablet ou emulador Android | um computador se conecta a ele por ADB | esse computador |
 | iPhone, iPad, simulador iOS | um computador se conecta a ele pelo WebDriverAgent | esse computador |
-| Celular ou tablet Android com o app Deskway | o app entra na conta | ele mesmo |
+| Celular ou tablet Android com o app Deyrion | o app entra na conta | ele mesmo |
 
 Cada dispositivo tem um ID que não revela a origem. Os computadores mantêm o ID que já tinham. O ID de um dispositivo conectado é criado pelo computador, que não mostra o número de série, o UDID nem o endereço. O mesmo celular conectado a outro computador é outra entrada.
 
@@ -21,7 +21,7 @@ Um computador informa até 64 celulares, tablets, emuladores e simuladores que c
 
 Um computador também pode ativar sozinho os dispositivos que encontrar. Abra a página de detalhes dele e escolha os tipos em **Ativar novos dispositivos**: celulares, tablets, emuladores Android e simuladores iOS. A opção vale só para esse computador e inclui os dispositivos que ele já encontrou. Os que você desativou continuam desativados, e o acesso é concedido à parte. A opção aparece depois que o computador encontra algum dispositivo.
 
-**Desativar**, no menu de um dispositivo, tira o dispositivo do espaço de trabalho. O acesso, o vínculo e o registro de IA dele nas páginas do Deskway são apagados. Você pode ativá-lo de novo enquanto o computador o encontrar.
+**Desativar**, no menu de um dispositivo, tira o dispositivo do espaço de trabalho. O acesso, o vínculo e o registro de IA dele nas páginas do Deyrion são apagados. Você pode ativá-lo de novo enquanto o computador o encontrar.
 
 Por padrão, o servidor permite 10 computadores por conta e 32 dispositivos ativados por computador (`deskway-server -max-hosts`, `-max-proxied`). Diminuir um limite não remove nada que já existe, só impede novas entradas.
 
@@ -33,14 +33,14 @@ Cada dispositivo tem as próprias permissões. Um navegador da conta as assina, 
 
 | Opção | O que permite |
 |---|---|
-| **Permitir acesso pelo navegador** | os navegadores da conta abrem a tela do dispositivo e, se o próprio dispositivo executa o Deskway, também o terminal e os arquivos |
+| **Permitir acesso pelo navegador** | os navegadores da conta abrem a tela do dispositivo e, se o próprio dispositivo executa o Deyrion, também o terminal e os arquivos |
 | **Permitir controle por IA**: **Ver** | capturas de tela, esperar mudanças na tela, ler os elementos e as listas de janelas e apps |
 | **Básico** | tudo de **Ver**, e também tocar, clicar, gestos, teclas, digitar, abrir e fechar apps |
 | **Completo** | tudo de **Básico**, e também comandos, arquivos, área de transferência, instalar e remover apps, log, notificações e ferramentas de desenvolvedor; em computadores Windows e Macs, também comandos como administrador |
 
-Um computador e um celular com o app Deskway já começam aceitando os navegadores da conta. Você pode desativar isso. Um dispositivo conectado a um computador não aceita ninguém até você permitir.
+Um computador e um celular com o app Deyrion já começam aceitando os navegadores da conta. Você pode desativar isso. Um dispositivo conectado a um computador não aceita ninguém até você permitir.
 
-Quando você desativa uma permissão ou reduz o nível, a mudança vale também para as sessões abertas, a partir da próxima chamada. As permissões do próprio sistema continuam necessárias, como os avisos do Android e do iOS e os ajustes de privacidade do macOS. Em um computador, as ferramentas de IA agem com as permissões do usuário que executa o Deskway Host. Por isso, **Completo** alcança tudo o que esse usuário pode acessar. **Básico** pode usar qualquer coisa que esteja na tela, inclusive uma janela de terminal.
+Quando você desativa uma permissão ou reduz o nível, a mudança vale também para as sessões abertas, a partir da próxima chamada. As permissões do próprio sistema continuam necessárias, como os avisos do Android e do iOS e os ajustes de privacidade do macOS. Em um computador, as ferramentas de IA agem com as permissões do usuário que executa o Deyrion Host. Por isso, **Completo** alcança tudo o que esse usuário pode acessar. **Básico** pode usar qualquer coisa que esteja na tela, inclusive uma janela de terminal.
 
 Permissões definidas antes de existirem os dispositivos mantêm o alcance que tinham: o controle por IA que estava ativado agora é **Completo**.
 
@@ -48,7 +48,7 @@ Permissões definidas antes de existirem os dispositivos mantêm o alcance que t
 
 ## Duas entradas do mesmo celular
 
-Um celular com o app Deskway que também está conectado a um computador tem duas entradas. O mesmo vale para um celular conectado a dois computadores. Para vinculá-las, abra a página de detalhes de uma e escolha a outra em **Mesmo dispositivo que**. O menu passa a ter mais duas opções:
+Um celular com o app Deyrion que também está conectado a um computador tem duas entradas. O mesmo vale para um celular conectado a dois computadores. Para vinculá-las, abra a página de detalhes de uma e escolha a outra em **Mesmo dispositivo que**. O menu passa a ter mais duas opções:
 
 - **Usar esta entrada primeiro** torna essa entrada a preferida.
 - **Alternar quando uma ficar offline** faz a outra assumir enquanto a preferida estiver offline. Sem essa opção, a página da entrada offline oferece a outra e você decide.
@@ -66,7 +66,7 @@ Com **Alternar quando uma ficar offline** ativado, qualquer um dos dois nomes le
 | Computador com tela | sim | não | sim | sim | sim |
 | Android por ADB | sim | sim | só texto | não | não |
 | iPhone, iPad, simulador iOS | sim | sim | não | não | não |
-| App Deskway para Android | sim | sim | não | não | sim, com **Arquivos** permitido no celular |
+| App Deyrion para Android | sim | sim | não | não | sim, com **Arquivos** permitido no celular |
 
 Os clientes de IA podem fazer mais. As ferramentas de cada dispositivo estão em [Clientes de IA](ai-clients.md#tools).
 
@@ -81,7 +81,7 @@ Estas visualizações mostram o que há no dispositivo, além da tela. Elas só 
 | **Apps** | os apps instalados e, em um computador, os programas em execução | abrir, encerrar e, em celulares, desinstalar | todos com tela |
 | **Elementos** | os elementos de uma janela, com tipo, valor e posição. O escolhido ganha um contorno na imagem | pressionar, focar, definir um valor, alternar, selecionar, expandir e recolher | todos com tela |
 | **Log** | as linhas mais recentes do log do sistema | filtrar, pausar | Android por ADB, simuladores |
-| **Notificações** | o que o celular mostra agora | responder | app Deskway para Android |
+| **Notificações** | o que o celular mostra agora | responder | app Deyrion para Android |
 
 - **Celulares e simuladores:** clique em **Ferramentas do dispositivo** na barra da tela. O painel abre ao lado da imagem, ou abaixo dela em uma janela estreita. **Abrir em visualização própria**, no painel, dá a ela um espaço separado.
 - **Qualquer dispositivo:** abra o menu do dispositivo no espaço de trabalho e escolha a visualização.
@@ -99,10 +99,10 @@ Em um computador, essas visualizações exigem o espaço de trabalho desbloquead
 
 ## Android por ADB
 
-Um computador se conecta a dispositivos Android por meio de um servidor ADB. Se já houver um em execução, o Deskway o usa. Se não houver, obtenha o `adb` de uma destas formas:
+Um computador se conecta a dispositivos Android por meio de um servidor ADB. Se já houver um em execução, o Deyrion o usa. Se não houver, obtenha o `adb` de uma destas formas:
 
-- `deskway-host android setup --install-adb --accept-sdk-license` baixa o Platform-Tools do Google para a pasta do próprio Deskway. Com essa opção, você aceita os [termos do Google](https://developer.android.com/studio/terms). A partir daí, o Deskway inicia esse `adb` quando nenhum servidor estiver em execução. O Google não oferece uma versão para Linux ARM64: instale o pacote `adb` da sua distribuição.
-- Um `adb` que você já tem: execute `adb start-server` sempre que ligar o computador. O Deskway não inicia um `adb` que não tenha instalado.
+- `deskway-host android setup --install-adb --accept-sdk-license` baixa o Platform-Tools do Google para a pasta do próprio Deyrion. Com essa opção, você aceita os [termos do Google](https://developer.android.com/studio/terms). A partir daí, o Deyrion inicia esse `adb` quando nenhum servidor estiver em execução. O Google não oferece uma versão para Linux ARM64: instale o pacote `adb` da sua distribuição.
+- Um `adb` que você já tem: execute `adb start-server` sempre que ligar o computador. O Deyrion não inicia um `adb` que não tenha instalado.
 
 Depois, conecte um dispositivo:
 
@@ -156,23 +156,23 @@ Diferenças em relação a um computador ou a um celular Android:
 
 - Um toque só é executado no dispositivo quando o dedo se levanta, então o resultado de um arraste aparece no fim.
 - As ferramentas de IA para arquivos, log e área de transferência funcionam só em simuladores. Os caminhos de arquivo começam pelo app: `/<bundle id>/…` é a pasta de dados desse app, por exemplo `/com.example.app/Documents`.
-- Em um Mac, a imagem de um dispositivo real chega por USB quando o macOS permite que o Deskway Host use a câmera, porque o macOS a trata como uma câmera. Sem essa permissão, o WebDriverAgent a envia com menos quadros por segundo.
+- Em um Mac, a imagem de um dispositivo real chega por USB quando o macOS permite que o Deyrion Host use a câmera, porque o macOS a trata como uma câmera. Sem essa permissão, o WebDriverAgent a envia com menos quadros por segundo.
 - O WebDriverAgent não tem login. Ele só escuta no loopback do computador, então a rede não o alcança. Mas, enquanto está em execução, qualquer programa nesse computador pode controlar o dispositivo.
 
 <a name="the-deskway-app-for-android"></a>
 
-## O app Deskway para Android
+## O app Deyrion para Android
 
 Com o app, um celular com Android 11 ou posterior é um host por si só, sem root, sem ADB e sem computador.
 
 1. Baixe `Deskway-android-unsigned.apk` em [Releases](https://github.com/aerialSpire/deskway/releases) e assine-o com a sua própria chave ([instruções](../../android/README.md#sign-a-release)). O Android só instala apps assinados. Guarde a chave: as atualizações precisam da mesma.
 2. Instale o APK assinado no celular e abra o app.
-3. Entre no seu servidor Deskway com o nome e a senha da conta.
+3. Entre no seu servidor Deyrion com o nome e a senha da conta.
 4. Confira a conta e o servidor. Escolha **Permitir acesso remoto** ou **Agora não** para manter a sessão sem permitir conexões. Você pode mudar isso em **Acesso remoto**. Depois, permita os recursos necessários:
 
 | No app | Permissão do Android | Para que serve |
 |---|---|---|
-| **Controle** | Serviço de acessibilidade do Deskway | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
+| **Controle** | Serviço de acessibilidade do Deyrion | entrada de navegadores e clientes de IA, capturas de tela, ler os elementos, abrir apps |
 | **Imagem ao vivo** | Gravação de tela. O Android pergunta a cada início | a imagem ao vivo no navegador |
 | **Notificações** | Acesso às notificações | listar as notificações, respondê-las e limpá-las |
 | **Arquivos** | Acesso a todos os arquivos | as fotos, downloads, documentos e outros arquivos do celular, em Arquivos e no terminal do navegador e para os clientes de IA |
@@ -185,9 +185,9 @@ Ao abrir a tela do celular a distância, ela acende e continua acesa enquanto es
 
 Nenhum app passa por um PIN, padrão ou senha: se o celular for bloqueado, alguém precisa desbloqueá-lo manualmente. Nas versões recentes do Android (a partir de uma atualização do Android 15), o bloqueio também encerra a **Imagem ao vivo**. Se o celular fica sempre no mesmo lugar e precisa funcionar sem ninguém por perto, desative o bloqueio de tela. Qualquer pessoa que o pegar poderá usá-lo. **Sem bloqueio de tela**, no app, mostra a configuração atual e abre a página correspondente.
 
-Celulares Xiaomi, Redmi e POCO também impedem, sem avisar, que um app abra outro. Para o `app_open` funcionar, permita que o Deskway abra novas janelas enquanto é executado em segundo plano, nas permissões do app nas configurações do celular.
+Celulares Xiaomi, Redmi e POCO também impedem, sem avisar, que um app abra outro. Para o `app_open` funcionar, permita que o Deyrion abra novas janelas enquanto é executado em segundo plano, nas permissões do app nas configurações do celular.
 
-O Android não permite que um app faça o seguinte, então o app Deskway também não pode:
+O Android não permite que um app faça o seguinte, então o app Deyrion também não pode:
 
 - Ler a área de transferência, encerrar outros apps, instalar ou remover apps e ler o log do sistema. Para isso, conecte o celular a um computador por ADB.
 - Mostrar a tela de bloqueio e as telas que um app protege. Elas ficam pretas no navegador, e a captura de tela da IA é recusada.
@@ -203,7 +203,7 @@ Um computador Linux oferece terminal e arquivos. Com a [área de trabalho virtua
 
 - **Quando inicia:** quando alguém abre a tela ou um cliente de IA abre um app ou envia entrada. A prévia em **Meus dispositivos**, uma captura de tela e as outras ferramentas de IA só de leitura não iniciam uma área de trabalho parada. Ela e os apps continuam em execução quando ninguém está conectado.
 - **O que há nela:** um Dock com terminal, gerenciador de arquivos, Firefox e editor de texto, uma busca de apps e janelas (**Super+Espaço**) e entrada Pinyin (**Ctrl+Espaço**).
-- **Onde aparece:** só no Deskway. Os programas dela nunca aparecem em uma área de trabalho que o próprio computador mostra.
+- **Onde aparece:** só no Deyrion. Os programas dela nunca aparecem em uma área de trabalho que o próprio computador mostra.
 - **Ferramentas de IA:** as de tela, a área de transferência, `windows`, `window_act`, `app_list`, `app_open`, `app_quit`, `ui_tree` e `ui_act`. Os programas descrevem os próprios controles por AT-SPI. GTK, Qt e Firefox fazem isso. Quando um programa não faz, `ui_tree` avisa e o cliente de IA trabalha a partir de capturas de tela.
 - **Várias pessoas assistindo:** com `desktop adaptive on`, o tamanho da tela acompanha o navegador que a controla. Quem só assiste não muda o tamanho.
 
@@ -211,7 +211,7 @@ Um computador Linux oferece terminal e arquivos. Com a [área de trabalho virtua
 
 ## Componentes opcionais
 
-O Deskway Host não inclui estes componentes. Ele os baixa de quem os publica na primeira vez em que são necessários ou quando você executa o comando, e os compara com o SHA-256 registrado no Deskway. Um download que não confere é excluído e não é usado. Os downloads seguem as configurações de proxy do computador (`HTTPS_PROXY`).
+O Deyrion Host não inclui estes componentes. Ele os baixa de quem os publica na primeira vez em que são necessários ou quando você executa o comando, e os compara com o SHA-256 registrado no Deyrion. Um download que não confere é excluído e não é usado. Os downloads seguem as configurações de proxy do computador (`HTTPS_PROXY`).
 
 | Componente | Para que serve | Verificar | Instalar ou reparar |
 |---|---|---|---|
@@ -222,7 +222,7 @@ O Deskway Host não inclui estes componentes. Ele os baixa de quem os publica na
 | Pacotes de desktop do Linux | a área de trabalho virtual | `deskway-host desktop diagnose` | `sudo sh install-linux-desktop.sh` e depois reinicie o serviço |
 | OpenH264 2.7.0 da Cisco | a imagem da área de trabalho virtual | `deskway-host desktop diagnose` | inicie a área de trabalho |
 
-O scrcpy-server e o OpenH264 são verificados de novo antes de cada uso e baixados outra vez se não conferirem. O Platform-Tools, o go-ios e o WebDriverAgent são verificados antes de serem descompactados. Para repará-los, exclua a pasta descompactada dentro da pasta do Deskway Host (o Platform-Tools em `android`, os outros dois em `ios`) e execute o comando de novo.
+O scrcpy-server e o OpenH264 são verificados de novo antes de cada uso e baixados outra vez se não conferirem. O Platform-Tools, o go-ios e o WebDriverAgent são verificados antes de serem descompactados. Para repará-los, exclua a pasta descompactada dentro da pasta do Deyrion Host (o Platform-Tools em `android`, os outros dois em `ios`) e execute o comando de novo.
 
 <a name="records"></a>
 

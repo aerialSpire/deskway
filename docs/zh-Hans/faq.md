@@ -2,19 +2,19 @@
 
 [English](../faq.md) · 简体中文 · [繁體中文](../zh-Hant/faq.md) · [日本語](../ja/faq.md) · [Deutsch](../de/faq.md) · [Español](../es/faq.md) · [Português (Brasil)](../pt-BR/faq.md)
 
-关于 Deskway 的常见问题与简要回答。
+关于 Deyrion 的常见问题与简要回答。
 
 <a name="is-deskway-free"></a>
 
-## Deskway 收费吗？
+## Deyrion 收费吗？
 
-Deskway 以 AGPL-3.0 开源，可免费使用。
+Deyrion 以 AGPL-3.0 开源，可免费使用。
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
 ## Claude Code 或 Codex 能操作它所在电脑以外的其他电脑吗？
 
-可以。通过 MCP 接入 Deskway 后，它可以使用你账号下每台已允许 AI 控制的电脑，以及接入这些电脑的[手机、平板和模拟器](devices.md)。[AI 客户端](ai-clients.md)
+可以。通过 MCP 接入 Deyrion 后，它可以使用你账号下每台已允许 AI 控制的电脑，以及接入这些电脑的[手机、平板和模拟器](devices.md)。[AI 客户端](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -38,7 +38,7 @@ AI 控制默认关闭，需按设备逐台开启并选择权限级别。每个 A
 
 ## 需要域名或公网服务器吗？
 
-在局域网内，可在 Windows 或 macOS 的 Deskway Host 选择「在这台电脑上运行本地服务」。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
+在局域网内，可在 Windows 或 macOS 的 Deyrion Host 选择「在这台电脑上运行本地服务」。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
 
 如果设备已加入同一个[虚拟局域网](self-hosting.md#virtual-lan)，受控电脑运行本地服务即可，无需单独的服务器。
 
@@ -52,13 +52,13 @@ AI 控制默认关闭，需按设备逐台开启并选择权限级别。每个 A
 
 ## 连接时需要安装客户端吗？
 
-不需要。在手机、平板或电脑的浏览器中打开服务器地址即可，也可以安装为应用（PWA）。只有要远程控制的电脑需要安装 Deskway Host。
+不需要。在手机、平板或电脑的浏览器中打开服务器地址即可，也可以安装为应用（PWA）。只有要远程控制的电脑需要安装 Deyrion Host。
 
 <a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
 
 ## 能控制手机或模拟器吗？
 
-可以。把它接到运行 Deskway Host 的电脑上，再在「我的设备」中启用。Android 手机也可以安装 Deskway 应用，这样就不需要电脑。[设备](devices.md)
+可以。把它接到运行 Deyrion Host 的电脑上，再在「我的设备」中启用。Android 手机也可以安装 Deyrion 应用，这样就不需要电脑。[设备](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -68,9 +68,9 @@ AI 控制默认关闭，需按设备逐台开启并选择权限级别。每个 A
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
-## Deskway 和 RustDesk 有什么区别？
+## Deyrion 和 RustDesk 有什么区别？
 
-Deskway 和 RustDesk 均可私有化部署，Chrome 远程桌面使用 Google 的服务。Deskway 原生提供 MCP，具备 AI 权限机制和操作记录。RustDesk 还能显示 Linux 电脑已有的桌面。Deskway 在 Linux 上运行的是独立的虚拟桌面。[完整对比](comparison.md)
+Deyrion 和 RustDesk 均可私有化部署，Chrome 远程桌面使用 Google 的服务。Deyrion 原生提供 MCP，具备 AI 权限机制和操作记录。RustDesk 还能显示 Linux 电脑已有的桌面。Deyrion 在 Linux 上运行的是独立的虚拟桌面。[完整对比](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 
@@ -82,4 +82,4 @@ Deskway 和 RustDesk 均可私有化部署，Chrome 远程桌面使用 Google �
 
 ## 电脑锁屏后为什么要输入密码？
 
-默认情况下，电脑锁屏时使用终端和文件需要输入当前登录用户的系统密码。在 Windows 和 macOS 上，可在 Deskway Host 中开启「锁屏状态下访问」免去这一步。详见[建立会话](security.md#session-admission)。
+默认情况下，电脑锁屏时使用终端和文件需要输入当前登录用户的系统密码。在 Windows 和 macOS 上，可在 Deyrion Host 中开启「锁屏状态下访问」免去这一步。详见[建立会话](security.md#session-admission)。

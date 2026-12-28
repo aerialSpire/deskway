@@ -1,6 +1,6 @@
 # Security policy
 
-Deskway controls computers remotely, so a vulnerability in it can give someone else control of
+Deyrion controls computers remotely, so a vulnerability in it can give someone else control of
 yours. Please report security problems privately, not in a public issue, pull request or
 discussion.
 
@@ -12,7 +12,7 @@ and don't reconnect to it. If you control the account on a trusted server, chang
 password from a trusted device and review linked devices. Contact your bank promptly if
 money or payment details were involved, and report the incident to local police.
 
-We don't run any Deskway servers and can't see or block connections. For a suspected
+We don't run any Deyrion servers and can't see or block connections. For a suspected
 counterfeit or tampered build, privately send the download URL and version using the form
 below. Remove any private tokens from the URL.
 
@@ -24,7 +24,7 @@ logs and screenshots. See the [privacy notes](PRIVACY.md).
 
 Please include:
 
-- the component (server, web client, Deskway Host on Windows, macOS or Linux, or the `deskway` CLI) and
+- the component (server, web client, Deyrion Host on Windows, macOS or Linux, or the `deskway` CLI) and
   the version or commit;
 - what an attacker needs (network position, an account, an approved device, local access);
 - steps to reproduce, or a proof of concept;
@@ -57,7 +57,7 @@ These are in scope:
 - bypasses of account sign-in, session authorization, AI client approval or the AI control switches;
 - ways for the server or the relay to read or alter sessions beyond what
   [the security model](docs/security.md) already states;
-- privilege escalation through Deskway Host.
+- privilege escalation through Deyrion Host.
 
 These are out of scope:
 

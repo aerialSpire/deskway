@@ -1,12 +1,12 @@
-# Deskway frente a otras herramientas
+# Deyrion frente a otras herramientas
 
 [English](../comparison.md) · [简体中文](../zh-Hans/comparison.md) · [繁體中文](../zh-Hant/comparison.md) · [日本語](../ja/comparison.md) · [Deutsch](../de/comparison.md) · Español · [Português (Brasil)](../pt-BR/comparison.md)
 
-Esta página compara Deskway, RustDesk y Escritorio remoto de Chrome a partir de la documentación pública y los repositorios de cada proyecto, en su estado de
-noviembre de 2026. Consulta la [introducción a Deskway](overview.md) para conocer sus funciones, y las fuentes indicadas más abajo para RustDesk y Escritorio remoto de Chrome. Si algo de lo que aparece aquí está
+Esta página compara Deyrion, RustDesk y Escritorio remoto de Chrome a partir de la documentación pública y los repositorios de cada proyecto, en su estado de
+noviembre de 2026. Consulta la [introducción a Deyrion](overview.md) para conocer sus funciones, y las fuentes indicadas más abajo para RustDesk y Escritorio remoto de Chrome. Si algo de lo que aparece aquí está
 desactualizado o es incorrecto, abre una incidencia con un enlace a la fuente.
 
-| | Deskway | RustDesk | Escritorio remoto de Chrome |
+| | Deyrion | RustDesk | Escritorio remoto de Chrome |
 |---|---|---|---|
 | Control por IA mediante MCP | Integrado | Proyectos de la comunidad; la compatibilidad integrada se propuso en una solicitud de incorporación de cambios al proyecto original que no se ha fusionado [1](#source-1) [2](#source-2) | No [6](#source-6) |
 | Control de acceso de la IA | Aprobación de cada cliente de IA y, después, permiso por dispositivo en uno de tres niveles | Propuesto en la misma solicitud de incorporación de cambios sin fusionar; los proyectos de la comunidad ofrecen, como mucho, inicio de sesión con token o confirmación por herramienta [2](#source-2) [3](#source-3) | No [6](#source-6) |
@@ -16,7 +16,7 @@ desactualizado o es incorrecto, abre una incidencia con un enlace a la fuente.
 | Cliente web | Lo sirve tu servidor | Cliente web autoalojado en los planes de Server Pro a partir de cierto tamaño [4](#source-4) | Lo proporciona Google en remotedesktop.google.com [6](#source-6) |
 | Cuentas | Administradas en tu servidor | ID de dispositivo y contraseña; cuentas de usuario, inicio de sesión único OIDC y LDAP en Server Pro [4](#source-4) | Cuenta de Google [7](#source-7) |
 | Dispositivo de control | Navegadores de escritorio y móviles | Clientes de escritorio, móviles y web [5](#source-5) | Navegador web en un equipo, aplicaciones móviles [6](#source-6) |
-| Dispositivos controlados | Windows, macOS, Linux (terminal, archivos y herramientas de IA, con un escritorio virtual opcional); Android, iPhone, iPad y sus emuladores y simuladores a través de un equipo; Android con la aplicación Deskway | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Dispositivos controlados | Windows, macOS, Linux (terminal, archivos y herramientas de IA, con un escritorio virtual opcional); Android, iPhone, iPad y sus emuladores y simuladores a través de un equipo; Android con la aplicación Deyrion | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 En las filas de IA, “No” para Escritorio remoto de Chrome significa que su documentación no describe ninguna función de ese tipo.
 

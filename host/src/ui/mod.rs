@@ -1212,8 +1212,8 @@ mod tests {
     fn tray_menu_rows_follow_terminal_availability() {
         use i18n::Lang::{En, ZhHans};
         for (lang, open, terminal, quit) in [
-            (En, "Open Deskway Host", "Open Deskway Shell", "Quit"),
-            (ZhHans, "打开 Deskway Host", "打开 Deskway 终端", "退出"),
+            (En, "Open Deyrion Host", "Open Deyrion Shell", "Quit"),
+            (ZhHans, "打开 Deyrion Host", "打开 Deyrion 终端", "退出"),
         ] {
             assert_eq!(
                 TRAY_ROWS.map(|row| row.label(lang)),

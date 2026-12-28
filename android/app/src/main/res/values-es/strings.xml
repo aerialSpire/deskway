@@ -2,7 +2,7 @@
 <resources>
     <string name="channel_status">Estado</string>
 
-    <string name="sign_in_title">Inicia sesión en tu servidor de Deskway</string>
+    <string name="sign_in_title">Inicia sesión en tu servidor de Deyrion</string>
     <string name="field_server">Dirección del servidor</string>
     <string name="field_user">Cuenta</string>
     <string name="field_password">Contraseña</string>
@@ -31,7 +31,7 @@
     <string name="licences">Licencias de código abierto</string>
 
     <string name="cap_interactive">Control</string>
-    <string name="cap_interactive_hint">Toques, gestos, escritura y navegación. Necesita el servicio de accesibilidad de Deskway.</string>
+    <string name="cap_interactive_hint">Toques, gestos, escritura y navegación. Necesita el servicio de accesibilidad de Deyrion.</string>
     <string name="cap_screenshots">Capturas de pantalla</string>
     <string name="cap_screenshots_hint">Incluidas con el control. Las pantallas protegidas se ven negras.</string>
     <string name="cap_live">Imagen en directo</string>
@@ -48,6 +48,6 @@
     <string name="bg_unlocked">Sin bloqueo de pantalla</string>
     <string name="bg_unlocked_hint">Con PIN o contraseña, un teléfono bloqueado solo se puede controlar cuando alguien lo desbloquea.</string>
 
-    <string name="accessibility_label">Control de Deskway</string>
-    <string name="accessibility_description">Permite que los dispositivos de tu cuenta de Deskway toquen, escriban, naveguen, hagan capturas de pantalla y lean lo que hay en pantalla, solo mientras el host de Deskway está en marcha. Puedes desactivarlo aquí en cualquier momento.</string>
+    <string name="accessibility_label">Control de Deyrion</string>
+    <string name="accessibility_description">Permite que los dispositivos de tu cuenta de Deyrion toquen, escriban, naveguen, hagan capturas de pantalla y lean lo que hay en pantalla, solo mientras el host de Deyrion está en marcha. Puedes desactivarlo aquí en cualquier momento.</string>
 </resources>

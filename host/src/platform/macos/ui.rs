@@ -61,7 +61,7 @@ pub fn redirect_to_installed() -> Result<bool> {
         return Ok(false);
     }
     let status = Command::new("/usr/bin/open").args(["-n", "-a", INSTALLED_APP]).status()
-        .context("open the installed Deskway app")?;
+        .context("open the installed Deyrion app")?;
     anyhow::ensure!(status.success(), "could not open {INSTALLED_APP} ({status})");
     Ok(true)
 }
@@ -69,7 +69,7 @@ pub fn redirect_to_installed() -> Result<bool> {
 /// Open the exact bundle once this process has released its instance lock.
 pub fn reopen_after_exit() -> Result<()> {
     let exe = std::env::current_exe()?;
-    let app = app_bundle(&exe).context("Deskway must be running from an app bundle to reopen")?;
+    let app = app_bundle(&exe).context("Deyrion must be running from an app bundle to reopen")?;
     Command::new("/bin/sh")
         .args(["-c", r#"
             remaining=100
@@ -87,7 +87,7 @@ pub fn reopen_after_exit() -> Result<()> {
         .arg(app)
         .stdin(Stdio::null())
         .spawn()
-        .context("schedule Deskway to reopen")?;
+        .context("schedule Deyrion to reopen")?;
     Ok(())
 }
 
@@ -135,7 +135,7 @@ pub fn intercept_quit(close: impl Fn() -> bool + 'static) -> Result<()> {
         let class = ptr::from_ref(object.class()).cast_mut();
         if !ffi::class_addMethod(class, sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr()).as_bool() {
             ffi::imp_removeBlock(imp);
-            bail!("could not install Deskway quit handler");
+            bail!("could not install Deyrion quit handler");
         }
     }
     // Refresh AppKit's cached optional delegate methods.
@@ -262,7 +262,7 @@ impl PanelWindow {
         });
         let monitor = unsafe {
             NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown | NSEventMask::KeyDown, &handler)
-        }.context("install Deskway window drag handler")?;
+        }.context("install Deyrion window drag handler")?;
         let on_screen_change = RcBlock::new(move |_: NonNull<NSNotification>| on_screen_change());
         let screen_observer = unsafe {
             NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
