@@ -251,12 +251,25 @@ jobs:
           JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon assembleRelease
           mkdir -p "$RUNNER_TEMP/android"
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/android/Deskway-android-unsigned.apk"
-      - name: Verify the APK's version and that it is unsigned
+      - name: Verify the unsigned APK's version and embedded license notices
         shell: bash
         run: |
           apk="$RUNNER_TEMP/android/Deskway-android-unsigned.apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "versionName='${RELEASE_TAG#v}'"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk" 2>/dev/null; then echo "The APK is signed." >&2; exit 1; fi
+          python3 - "$apk" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          notices = Path("web/static/legal/THIRD-PARTY-NOTICES.txt").read_bytes()
+          with ZipFile(sys.argv[1]) as apk:
+              if apk.read("assets/app-notices.txt") != Path("android/app/src/main/assets/app-notices.txt").read_bytes():
+                  sys.exit("Android library notices differ from the release source")
+              for abi in ("arm64-v8a", "x86_64"):
+                  if not notices or notices not in apk.read(f"lib/{abi}/libdeskway_host.so"):
+                      sys.exit(f"Missing release notices in the {abi} host")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-android
