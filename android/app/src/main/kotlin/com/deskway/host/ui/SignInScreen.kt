@@ -47,20 +47,19 @@ fun SignInScreen(
     defaultName: String,
     busy: Boolean,
     error: String?,
-    onSignIn: (server: String, user: String, password: String, name: String, remote: Boolean) -> Unit,
+    onSignIn: (server: String, user: String, password: String, name: String) -> Unit,
 ) {
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf(defaultName) }
-    var remote by rememberSaveable { mutableStateOf(true) }
     val focus = LocalFocusManager.current
     val scroll = rememberScrollState()
     val ready = !busy && server.isNotBlank() && user.isNotBlank() && password.isNotEmpty()
     val signIn = {
         focus.clearFocus()
-        onSignIn(server, user, password, name, remote)
+        onSignIn(server, user, password, name)
     }
     // The error stands under everything else, so that it moves nothing when it appears.
     LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(scroll.maxValue) }
@@ -86,7 +85,6 @@ fun SignInScreen(
             },
         )
         Field(R.drawable.ic_phone, R.string.field_name, name, { name = it }, KeyboardType.Text, last = { if (ready) signIn() else focus.clearFocus() })
-        RemoteAccess(remote) { remote = it }
         Button(signIn, Modifier.fillMaxWidth().height(52.dp), enabled = ready, shape = MaterialTheme.shapes.medium) {
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
             else Text(stringResource(R.string.action_sign_in), style = MaterialTheme.typography.bodyLarge)

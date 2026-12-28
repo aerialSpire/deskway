@@ -22,26 +22,37 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
         private set
     var signInError by mutableStateOf<String?>(null)
         private set
+    // Only a new sign-in asks. Reopening an enrolled phone keeps the saved choice.
+    data class AccessRequest(val server: String, val user: String)
+    var accessRequest by mutableStateOf<AccessRequest?>(null)
+        private set
+
+    fun dismissAccessRequest() {
+        accessRequest = null
+    }
 
     fun check() {
         enrolled = HostProgram.enrolled(app)
+        if (!enrolled) dismissAccessRequest()
     }
 
     /**
      * Signs this phone in to the person's own Deskway server through the host program's `enroll`
      * (the same sign-in as every other host), with the password on its standard input.
      */
-    fun signIn(server: String, user: String, password: String, name: String, remote: Boolean) {
+    fun signIn(server: String, user: String, password: String, name: String) {
         if (signingIn) return
         signingIn = true
         signInError = null
         viewModelScope.launch {
-            val args = listOf("enroll", "--server", server.trim(), "--user", user.trim(), "--name", name.trim()) +
-                if (remote) listOf("--allow-remote") else emptyList()
+            val account = AccessRequest(server.trim(), user.trim())
+            val args = listOf("enroll", "--server", account.server, "--user", account.user, "--name", name.trim())
             val result = withContext(Dispatchers.IO) { HostProgram.run(app, args, password) }
             signingIn = false
-            if (result.code == 0) HostService.start(app)
-            else signInError = HostProgram.reason(result).ifEmpty { app.getString(R.string.sign_in_failed) }
+            if (result.code == 0) {
+                accessRequest = account
+                HostService.start(app)
+            } else signInError = HostProgram.reason(result).ifEmpty { app.getString(R.string.sign_in_failed) }
             check()
         }
     }

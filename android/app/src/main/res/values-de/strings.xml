@@ -12,7 +12,12 @@
     <string name="action_sign_in">Anmelden</string>
     <string name="sign_in_failed">Anmeldung fehlgeschlagen</string>
     <string name="remote_access">Fernzugriff</string>
-    <string name="remote_access_hint">Geräte dieses Kontos dürfen sich verbinden</string>
+    <string name="remote_access_hint">Andere Geräte dieses Kontos können sich mit Ihrem Smartphone verbinden. Lassen Sie den Zugriff aus, wenn Sie das Konto von einer fremden Person erhalten haben.</string>
+    <string name="access_question">Fernzugriff auf dieses Smartphone erlauben?</string>
+    <string name="access_explanation">Wer bei diesem Konto angemeldet ist, kann sich mit diesem Smartphone verbinden und die freigegebenen Funktionen nutzen.</string>
+    <string name="access_warning">Lehnen Sie ab, wenn eine fremde Person Ihnen das Konto gegeben hat. Fernzugriff für eine Erstattung oder Kontofreigabe ist oft Betrug.</string>
+    <string name="access_later">Jetzt nicht</string>
+    <string name="access_allow">Fernzugriff erlauben</string>
 
     <string name="status_online">Online</string>
     <string name="status_connecting">Verbindung wird hergestellt…</string>

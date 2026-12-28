@@ -1257,6 +1257,7 @@
   "access.level.basic": "Basic",
   "access.level.full": "Full",
   "access.aiOnText": "Approved AI clients can use it at the level chosen here, and every call is recorded. Turn it off here at any time.",
+  "access.aiData": "AI clients may send screenshots and other results to their providers.",
   "tb.back": "Back",
   "tb.home": "Home",
   "tb.recents": "Recent apps",

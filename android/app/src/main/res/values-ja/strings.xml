@@ -12,7 +12,12 @@
     <string name="action_sign_in">サインイン</string>
     <string name="sign_in_failed">サインインできませんでした</string>
     <string name="remote_access">リモートアクセス</string>
-    <string name="remote_access_hint">このアカウントのデバイスからの接続を許可します</string>
+    <string name="remote_access_hint">このアカウントの他のデバイスからこのスマートフォンに接続できます。知らない人から渡されたアカウントではオンにしないでください。</string>
+    <string name="access_question">このスマートフォンへのリモートアクセスを許可しますか？</string>
+    <string name="access_explanation">次のアカウントにサインインした人がこの端末に接続し、許可された機能を使えます。</string>
+    <string name="access_warning">知らない人から渡されたアカウントでは許可しないでください。返金や口座凍結の解除を理由に接続を求められたら、詐欺の可能性があります。</string>
+    <string name="access_later">今は許可しない</string>
+    <string name="access_allow">リモートアクセスを許可</string>
 
     <string name="status_online">オンライン</string>
     <string name="status_connecting">接続中…</string>

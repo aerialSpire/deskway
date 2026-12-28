@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.deskway.host.R
@@ -114,8 +116,9 @@ fun CardRow(
 /** Whether the account's other devices may connect; null while that is not known. */
 @Composable
 fun RemoteAccess(on: Boolean?, onChange: (Boolean) -> Unit) = Card {
-    CardRow(R.drawable.ic_remote, stringResource(R.string.remote_access), hint = stringResource(R.string.remote_access_hint)) {
-        Switch(on == true, onChange, enabled = on != null)
+    val title = stringResource(R.string.remote_access)
+    CardRow(R.drawable.ic_remote, title, hint = stringResource(R.string.remote_access_hint)) {
+        Switch(on == true, onChange, modifier = Modifier.semantics { contentDescription = title }, enabled = on != null)
     }
 }
 

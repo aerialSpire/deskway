@@ -12,7 +12,12 @@
     <string name="action_sign_in">登录</string>
     <string name="sign_in_failed">登录失败</string>
     <string name="remote_access">远程访问</string>
-    <string name="remote_access_hint">允许本账号的设备连接</string>
+    <string name="remote_access_hint">允许此账号下的其他设备连接你的手机。如果账号由陌生人提供，请勿开启。</string>
+    <string name="access_question">允许远程访问此手机？</string>
+    <string name="access_explanation">登录以下账号的其他人可以连接这台手机，使用你授权的功能。</string>
+    <string name="access_warning">如果账号由陌生人提供，请勿允许。以退款、解冻账号为由要求远程访问，很可能是诈骗。</string>
+    <string name="access_later">暂不允许</string>
+    <string name="access_allow">允许远程访问</string>
 
     <string name="status_online">在线</string>
     <string name="status_connecting">正在连接…</string>

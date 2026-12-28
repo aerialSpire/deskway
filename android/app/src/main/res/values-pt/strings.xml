@@ -12,7 +12,12 @@
     <string name="action_sign_in">Entrar</string>
     <string name="sign_in_failed">Não foi possível entrar</string>
     <string name="remote_access">Acesso remoto</string>
-    <string name="remote_access_hint">Permite que os dispositivos desta conta se conectem</string>
+    <string name="remote_access_hint">Outros dispositivos desta conta poderão se conectar ao seu celular. Não ative se um desconhecido forneceu a conta.</string>
+    <string name="access_question">Permitir acesso remoto a este celular?</string>
+    <string name="access_explanation">Quem entrar nesta conta poderá se conectar ao celular e usar os recursos que você autorizar.</string>
+    <string name="access_warning">Se um desconhecido forneceu a conta, recuse. Pedidos de acesso remoto para emitir reembolsos ou desbloquear contas costumam ser golpes.</string>
+    <string name="access_later">Agora não</string>
+    <string name="access_allow">Permitir acesso remoto</string>
 
     <string name="status_online">Online</string>
     <string name="status_connecting">Conectando…</string>

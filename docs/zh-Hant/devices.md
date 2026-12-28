@@ -168,7 +168,7 @@ App 讓 Android 11 以上的手機成為獨立的主機，不需要 root、ADB �
 1. 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載 `Deskway-android-unsigned.apk`，依照[簽署說明](../../android/README.md#sign-a-release)用自己的金鑰簽署。Android 只能安裝簽署過的 App。請保管好金鑰，更新時必須使用同一把。
 2. 在手機上安裝簽署後的 APK 並開啟。
 3. 用帳號名稱和密碼登入你自己的 Deskway 伺服器。
-4. 開啟「遠端存取」，再允許需要的功能：
+4. 核對帳號與伺服器。選擇「允許遠端存取」即可開放連線。選擇「暫不允許」會保持登入，遠端存取仍然關閉。之後可隨時切換「遠端存取」。再依需要允許以下功能：
 
 | App 中的名稱 | Android 權限 | 用途 |
 |---|---|---|

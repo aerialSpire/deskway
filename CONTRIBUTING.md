@@ -6,6 +6,8 @@
 - For a feature or a larger change, open an issue first and describe the problem it solves, so
   the approach can be agreed before you write code.
 - For a security problem, don't open an issue. Follow [SECURITY.md](SECURITY.md) instead.
+- We decline requests and contributions that conceal remote control from the device owner,
+  bypass authorization or prevent someone from revoking access.
 
 ## Setting up
 
@@ -46,8 +48,9 @@ other terms, including commercial ones. To make that possible, every contributor
 keep the copyright in your contributions; the agreement gives the maintainer a licence to use
 them, including under commercial terms.
 
-On your first pull request, a bot posts a comment with the sentence to sign. Read the agreement,
-and if you agree, post that sentence as a comment on the pull request. You sign once; it covers
+On your first pull request, a bot posts a comment with the sentence to sign. Read the agreement
+and the [privacy notes](PRIVACY.md) first. If you agree,
+post that sentence as a comment on the pull request. You sign once; it covers
 your later pull requests. If your employer or anyone else has rights in your work, read section 5
 of the agreement first: you need their written permission.
 

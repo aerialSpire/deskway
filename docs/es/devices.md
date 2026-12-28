@@ -168,7 +168,7 @@ Con la aplicación, un teléfono con Android 11 o posterior es un host por sí m
 1. Descarga `Deskway-android-unsigned.apk` de [Releases](https://github.com/aerialSpire/deskway/releases) y fírmalo con tu propia clave ([instrucciones](../../android/README.md#sign-a-release)). Android solo instala aplicaciones firmadas. Conserva la clave: las actualizaciones necesitan la misma.
 2. Instala el APK firmado en el teléfono y abre la aplicación.
 3. Inicia sesión en tu servidor de Deskway con el nombre y la contraseña de la cuenta.
-4. Activa **Acceso remoto** y permite lo que necesites:
+4. Comprueba la cuenta y el servidor. Elige **Permitir acceso remoto** o **Ahora no** para mantener la sesión sin permitir conexiones. Puedes cambiarlo en **Acceso remoto**. Luego permite las funciones que necesites:
 
 | En la aplicación | Permiso de Android | Para qué sirve |
 |---|---|---|

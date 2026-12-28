@@ -13,7 +13,12 @@
     <string name="action_sign_in">Sign in</string>
     <string name="sign_in_failed">Sign-in failed</string>
     <string name="remote_access">Remote access</string>
-    <string name="remote_access_hint">Allow devices of this account to connect</string>
+    <string name="remote_access_hint">Devices on this account can connect to your phone. Leave this off if a stranger gave you the account.</string>
+    <string name="access_question">Allow remote access to this phone?</string>
+    <string name="access_explanation">Anyone signed in to this account can connect to your phone and use the features you allow.</string>
+    <string name="access_warning">Decline if a stranger gave you this account. Requests for access to issue a refund or unfreeze an account are likely scams.</string>
+    <string name="access_later">Not now</string>
+    <string name="access_allow">Allow remote access</string>
 
     <string name="status_online">Online</string>
     <string name="status_connecting">Connecting…</string>

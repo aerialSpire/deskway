@@ -1257,6 +1257,7 @@
   "access.level.basic": "基本",
   "access.level.full": "完全",
   "access.aiOnText": "已批准的 AI 客户端可以按这里选择的权限使用它，每次调用都会记录。随时可以在这里关闭。",
+  "access.aiData": "AI 客户端可能会将屏幕截图等结果发送给其服务商。",
   "tb.back": "返回",
   "tb.home": "主屏幕",
   "tb.recents": "最近使用的应用",

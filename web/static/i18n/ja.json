@@ -1257,6 +1257,7 @@
   "access.level.basic": "基本",
   "access.level.full": "フル",
   "access.aiOnText": "承認済みの AI クライアントは、ここで選んだ権限で操作でき、すべての呼び出しが記録されます。ここでいつでもオフにできます。",
+  "access.aiData": "AI クライアントは、スクリーンショットなどの結果をサービス提供元に送信することがあります。",
   "tb.back": "戻る",
   "tb.home": "ホーム",
   "tb.recents": "最近使ったアプリ",

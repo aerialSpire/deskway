@@ -1257,6 +1257,7 @@
   "access.level.basic": "基本",
   "access.level.full": "完整",
   "access.aiOnText": "已核准的 AI 用戶端可以依這裡選擇的權限使用它，每次呼叫都會記錄。隨時可以在這裡關閉。",
+  "access.aiData": "AI 用戶端可能會將螢幕截圖等結果傳送給其服務供應商。",
   "tb.back": "返回",
   "tb.home": "主畫面",
   "tb.recents": "最近使用的 App",

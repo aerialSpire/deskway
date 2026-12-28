@@ -168,7 +168,7 @@ Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB od
 1. Laden Sie `Deskway-android-unsigned.apk` unter [Releases](https://github.com/aerialSpire/deskway/releases) herunter und signieren Sie die Datei mit Ihrem eigenen Schlüssel ([Anleitung](../../android/README.md#sign-a-release)). Android installiert nur signierte Apps. Bewahren Sie den Schlüssel auf, denn Updates brauchen denselben.
 2. Installieren Sie die signierte APK auf dem Smartphone und öffnen Sie die App.
 3. Melden Sie sich mit Kontoname und Passwort bei Ihrem Deskway-Server an.
-4. Schalten Sie **Fernzugriff** ein und erlauben Sie, was Sie brauchen:
+4. Prüfen Sie Konto und Server. Wählen Sie **Fernzugriff erlauben** oder **Jetzt nicht**. Im zweiten Fall bleiben Sie ohne Fernzugriff angemeldet. Unter **Fernzugriff** können Sie dies jederzeit ändern. Erlauben Sie dann die nötigen Funktionen:
 
 | In der App | Android-Berechtigung | Wofür |
 |---|---|---|

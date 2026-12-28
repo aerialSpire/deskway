@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.deskway.host.HostProgram
 import com.deskway.host.HostService
 import com.deskway.host.HostState
+import com.deskway.host.MainModel.AccessRequest
 import com.deskway.host.Permission
 import com.deskway.host.Permissions
 import com.deskway.host.R
@@ -76,6 +81,8 @@ class StatusActions(
 @Composable
 fun StatusScreen(
     checked: Int,
+    accessRequest: AccessRequest?,
+    onDismissAccess: () -> Unit,
     onAsk: (Permission) -> Unit,
     onLicences: () -> Unit,
     onSignOut: () -> Unit,
@@ -88,6 +95,18 @@ fun StatusScreen(
     val projection by Projection.source.collectAsState()
     var remote by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { remote = withContext(Dispatchers.IO) { HostProgram.remoteAccess(context) } }
+    fun setRemote(want: Boolean) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
+            if (result.code == 0) remote = want
+        }
+    }
+    if (accessRequest != null && remote == false) {
+        AccessDialog(accessRequest, onDismissAccess) {
+            onDismissAccess()
+            setRemote(true)
+        }
+    }
     val settings = remember(checked) {
         Status(
             HostState(), notifications = Permissions.readsNotifications(context), files = Permissions.reachesFiles(),
@@ -99,14 +118,27 @@ fun StatusScreen(
         settings.copy(host = host, remote = remote, control = control != null, live = projection != null),
         StatusActions(
             run = { if (it) HostService.start(context) else HostService.stop(context) },
-            remote = { want ->
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
-                    if (result.code == 0) remote = want
-                }
-            },
+            remote = ::setRemote,
             ask = onAsk, licences = onLicences, signOut = onSignOut,
         ),
+    )
+}
+
+@Composable
+fun AccessDialog(account: AccessRequest, onDismiss: () -> Unit, onAllow: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.access_question)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.access_explanation))
+                Text(stringResource(R.string.field_user) + "\n" + account.user)
+                Text(stringResource(R.string.field_server) + "\n" + account.server)
+                Text(stringResource(R.string.access_warning), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.access_later)) } },
+        confirmButton = { Button(onClick = onAllow) { Text(stringResource(R.string.access_allow)) } },
     )
 }
 

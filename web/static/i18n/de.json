@@ -1257,6 +1257,7 @@
   "access.level.basic": "Standard",
   "access.level.full": "Voll",
   "access.aiOnText": "Freigegebene KI-Clients können es mit der hier gewählten Stufe nutzen, jeder Aufruf wird protokolliert. Sie können es hier jederzeit ausschalten.",
+  "access.aiData": "KI-Clients können Bildschirmfotos und andere Ergebnisse an ihre Anbieter senden.",
   "tb.back": "Zurück",
   "tb.home": "Startbildschirm",
   "tb.recents": "Letzte Apps",

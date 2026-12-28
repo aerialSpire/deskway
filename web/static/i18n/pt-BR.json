@@ -1257,6 +1257,7 @@
   "access.level.basic": "Básico",
   "access.level.full": "Completo",
   "access.aiOnText": "Clientes de IA aprovados podem usá-lo no nível escolhido aqui, e cada chamada fica registrada. Desative aqui quando quiser.",
+  "access.aiData": "Os clientes de IA podem enviar capturas de tela e outros resultados aos seus provedores.",
   "tb.back": "Voltar",
   "tb.home": "Início",
   "tb.recents": "Apps recentes",

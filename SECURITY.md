@@ -6,12 +6,21 @@ discussion.
 
 ## Reporting abuse
 
-We don't run any Deskway servers and can't see or block connections. If you were scammed through Deskway, contact your bank and local police. If you find a build that impersonates Deskway or has been tampered with, report it through GitHub's private vulnerability reporting as described below.
+If someone you don't trust has access, turn off remote access on the affected computer or
+disconnect it from the network. If you used an account or server they supplied, sign out
+and don't reconnect to it. If you control the account on a trusted server, change its
+password from a trusted device and review linked devices. Contact your bank promptly if
+money or payment details were involved, and report the incident to local police.
+
+We don't run any Deskway servers and can't see or block connections. For a suspected
+counterfeit or tampered build, privately send the download URL and version using the form
+below. Remove any private tokens from the URL.
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting. Open the repository's **Security** tab and choose
-**Report a vulnerability**. Only the maintainers can see the report.
+Use [GitHub's private reporting form](https://github.com/aerialSpire/deskway/security/advisories/new).
+Use test data and redact passwords, approval codes, keys and personal information from
+logs and screenshots. See the [privacy notes](PRIVACY.md).
 
 Please include:
 
@@ -27,6 +36,17 @@ Please include:
 - We fix confirmed issues in the latest release and on the `main` branch. Older releases do not
   receive fixes, so self-hosters should upgrade.
 - We credit reporters in the release notes, unless you prefer not to be named.
+
+## Maintainer response
+
+- On receipt, record the time and assign a reviewer privately. Check for active harm,
+  affected versions and upstream components immediately. For a suspect build, compare its
+  digest with the release records and check whether an official download is affected.
+- Check applicable reporting deadlines on receipt, independently of the acknowledgment
+  target above. Record notifications, decisions and follow-up dates. Notify affected
+  upstream maintainers privately and restrict access to undisclosed details.
+- Publish mitigations and fixed versions for self-hosters. Verify the fix and record
+  the outcome before closing the report.
 
 ## Scope
 
