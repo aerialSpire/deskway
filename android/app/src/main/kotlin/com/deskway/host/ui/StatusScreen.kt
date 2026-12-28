@@ -82,7 +82,7 @@ class StatusActions(
 fun StatusScreen(
     checked: Int,
     accessRequest: AccessRequest?,
-    onDismissAccess: () -> Unit,
+    onAccess: (Boolean) -> Unit,
     onAsk: (Permission) -> Unit,
     onLicences: () -> Unit,
     onSignOut: () -> Unit,
@@ -94,18 +94,17 @@ fun StatusScreen(
     val control by ControlService.instance.collectAsState()
     val projection by Projection.source.collectAsState()
     var remote by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { remote = withContext(Dispatchers.IO) { HostProgram.remoteAccess(context) } }
+    LaunchedEffect(accessRequest) {
+        if (accessRequest == null) remote = withContext(Dispatchers.IO) { HostProgram.remoteAccess(context) }
+    }
     fun setRemote(want: Boolean) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
             if (result.code == 0) remote = want
         }
     }
-    if (accessRequest != null && remote == false) {
-        AccessDialog(accessRequest, onDismissAccess) {
-            onDismissAccess()
-            setRemote(true)
-        }
+    if (accessRequest != null) {
+        AccessDialog(accessRequest, { onAccess(false) }, { onAccess(true) })
     }
     val settings = remember(checked) {
         Status(

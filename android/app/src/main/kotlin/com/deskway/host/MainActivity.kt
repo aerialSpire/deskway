@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                     StatusScreen(
                         checked = checked,
                         accessRequest = model.accessRequest,
-                        onDismissAccess = model::dismissAccessRequest,
+                        onAccess = model::answerAccess,
                         onAsk = ::ask,
                         onLicences = { licences = true },
                         onSignOut = model::signOut,

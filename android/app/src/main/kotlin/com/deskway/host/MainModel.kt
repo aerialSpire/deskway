@@ -27,13 +27,24 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     var accessRequest by mutableStateOf<AccessRequest?>(null)
         private set
 
-    fun dismissAccessRequest() {
-        accessRequest = null
+    fun answerAccess(allow: Boolean) {
+        val request = accessRequest ?: return
+        if (signingIn) return
+        signingIn = true
+        viewModelScope.launch {
+            // The host must read the person's choice on its first start.
+            if (allow) withContext(Dispatchers.IO) { HostProgram.run(app, listOf("remote-access", "on")) }
+            signingIn = false
+            if (accessRequest === request) {
+                accessRequest = null
+                HostService.start(app)
+            }
+        }
     }
 
     fun check() {
         enrolled = HostProgram.enrolled(app)
-        if (!enrolled) dismissAccessRequest()
+        if (!enrolled) accessRequest = null
     }
 
     /**
@@ -51,7 +62,6 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
             signingIn = false
             if (result.code == 0) {
                 accessRequest = account
-                HostService.start(app)
             } else signInError = HostProgram.reason(result).ifEmpty { app.getString(R.string.sign_in_failed) }
             check()
         }
