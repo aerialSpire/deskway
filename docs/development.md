@@ -80,6 +80,23 @@ checks actual requests against the server's graph and simulates a deployment, a 
 a failed download and offline startup.
 To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](../scripts/try-local.ps1).
 
+## Moving the repository
+
+The product name is Deyrion. The repository is still `aerialSpire/deskway`.
+If the repository moves to `aerialSpire/deyrion`, keep the existing repository history,
+tags and releases. Leave the old name unused to preserve
+[GitHub redirects](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository).
+
+1. Check the destination and record the current default branch, release tag and
+   `cla-v1.0` commit. After the move, verify those refs and update local Git remotes.
+2. Run `git grep -in 'aerialspire/deskway'`. Update repository links in the guides,
+   installer, Docker source label, web notices, security reports and CLA workflow.
+   Keep the signed CLA version, package names and `ghcr.io/aerialspire/deskway-server` intact.
+3. Check that both repository URLs reach the same release and that existing download
+   links still fetch files matching `SHA256SUMS`. Verify the private reporting link,
+   CLA check and required PR checks before publishing. Check the new release's source
+   archive URL in the notices and image labels against the published asset.
+
 ## Releases
 
 Releases are published by the **Release** workflow. It is started by hand from

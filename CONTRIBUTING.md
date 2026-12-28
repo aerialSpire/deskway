@@ -9,6 +9,16 @@
 - We decline requests and contributions that conceal remote control from the device owner,
   bypass authorization or prevent someone from revoking access.
 
+## Voluntary sponsorship
+
+If sponsorship opens, contributions will support general maintenance. Everyone can use
+the same public issue tracker. Sponsorship carries no promise of a reply, priority,
+private troubleshooting, a particular feature or a delivery date. It does not change
+the software license or grant access to anyone's devices.
+
+Please do not send payment for a specific task through a sponsorship channel.
+Any paid support or custom work would need a separate agreement before work begins.
+
 ## Setting up
 
 See [Development](docs/development.md) for prerequisites, builds, local trials, and tests.

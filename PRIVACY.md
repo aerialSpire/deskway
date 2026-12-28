@@ -3,9 +3,16 @@
 ## Using Deyrion
 
 The person or organization running your server controls account and device records.
-The server can read device names, status, preview images and AI audit records. Remote
-MCP also stores client keys there. Ask your server operator about access, retention and
-removal. Deyrion maintainers don't operate a shared server for these records.
+The server can read device names, status, preview images and AI audit records.
+Deyrion maintainers don't operate a shared server for these records. Ask your server
+operator about access, retention and removal.
+
+With remote MCP, the server runs the AI client and stores its **private key**.
+Someone who obtains the key and the corresponding approval records could act as that
+client within its granted permissions. Use remote MCP only on a server you trust.
+If you operate the server, restrict access to its data directory and backups.
+If you want to keep the key on your own computer, use the
+[local AI client](docs/ai-clients.md) on that computer.
 
 An approved AI client can send tool results such as screenshots and file contents to
 its provider, subject to the permissions you grant and the client's settings. Check
