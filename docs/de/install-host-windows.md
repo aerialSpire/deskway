@@ -18,7 +18,7 @@ Sie benötigen:
 
 ## 1. Herunterladen
 
-Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deskway/releases), wählen Sie das neueste Release und laden Sie
+Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deyrion/releases), wählen Sie das neueste Release und laden Sie
 aus der Liste **Assets** die Datei **`DeskwayHost-Setup-windows-x64.exe`** herunter. (Die andere `.exe`-Datei dort,
 `deskway-windows-x64.exe`, ist das KI-Client-Programm, nicht der Host.)
 

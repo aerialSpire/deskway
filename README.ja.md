@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-Hans.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <b>日本語</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
 <p align="center">
-  <a href="https://github.com/aerialSpire/deskway/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deskway" alt="最新リリース"></a>
+  <a href="https://github.com/aerialSpire/deyrion/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deyrion" alt="最新リリース"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
@@ -67,14 +67,14 @@ Claude Code、Codex、ChatGPT をはじめ、MCP に対応したクライアン�
 1. **サーバーをセットアップします。** インターネットから利用する場合は、systemd で動作する Debian または Ubuntu サーバーのパブリック IPv4 アドレスにドメインを向け、必要なポートを開放してから、次のコマンドの例のドメインを置き換えて実行します。[パブリック環境でのセットアップ](docs/ja/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
    ローカルネットワーク内で利用する場合は、Windows または macOS の Deyrion Host で **このコンピューターでローカルサービスを実行** を選択します。[ローカルモード](docs/ja/self-hosting.md#local-mode)
 
    コンピューターがすでに同じ仮想 LAN に参加している場合は、操作対象のコンピューターでローカルサービスを実行します。[仮想 LAN](docs/ja/self-hosting.md#virtual-lan)
 
-2. **Deyrion Host をインストールします。** 使用するコンピューターごとに、[Releases](https://github.com/aerialSpire/deskway/releases) からパッケージをダウンロードしてインストールし、そのコンピューターでサインインします。[Windows](docs/ja/install-host-windows.md) · [macOS](docs/ja/install-host-macos.md) · [Linux](docs/ja/install-host-linux.md)
+2. **Deyrion Host をインストールします。** 使用するコンピューターごとに、[Releases](https://github.com/aerialSpire/deyrion/releases) からパッケージをダウンロードしてインストールし、そのコンピューターでサインインします。[Windows](docs/ja/install-host-windows.md) · [macOS](docs/ja/install-host-macos.md) · [Linux](docs/ja/install-host-linux.md)
 
    他人からアカウントを渡されて Deyrion のインストールを求められた場合、特に返金やアカウントの凍結解除などを理由にしている場合は、インストールしないでください。詐欺の可能性が高いです。[通報の方法](SECURITY.md#reporting-abuse)
 3. **接続します。** ブラウザーでサーバーアドレスを開いてサインインするか、MCP で AI クライアントを接続します。[ブラウザーからのアクセス](docs/ja/overview.md#remote-control) · [ローカルの AI クライアント](docs/ja/ai-clients.md#connect-an-ai-client-with-a-local-install) · [リモートの AI アプリ](docs/ja/ai-clients.md#connect-a-remote-application)
@@ -107,7 +107,7 @@ Deyrion は MCP を内蔵し、Web アプリはセルフホストのサーバー
 
 ビルド、テスト、リリースについては、[コントリビューションガイド](CONTRIBUTING.md)と[開発ガイド](docs/development.md)（英語）を参照してください。脆弱性は [SECURITY.md](SECURITY.md) に従って非公開で報告してください。
 
-プロジェクトに関するディスカッションは [GitHub Discussions](https://github.com/aerialSpire/deskway/discussions) で行っています。
+プロジェクトに関するディスカッションは [GitHub Discussions](https://github.com/aerialSpire/deyrion/discussions) で行っています。
 
 ## ライセンス
 

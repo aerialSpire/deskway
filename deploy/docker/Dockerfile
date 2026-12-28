@@ -13,7 +13,7 @@ RUN chmod 755 /out/clients/deskway-* \
     && chmod 755 /out/deskway-server && setcap cap_net_bind_service=+ep /out/deskway-server && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
-LABEL org.opencontainers.image.source="https://github.com/aerialSpire/deskway" \
+LABEL org.opencontainers.image.source="https://github.com/aerialSpire/deyrion" \
       org.opencontainers.image.description="Deyrion server: accounts, signaling, TURN relay and the web client" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=prepare /out/deskway-server /usr/local/bin/deskway-server

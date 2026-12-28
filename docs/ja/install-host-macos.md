@@ -13,7 +13,7 @@ Deyrion Host は、リモート操作したい Mac でメニューバーに常�
 
 ## 1. ダウンロードとインストール
 
-1. [Releases ページ](https://github.com/aerialSpire/deskway/releases)を開いて最新のリリースを選び、**Assets** の一覧から **`DeskwayHost-macos-universal.dmg`** をダウンロードします（同じ場所にある `deskway-macos-arm64` と `deskway-macos-x64` は AI クライアントプログラムで、ホストではありません）。
+1. [Releases ページ](https://github.com/aerialSpire/deyrion/releases)を開いて最新のリリースを選び、**Assets** の一覧から **`DeskwayHost-macos-universal.dmg`** をダウンロードします（同じ場所にある `deskway-macos-arm64` と `deskway-macos-x64` は AI クライアントプログラムで、ホストではありません）。
 2. DMG を開き、**Deskway.app** を **アプリケーション** にドラッグします。
 3. 「アプリケーション」フォルダーから Deyrion を開きます。ガラスのスマートフォンとレンズが描かれた暗い色のタイルのアイコンが目印です。
 

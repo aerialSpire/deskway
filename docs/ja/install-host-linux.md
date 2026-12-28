@@ -16,13 +16,13 @@ Linux では、Deyrion Host はヘッドレスのサービスとして動作し�
 
 ## 1. ダウンロードと検証
 
-[Releases ページ](https://github.com/aerialSpire/deskway/releases)で、Linux ホストのアーカイブを含むリリースのタグを使います。以下のコマンドは、新しく作成したダウンロード用ディレクトリで実行してください。
+[Releases ページ](https://github.com/aerialSpire/deyrion/releases)で、Linux ホストのアーカイブを含むリリースのタグを使います。以下のコマンドは、新しく作成したダウンロード用ディレクトリで実行してください。
 
 ```sh
 tag=RELEASE_TAG
 arch=$(dpkg --print-architecture)
 package="deskway-host-linux-$arch"
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/$package.tar.gz" &&
   curl -fLO "$base/SHA256SUMS" &&
   awk -v file="$package.tar.gz" '$2 == file' SHA256SUMS | sha256sum --check &&

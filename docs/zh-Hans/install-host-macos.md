@@ -13,7 +13,7 @@
 
 ## 1. 下载并安装
 
-1. 打开 [Releases 页面](https://github.com/aerialSpire/deskway/releases)，在最新版本的「Assets」中下载 `DeskwayHost-macos-universal.dmg`。同处的 `deskway-macos-arm64` 和 `deskway-macos-x64` 用于连接 AI 客户端。
+1. 打开 [Releases 页面](https://github.com/aerialSpire/deyrion/releases)，在最新版本的「Assets」中下载 `DeskwayHost-macos-universal.dmg`。同处的 `deskway-macos-arm64` 和 `deskway-macos-x64` 用于连接 AI 客户端。
 2. 打开 DMG，将 `Deskway.app` 拖到「应用程序」文件夹。
 3. 从应用程序文件夹打开 Deyrion。
 

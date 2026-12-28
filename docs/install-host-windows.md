@@ -15,7 +15,7 @@ You need:
 
 ## 1. Download
 
-Open the [Releases page](https://github.com/aerialSpire/deskway/releases), pick the latest release, and download
+Open the [Releases page](https://github.com/aerialSpire/deyrion/releases), pick the latest release, and download
 **`DeskwayHost-Setup-windows-x64.exe`** from its **Assets** list. (The other `.exe` there,
 `deskway-windows-x64.exe`, is the AI client program, not the host.)
 

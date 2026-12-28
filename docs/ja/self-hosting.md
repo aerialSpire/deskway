@@ -62,7 +62,7 @@ Host と CLI は、それぞれの接続で固定（ピン留め）されたル�
 systemd を使用する Debian または Ubuntu で、ドメインの DNS A レコードをサーバーのパブリック IPv4 アドレスに向け、[ファイアウォールのポートを開放](#open-the-firewall)します。`curl` と `ca-certificates` をインストールしたうえで、ご自身のドメインを指定してサーバー上で次のコマンドを実行します。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
@@ -122,9 +122,9 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -145,7 +145,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 `go version` で `go1.26` 以降が表示されることを確認します。続いてサーバーをビルドし、リリースに含まれるものと同じファイルをまとめます。
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -421,7 +421,7 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 systemd でインストールした場合は、インストーラーを再実行します。インストーラーはダウンロードを検証し、インストール済みのバイナリを置き換えて再起動する前に、設定済みの状態ファイルに対して新しいバイナリを実行します。チェックで互換性のない状態と報告された場合は、[新しい状態での移行](#fresh-state-cutover)に従ってください。インストーラーが状態ファイルのパスを特定できないユニットの場合は、[手動でアップグレード](#upgrade-by-hand)してください。リリースを指定するには `--version TAG` を付けます。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 

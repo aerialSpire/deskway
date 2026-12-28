@@ -208,7 +208,7 @@ What differs from a computer or an Android phone:
 The app makes an Android 11 or later phone a host of its own. It needs no root, ADB or computer.
 
 1. Download `Deskway-android-unsigned.apk` from the
-   [release](https://github.com/aerialSpire/deskway/releases) and sign it with your own key, as
+   [release](https://github.com/aerialSpire/deyrion/releases) and sign it with your own key, as
    [Sign a release](../android/README.md#sign-a-release) shows. Android installs signed apps only.
    Keep the key: an update must be signed with the same one.
 2. Install the signed APK on the phone and open it.

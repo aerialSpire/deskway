@@ -17,7 +17,7 @@ Necesitas:
 
 ## 1. Descargar
 
-Abre la [página de versiones](https://github.com/aerialSpire/deskway/releases), elige la versión más reciente y descarga
+Abre la [página de versiones](https://github.com/aerialSpire/deyrion/releases), elige la versión más reciente y descarga
 **`DeskwayHost-Setup-windows-x64.exe`** de su lista **Assets**. (El otro `.exe` de esa lista,
 `deskway-windows-x64.exe`, es el programa cliente de IA, no el host).
 

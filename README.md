@@ -7,7 +7,7 @@
 <p align="center"><b>English</b> · <a href="README.zh-Hans.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
 <p align="center">
-  <a href="https://github.com/aerialSpire/deskway/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deskway" alt="Latest release"></a>
+  <a href="https://github.com/aerialSpire/deyrion/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deyrion" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
@@ -67,14 +67,14 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 1. **Set up the server.** For public access, point the domain to the public IPv4 address of a Debian or Ubuntu server running systemd, open the required ports, replace the example domain in the command below, and run it. [Public setup](docs/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
    For access on the local network, choose **Run a local service here** in Deyrion Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
    If the computers already share a virtual LAN, run the local service on the computer to be controlled. [Virtual LAN](docs/self-hosting.md#virtual-lan)
 
-2. **Install Deyrion Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
+2. **Install Deyrion Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deyrion/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
 
    If someone provides an account and asks for Deyrion to be installed, especially to get a refund or unfreeze an account, do not install it. It is likely a scam. [How to report](SECURITY.md#reporting-abuse)
 3. **Connect.** Open the server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
@@ -107,7 +107,7 @@ Deyrion has built-in MCP, and the self-hosted server provides the web app. RustD
 
 See [Contributing](CONTRIBUTING.md) and [Development](docs/development.md) for builds, tests and releases. Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
 
-Project discussion happens in [GitHub Discussions](https://github.com/aerialSpire/deskway/discussions).
+Project discussion happens in [GitHub Discussions](https://github.com/aerialSpire/deyrion/discussions).
 
 ## License
 

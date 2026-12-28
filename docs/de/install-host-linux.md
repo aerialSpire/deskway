@@ -24,14 +24,14 @@ Unter Linux läuft Deyrion Host als Dienst ohne grafische Oberfläche. Terminal 
 ## 1. Herunterladen und verifizieren
 
 Verwenden Sie das Tag eines Release, das die Linux-Host-Archive enthält, von der
-[Releases-Seite](https://github.com/aerialSpire/deskway/releases). Führen Sie diese Befehle in einem
+[Releases-Seite](https://github.com/aerialSpire/deyrion/releases). Führen Sie diese Befehle in einem
 neuen, leeren Download-Verzeichnis aus.
 
 ```sh
 tag=RELEASE_TAG
 arch=$(dpkg --print-architecture)
 package="deskway-host-linux-$arch"
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/$package.tar.gz" &&
   curl -fLO "$base/SHA256SUMS" &&
   awk -v file="$package.tar.gz" '$2 == file' SHA256SUMS | sha256sum --check &&

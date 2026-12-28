@@ -104,7 +104,7 @@ público do servidor e [libere as portas no firewall](#open-the-firewall). Com `
 `ca-certificates` instalados, execute isto no servidor, com o seu próprio domínio.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
@@ -178,9 +178,9 @@ Baixe o pacote da sua arquitetura e verifique-o antes de extraí-lo.
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # a versão a executar; consulte https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # a versão a executar; consulte https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 ou arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -203,7 +203,7 @@ e o [Go 1.26 ou posterior](https://go.dev/dl/).
 que uma versão publicada contém:
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # a versão que você quer executar; omita para compilar a main mais recente
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -610,7 +610,7 @@ Para unidades cujo caminho de estado o instalador não consegue identificar, [at
 Adicione `--version TAG` para escolher uma versão.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 

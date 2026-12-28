@@ -165,7 +165,7 @@ Unterschiede zu einem Computer oder Android-Smartphone:
 
 Mit der App wird ein Smartphone ab Android 11 selbst zum Host, ohne Root, ADB oder Computer.
 
-1. Laden Sie `Deskway-android-unsigned.apk` unter [Releases](https://github.com/aerialSpire/deskway/releases) herunter und signieren Sie die Datei mit Ihrem eigenen Schlüssel ([Anleitung](../../android/README.md#sign-a-release)). Android installiert nur signierte Apps. Bewahren Sie den Schlüssel auf, denn Updates brauchen denselben.
+1. Laden Sie `Deskway-android-unsigned.apk` unter [Releases](https://github.com/aerialSpire/deyrion/releases) herunter und signieren Sie die Datei mit Ihrem eigenen Schlüssel ([Anleitung](../../android/README.md#sign-a-release)). Android installiert nur signierte Apps. Bewahren Sie den Schlüssel auf, denn Updates brauchen denselben.
 2. Installieren Sie die signierte APK auf dem Smartphone und öffnen Sie die App.
 3. Melden Sie sich mit Kontoname und Passwort bei Ihrem Deyrion-Server an.
 4. Prüfen Sie Konto und Server. Wählen Sie **Fernzugriff erlauben** oder **Jetzt nicht**. Im zweiten Fall bleiben Sie ohne Fernzugriff angemeldet. Unter **Fernzugriff** können Sie dies jederzeit ändern. Kann die App die Einstellung nicht bestätigen, bleibt der Host gestoppt. Versuchen Sie es erneut oder wählen Sie **Jetzt nicht**, ohne sich erneut anzumelden. Erlauben Sie dann die nötigen Funktionen:

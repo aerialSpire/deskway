@@ -16,13 +16,13 @@ Deyrion Host 在 Linux 上作為無桌面服務執行。你可以用瀏覽器操
 
 ## 1. 下載並驗證
 
-從 [Releases 頁面](https://github.com/aerialSpire/deskway/releases)選用含 Linux 主機安裝檔的發行標籤。在新的下載目錄中執行以下指令。
+從 [Releases 頁面](https://github.com/aerialSpire/deyrion/releases)選用含 Linux 主機安裝檔的發行標籤。在新的下載目錄中執行以下指令。
 
 ```sh
 tag=RELEASE_TAG
 arch=$(dpkg --print-architecture)
 package="deskway-host-linux-$arch"
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/$package.tar.gz" &&
   curl -fLO "$base/SHA256SUMS" &&
   awk -v file="$package.tar.gz" '$2 == file' SHA256SUMS | sha256sum --check &&

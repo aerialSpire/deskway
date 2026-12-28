@@ -18,7 +18,7 @@ below. Remove any private tokens from the URL.
 
 ## Reporting a vulnerability
 
-Use [GitHub's private reporting form](https://github.com/aerialSpire/deskway/security/advisories/new).
+Use [GitHub's private reporting form](https://github.com/aerialSpire/deyrion/security/advisories/new).
 Use test data and redact passwords, approval codes, keys and personal information from
 logs and screenshots. See the [privacy notes](PRIVACY.md).
 

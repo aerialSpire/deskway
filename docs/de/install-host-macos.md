@@ -19,7 +19,7 @@ Sie benötigen:
 
 ## 1. Herunterladen und installieren
 
-1. Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deskway/releases), wählen Sie das neueste Release und laden Sie
+1. Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deyrion/releases), wählen Sie das neueste Release und laden Sie
    aus der Liste **Assets** die Datei **`DeskwayHost-macos-universal.dmg`** herunter. (Die Dateien
    `deskway-macos-arm64` und `deskway-macos-x64` dort sind die KI-Client-Programme, nicht der Host.)
 2. Öffnen Sie das DMG und ziehen Sie **Deskway.app** in den Ordner **Programme**.

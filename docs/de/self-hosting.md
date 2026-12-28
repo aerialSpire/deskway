@@ -114,7 +114,7 @@ IPv4-Adresse des Servers und [öffnen Sie die Firewall-Ports](#open-the-firewall
 `ca-certificates` installiert, führen Sie Folgendes mit Ihrer eigenen Domain auf dem Server aus.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
@@ -191,9 +191,9 @@ Laden Sie das Archiv für Ihre Architektur herunter und verifizieren Sie es vor 
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 oder arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -216,7 +216,7 @@ zu erstellen, installieren Sie Git und [Go 1.26 oder neuer](https://go.dev/dl/).
 dieselben Dateien zusammen, die ein Release enthält:
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # das gewünschte Release; weglassen, um den aktuellen Stand von main zu erstellen
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -640,7 +640,7 @@ Für Units, deren Statuspfad das Installationsskript nicht ermitteln kann, führ
 [manuelles Upgrade](#upgrade-by-hand) durch. Mit `--version TAG` wählen Sie ein Release.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 

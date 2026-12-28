@@ -66,7 +66,7 @@ Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 
 在使用 systemd 的 Debian 或 Ubuntu 服务器上，将域名的 DNS A 记录指向服务器的公网 IPv4 地址，并[开放防火墙端口](#open-the-firewall)。安装 `curl` 和 `ca-certificates` 后，把命令中的域名换成你自己的域名，在服务器上运行。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
@@ -126,9 +126,9 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -149,7 +149,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 `go version` 应显示 `go1.26` 或更新版本。然后构建服务器，准备发布包中的同一组文件。
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -425,7 +425,7 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 重新运行安装程序可升级 systemd 安装。安装程序会验证下载，并用新版程序检查服务当前的状态文件，然后替换程序并重启服务。如果状态格式不兼容，请[切换到全新状态目录](#fresh-state-cutover)。如果安装程序无法识别状态文件路径，请[手动升级](#upgrade-by-hand)。可加 `--version TAG` 指定发布版本。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
+installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 

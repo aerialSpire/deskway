@@ -337,7 +337,7 @@ download_release() {
   printf '%s\n' "$architecture $arch"
   case "$arch" in amd64|arm64) ;; *) die "$arch_help" ;; esac
 
-  releases=https://github.com/aerialSpire/deskway/releases
+  releases=https://github.com/aerialSpire/deyrion/releases
   if [ -n "$version" ]; then
     tag=$version
   else

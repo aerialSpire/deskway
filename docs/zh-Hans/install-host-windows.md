@@ -14,7 +14,7 @@
 
 ## 1. 下载安装程序
 
-打开 [Releases 页面](https://github.com/aerialSpire/deskway/releases)，在最新版本的「Assets」中下载 `DeskwayHost-Setup-windows-x64.exe`。同处另一个 `.exe` 文件 `deskway-windows-x64.exe` 用于连接 AI 客户端。
+打开 [Releases 页面](https://github.com/aerialSpire/deyrion/releases)，在最新版本的「Assets」中下载 `DeskwayHost-Setup-windows-x64.exe`。同处另一个 `.exe` 文件 `deskway-windows-x64.exe` 用于连接 AI 客户端。
 
 发布的安装程序未进行代码签名。打开文件时，Windows SmartScreen 可能显示「Windows 已保护你的电脑」。选择「更多信息」，确认文件名为 `DeskwayHost-Setup-windows-x64.exe`，再选择「仍要运行」。
 

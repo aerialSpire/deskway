@@ -165,7 +165,7 @@ iPhone、iPad 和 iOS 模擬器透過 WebDriverAgent 連接。有人開啟裝置
 
 App 讓 Android 11 以上的手機成為獨立的主機，不需要 root、ADB 或電腦。
 
-1. 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載 `Deskway-android-unsigned.apk`，依照[簽署說明](../../android/README.md#sign-a-release)用自己的金鑰簽署。Android 只能安裝簽署過的 App。請保管好金鑰，更新時必須使用同一把。
+1. 從 [Releases](https://github.com/aerialSpire/deyrion/releases) 下載 `Deskway-android-unsigned.apk`，依照[簽署說明](../../android/README.md#sign-a-release)用自己的金鑰簽署。Android 只能安裝簽署過的 App。請保管好金鑰，更新時必須使用同一把。
 2. 在手機上安裝簽署後的 APK 並開啟。
 3. 用帳號名稱和密碼登入你自己的 Deyrion 伺服器。
 4. 核對帳號與伺服器。選擇「允許遠端存取」即可開放連線。選擇「暫不允許」會保持登入，遠端存取仍然關閉。之後可隨時切換「遠端存取」。如果應用程式無法確認設定，主機會保持停止。可直接重試或選擇「暫不允許」，無需重新登入。再依需要允許以下功能：

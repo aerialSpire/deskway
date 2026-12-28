@@ -20,14 +20,14 @@ It can also run an optional [virtual desktop](#virtual-desktop-optional) of its 
 ## 1. Download and verify
 
 Use the tag of a release that contains the Linux host archives on the
-[Releases page](https://github.com/aerialSpire/deskway/releases). Run these commands in a
+[Releases page](https://github.com/aerialSpire/deyrion/releases). Run these commands in a
 fresh download directory.
 
 ```sh
 tag=RELEASE_TAG
 arch=$(dpkg --print-architecture)
 package="deskway-host-linux-$arch"
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/$package.tar.gz" &&
   curl -fLO "$base/SHA256SUMS" &&
   awk -v file="$package.tar.gz" '$2 == file' SHA256SUMS | sha256sum --check &&

@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
 <p align="center">
-  <a href="https://github.com/aerialSpire/deskway/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deskway" alt="最新版本"></a>
+  <a href="https://github.com/aerialSpire/deyrion/releases/latest"><img src="https://img.shields.io/github/v/release/aerialSpire/deyrion" alt="最新版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
@@ -67,14 +67,14 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 1. **部署服务。** 如需从公网访问，把域名指向采用 systemd 的 Debian 或 Ubuntu 服务器的公网 IPv4 地址，开放所需端口，并将下列命令中的域名替换为实际域名后运行。[公网部署](docs/zh-Hans/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
    如需在局域网内使用，在 Windows 或 macOS 的 Deyrion Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
    设备已加入同一个虚拟局域网时，在受控电脑上运行本地服务即可。[虚拟局域网](docs/zh-Hans/self-hosting.md#virtual-lan)
 
-2. **安装 Deyrion Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
+2. **安装 Deyrion Host。** 从 [Releases](https://github.com/aerialSpire/deyrion/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 
    如有他人提供账号并要求安装 Deyrion，尤其以退款、解冻账户等为由，请勿安装，谨防诈骗。[如何举报](SECURITY.md#reporting-abuse)
 3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [本地安装 AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client-with-a-local-install) · [连接远程 AI 应用](docs/zh-Hans/ai-clients.md#connect-a-remote-application)
@@ -107,7 +107,7 @@ Deyrion 内置 MCP，网页端由自建服务器提供。RustDesk 支持自行�
 
 参与项目请阅读[贡献指南](CONTRIBUTING.md)。构建、测试和发布流程见[开发指南](docs/development.md)。请按[安全政策](SECURITY.md)私下报告漏洞。
 
-项目讨论见 [GitHub Discussions](https://github.com/aerialSpire/deskway/discussions)。
+项目讨论见 [GitHub Discussions](https://github.com/aerialSpire/deyrion/discussions)。
 
 ## 许可证
 

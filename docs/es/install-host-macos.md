@@ -18,7 +18,7 @@ Necesitas:
 
 ## 1. Descargar e instalar
 
-1. Abre la [página de versiones](https://github.com/aerialSpire/deskway/releases), elige la versión más reciente y descarga
+1. Abre la [página de versiones](https://github.com/aerialSpire/deyrion/releases), elige la versión más reciente y descarga
    **`DeskwayHost-macos-universal.dmg`** de su lista **Assets**. (Los archivos `deskway-macos-arm64` y
    `deskway-macos-x64` de esa lista son los programas cliente de IA, no el host).
 2. Abre el DMG y arrastra **Deskway.app** a **Aplicaciones**.

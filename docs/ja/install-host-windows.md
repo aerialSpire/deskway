@@ -14,7 +14,7 @@ Deyrion Host は、リモート操作したいコンピューターで動作し�
 
 ## 1. ダウンロード
 
-[Releases ページ](https://github.com/aerialSpire/deskway/releases)を開いて最新のリリースを選び、**Assets** の一覧から **`DeskwayHost-Setup-windows-x64.exe`** をダウンロードします（同じ場所にあるもう 1 つの `.exe`、`deskway-windows-x64.exe` は AI クライアントプログラムで、ホストではありません）。
+[Releases ページ](https://github.com/aerialSpire/deyrion/releases)を開いて最新のリリースを選び、**Assets** の一覧から **`DeskwayHost-Setup-windows-x64.exe`** をダウンロードします（同じ場所にあるもう 1 つの `.exe`、`deskway-windows-x64.exe` は AI クライアントプログラムで、ホストではありません）。
 
 リリースビルドにはコード署名がありません。ファイルを開くと、Windows SmartScreen が「Windows によって PC が保護されました」と表示することがあります。**詳細情報** を選択し、ファイルが `DeskwayHost-Setup-windows-x64.exe` であることを確認してから、**実行** を選択してください。
 
