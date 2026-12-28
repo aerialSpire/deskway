@@ -147,8 +147,8 @@ func mcpDuplicate(values url.Values) (bool, string) {
 
 const mcpUnknownClient = "client_id is unknown or expired. Register the client again."
 
-// A metadata document that cannot be fetched or has no callback Deskway accepts.
-const mcpUnusableDocument = "Deskway could not fetch or accept the client metadata document named by client_id " +
+// A metadata document that cannot be fetched or has no callback Deyrion accepts.
+const mcpUnusableDocument = "Deyrion could not fetch or accept the client metadata document named by client_id " +
 	"(it needs at least one https, http://127.0.0.1 or http://[::1] redirect_uri). Use dynamic client registration instead."
 
 func mcpPKCE(s string) bool {

@@ -1,6 +1,6 @@
-Libraries of the Deskway Android app (Kotlin side)
+Libraries of the Deyrion Android app (Kotlin side)
 
-The app also contains the Deskway host program; its notices, including OpenSSL's, follow this
+The app also contains the Deyrion host program; its notices, including OpenSSL's, follow this
 list. Each library below is licensed under the Apache License, Version 2.0
 (https://www.apache.org/licenses/LICENSE-2.0), whose text is among the notices that follow.
 
@@ -8,5 +8,8 @@ list. Each library below is licensed under the Apache License, Version 2.0
   libraries they depend on. Copyright The Android Open Source Project.
 - Jetpack Compose (UI, Foundation, Runtime, Animation, Material 3).
   Copyright The Android Open Source Project.
-- Kotlin standard library and Kotlin coroutines. Copyright JetBrains s.r.o. and contributors.
+- Kotlin standard library, kotlinx.coroutines, kotlinx.serialization Core and JetBrains
+  Annotations. Copyright JetBrains s.r.o. and contributors.
+- Guava ListenableFuture. Copyright (C) 2007 The Guava Authors.
+- JSpecify annotations. Copyright 2018-2020, 2022 The JSpecify Authors.
 

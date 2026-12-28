@@ -1,14 +1,14 @@
-# Den Deskway-Server selbst hosten
+# Den Deyrion-Server selbst hosten
 
 [English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · [繁體中文](../zh-Hant/self-hosting.md) · [日本語](../ja/self-hosting.md) · Deutsch · [Español](../es/self-hosting.md) · [Português (Brasil)](../pt-BR/self-hosting.md)
 
-| Bereitstellung | Geeignet für | Wo Deskway läuft |
+| Bereitstellung | Geeignet für | Wo Deyrion läuft |
 |---|---|---|
 | [Öffentlicher Server](#quick-install) | Geräte in verschiedenen Netzwerken, ohne virtuelles LAN | Öffentlicher Server mit Domain, per Installationsskript oder Docker |
 | [Lokales Netzwerk](#local-mode) | Geräte im selben Heim- oder Büronetzwerk | Lokaler Dienst auf einem Windows- oder macOS-Computer |
 | [Virtuelles LAN](#virtual-lan) | Geräte an verschiedenen Standorten, verbunden über ein privates Netzwerk | Derselbe lokale Dienst, ohne separaten Server |
 
-Beide LAN-Varianten verwenden den lokalen Modus und benötigen einen direkten WebRTC-Pfad zwischen Browser und Computer. Anmeldung und Berechtigungen übernimmt weiterhin Deskway.
+Beide LAN-Varianten verwenden den lokalen Modus und benötigen einen direkten WebRTC-Pfad zwischen Browser und Computer. Anmeldung und Berechtigungen übernimmt weiterhin Deyrion.
 
 <a name="local-mode"></a>
 
@@ -17,9 +17,9 @@ Beide LAN-Varianten verwenden den lokalen Modus und benötigen einen direkten We
 Betreiben Sie den Server auf einem Computer in Ihrem Heim- oder Büronetzwerk. Der lokale Modus
 nutzt direkte Verbindungen innerhalb dieses Netzwerks – ohne Domain, öffentlichen Server, STUN oder TURN.
 
-Öffnen Sie unter Windows und macOS Deskway Host und wählen Sie **Lokalen Dienst ausführen**. Wählen
+Öffnen Sie unter Windows und macOS Deyrion Host und wählen Sie **Lokalen Dienst ausführen**. Wählen
 Sie **Einrichtung abschließen** und legen Sie im Browser das Administratorpasswort fest. Wählen Sie
-in Deskway Host **Dienstpasswort eingeben**, um diesen Computer anzumelden. **Öffnen** öffnet den Hub
+in Deyrion Host **Dienstpasswort eingeben**, um diesen Computer anzumelden. **Öffnen** öffnet den Hub
 in Ihrem Standardbrowser. Bestätigen Sie die Zertifikatsabfrage des Systems, wenn Sie dazu
 aufgefordert werden. Beim Start werden außerdem der automatische Start und das Verhindern des
 Ruhezustands aktiviert. **Beenden** und das Ausschalten des Schalters in den Einstellungen öffnen
@@ -72,7 +72,7 @@ Verwenden Sie im Hub-Panel **Einrichtung abschließen**, um den Administrator an
 Sie dann **Dienstpasswort eingeben**, um den Computer zu registrieren. **Öffnen** öffnet die
 gewöhnliche Anmeldeseite im Browser.
 
-Um den Computer über das Deskway-Host-Panel anzumelden, wählen Sie den lokalen Server unter
+Um den Computer über das Deyrion-Host-Panel anzumelden, wählen Sie den lokalen Server unter
 **In diesem Netzwerk gefunden**. Das Panel trägt die vollständige Adresse in **Serveradresse** ein und
 wählt ein einzelnes Ergebnis automatisch aus.
 Um die Adresse selbst einzugeben, verwenden Sie `https://sean-asus.local:18499#ca=<64 hex digits>`
@@ -92,7 +92,7 @@ der Zertifikatsanleitung dieses Servers.
 
 ## Virtuelles LAN
 
-Um unterwegs vom Smartphone auf einen Computer zuzugreifen, führen Sie den lokalen Dienst auf dem Windows- oder macOS-Computer aus, der gesteuert werden soll, und verbinden beide Geräte mit demselben virtuellen Netzwerk. Einen separaten Deskway-Server oder eine öffentliche Domain benötigen Sie nicht. Halten Sie diesen Computer und seinen Client für das virtuelle Netzwerk online.
+Um unterwegs vom Smartphone auf einen Computer zuzugreifen, führen Sie den lokalen Dienst auf dem Windows- oder macOS-Computer aus, der gesteuert werden soll, und verbinden beide Geräte mit demselben virtuellen Netzwerk. Einen separaten Deyrion-Server oder eine öffentliche Domain benötigen Sie nicht. Halten Sie diesen Computer und seinen Client für das virtuelle Netzwerk online.
 
 Der lokale Modus akzeptiert eine Verbindung nur, wenn ihre beiden Adressen privat sind: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, Link-Local-Adressen oder IPv6-Unique-Local-Adressen. Wählen Sie daraus einen Adressbereich für das virtuelle Netzwerk, der sich nicht mit den bestehenden Netzwerken überschneidet.
 
@@ -114,15 +114,17 @@ IPv4-Adresse des Servers und [öffnen Sie die Firewall-Ports](#open-the-firewall
 `ca-certificates` installiert, führen Sie Folgendes mit Ihrer eigenen Domain auf dem Server aus.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 Das Installationsskript ermittelt für TURN die öffentliche IPv4-Adresse der Domain per DNS,
 verifiziert das Release-Archiv und prüft, ob der installierte Dienst läuft. Steht die Einrichtung
 noch aus, gibt es einen einmaligen Administratorlink aus. Öffnen Sie ihn innerhalb einer Stunde und
-folgen Sie [Erste Anmeldung](#7-first-sign-in-and-adding-people). Mit `--version TAG` wählen Sie ein
-Release anhand seines Tags. Um aus dem Quellcode zu erstellen oder die Installation anzupassen,
+folgen Sie [Erste Anmeldung](#7-first-sign-in-and-adding-people). Um ein bestimmtes Release zu wählen, ersetzen Sie `"$tag"` nach `--version` durch dessen Tag. Um aus dem Quellcode zu erstellen oder die Installation anzupassen,
 nutzen Sie die [manuelle Installation](#install-by-hand). Wie sich Anwendungen direkt mit der
 MCP-Adresse Ihres Servers verbinden können, beschreibt [Remote-MCP](#remote-mcp).
 
@@ -191,9 +193,9 @@ Laden Sie das Archiv für Ihre Architektur herunter und verifizieren Sie es vor 
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # das auszuführende Release; siehe https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 oder arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -216,7 +218,7 @@ zu erstellen, installieren Sie Git und [Go 1.26 oder neuer](https://go.dev/dl/).
 dieselben Dateien zusammen, die ein Release enthält:
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # das gewünschte Release; weglassen, um den aktuellen Stand von main zu erstellen
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -319,7 +321,7 @@ erste Aufruf kann einige Sekunden dauern, während das Zertifikat ausgestellt wi
 ## 7. Erste Anmeldung und Personen hinzufügen
 
 Öffnen Sie den einmaligen Link aus dem Installationsskript. Haben Sie manuell installiert oder
-benötigen Sie einen neuen Link, führen Sie diesen Befehl als Dienstbenutzer aus, während Deskway
+benötigen Sie einen neuen Link, führen Sie diesen Befehl als Dienstbenutzer aus, während Deyrion
 läuft. So erhält der Dienst Zugriff auf die Link- und Sperrdateien, die der Befehl anlegt.
 
 ```sh
@@ -342,12 +344,12 @@ Kontopasswort. Siehe [Konten](accounts.md).
 
 ## 8. Den ersten Computer hinzufügen
 
-Installieren Sie Deskway Host auf dem Computer, den Sie steuern möchten, und melden Sie ihn mit dem
+Installieren Sie Deyrion Host auf dem Computer, den Sie steuern möchten, und melden Sie ihn mit dem
 Konto, dem er gehört, bei `https://desk.example.net` an:
 
-- Windows: [Deskway Host unter Windows installieren](install-host-windows.md)
-- macOS: [Deskway Host unter macOS installieren](install-host-macos.md)
-- Linux: [Deskway Host unter Linux installieren](install-host-linux.md)
+- Windows: [Deyrion Host unter Windows installieren](install-host-windows.md)
+- macOS: [Deyrion Host unter macOS installieren](install-host-macos.md)
+- Linux: [Deyrion Host unter Linux installieren](install-host-linux.md)
 
 Ein Konto kann höchstens 10 Computer haben.
 
@@ -522,7 +524,7 @@ Datei aktuell halten.
 Terminiert ein Reverse Proxy HTTPS oder kann der Server seinen öffentlichen Ursprung nicht aus
 Domain oder Zertifikat ableiten, setzen Sie im Serverbefehl `-mcp-public-url https://desk.example.net`.
 Leiten Sie `/mcp`, `/.well-known/oauth-*`, `/oauth/` und die üblichen Routen des Web-Clients,
-einschließlich `/api/mcp/approval` und `/api/ai/remote`, an Deskway weiter. Behalten Sie den
+einschließlich `/api/mcp/approval` und `/api/ai/remote`, an Deyrion weiter. Behalten Sie den
 `Authorization`-Header und die MCP-Header bei und setzen Sie `X-Forwarded-Proto: https`. Der
 KI-Client des Servers muss diesen öffentlichen HTTPS-Ursprung für Anmeldung und Signalisierung
 erreichen und verifizieren können.
@@ -535,7 +537,7 @@ genehmigten Anwendungen bei. Um alle Anmeldungen zu beenden, wählen Sie unter *
 Menü des Eintrags **Remote-App · HTTPS** die Option **Entfernen**.
 
 Öffnen Sie im Web-Client **KI-Client hinzufügen → Remoteverbindung** und klicken Sie auf
-**MCP-Adresse kopieren**. Führen Sie aus einem Deskway-Checkout auf demselben Rechner wie der Browser
+**MCP-Adresse kopieren**. Führen Sie aus einem Deyrion-Checkout auf demselben Rechner wie der Browser
 den folgenden Befehl mit Node.js 20 oder neuer aus und ersetzen Sie dabei die Adresse durch die
 kopierte.
 
@@ -544,10 +546,10 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
 Öffnen Sie die ausgegebene Autorisierungs-URL in einem angemeldeten Browser und genehmigen Sie
-**Deskway MCP check**. Die Prüfung meldet Erkennung, Autorisierung, Initialisierung, die Tools und
+**Deyrion MCP check**. Die Prüfung meldet Erkennung, Autorisierung, Initialisierung, die Tools und
 die für die Anwendung sichtbaren Computer. Mit `--refresh` prüfen Sie die Rotation und die
 Zurückweisung des alten Refresh-Tokens. Die Wiederverwendung des alten Tokens macht diese Anmeldung
-ungültig. Entfernen Sie anschließend **Deskway MCP check** unter **Meine Geräte**. Geben Sie dieselbe
+ungültig. Entfernen Sie anschließend **Deyrion MCP check** unter **Meine Geräte**. Geben Sie dieselbe
 HTTPS-Adresse wie unter [KI-Clients](ai-clients.md#connect-a-remote-application) beschrieben an Ihre
 Anwendung weiter.
 
@@ -564,7 +566,7 @@ authentifizierte Aufrufer.
 Ersetzen Sie in der Unit `-domain @DOMAIN@` durch `-tls-cert /etc/deskway/fullchain.pem -tls-key
 /etc/deskway/privkey.pem`. Beide Dateien müssen für den Benutzer `deskway` lesbar sein (zum
 Beispiel Besitzer `root`, Gruppe `deskway`, Modus `640`). `ProtectSystem=strict` lässt `/etc`
-lesbar. Aktiviert `-public-ip` das Relay, leitet Deskway den TURN-Hostnamen ab, wenn das Zertifikat
+lesbar. Aktiviert `-public-ip` das Relay, leitet Deyrion den TURN-Hostnamen ab, wenn das Zertifikat
 genau einen DNS-Namen ohne Platzhalter enthält. Für ein Zertifikat mit mehreren DNS-Namen oder einem
 Platzhalter setzen Sie `-public-host` auf einen konkreten öffentlichen Hostnamen, den das Zertifikat
 abdeckt, etwa `desk.example.net` für `*.example.net`. Der Server liest das Zertifikat beim Start ein;
@@ -574,22 +576,22 @@ führen Sie daher nach einer Erneuerung `sudo systemctl restart deskway` aus.
 
 ### Hinter einem Reverse Proxy
 
-Empfohlen ist, Deskway direkt auf Port 443 zu betreiben. Nutzt bereits ein anderer Webserver Port 443,
-kann Deskway dahinter laufen – mit folgenden Einschränkungen:
+Empfohlen ist, Deyrion direkt auf Port 443 zu betreiben. Nutzt bereits ein anderer Webserver Port 443,
+kann Deyrion dahinter laufen – mit folgenden Einschränkungen:
 
 - Der Proxy muss WebSocket-Upgrades durchreichen und `X-Forwarded-Proto: https` setzen.
 - Behalten Sie bei Web-Assets die Header `Cache-Control`, `ETag` und `Vary: Accept-Encoding` des
   Ursprungs bei. Dateien unter `/v/<version>/` sind unveränderlich. Einstiegsseite, Manifest, Service
   Worker und `/client-build.json` können sich bei einer Bereitstellung ändern und müssen neu validiert
   werden.
-- Deskway sieht jede Anfrage als vom Proxy kommend. Genehmigungsabfragen für KI-Clients zeigen die
+- Deyrion sieht jede Anfrage als vom Proxy kommend. Genehmigungsabfragen für KI-Clients zeigen die
   Adresse des Proxys statt die des Geräts, und das Limit für fehlgeschlagene Passworteingaben gilt
   für alle gemeinsam. Wiederholte Falscheingaben einer Person können daher andere eine Zeit lang
   aussperren.
-- MCP-Limits, die auf Aufruferadressen beruhen, verwenden die Socket-Adresse des Proxys, da Deskway
+- MCP-Limits, die auf Aufruferadressen beruhen, verwenden die Socket-Adresse des Proxys, da Deyrion
   weitergeleitete Header mit Client-Adressen nicht auswertet.
 - Mit dem einfachen HTTP-Listener hinter dem Proxy verwendet das Relay die Ports 3478 und
-  49160–49359 weiterhin direkt. TURN über TLS auf dem HTTPS-Port setzt voraus, dass Deskway TLS
+  49160–49359 weiterhin direkt. TURN über TLS auf dem HTTPS-Port setzt voraus, dass Deyrion TLS
   selbst terminiert.
 
 Caddy erfüllt beide Anforderungen an den Proxy standardmäßig. Ein minimales Caddyfile sieht so aus:
@@ -600,7 +602,7 @@ desk.example.net {
 }
 ```
 
-Ersetzen Sie in der Deskway-Unit `-listen :443 -domain @DOMAIN@` durch `-listen 127.0.0.1:8080` und
+Ersetzen Sie in der Deyrion-Unit `-listen :443 -domain @DOMAIN@` durch `-listen 127.0.0.1:8080` und
 entfernen Sie die Zeilen `AmbientCapabilities=` und `CapabilityBoundingSet=`. Sie dienen nur dazu,
 dem Server das Binden an Port 443 zu ermöglichen.
 
@@ -637,11 +639,14 @@ Download und führt die neue Binärdatei mit der konfigurierten Statusdatei aus,
 installierte Binärdatei ersetzt und den Dienst neu startet.
 Meldet die Prüfung einen inkompatiblen Status, folgen Sie dem [Umstieg auf einen neuen Status](#fresh-state-cutover).
 Für Units, deren Statuspfad das Installationsskript nicht ermitteln kann, führen Sie ein
-[manuelles Upgrade](#upgrade-by-hand) durch. Mit `--version TAG` wählen Sie ein Release.
+[manuelles Upgrade](#upgrade-by-hand) durch. Ersetzen Sie `"$tag"` nach `--version` durch das gewünschte Tag.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>
@@ -658,9 +663,9 @@ Bei inkompatiblem Status folgen Sie dem [Umstieg auf einen neuen Status](#fresh-
 
 ### Nach dem Upgrade
 
-Aktualisieren Sie Deskway Host auf jedem Computer. Führen Sie unter Windows die neue
+Aktualisieren Sie Deyrion Host auf jedem Computer. Führen Sie unter Windows die neue
 `DeskwayHost-Setup-windows-x64.exe` aus und wählen Sie **Aktualisieren**. Beenden Sie unter macOS
-Deskway Host und ersetzen Sie `Deskway.app` im Ordner „Programme“. Für Linux folgen Sie
+Deyrion Host und ersetzen Sie `Deskway.app` im Ordner „Programme“. Für Linux folgen Sie
 [Aktualisieren](install-host-linux.md#updating).
 Siehe [Protokollversionen](../protocol.md#versions-and-capabilities).
 
@@ -672,7 +677,7 @@ ersetzen Sie daher eigene Dateien, die weiterhin ausgeliefert werden sollen.
 Installieren Sie lokale KI-Clients nur neu, wenn sich die Protokollversion ändert. Öffnen Sie in
 einem angemeldeten Browser **Meine Geräte → KI-Client hinzufügen** und geben Sie der KI erneut den
 Installations-Prompt. Lokale Anmeldung und Genehmigung bleiben erhalten. Browser laden den neuen
-Web-Client und zeigen „Eine neue Version von Deskway ist verfügbar“ an.
+Web-Client und zeigen „Eine neue Version von Deyrion ist verfügbar“ an.
 
 <a name="backup-and-restore"></a>
 
@@ -707,7 +712,7 @@ Das Protokoll lesen Sie mit `sudo journalctl -u deskway -n 100 --no-pager`.
 | Zertifikatsfehler im Protokoll | Port 443 muss diesen Server direkt erreichen. Let's Encrypt begrenzt wiederholte Fehlversuche; beheben Sie die Ursache und warten Sie, bevor Sie es erneut versuchen |
 | Der Administratorlink ist abgelaufen oder wurde bereits verwendet | Erzeugen Sie einen neuen Link wie in Schritt 7 beschrieben |
 | Sitzungen funktionieren im selben Netzwerk, aber nicht über mobile Daten | `-public-ip` ist die öffentliche Adresse des Servers; TCP/UDP 3478 und UDP 49160–49359 sind in beiden Firewalls geöffnet |
-| Anmeldung möglich, aber keine Verbindung in einem Netzwerk, das nur TCP 443 zulässt | Aktivieren Sie `-public-ip` und lassen Sie Deskway TLS auf Port 443 terminieren. Prüfen Sie, ob das Protokoll `TURN over TLS at` mit dem öffentlichen Hostnamen enthält und ob Browser und Host dessen Zertifikat vertrauen |
+| Anmeldung möglich, aber keine Verbindung in einem Netzwerk, das nur TCP 443 zulässt | Aktivieren Sie `-public-ip` und lassen Sie Deyrion TLS auf Port 443 terminieren. Prüfen Sie, ob das Protokoll `TURN over TLS at` mit dem öffentlichen Hostnamen enthält und ob Browser und Host dessen Zertifikat vertrauen |
 | Der Computer zeigt „Melden Sie sich auf diesem Computer erneut an“ | Geben Sie das Kontopasswort im Host-Panel ein oder registrieren Sie den Computer erneut über das Terminal ohne grafische Oberfläche |
 | **KI-Client hinzufügen → Lokale Installation** meldet, dass der Server keine Programme hat | Prüfen Sie den Grund auf der Seite und im Serverprotokoll. Bei manuell bereitgestellten Programmen prüfen Sie die exakten Namen aus Schritt 5 |
-| Der Browser zeigt „Dieser Computer benötigt ein Update“ | Aktualisieren Sie Deskway Host auf diesem Computer auf die Version des Servers |
+| Der Browser zeigt „Dieser Computer benötigt ein Update“ | Aktualisieren Sie Deyrion Host auf diesem Computer auf die Version des Servers |

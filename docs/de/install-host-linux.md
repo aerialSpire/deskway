@@ -1,8 +1,8 @@
-# Deskway Host unter Linux installieren
+# Deyrion Host unter Linux installieren
 
 [English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · [繁體中文](../zh-Hant/install-host-linux.md) · [日本語](../ja/install-host-linux.md) · Deutsch · [Español](../es/install-host-linux.md) · [Português (Brasil)](../pt-BR/install-host-linux.md)
 
-Unter Linux läuft Deskway Host als Dienst ohne grafische Oberfläche. Terminal und Dateien nutzen Sie über den Browser; ein genehmigter KI-Client kann Befehle ausführen, mit Dateien arbeiten und Tunnel öffnen. Optional betreibt der Host einen eigenen [virtuellen Desktop](#virtual-desktop-optional).
+Unter Linux läuft Deyrion Host als Dienst ohne grafische Oberfläche. Terminal und Dateien nutzen Sie über den Browser; ein genehmigter KI-Client kann Befehle ausführen, mit Dateien arbeiten und Tunnel öffnen. Optional betreibt der Host einen eigenen [virtuellen Desktop](#virtual-desktop-optional).
 
 <a name="what-you-need"></a>
 
@@ -12,7 +12,7 @@ Unter Linux läuft Deskway Host als Dienst ohne grafische Oberfläche. Terminal 
   Die Release-Builds verwenden glibc 2.35 und binden OpenSSL 3.0 dynamisch ein
   (`libssl.so.3` und `libcrypto.so.3`). Installieren Sie die OpenSSL-Laufzeitbibliotheken und die
   CA-Zertifikate Ihrer Distribution.
-- Eine Deskway-Serveradresse, Name und Passwort des Kontos sowie einen Browser, der bei diesem Konto
+- Eine Deyrion-Serveradresse, Name und Passwort des Kontos sowie einen Browser, der bei diesem Konto
   angemeldet ist. Wie Sie einen eigenen Server betreiben, erfahren Sie unter [Selbst hosten](self-hosting.md).
 - Administratorzugriff zum Installieren des Diensts sowie einen eigenen, gewöhnlichen Benutzer mit
   Home-Verzeichnis, unter dem er läuft. Ein angemeldeter Browser oder ein genehmigter KI-Client kann
@@ -24,14 +24,14 @@ Unter Linux läuft Deskway Host als Dienst ohne grafische Oberfläche. Terminal 
 ## 1. Herunterladen und verifizieren
 
 Verwenden Sie das Tag eines Release, das die Linux-Host-Archive enthält, von der
-[Releases-Seite](https://github.com/aerialSpire/deskway/releases). Führen Sie diese Befehle in einem
+[Releases-Seite](https://github.com/aerialSpire/deyrion/releases). Führen Sie diese Befehle in einem
 neuen, leeren Download-Verzeichnis aus.
 
 ```sh
 tag=RELEASE_TAG
 arch=$(dpkg --print-architecture)
 package="deskway-host-linux-$arch"
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/$package.tar.gz" &&
   curl -fLO "$base/SHA256SUMS" &&
   awk -v file="$package.tar.gz" '$2 == file' SHA256SUMS | sha256sum --check &&
@@ -46,7 +46,7 @@ Die Prüfsummenkontrolle muss für das Archiv `OK` ausgeben, bevor es entpackt w
 ## 2. Installieren und registrieren
 
 Dieses Beispiel verwendet den Linux-Benutzer `deskway-host`. Ersetzen Sie Serveradresse und
-Deskway-Kontoname durch Ihre eigenen. Geben Sie das Kontopasswort ein, wenn Sie dazu aufgefordert werden.
+Deyrion-Kontoname durch Ihre eigenen. Geben Sie das Kontopasswort ein, wenn Sie dazu aufgefordert werden.
 
 ```sh
 sudo useradd --create-home --shell /bin/bash deskway-host
@@ -116,7 +116,7 @@ automatisch fortgesetzt. Die Liste kennzeichnet Dateien, die die SHA-256-Prüfun
 Verwenden Sie **Erneut versuchen** bei einer fehlgeschlagenen oder abgebrochenen Übertragung,
 solange deren Quelle verfügbar ist.
 
-Deskway begrenzt die Größe von Uploads nicht. Gehört der Name zu einer vorhandenen regulären Datei,
+Deyrion begrenzt die Größe von Uploads nicht. Gehört der Name zu einer vorhandenen regulären Datei,
 wählen Sie nach dem Vergleich von Größe und Datum beider Dateien **Überspringen** oder **Ersetzen**.
 Eine Auswahl kann für die übrigen Namenskonflikte dieses Stapels gelten. Beim Ersetzen bleibt die
 ursprüngliche Datei unverändert, bis der Upload abgeschlossen und verifiziert ist. Ändert sich das
@@ -124,11 +124,11 @@ Original zwischenzeitlich, fragt Dateien erneut. Mit **Auswählen** in der Zeile
 öffnen Sie die Frage erneut. Ordner und symbolische Links werden abgelehnt.
 
 Bietet der Browser einen Speicherdialog mit Schreibzugriff auf Dateien an, wird ohne
-Deskway-Größenbegrenzung direkt in die gewählte Datei gestreamt. Abbrechen ist möglich, bis der
+Deyrion-Größenbegrenzung direkt in die gewählte Datei gestreamt. Abbrechen ist möglich, bis der
 Browser beginnt, die Datei zu schließen. Eine vom Speicherdialog neu angelegte Datei kann nach einem
 Abbruch leer bleiben.
-Wird die Seite vom Service Worker für Dateistreams von Deskway gesteuert, kann Dateien direkt an
-den Download-Manager des Browsers streamen, ebenfalls ohne Deskway-Größenbegrenzung. Steht keines der
+Wird die Seite vom Service Worker für Dateistreams von Deyrion gesteuert, kann Dateien direkt an
+den Download-Manager des Browsers streamen, ebenfalls ohne Deyrion-Größenbegrenzung. Steht keines der
 beiden Verfahren zur Verfügung, hält Dateien bis zu 64 MiB pro Download im Arbeitsspeicher. Wählen
 Sie nach der Verifizierung in der Zeile der Übertragung **Speichern**, um die Datei an den Browser zu
 übergeben. Wenn Sie die Zeile schließen oder die Sitzung verlassen, wird der Download aus dem
@@ -150,14 +150,14 @@ neue zu starten. Die [Seitenleiste](overview.md#workspace) listet seine Terminal
 Laufwerke auf. Shell-Auswahl, Startordner und Terminalsteuerung beschreibt [Terminal](overview.md#terminal).
 
 **Verbindung trennen** lässt das Terminal und seine Programme weiterlaufen. Wird der Computer gerade von einem
-anderen Gerät oder Tab verwendet, fragt Deskway vor der Übernahme nach. Bei der Rückkehr stellt die
+anderen Gerät oder Tab verwendet, fragt Deyrion vor der Übernahme nach. Bei der Rückkehr stellt die
 Wiedergabe private Modi wie Bracketed Paste und den alternativen Bildschirm wieder her. Farben, die
 Cursorposition bei Programmen, die nicht im Vollbild laufen, Scrollbereiche und Zeichensätze können
 verloren gehen, wenn ältere Ausgaben verworfen wurden. Vollbildprogramme zeichnen sich neu, sobald
 sie über die Terminalgröße informiert werden, und Shells zeichnen ihre Eingabeaufforderung neu.
 
 Wählen Sie im Dialog **Verbindung trennen** des Terminals **Terminal schließen und trennen**, um die Shell und
-ihre Jobs zu beenden. Schlägt das Schließen fehl, zeigt Deskway im verbundenen Terminal einen Fehler
+ihre Jobs zu beenden. Schlägt das Schließen fehl, zeigt Deyrion im verbundenen Terminal einen Fehler
 an. Sie können auch `exit` eingeben. Shells laufen weiter, wenn sie getrennt sind oder der
 Fernzugriff deaktiviert wird. Beenden, Aktualisieren oder Neustarten des Hosts beendet alle seine
 Terminals und deren Jobs.
@@ -168,7 +168,7 @@ Um einen anderen Browser zu verwenden, melden Sie sich dort mit dem Kontopasswor
 Genehmigte KI-Clients können ebenfalls Befehle ausführen, mit Dateien arbeiten und Tunnel öffnen.
 Im Browser genehmigen Sie den Computer und verwalten seinen KI-Zugriff.
 
-KI-Befehle verwenden `$SHELL -lc` oder, wenn `SHELL` nicht gesetzt ist, `/bin/sh -lc`. Deskway hängt
+KI-Befehle verwenden `$SHELL -lc` oder, wenn `SHELL` nicht gesetzt ist, `/bin/sh -lc`. Deyrion hängt
 die Verzeichnisse an, die die interaktive Shell des Host-Benutzers zu PATH hinzufügt. Ein
 Anmeldeprofil, das PATH zurücksetzt – wie das von Debian –, verwirft sie.
 
@@ -204,9 +204,9 @@ sudo systemctl restart deskway-host.service
 
 Ohne diese Pakete bietet der Host nur Terminal und Dateien.
 
-Das Bild des Desktops wird mit der OpenH264-Bibliothek von Cisco kodiert. Deskway enthält sie nicht: Beim ersten Start des
+Das Bild des Desktops wird mit der OpenH264-Bibliothek von Cisco kodiert. Deyrion enthält sie nicht: Beim ersten Start des
 Desktops lädt der Host die Cisco-Version für den Prozessor des Computers von `ciscobinary.openh264.org` (etwa 0,7 MB),
-vergleicht sie mit der in Deskway hinterlegten Prüfsumme und speichert sie im Ordner des Desktops. Bei jedem weiteren
+vergleicht sie mit der in Deyrion hinterlegten Prüfsumme und speichert sie im Ordner des Desktops. Bei jedem weiteren
 Start wird die gespeicherte Kopie erneut geprüft. Lässt sie sich nicht herunterladen, zum Beispiel ohne Internetzugang,
 startet der Desktop nicht, und der Host meldet den Grund. Für den Download gelten die Proxy-Einstellungen des Hosts
 (`HTTPS_PROXY`). Die Binärdatei von Cisco wird nur genutzt, solange der virtuelle Desktop läuft. Stoppen Sie ihn, um sie nicht
@@ -323,4 +323,4 @@ sudo systemctl daemon-reload
 ```
 
 Um auch die lokale Anmeldung und die Einstellungen zu löschen, entfernen Sie das
-Deskway-Statusverzeichnis des Host-Benutzers.
+Deyrion-Statusverzeichnis des Host-Benutzers.

@@ -1,14 +1,14 @@
-# 私有化部署 Deskway 服务器
+# 私有化部署 Deyrion 服务器
 
 [English](../self-hosting.md) · 简体中文 · [繁體中文](../zh-Hant/self-hosting.md) · [日本語](../ja/self-hosting.md) · [Deutsch](../de/self-hosting.md) · [Español](../es/self-hosting.md) · [Português (Brasil)](../pt-BR/self-hosting.md)
 
-| 部署方式 | 适用场景 | Deskway 服务运行在 |
+| 部署方式 | 适用场景 | Deyrion 服务运行在 |
 |---|---|---|
 | [公网服务器](#quick-install) | 设备分处不同网络，未加入虚拟局域网 | 有域名的公网服务器，可用安装脚本或 Docker |
 | [局域网](#local-mode) | 设备在同一个家庭或办公网络 | Windows 或 macOS 电脑上的本地服务 |
 | [虚拟局域网](#virtual-lan) | 异地设备加入同一个私有网络 | 同样是本地服务，无需单独的服务器 |
 
-两种局域网方式都使用本地模式，浏览器和电脑之间都需要能建立 WebRTC 直连。登录和权限仍由 Deskway 管理。
+两种局域网方式都使用本地模式，浏览器和电脑之间都需要能建立 WebRTC 直连。登录和权限仍由 Deyrion 管理。
 
 <a name="local-mode"></a>
 
@@ -16,7 +16,7 @@
 
 在家庭或办公室网络内的一台电脑上运行服务器。本地模式在同一网络内直连，无需域名、公网服务器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，打开 Deskway Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。在 Deskway Host 中选择「输入本机服务密码」，让这台电脑登录。选择「打开」可在默认浏览器中访问本地服务。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、电脑和本地地址。要清除账号、电脑和登录记录，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
+在 Windows 或 macOS 上，打开 Deyrion Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。在 Deyrion Host 中选择「输入本机服务密码」，让这台电脑登录。选择「打开」可在默认浏览器中访问本地服务。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、电脑和本地地址。要清除账号、电脑和登录记录，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
 
 应用更改之前，Host 会先移走数据目录。移动失败时，数据和设置会保持原样。Host 会在启动时重试清理残留文件。
 
@@ -38,7 +38,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 在本机服务面板中选择「完成设置」创建管理员，再选择「输入本机服务密码」注册这台电脑。「打开」会进入网页登录界面。
 
-要从 Deskway Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。将地址粘贴到「服务器地址」，或传给 `deskway-host enroll --server`，再在电脑上输入账号密码。为 AI 客户端登录时，运行 `deskway login '<address>' --user me`，再在已登录的浏览器中输入 AI 客户端显示的确认码。
+要从 Deyrion Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。将地址粘贴到「服务器地址」，或传给 `deskway-host enroll --server`，再在电脑上输入账号密码。为 AI 客户端登录时，运行 `deskway login '<address>' --user me`，再在已登录的浏览器中输入 AI 客户端显示的确认码。
 
 Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 Windows 或 macOS 上，若本地服务由这台 Host 运行，Host 还可以把该服务的根证书添加到浏览器信任存储区。打开设置或账号链接时，请按系统提示确认。Host 退出登录时会移除自己添加的根证书。若要在浏览器中打开另一台本地服务器，请按该服务器的证书指南操作。
 
@@ -46,7 +46,7 @@ Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 
 
 ## 虚拟局域网
 
-在外用手机访问家里的电脑时，可在受控的 Windows 或 macOS 电脑上运行本地服务，并让两端加入同一个虚拟网络，无需单独的 Deskway 服务器或公网域名。使用期间，这台电脑和它的虚拟网络客户端都要保持在线。
+在外用手机访问家里的电脑时，可在受控的 Windows 或 macOS 电脑上运行本地服务，并让两端加入同一个虚拟网络，无需单独的 Deyrion 服务器或公网域名。使用期间，这台电脑和它的虚拟网络客户端都要保持在线。
 
 本地模式只接受两端地址都是私有地址的连接：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、链路本地地址或 IPv6 唯一本地地址。虚拟网络请选用其中与现有网络不重叠的网段。
 
@@ -66,11 +66,14 @@ Host 和 CLI 会验证并保存固定的根证书，用于各自的连接。在 
 在使用 systemd 的 Debian 或 Ubuntu 服务器上，将域名的 DNS A 记录指向服务器的公网 IPv4 地址，并[开放防火墙端口](#open-the-firewall)。安装 `curl` 和 `ca-certificates` 后，把命令中的域名换成你自己的域名，在服务器上运行。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
-安装程序通过 DNS 查询域名的公网 IPv4 地址供 TURN 使用，验证发布归档文件，并检查安装后的服务是否正在运行。如果仍需要设置，安装程序会打印一次性管理员链接。请在 1 小时内打开链接，按[首次登录](#7-first-sign-in-and-adding-people)操作。可加上 `--version TAG` 指定发布标签。如果要从源码构建或自定义安装，请参考[手动安装](#install-by-hand)。如需允许应用直接连接服务器的 MCP 地址，参阅[远程 MCP](#remote-mcp)。
+安装程序通过 DNS 查询域名的公网 IPv4 地址供 TURN 使用，验证发布归档文件，并检查安装后的服务是否正在运行。如果仍需要设置，安装程序会打印一次性管理员链接。请在 1 小时内打开链接，按[首次登录](#7-first-sign-in-and-adding-people)操作。若需指定版本，将 `--version` 后的 `"$tag"` 换成发布标签。如果要从源码构建或自定义安装，请参考[手动安装](#install-by-hand)。如需允许应用直接连接服务器的 MCP 地址，参阅[远程 MCP](#remote-mcp)。
 
 以下是示例值，请替换成你的实际值。
 
@@ -126,9 +129,9 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.3.0   # the release to run; see https://github.com/aerialSpire/deyrion/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
-base="https://github.com/aerialSpire/deskway/releases/download/$tag"
+base="https://github.com/aerialSpire/deyrion/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
 curl -fLO "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS &&
@@ -149,7 +152,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 `go version` 应显示 `go1.26` 或更新版本。然后构建服务器，准备发布包中的同一组文件。
 
 ```sh
-git clone https://github.com/aerialSpire/deskway.git deskway
+git clone https://github.com/aerialSpire/deyrion.git deskway
 cd deskway
 git checkout v0.3.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
@@ -226,7 +229,7 @@ sudo systemctl enable --now deskway
 
 ## 7. 首次登录与添加成员
 
-打开安装程序生成的一次性链接。手动安装后，或需要新链接时，在 Deskway 服务运行期间，以运行服务的用户身份执行下列命令。这样服务才能访问命令生成的链接文件和锁文件。
+打开安装程序生成的一次性链接。手动安装后，或需要新链接时，在 Deyrion 服务运行期间，以运行服务的用户身份执行下列命令。这样服务才能访问命令生成的链接文件和锁文件。
 
 ```sh
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
@@ -240,11 +243,11 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 
 ## 8. 添加第一台电脑
 
-在需要控制的电脑上安装 Deskway Host，并用该电脑所属的账号登录 `https://desk.example.net`。
+在需要控制的电脑上安装 Deyrion Host，并用该电脑所属的账号登录 `https://desk.example.net`。
 
-- Windows：[在 Windows 上安装 Deskway Host](install-host-windows.md)
-- macOS：[在 macOS 上安装 Deskway Host](install-host-macos.md)
-- Linux：[在 Linux 上安装 Deskway Host](install-host-linux.md)
+- Windows：[在 Windows 上安装 Deyrion Host](install-host-windows.md)
+- macOS：[在 macOS 上安装 Deyrion Host](install-host-macos.md)
+- Linux：[在 Linux 上安装 Deyrion Host](install-host-linux.md)
 
 每个账号最多可以添加 10 台电脑。
 
@@ -358,17 +361,17 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 - **使用安装程序。** 执行带 `--remote-mcp` 的[快速安装命令](#quick-install)。已有用安装程序部署的服务器，可用相同参数和域名启用，用 `--no-remote-mcp` 关闭。重新运行安装程序时若两个选项都省略，或执行 `deskway-server upgrade`，都会保留原设置。安装程序只能修改保留原始空格格式、带或不带 `-remote-mcp` 的随附 `ExecStart` 命令。自定义了命令或使用 `ExecStart` 覆盖配置时，请按下文手动操作。安装程序启用 MCP 之前，新服务器程序会检查 AI 客户端程序。如果切换后服务无法启动，安装程序会显示近期日志，恢复之前的服务单元并重启。
 - **手动启用。** 在单元的 `ExecStart` 行加入 `-remote-mcp`，再运行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart deskway`。移除参数并重复两条命令即可关闭。要事先检查 AI 客户端程序，请以运行服务的用户身份执行 `deskway-server remote-mcp-check -data /var/lib/deskway/state.json`。如果服务设置了 `-clients` 目录，执行检查时也要传入。检查使用磁盘上的程序，可在服务运行时执行。
 
-如果 HTTPS 由反向代理终止，或服务器无法从域名或证书推断公开的来源地址，请在服务器命令中设置 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常规网页端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）转发给 Deskway。保留 `Authorization` 及 MCP 标头，设置 `X-Forwarded-Proto: https`。服务器的 AI 客户端必须能访问和验证该公开 HTTPS 来源地址，才能登录并使用信令。
+如果 HTTPS 由反向代理终止，或服务器无法从域名或证书推断公开的来源地址，请在服务器命令中设置 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常规网页端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）转发给 Deyrion。保留 `Authorization` 及 MCP 标头，设置 `X-Forwarded-Proto: https`。服务器的 AI 客户端必须能访问和验证该公开 HTTPS 来源地址，才能登录并使用信令。
 
 服务器把已批准远程应用的密钥保存在状态文件旁的 `mcp/` 文件夹。关闭远程 MCP 会让相关路由无法访问，但保留已批准应用的记录和配置。若要结束某个应用的全部登录，请在「我的设备」中打开「远程应用 · HTTPS」条目的菜单，选择「移除」。详见[安全](security.md#limits)。
 
-在网页端打开「添加 AI 客户端」→「远程连接」，点击「复制 MCP 地址」。在浏览器所在的电脑上进入 Deskway 源码目录，用 Node.js 20 或更新版本运行下列命令，并填入复制的地址。
+在网页端打开「添加 AI 客户端」→「远程连接」，点击「复制 MCP 地址」。在浏览器所在的电脑上进入 Deyrion 源码目录，用 Node.js 20 或更新版本运行下列命令，并填入复制的地址。
 
 ```sh
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-在已登录的浏览器中打开命令打印的授权 URL，并批准「Deskway MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的电脑。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deskway MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
+在已登录的浏览器中打开命令打印的授权 URL，并批准「Deyrion MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的电脑。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deyrion MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
 
 服务器允许每个地址有 16 项待批准的授权，总计 256 项。每个地址可有 32 个未使用的客户端注册，总计可有 1,024 个注册。每个账号可有 32 份授权。没有有效授权的注册在 24 小时未使用后会过期。MCP 端点每分钟最多接受每份已认证授权 240 个请求。未认证请求按地址计算，限额也是每分钟 240 个。
 
@@ -376,19 +379,19 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 
 ### 使用自己的证书
 
-把单元中的 `-domain @DOMAIN@` 换成 `-tls-cert /etc/deskway/fullchain.pem -tls-key /etc/deskway/privkey.pem`。`deskway` 用户须能读取这两个文件，例如所有者为 `root`、组为 `deskway`、权限为 `640`。`ProtectSystem=strict` 保持 `/etc` 可读。使用 `-public-ip` 启用中继时，如果证书只有一个不含通配符的 DNS 名称，Deskway 会据此推断 TURN 主机名。证书有多个 DNS 名称或含通配符时，用 `-public-host` 指定证书覆盖的具体公网主机名，例如为 `*.example.net` 指定 `desk.example.net`。服务器在启动时读取证书，续期后运行 `sudo systemctl restart deskway`。
+把单元中的 `-domain @DOMAIN@` 换成 `-tls-cert /etc/deskway/fullchain.pem -tls-key /etc/deskway/privkey.pem`。`deskway` 用户须能读取这两个文件，例如所有者为 `root`、组为 `deskway`、权限为 `640`。`ProtectSystem=strict` 保持 `/etc` 可读。使用 `-public-ip` 启用中继时，如果证书只有一个不含通配符的 DNS 名称，Deyrion 会据此推断 TURN 主机名。证书有多个 DNS 名称或含通配符时，用 `-public-host` 指定证书覆盖的具体公网主机名，例如为 `*.example.net` 指定 `desk.example.net`。服务器在启动时读取证书，续期后运行 `sudo systemctl restart deskway`。
 
 <a name="behind-a-reverse-proxy"></a>
 
 ### 使用反向代理
 
-建议让 Deskway 直接监听端口 443。如果另一台网页服务器已使用此端口，Deskway 可在它之后运行，并受以下限制。
+建议让 Deyrion 直接监听端口 443。如果另一台网页服务器已使用此端口，Deyrion 可在它之后运行，并受以下限制。
 
 - 代理必须转发 WebSocket 升级，并设置 `X-Forwarded-Proto: https`。
 - 保留网页资源的 `Cache-Control`、`ETag` 和 `Vary: Accept-Encoding` 响应头。`/v/<version>/` 下的文件内容固定。入口页、应用清单、Service Worker 和 `/client-build.json` 在部署后可能变化，代理须重新验证这些响应。
-- Deskway 会把所有请求视为来自代理。AI 客户端的批准提示显示代理地址。密码失败次数的限制也适用于所有用户，所以一个人反复输错密码，可能暂时阻止其他人登录。
-- Deskway 不使用由代理转发的客户端地址标头，因此按调用方地址计数的 MCP 限额使用代理的套接字地址。
-- 在代理后使用纯 HTTP 监听时，中继仍直接使用端口 3478 和 49160–49359。要在 HTTPS 端口提供 TURN over TLS，TLS 必须由 Deskway 终止。
+- Deyrion 会把所有请求视为来自代理。AI 客户端的批准提示显示代理地址。密码失败次数的限制也适用于所有用户，所以一个人反复输错密码，可能暂时阻止其他人登录。
+- Deyrion 不使用由代理转发的客户端地址标头，因此按调用方地址计数的 MCP 限额使用代理的套接字地址。
+- 在代理后使用纯 HTTP 监听时，中继仍直接使用端口 3478 和 49160–49359。要在 HTTPS 端口提供 TURN over TLS，TLS 必须由 Deyrion 终止。
 
 Caddy 默认满足这两项代理要求。最小配置如下。
 
@@ -398,7 +401,7 @@ desk.example.net {
 }
 ```
 
-在 Deskway 单元中，把 `-listen :443 -domain @DOMAIN@` 换成 `-listen 127.0.0.1:8080`，移除 `AmbientCapabilities=` 和 `CapabilityBoundingSet=` 两行。它们只用于让服务器绑定端口 443。
+在 Deyrion 单元中，把 `-listen :443 -domain @DOMAIN@` 换成 `-listen 127.0.0.1:8080`，移除 `AmbientCapabilities=` 和 `CapabilityBoundingSet=` 两行。它们只用于让服务器绑定端口 443。
 
 <a name="upgrading"></a>
 
@@ -422,11 +425,14 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 ### 自动升级
 
-重新运行安装程序可升级 systemd 安装。安装程序会验证下载，并用新版程序检查服务当前的状态文件，然后替换程序并重启服务。如果状态格式不兼容，请[切换到全新状态目录](#fresh-state-cutover)。如果安装程序无法识别状态文件路径，请[手动升级](#upgrade-by-hand)。可加 `--version TAG` 指定发布版本。
+重新运行安装程序可升级 systemd 安装。安装程序会验证下载，并用新版程序检查服务当前的状态文件，然后替换程序并重启服务。如果状态格式不兼容，请[切换到全新状态目录](#fresh-state-cutover)。如果安装程序无法识别状态文件路径，请[手动升级](#upgrade-by-hand)。若需指定版本，将 `--version` 后的 `"$tag"` 换成发布标签。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>
@@ -437,11 +443,11 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 ### 升级后
 
-更新每台电脑上的 Deskway Host。Windows 上运行新版 `DeskwayHost-Setup-windows-x64.exe`，选择「更新」。macOS 上退出 Deskway Host，在「应用程序」中替换 `Deskway.app`。Linux 请按[更新指南](install-host-linux.md#updating)操作。详见[兼容版本范围](../protocol.md#versions-and-capabilities)。
+更新每台电脑上的 Deyrion Host。Windows 上运行新版 `DeskwayHost-Setup-windows-x64.exe`，选择「更新」。macOS 上退出 Deyrion Host，在「应用程序」中替换 `Deskway.app`。Linux 请按[更新指南](install-host-linux.md#updating)操作。详见[兼容版本范围](../protocol.md#versions-and-capabilities)。
 
 手动升级时，请用已校验发布包中的 `clients/` 目录替换原有目录。安装脚本和 `deskway-server upgrade` 会替换随发布包提供的程序。如果在[客户端目录](#5-ai-client-programs)中放了自定义程序，服务器仍会优先使用这些文件。请一并更换需要继续提供的文件。
 
-只有协议版本发生变化，才需要重新安装本地 AI 客户端。在已登录的浏览器中打开「我的设备 → 添加 AI 客户端」，把安装提示词再发给 AI。之前的登录状态和授权都会保留。浏览器获取新版网页端后会提示「Deskway 有新版本，重新载入后生效」。
+只有协议版本发生变化，才需要重新安装本地 AI 客户端。在已登录的浏览器中打开「我的设备 → 添加 AI 客户端」，把安装提示词再发给 AI。之前的登录状态和授权都会保留。浏览器获取新版网页端后会提示「Deyrion 有新版本，重新载入后生效」。
 
 <a name="backup-and-restore"></a>
 
@@ -473,7 +479,7 @@ sudo systemctl start deskway
 | 日志有证书错误 | 端口 443 必须直达此服务器。Let's Encrypt 会限制重复失败的请求。解决问题后稍等再试 |
 | 管理员链接过期或已使用 | 按第 7 步生成新链接 |
 | 在同一网络能连接，使用移动数据则失败 | `-public-ip` 须为服务器的公网地址，两处防火墙均须开放 TCP/UDP 3478 和 UDP 49160–49359 |
-| 网络只允许 TCP 443，能登录但连不上电脑 | 启用 `-public-ip`，由 Deskway 在端口 443 终止 TLS。确认日志显示 `TURN over TLS at` 及公网主机名，并且浏览器和主机均信任证书 |
-| 电脑显示需要重新登录 | 在这台电脑的 Deskway Host 中输入账号密码 |
+| 网络只允许 TCP 443，能登录但连不上电脑 | 启用 `-public-ip`，由 Deyrion 在端口 443 终止 TLS。确认日志显示 `TURN over TLS at` 及公网主机名，并且浏览器和主机均信任证书 |
+| 电脑显示需要重新登录 | 在这台电脑的 Deyrion Host 中输入账号密码 |
 | 「添加 AI 客户端」→「本地安装」提示服务器没有客户端程序 | 检查页面提示及服务器日志。使用手动放置的程序时，按第 5 步核对文件名 |
-| 浏览器显示「这台电脑需要更新」 | 把该电脑的 Deskway Host 更新到服务器所用的版本 |
+| 浏览器显示「这台电脑需要更新」 | 把该电脑的 Deyrion Host 更新到服务器所用的版本 |

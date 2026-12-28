@@ -2,7 +2,7 @@
 
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · [繁體中文](../zh-Hant/ai-clients.md) · [日本語](../ja/ai-clients.md) · Deutsch · [Español](../es/ai-clients.md) · [Português (Brasil)](../pt-BR/ai-clients.md)
 
-Mit Deskway nutzen KI-Clients, die das [Model Context Protocol](https://modelcontextprotocol.io)
+Mit Deyrion nutzen KI-Clients, die das [Model Context Protocol](https://modelcontextprotocol.io)
 sprechen, Ihre [Geräte](devices.md) als Tools: Computer, Smartphones, Tablets, Emulatoren und Simulatoren.
 Sie sehen den Bildschirm, bedienen Maus, Tastatur und Touchscreen,
 führen Befehle aus, lesen und schreiben Dateien und öffnen und beenden Apps. Funktioniert mit Claude Code, Codex,
@@ -10,10 +10,10 @@ ChatGPT und anderen MCP-Clients.
 
 Öffnen Sie **Meine Geräte → KI-Client hinzufügen** und wählen Sie, wie sich die KI-App verbindet.
 
-| Option | Wo Deskway läuft | Was Sie kopieren |
+| Option | Wo Deyrion läuft | Was Sie kopieren |
 |---|---|---|
 | **Lokale Installation** · MCP über stdio | Installieren Sie `deskway` auf dem Computer, auf dem Ihr KI-Client läuft. Es meldet sich als eines der Geräte Ihres Kontos an. | **Installations-Prompt kopieren** |
-| **Remoteverbindung** · MCP über HTTPS | Ihr Deskway-Server betreibt das Client-Profil. Eine KI-App mit Unterstützung für Remote-MCP verbindet sich direkt über HTTPS. | **MCP-Adresse kopieren** |
+| **Remoteverbindung** · MCP über HTTPS | Ihr Deyrion-Server betreibt das Client-Profil. Eine KI-App mit Unterstützung für Remote-MCP verbindet sich direkt über HTTPS. | **MCP-Adresse kopieren** |
 
 Codex unterstützt beide Optionen.
 
@@ -45,7 +45,7 @@ oder rufen sie mit dem Tool `audit_read` ab.
 muss der angemeldete Benutzer dafür Administrator sein. Auf einem Mac muss jede Verwendung direkt am
 Mac bestätigt werden. Linux-Hosts führen Befehle und Dateivorgänge als Host-Benutzer aus und lehnen Rechteerweiterungen ab.
 Unter Linux verwenden `run` und `proc_start` mit einem Befehl `$SHELL -lc`, ein interaktives `proc_start`
-verwendet `$SHELL -l`. Ist `SHELL` nicht gesetzt, ist `/bin/sh` die Standard-Shell. Für Befehle hängt Deskway
+verwendet `$SHELL -l`. Ist `SHELL` nicht gesetzt, ist `/bin/sh` die Standard-Shell. Für Befehle hängt Deyrion
 die Verzeichnisse an, die die interaktive Shell des Host-Benutzers zu PATH hinzufügt. Ein Anmeldeprofil, das
 PATH zurücksetzt – wie das von Debian –, verwirft sie.
 
@@ -59,8 +59,8 @@ PATH zurücksetzt – wie das von Debian –, verwirft sie.
   Ihrem eigenen Benutzer aus.
 - Linux-Server-Releases enthalten die KI-Client-Programme für Windows x64, macOS und Linux. Ein natives Programm für Windows ARM64 lässt sich separat bauen. Ein Administrator kann
   eigene Dateien bereitstellen, wie unter [Selbst hosten, Schritt 5](self-hosting.md#5-ai-client-programs) beschrieben.
-- Auf den zu steuernden Computern läuft eine aktuelle Version von Deskway Host. Ein Computer mit einer älteren
-  Version zeigt „Dieser Deskway Host ist zu alt für die KI-Steuerung. Aktualisieren Sie ihn, um die KI-Steuerung zu nutzen.“
+- Auf den zu steuernden Computern läuft eine aktuelle Version von Deyrion Host. Ein Computer mit einer älteren
+  Version zeigt „Dieser Deyrion Host ist zu alt für die KI-Steuerung. Aktualisieren Sie ihn, um die KI-Steuerung zu nutzen.“
 
 <a name="connect-an-ai-client-with-a-local-install"></a>
 
@@ -87,8 +87,8 @@ System und die unten beschriebenen Befehle.
 1. Öffnen Sie **Meine Geräte → KI-Client hinzufügen → Remoteverbindung** und klicken Sie auf **MCP-Adresse kopieren**.
    Die auf `/mcp` endende HTTPS-Adresse verwenden Sie auch für künftige Verbindungen.
 2. Geben Sie diese Adresse in Ihrer KI-App ein und starten Sie dort die Verbindung. Die App öffnet in Ihrem Browser eine
-   Deskway-Genehmigungsseite, die nur für diese eine Anmeldung gilt.
-3. Verwenden Sie auf dem Computer, auf dem Sie die Verbindung gestartet haben, einen bei Deskway angemeldeten Browser. Prüfen Sie den Anwendungsnamen und die Callback-Adresse, bevor Sie auf **Genehmigen** klicken.
+   Deyrion-Genehmigungsseite, die nur für diese eine Anmeldung gilt.
+3. Verwenden Sie auf dem Computer, auf dem Sie die Verbindung gestartet haben, einen bei Deyrion angemeldeten Browser. Prüfen Sie den Anwendungsnamen und die Callback-Adresse, bevor Sie auf **Genehmigen** klicken.
    Öffnet sich die Seite in einem nicht angemeldeten Browser, kopieren Sie sie mit **Seitenlink kopieren** und öffnen sie in einem vertrauenswürdigen
    Browser auf demselben Computer. Mit **Abbrechen** verweigern Sie den Zugriff.
 
@@ -105,23 +105,23 @@ kann bis zu 32 Remote-Anwendungen verbinden. Zur Einrichtung des Servers siehe
 
 ### Verbindungsfortschritt und Diagnose
 
-Unter **Meine Geräte → KI-Client hinzufügen → Remoteverbindung** sehen Sie den letzten Versuch, den Deskway
+Unter **Meine Geräte → KI-Client hinzufügen → Remoteverbindung** sehen Sie den letzten Versuch, den Deyrion
 für Ihr Konto aufgezeichnet hat. Die Aufzeichnung beginnt, sobald ein angemeldeter Browser eine gültige Genehmigungsseite aufruft.
 
-| Fortschritt | Was Deskway aufgezeichnet hat |
+| Fortschritt | Was Deyrion aufgezeichnet hat |
 |---|---|
 | Warten auf Genehmigung | Ein angemeldeter Browser hat die Genehmigungsseite geöffnet. |
-| Genehmigt | Deskway hat einen Anmeldecode ausgestellt, der zwei Minuten gültig ist. |
-| Code abgelaufen | Deskway hat den Code ausgestellt, doch die App hat ihn nicht rechtzeitig eingelöst. |
+| Genehmigt | Deyrion hat einen Anmeldecode ausgestellt, der zwei Minuten gültig ist. |
+| Code abgelaufen | Deyrion hat den Code ausgestellt, doch die App hat ihn nicht rechtzeitig eingelöst. |
 | Angemeldet | Die App hat den Code gegen ein Token eingetauscht. |
-| Verbunden | Deskway hat die erste authentifizierte Anfrage der App an `/mcp` erhalten. |
+| Verbunden | Deyrion hat die erste authentifizierte Anfrage der App an `/mcp` erhalten. |
 | Abgebrochen, fehlgeschlagen oder Anfrage abgelaufen | Die Genehmigung wurde abgebrochen, hat einen Fehler zurückgegeben, oder die Genehmigungsanfrage ist abgelaufen. |
 
-Deskway kann nicht erkennen, welcher Computer den Browser geöffnet hat, ob ein Callback-Listener lief
+Deyrion kann nicht erkennen, welcher Computer den Browser geöffnet hat, ob ein Callback-Listener lief
 oder ob die App Tools gefunden hat. Der Fortschritt liegt im Arbeitsspeicher des Servers und ist nach einem
 Neustart des Servers leer.
 
-**Diagnosedaten kopieren** enthält Deskway-Origin und MCP-Adresse, Phase, Anwendungsnamen,
+**Diagnosedaten kopieren** enthält Deyrion-Origin und MCP-Adresse, Phase, Anwendungsnamen,
 die User-Agents von Client und Browser, Fehlercode und Erläuterung (sofern vorhanden), Callback-Host und
 -Port, ob es sich um Loopback handelt, sowie Zeitstempel in UTC. Nicht enthalten sind der Genehmigungslink, der Anfrageschlüssel,
 Callback-Pfad und -Query, der Autorisierungscode, der OAuth-State, Tokens, Cookies, Geräteschlüssel und
@@ -134,7 +134,7 @@ ein `invalid_request` melden, dass `resource` mehr als einmal gesendet wurde.
 
 ### Hinweise zur Client-Einrichtung
 
-- **Codex, lokal.** Nach der Installation von Deskway und der Anmeldung führen Sie
+- **Codex, lokal.** Nach der Installation von Deyrion und der Anmeldung führen Sie
   `codex mcp add deskway -- /full/path/to/deskway mcp` aus.
 - **Codex, remote.** Führen Sie `codex mcp add deskway --url https://desk.example.net/mcp` aus.
   Um die Anmeldung erneut zu starten, führen Sie `codex mcp login deskway` aus.
@@ -142,7 +142,7 @@ ein `invalid_request` melden, dass `resource` mehr als einmal gesendet wurde.
   `claude mcp add --transport http deskway https://desk.example.net/mcp` aus.
 - **ChatGPT im Web.** Fügen Sie einen benutzerdefinierten Connector oder eine App mit der MCP-Adresse und OAuth hinzu. Werden Sie
   gefragt, wie der Client registriert werden soll, wählen Sie die dynamische Client-Registrierung (DCR). Mit dem
-  Client-Metadatendokument (CIMD) von ChatGPT funktioniert Deskway noch nicht.
+  Client-Metadatendokument (CIMD) von ChatGPT funktioniert Deyrion noch nicht.
 
 <a name="manual-setup"></a>
 
@@ -193,7 +193,7 @@ Die Gerätebefehle sind Kurzformen von `deskway call` und enden mit Status 1, we
 Ein Beispiel mit einem Smartphone, auch dazu, auf welchem Rechner welcher Pfad liegt, steht unter
 [Geräte](devices.md#from-the-command-line).
 
-Standardmäßig teilen sich KI-Clients mit demselben Deskway-Profil einen Proxy und eine Verbindung zu jedem
+Standardmäßig teilen sich KI-Clients mit demselben Deyrion-Profil einen Proxy und eine Verbindung zu jedem
 verwendeten Computer. Ein mit `--own-proxy` gestartetes Gateway hat einen eigenen Proxy und eigene Verbindungen.
 
 `deskway` speichert seine Anmeldung unter Windows in `%LOCALAPPDATA%\Deskway\cli` und unter macOS in
@@ -216,7 +216,7 @@ deskway gateway --listen 127.0.0.1:8765
 Das Gateway stellt Streamable HTTP unter `http://127.0.0.1:8765/mcp` bereit. Es kann auch auf
 `[::1]` lauschen. Jeder lokale Prozess kann diesen Listener erreichen. Schalten Sie einen authentifizierenden HTTPS-Server
 davor, bevor Sie Fernzugriff anbieten, und begrenzen Sie Anfragetexte vor dem Weiterleiten auf 2 MiB.
-Wer das Gateway erreichen kann, kann als dieser genehmigte Deskway-KI-Client agieren. Für einen vorgeschalteten
+Wer das Gateway erreichen kann, kann als dieser genehmigte Deyrion-KI-Client agieren. Für einen vorgeschalteten
 Server, der den öffentlichen Host-Header beibehält, setzen Sie `--public-host mcp.example.net` (einschließlich eines
 vom Standard abweichenden HTTPS-Ports, falls verwendet). Sendet ein Aufrufer einen Origin-Header, muss dessen Origin mit der
 lokalen HTTP-Authority der Anfrage oder der konfigurierten öffentlichen HTTPS-Authority übereinstimmen.
@@ -240,7 +240,7 @@ Gateway laufen soll. Wird die Pipe geschlossen oder der Supervisor beendet, stop
 auch `SIGTERM` und `SIGINT`. Bei einem geordneten Beenden entfernt das Gateway seinen Socket. Der Start schlägt fehl, wenn der Socket-Pfad
 bereits existiert. Nach einem erzwungenen Beenden wie `SIGKILL` muss der Supervisor sicherstellen, dass der
 Gateway-Prozess beendet ist, und die Socket-Datei entfernen, bevor er das Gateway neu startet.
-Verwenden Sie ein separates Profil, wenn andere Deskway-Clients gleichzeitig ihren gemeinsamen Proxy benötigen.
+Verwenden Sie ein separates Profil, wenn andere Deyrion-Clients gleichzeitig ihren gemeinsamen Proxy benötigen.
 
 Das Gateway schreibt eine Bereitschaftszeile nach stderr, sobald es HTTP bereitstellt. Sie lautet
 `Gateway listening at http://IP:PORT/mcp` für TCP mit der tatsächlich gebundenen Adresse und dem Port bzw.
@@ -265,7 +265,7 @@ Der Computer hält eine KI-Sitzung aufrecht, solange ein Tool-Aufruf auf seine A
 nach 10 Minuten ohne Tool-Aufruf, Tool-Antwort oder Tunnelverkehr. Der gemeinsame Proxy beendet sie
 außerdem, wenn sich sein letzter Client trennt oder wenn Sie `release` aufrufen. Das Gateway bietet
 dieselben Tool-Annotationen wie `deskway mcp`. Verwenden Sie stdio für `copy_to`, `copy_from`, `tunnel`,
-`tunnel_list` und `tunnel_close`, da diese Pfade oder Ports auf dem Rechner verwenden, auf dem Deskway läuft.
+`tunnel_list` und `tunnel_close`, da diese Pfade oder Ports auf dem Rechner verwenden, auf dem Deyrion läuft.
 
 CLI-Ausgaben und -Diagnosen sowie die JSON-RPC-Fehlermeldungen und Tool-Fehler des Gateways
 sind auf Englisch.
@@ -305,7 +305,7 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Geben im Normalfall kleine Ergebnisse zurück. Die Dauer im Dateisystem hängt von Datei, Verzeichnis und Speicher ab. Das Hashen liest die gesamte Datei, rekursives Löschen durchläuft den gesamten Baum. |
 | `clipboard_get`, `clipboard_set` | Das Lesen gibt den Text der Zwischenablage zurück, der das Ergebnislimit überschreiten kann. Das Schreiben gibt eine kurze Bestätigung zurück. |
 | `windows`, `app_list`, `ui_tree` | Fenster-, Anwendungs- und Bedienungshilfen-Listen können das Limit überschreiten. Fordern Sie bei `ui_tree` weniger Ebenen oder Knoten an. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten, auf einem Smartphone mit der Deskway-App auch `app_open`, bis die App im Vordergrund ist. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Führen eine Aktion aus und geben im Normalfall ein kleines Ergebnis zurück. `app_quit` kann bis zu fünf Sekunden warten, auf einem Smartphone mit der Deyrion-App auch `app_open`, bis die App im Vordergrund ist. |
 | `app_install`, `app_uninstall` | Geben ein kleines Ergebnis zurück, sobald das Gerät fertig ist. Bei einer großen App dauert es so lange, wie das Gerät braucht. |
 | `logs` | Standardmäßig die letzten 200 Zeilen, höchstens 5.000. Verwenden Sie `filter` und weniger `lines`, wenn das Ergebnis das Limit überschreitet. |
 | `notifications` | Die Liste wächst mit den angezeigten Benachrichtigungen. Antworten und Entfernen geben ein kleines Ergebnis zurück. |
@@ -318,7 +318,7 @@ die Wartezeiten und Ausgaben der Tools selbst, nachdem die Verbindung steht.
 
 Installieren Sie den lokalen KI-Client nur dann neu, wenn ein Server-Upgrade die Protokollversion ändert. Öffnen Sie in einem
 angemeldeten Browser **Meine Geräte → KI-Client hinzufügen**, kopieren Sie den Installations-Prompt und
-übergeben Sie ihn erneut an Ihre KI. Behalten Sie Ihre Anmeldung und Ihren Geräteschlüssel und ersetzen Sie Deskway am bisherigen
+übergeben Sie ihn erneut an Ihre KI. Behalten Sie Ihre Anmeldung und Ihren Geräteschlüssel und ersetzen Sie Deyrion am bisherigen
 Pfad. Sperrt das laufende Programm die Datei, benennen Sie die alte Datei an Ort und Stelle um (zum Beispiel in
 `deskway.old.exe`) und speichern Sie die neue unter dem ursprünglichen Namen. Der vorhandene MCP-Eintrag
 verweist bereits auf diesen Pfad. Installieren Sie nur von einem Server, dem Sie vertrauen – auch bei einer Neuinstallation.
@@ -351,22 +351,22 @@ des Kontos und nennt in `missing_tools` die Tools, die ein Gerät dieser Art hab
 | | `ui_act` | Standard | alle mit Bildschirm |
 | Befehle | `run` | Voll | alle außer iOS |
 | Programme | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Voll | Hosts |
-| Deskway-Terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Voll | Hosts |
+| Deyrion-Terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Voll | Hosts |
 | Dateien | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Voll | alle |
 | Zwischenablage | `clipboard_get`, `clipboard_set` | Voll | alle mit Bildschirm |
 | Apps installieren | `app_install`, `app_uninstall` | Voll | Smartphones |
 | Systemprotokoll | `logs` | Voll | Smartphones |
-| Benachrichtigungen | `notifications` (auflisten, antworten, entfernen) | Voll | Smartphones mit der Deskway-App |
+| Benachrichtigungen | `notifications` (auflisten, antworten, entfernen) | Voll | Smartphones mit der Deyrion-App |
 | Simulatoren | `virtual_devices` (auflisten, anlegen, starten, stoppen, zurücksetzen, löschen) | Voll | ein Mac mit Xcode |
 | Netzwerk | `tunnel` (erreicht vom Rechner der KI aus einen Port auf dem Loopback des Geräts), `tunnel_list`, `tunnel_close` | Voll | Hosts |
 
-Hosts sind Computer und Smartphones, auf denen Deskway selbst läuft. „Smartphones“ steht hier auch für Tablets, Emulatoren
+Hosts sind Computer und Smartphones, auf denen Deyrion selbst läuft. „Smartphones“ steht hier auch für Tablets, Emulatoren
 und Simulatoren. Einigen Geräten fehlen Tools aus ihrer Gruppe:
 
 - **Ein Linux-Computer** hat die Tools für einen Bildschirm erst mit dem
   [virtuellen Desktop](install-host-linux.md#virtual-desktop-optional). Ohne ihn meldet `device_info` eine leere
   Display-Liste. `signed_in` ist `true` für den Benutzer, unter dem der Host läuft.
-- **Die Deskway-App für Android** kann die Zwischenablage und das Systemprotokoll nicht lesen und keine Apps beenden oder
+- **Die Deyrion-App für Android** kann die Zwischenablage und das Systemprotokoll nicht lesen und keine Apps beenden oder
   installieren. Ihre Befehle und Dateien erreichen den Speicher des Smartphones, sobald
   in der App **Dateien** zugelassen ist (`device_info` nennt den Ordner dann als `files`), vorher nur die Ordner der App.
 - **Ein echtes iPhone oder iPad** hat weder `run` noch Tools für Dateien, Zwischenablage oder Systemprotokoll.
@@ -396,7 +396,7 @@ gesendeten Aufrufs unbekannt bleiben. Prüfen Sie nach dem erneuten Verbinden mi
 bevor Sie Arbeit wiederholen. Ausgabe und Exitcode erhalten Sie mit `proc_read`. Ein Offset hinter dem Ende
 liefert leeren Text und den aktuellen End-Offset.
 
-Deskway-Terminals sind die Terminals, die Personen im Shell-Fenster oder im Browser öffnen. Programme aus
+Deyrion-Terminals sind die Terminals, die Personen im Shell-Fenster oder im Browser öffnen. Programme aus
 `run` und `proc_start` gehören nicht dazu. `terminal_list` zeigt jedes Terminal mit der Nummer und dem Namen,
 die Personen sehen. `terminal_read` liefert den aktuellen Bildschirm oder die Ausgabe ab einem Offset und
 übernimmt das Terminal nicht. `terminal_write` tippt in das Terminal; der KI-Client hält es wie das Gerät
@@ -421,7 +421,7 @@ Dienst, auch wenn **Zugriff im gesperrten Zustand** aktiviert ist.
 |---|---|
 | Die lokale Anmeldung wird sofort abgelehnt | Klicken Sie unter **KI-Client hinzufügen** erneut auf **Installations-Prompt kopieren**. Neue lokale Anmeldungen werden nach dem Kopieren zehn Minuten lang akzeptiert. |
 | `timed out waiting for OAuth callback` | Prüfen Sie **Remoteverbindung**. War die Genehmigung erfolgreich und ist der Code abgelaufen, starten Sie erneut in der App und genehmigen Sie auf diesem Computer in einem angemeldeten Browser. |
-| `invalid_client` mit Verweis auf das Client-Metadatendokument | Die App weist sich mit einem Client-Metadatendokument (CIMD) aus. Deskway konnte es nicht abrufen, oder es enthält keinen Callback, den Deskway akzeptiert: `https`, `http://127.0.0.1` oder `http://[::1]`. Callbacks auf `localhost` werden nicht berücksichtigt. Bietet die App dynamische Client-Registrierung (DCR) an, verwenden Sie stattdessen diese. |
+| `invalid_client` mit Verweis auf das Client-Metadatendokument | Die App weist sich mit einem Client-Metadatendokument (CIMD) aus. Deyrion konnte es nicht abrufen, oder es enthält keinen Callback, den Deyrion akzeptiert: `https`, `http://127.0.0.1` oder `http://[::1]`. Callbacks auf `localhost` werden nicht berücksichtigt. Bietet die App dynamische Client-Registrierung (DCR) an, verwenden Sie stattdessen diese. |
 | `invalid_request` mit wiederholtem `resource` | Prüfen Sie `error_description`. Die Autorisierungsanfrage muss `resource` genau einmal senden, und zwar mit der exakten, auf `/mcp` endenden MCP-Adresse. Entfernen Sie eine doppelte Ressourceneinstellung, falls die App sie automatisch hinzugefügt hat. |
 | Der SHA-256-Wert stimmt nicht überein | Führen Sie die Datei nicht aus. Laden Sie sie erneut vom Server herunter; weicht der Wert weiterhin ab, informieren Sie den Administrator des Servers |
 | `devices` listet ein Gerät, aber Aufrufe werden mit `ai_off` abgelehnt | Wählen Sie unter **Meine Geräte** neben dem Namen des Geräts eine Stufe. Hat jemand die KI-Steuerung am Computer beendet, wählen Sie dort erneut eine Stufe |

@@ -92,10 +92,13 @@ class HostProgramTest {
     fun theHostReportsItsStatusAndStopsWhenTheAppSaysSo() {
         HostProgram.forget(context)
         HostProgram.dataDir(context).mkdirs()
+        assertFalse("cannot confirm access without an enrollment", HostProgram.setRemoteAccess(context, true))
         File(HostProgram.dataDir(context), "host.json").writeText(
-            """{"server":"http://127.0.0.1:9","id":"${"0".repeat(32)}","token":"test","name":"test","remote_access":true}""",
+            """{"server":"http://127.0.0.1:9","id":"${"0".repeat(32)}","token":"test","name":"test","remote_access":false}""",
         )
         try {
+            assertTrue("the retry saves access before startup", HostProgram.setRemoteAccess(context, true))
+            assertEquals(true, HostProgram.remoteAccess(context))
             BridgeListener().use { listener ->
                 val process = HostProgram.start(context, emptyList(), listener.name)
                 HostProgram.log(process)

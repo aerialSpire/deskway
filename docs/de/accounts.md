@@ -8,7 +8,7 @@ Jedes Konto hat eigene Computer, Browseranmeldungen und KI-Clients. Der Serverbe
 
 ## Anmelden
 
-Öffnen Sie die Einladung und legen Sie ein Passwort mit mindestens acht Zeichen fest, das Buchstaben und Ziffern enthält. Mit diesem Passwort melden Sie sich in einem Browser an. Um einen Computer zu registrieren, geben Sie dort in Deskway Host die Serveradresse, den Kontonamen und das Passwort ein. Um die lokalen Anmeldeschlüssel eines Browsers zu entfernen, löschen Sie den Websitespeicher.
+Öffnen Sie die Einladung und legen Sie ein Passwort mit mindestens acht Zeichen fest, das Buchstaben und Ziffern enthält. Mit diesem Passwort melden Sie sich in einem Browser an. Um einen Computer zu registrieren, geben Sie dort in Deyrion Host die Serveradresse, den Kontonamen und das Passwort ein. Um die lokalen Anmeldeschlüssel eines Browsers zu entfernen, löschen Sie den Websitespeicher.
 
 Passwörter dürfen nur Zeichen enthalten, die in Unicode 15.0 definiert sind.
 

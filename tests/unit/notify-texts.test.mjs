@@ -16,5 +16,5 @@ test('a notification names the computer, the terminal and its state, one per ter
   const bare = notificationOf({ ...message, terminal: 9, number: 4, state: 'failed' }, texts);
   assert.equal(bare.title, 'MacBook Pro');
   assert.equal(bare.options.body, '#4 · 执行失败');
-  assert.equal(notificationOf({ ...message, device: 'gone' }).title, 'Deskway');
+  assert.equal(notificationOf({ ...message, device: 'gone' }).title, 'Deyrion');
 });

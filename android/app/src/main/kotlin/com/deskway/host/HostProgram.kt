@@ -35,6 +35,15 @@ object HostProgram {
         null
     }
 
+    /** The command saves the switch before notifying a running host. Check both outcomes. */
+    fun setRemoteAccess(context: Context, allow: Boolean): Boolean = try {
+        val result = run(context, listOf("remote-access", if (allow) "on" else "off"))
+        result.code == 0 && remoteAccess(context) == allow
+    } catch (error: IOException) {
+        Log.w(TAG, "Could not change remote access", error)
+        false
+    }
+
     /** Forgets the sign-in: the host starts signed out. The account removes the phone in My devices. */
     fun forget(context: Context) {
         dataDir(context).deleteRecursively()

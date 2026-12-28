@@ -1,4 +1,4 @@
-# Deskway development
+# Deyrion development
 
 Read [Architecture](architecture.md) before changing code. See the [contribution guide](../CONTRIBUTING.md) for pull request requirements.
 
@@ -8,9 +8,9 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 |---|---|
 | `cmd/deskway-server`, `internal/` | Go server for accounts, computer enrollment, WebSocket signaling and the TURN relay. It also serves the web client |
 | `web/static` | Web client (plain JavaScript), embedded into the server at build time |
-| `host/` | Deskway Host (Rust) for Windows, macOS and Linux |
+| `host/` | Deyrion Host (Rust) for Windows, macOS and Linux |
 | `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |
-| `android/` | Deskway for Android (Kotlin), which runs the Host built for Android. Build, sign and test it as [its README](../android/README.md) says |
+| `android/` | Deyrion for Android (Kotlin), which runs the Host built for Android. Build, sign and test it as [its README](../android/README.md) says |
 | `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway`; ADB, WebDriverAgent and pinned downloads for the Host |
 | `proto/` | Protocol definition, tool list and test vectors that every side is tested against |
 | `tests/` | Documentation links, browser component, unit, contract, process and end-to-end tests |
@@ -80,6 +80,19 @@ checks actual requests against the server's graph and simulates a deployment, a 
 a failed download and offline startup.
 To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](../scripts/try-local.ps1).
 
+## Existing clones
+
+The repository moved from `aerialSpire/deskway` to `aerialSpire/deyrion`.
+If `origin` points to the old repository, update it with the command for your transport.
+
+- HTTPS · `git remote set-url origin https://github.com/aerialSpire/deyrion.git`
+- SSH · `git remote set-url origin git@github.com:aerialSpire/deyrion.git`
+
+Keep the old repository name unused to preserve
+[GitHub redirects](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository).
+The `cla-v1.0` agreement, release filenames and `ghcr.io/aerialspire/deskway-server` image
+retain their original names.
+
 ## Releases
 
 Releases are published by the **Release** workflow. It is started by hand from
@@ -99,10 +112,10 @@ Each release contains the following files.
 |---|---|
 | `install-server.sh` | Server installer for Debian and Ubuntu with systemd |
 | `deskway-server-linux-amd64.tar.gz`, `deskway-server-linux-arm64.tar.gz` | The server for Linux on x86-64 and ARM64, with the bundled AI clients, license and systemd unit template |
-| `DeskwayHost-Setup-windows-x64.exe` | Deskway Host installer for Windows (x64) |
-| `DeskwayHost-macos-universal.dmg` | Deskway Host for macOS (Apple silicon and Intel) |
-| `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deskway Host for Linux on x86-64 and ARM64, with the license, the systemd unit template and `install-linux-desktop.sh` |
-| `Deskway-android-unsigned.apk` | Deskway for Android, unsigned. [Sign it](../android/README.md#sign-a-release) before installing it |
+| `DeskwayHost-Setup-windows-x64.exe` | Deyrion Host installer for Windows (x64) |
+| `DeskwayHost-macos-universal.dmg` | Deyrion Host for macOS (Apple silicon and Intel) |
+| `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deyrion Host for Linux on x86-64 and ARM64, with the license, the systemd unit template and `install-linux-desktop.sh` |
+| `Deskway-android-unsigned.apk` | Deyrion for Android, unsigned. [Sign it](../android/README.md#sign-a-release) before installing it |
 | `deskway-windows-x64.exe` | AI client program for Windows |
 | `deskway-macos-arm64`, `deskway-macos-x64` | AI client programs for macOS |
 | `deskway-linux-x64`, `deskway-linux-arm64` | AI client programs for Linux |

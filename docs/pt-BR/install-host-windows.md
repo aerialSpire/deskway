@@ -1,23 +1,23 @@
-# Instalar o Deskway Host no Windows
+# Instalar o Deyrion Host no Windows
 
 [English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · [繁體中文](../zh-Hant/install-host-windows.md) · [日本語](../ja/install-host-windows.md) · [Deutsch](../de/install-host-windows.md) · [Español](../es/install-host-windows.md) · Português (Brasil)
 
-O Deskway Host roda no computador que você quer controlar. Depois que o Windows inicia, alguém precisa
+O Deyrion Host roda no computador que você quer controlar. Depois que o Windows inicia, alguém precisa
 entrar no computador para que ele possa ser acessado remotamente. Ele continua acessível com a sessão do
-Windows bloqueada, desde que o painel do Deskway Host dessa sessão esteja conectado.
+Windows bloqueada, desde que o painel do Deyrion Host dessa sessão esteja conectado.
 
 Você precisa de:
 
 - Windows 10 ou Windows 11 de 64 bits em um processador x64.
 - Uma conta de administrador nesse computador, para a instalação.
-- O endereço de um servidor Deskway, como `https://desk.example.net`, e a conta à qual o computador
+- O endereço de um servidor Deyrion, como `https://desk.example.net`, e a conta à qual o computador
   pertence. Consulte [Hospedar o servidor por conta própria](self-hosting.md) para executar o seu.
 
 <a name="1-download"></a>
 
 ## 1. Baixar
 
-Abra a [página de Releases](https://github.com/aerialSpire/deskway/releases), escolha a versão mais recente e baixe
+Abra a [página de Releases](https://github.com/aerialSpire/deyrion/releases), escolha a versão mais recente e baixe
 **`DeskwayHost-Setup-windows-x64.exe`** na lista **Assets**. (O outro `.exe` dessa lista,
 `deskway-windows-x64.exe`, é o programa de cliente de IA, não o host.)
 
@@ -31,27 +31,27 @@ Para compilá-lo você mesmo, consulte [Compilar a partir do código-fonte](#bui
 
 ## 2. Instalar
 
-1. Execute `DeskwayHost-Setup-windows-x64.exe`. A janela **Instalar o Deskway Host** é aberta.
+1. Execute `DeskwayHost-Setup-windows-x64.exe`. A janela **Instalar o Deyrion Host** é aberta.
 2. Clique em **Instalar**. Quando o Windows pedir privilégios de administrador, clique em **Sim**.
 3. O instalador instala e inicia o serviço do sistema e depois mostra **Instalação concluída**.
    Clique em **Concluir**.
 
-O Deskway Host inicia junto com o Windows. Procure o bloco escuro com o celular de vidro e a lente na
+O Deyrion Host inicia junto com o Windows. Procure o bloco escuro com o celular de vidro e a lente na
 área de notificação (bandeja do sistema).
 
-Se o painel se desconectar, todas as sessões remotas terminam. O agente do Deskway tenta até três vezes
-reabrir o painel. Se ainda assim não conseguir conectar, os dois serviços do Deskway param e o computador
-fica offline. Os serviços podem iniciar de novo com o Windows ou quando alguém abrir o Deskway Host.
+Se o painel se desconectar, todas as sessões remotas terminam. O agente do Deyrion tenta até três vezes
+reabrir o painel. Se ainda assim não conseguir conectar, os dois serviços do Deyrion param e o computador
+fica offline. Os serviços podem iniciar de novo com o Windows ou quando alguém abrir o Deyrion Host.
 
-Ao escolher **Encerrar** no ícone da bandeja, o Deskway pergunta se deve parar. Confirme e aprove a solicitação
+Ao escolher **Encerrar** no ícone da bandeja, o Deyrion pergunta se deve parar. Confirme e aprove a solicitação
 de administrador do Windows para parar os dois serviços, fechar o painel e deixar o computador offline.
 
 <a name="3-sign-in-this-computer"></a>
 
 ## 3. Entrar com este computador
 
-O painel do Deskway Host abre quando a instalação termina. Para abri-lo depois, escolha
-**Abrir o Deskway Host** no ícone da bandeja.
+O painel do Deyrion Host abre quando a instalação termina. Para abri-lo depois, escolha
+**Abrir o Deyrion Host** no ícone da bandeja.
 
 1. Em **Entrar com este computador**, informe o **Endereço do servidor**, a **Conta** e a
    **Senha** e clique em **Entrar**.
@@ -63,7 +63,7 @@ O painel do Deskway Host abre quando a instalação termina. Para abri-lo depois
 
 Quando a faixa na tela indicar controle remoto, passe o mouse sobre ela ou clique no ícone de aviso.
 Escolha **Desativar acesso remoto** e depois **Confirmar** para encerrar as sessões remotas, manter os
-shells do Deskway em execução e parar os programas iniciados por clientes de IA.
+shells do Deyrion em execução e parar os programas iniciados por clientes de IA.
 
 Para um [servidor local](self-hosting.md#local-mode), escolha-o em **Encontrados nesta rede**
 para preencher o **Endereço do servidor**. Quando há apenas um resultado, ele é selecionado automaticamente.
@@ -94,7 +94,7 @@ desconectar o Host do hub.
 
 ## Conectar pelo navegador
 
-Entre no site do Deskway com a senha da conta e abra o computador na lista. Use **Meus dispositivos** para remover um login. Se o computador mostrar **Entre novamente neste computador**, entre pelo painel do Host com a senha atual.
+Entre no site do Deyrion com a senha da conta e abra o computador na lista. Use **Meus dispositivos** para remover um login. Se o computador mostrar **Entre novamente neste computador**, entre pelo painel do Host com a senha atual.
 
 <a name="terminal-and-files"></a>
 
@@ -111,7 +111,7 @@ A [barra lateral](overview.md#workspace) lista os terminais do computador; os í
 topo, alternam para Área de trabalho e Arquivos. Consulte [Terminal](overview.md#terminal) para a escolha do shell
 e a pasta inicial.
 Com o Windows bloqueado, abra Terminal ou Arquivos e digite a senha da conta do Windows
-conectada. A tela continua bloqueada. Este dispositivo pode se reconectar com o mesmo login do Deskway
+conectada. A tela continua bloqueada. Este dispositivo pode se reconectar com o mesmo login do Deyrion
 sem digitar a senha de novo até que o Windows seja desbloqueado. Use
 a área de trabalho para fechar um aviso seguro ou desbloquear o próprio Windows. **Acesso com a tela bloqueada**, desativado por padrão, dispensa a senha para os navegadores admitidos do usuário conectado; a área de trabalho continua bloqueada e o acesso da IA não muda.
 Os terminais mantidos continuam em execução enquanto a tela está bloqueada. Sair da conta ou trocar de
@@ -121,9 +121,9 @@ da área de trabalho.
 
 <a name="deskway-shell"></a>
 
-### Deskway Shell
+### Deyrion Shell
 
-No painel do Host, escolha **Abrir** na linha **Terminal** para usar o Deskway Shell. Use **+** para abrir uma aba e os atalhos de divisão em **Configurações** para
+No painel do Host, escolha **Abrir** na linha **Terminal** para usar o Deyrion Shell. Use **+** para abrir uma aba e os atalhos de divisão em **Configurações** para
 criar painéis. Arraste um divisor para redimensionar os painéis. As configurações também listam as fontes
 monoespaçadas instaladas e permitem ajustar o tamanho do texto, mudar os atalhos e restaurar os padrões.
 
@@ -165,16 +165,16 @@ reaparecem como novas abas quando liberados.
 | Configuração | O que faz |
 |---|---|
 | **Iniciar com o Windows** | Ativada por padrão. Quando desativada, o host não é executado após uma reinicialização e aparece como offline |
-| **Manter este computador ativo** | Solicita que o Windows impeça a suspensão por inatividade enquanto o Deskway Host estiver em execução. A tela ainda pode se desligar |
+| **Manter este computador ativo** | Solicita que o Windows impeça a suspensão por inatividade enquanto o Deyrion Host estiver em execução. A tela ainda pode se desligar |
 | **Bloquear ao desconectar** | Bloqueia o Windows quando uma sessão de área de trabalho remota termina |
 | **Modo de privacidade** | Desativado por padrão. Cobre todas as telas locais enquanto uma pessoa estiver conectada a Tela, Terminal ou Arquivos. Quem controla pode continuar usando essas visualizações. Sessões só de IA não ativam a cobertura |
 | **Sair** | Faz este computador deixar de usar a conta. Entrar de novo com a mesma conta o traz de volta como estava. Para tirá-lo da conta, abra a página dele em **Meus dispositivos** e escolha **Remover da conta** no menu |
 
-Na bateria, abaixo de 15%, o Deskway libera a solicitação de manter o computador ativo feita por essa
+Na bateria, abaixo de 15%, o Deyrion libera a solicitação de manter o computador ativo feita por essa
 configuração. Ele a solicita de novo com alimentação externa ou com a carga em 15% ou mais.
 As sessões ativas mantêm as próprias solicitações. Em dispositivos com Modern Standby funcionando na
 bateria, o Windows pode encerrar por conta própria uma solicitação para manter o computador ativo. O
-Deskway a emite de novo quando a alimentação externa volta.
+Deyrion a emite de novo quando a alimentação externa volta.
 
 A pessoa diante do computador sempre consegue ver quando ele está sendo controlado e pode encerrar
 qualquer sessão pelo aviso na tela ou pelo painel.
@@ -204,12 +204,12 @@ oferece **Atualizar**. Os dados de login e os dispositivos permitidos são manti
 
 ## Desinstalação
 
-Execute `DeskwayHost-Setup-windows-x64.exe` de novo, ou use **Configurações → Aplicativos → Deskway Host → Desinstalar**, e escolha
+Execute `DeskwayHost-Setup-windows-x64.exe` de novo, ou use **Configurações → Aplicativos → Deyrion Host → Desinstalar**, e escolha
 **Desinstalar**. O instalador mantém os dados de login deste computador e os dispositivos permitidos para
 uma reinstalação futura, a menos que você marque a opção para excluí-los.
 A caixa de diálogo de desinstalação tem a própria caixa de seleção **Excluir também os dados do serviço
 local** para `%ProgramData%\Deskway\local-server\`.
-A desinstalação fecha todos os terminais do Deskway e os programas em execução neles. Quando há terminais abertos, a
+A desinstalação fecha todos os terminais do Deyrion e os programas em execução neles. Quando há terminais abertos, a
 caixa de diálogo de desinstalação informa quantos são.
 
 <a name="building-from-source"></a>
@@ -228,7 +228,7 @@ e execute-o. Quando o nome do arquivo do programa contém “setup”, ele abre 
 Para incluir o servidor local, compile `./cmd/deskway-server` com Go e defina `DESKWAY_SERVER_EXE`
 com o caminho absoluto do `deskway-server.exe` resultante antes de compilar o Host.
 
-Para experimentar o Deskway sem instalar o serviço, execute `scripts\try-local.ps1`. Ele compila e inicia
+Para experimentar o Deyrion sem instalar o serviço, execute `scripts\try-local.ps1`. Ele compila e inicia
 um servidor e o host em um único computador Windows. Na primeira execução, abra o link exibido e
 configure a conta de administrador; depois, use essa conta para registrar o host de teste.
 Na mesma sessão do PowerShell, execute `.\target\release\deskway-host.exe remote-access on` para
@@ -245,4 +245,4 @@ permitir conexões ao host de teste.
 | O login falha com senha incorreta | Use a senha escolhida ao configurar ou recuperar a conta |
 | **Entre novamente neste computador** | Entre localmente com a senha atual da conta |
 | A conta não consegue adicionar mais computadores | Cada conta pode ter até 10 computadores. Em **Meus dispositivos**, abra a página de um computador sem uso e remova-o pelo menu |
-| O navegador mostra “Este computador precisa de uma atualização” | Atualize o Deskway Host para a versão do servidor |
+| O navegador mostra “Este computador precisa de uma atualização” | Atualize o Deyrion Host para a versão do servidor |

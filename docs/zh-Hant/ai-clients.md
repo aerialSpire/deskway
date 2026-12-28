@@ -2,14 +2,14 @@
 
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · 繁體中文 · [日本語](../ja/ai-clients.md) · [Deutsch](../de/ai-clients.md) · [Español](../es/ai-clients.md) · [Português (Brasil)](../pt-BR/ai-clients.md)
 
-Deskway 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作[裝置](devices.md)的工具。裝置包括電腦、手機、平板和模擬器。AI 可以查看螢幕、操作滑鼠、鍵盤和觸控、執行指令、讀寫檔案，以及開啟或結束應用程式。支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
+Deyrion 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作[裝置](devices.md)的工具。裝置包括電腦、手機、平板和模擬器。AI 可以查看螢幕、操作滑鼠、鍵盤和觸控、執行指令、讀寫檔案，以及開啟或結束應用程式。支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
 
 開啟「我的裝置」→「新增 AI 用戶端」，選擇 AI 應用程式的連線方式。
 
-| 連線方式 | Deskway 在哪裡執行 | 複製按鈕 |
+| 連線方式 | Deyrion 在哪裡執行 | 複製按鈕 |
 |---|---|---|
 | 「本機安裝」（MCP 透過 stdio 傳輸） | 在執行 AI 用戶端的電腦上安裝 `deskway`。它會以帳號中一部裝置的身分登入。 | 「複製安裝提示詞」 |
-| 「遠端連線」（MCP 透過 HTTPS 傳輸） | 你的 Deskway 伺服器會依照用戶端設定檔執行程式。支援遠端 MCP 的 AI 應用程式可透過 HTTPS 直接連線。 | 「複製 MCP 位址」 |
+| 「遠端連線」（MCP 透過 HTTPS 傳輸） | 你的 Deyrion 伺服器會依照用戶端設定檔執行程式。支援遠端 MCP 的 AI 應用程式可透過 HTTPS 直接連線。 | 「複製 MCP 位址」 |
 
 Codex 支援這兩種方式。
 
@@ -23,7 +23,7 @@ Codex 支援這兩種方式。
 
 每台裝置預設關閉 AI 控制。核准 AI 用戶端後，還需要為各台裝置選擇 AI 權限：在「我的裝置」中裝置名稱旁邊，或在裝置詳細資料頁 AI 卡片的「允許 AI 控制」中選擇。它決定 AI 用戶端能做什麼：「檢視」、「基本」或「完整」（[各級允許的操作](devices.md#access)）。每次呼叫都會依此檢查，已開啟的工作階段也一樣。一台電腦可同時接受八個 AI 裝置。可在主機面板中中斷個別 AI 工作階段，也可停止所有 AI 控制。每台電腦都會記錄 AI 呼叫的工具及結果，包括對它帶入的手機和模擬器的呼叫。可在裝置詳細資料頁查看，也可用 `audit_read` 工具讀取。
 
-電腦的「完整」包含管理員權限，選擇時會先請你確認。原本是「完整」但沒有管理員權限的電腦，再選一次「完整」即可取得。在 Windows 上，已登入的系統使用者必須是管理員。在 Mac 上，每次使用時都需要有人在 Mac 上確認。Linux 主機以執行主機服務的使用者身分執行指令和檔案操作，不允許提權。Linux 上的 `run` 和帶指令的 `proc_start` 使用 `$SHELL -lc`。互動式 `proc_start` 使用 `$SHELL -l`。未設定 `SHELL` 時預設使用 `/bin/sh`。執行指令時，Deskway 會將主機使用者的互動式 shell 新增的目錄追加到 PATH。Debian 等系統的登入設定若重設 PATH，這些目錄會被清除。
+電腦的「完整」包含管理員權限，選擇時會先請你確認。原本是「完整」但沒有管理員權限的電腦，再選一次「完整」即可取得。在 Windows 上，已登入的系統使用者必須是管理員。在 Mac 上，每次使用時都需要有人在 Mac 上確認。Linux 主機以執行主機服務的使用者身分執行指令和檔案操作，不允許提權。Linux 上的 `run` 和帶指令的 `proc_start` 使用 `$SHELL -lc`。互動式 `proc_start` 使用 `$SHELL -l`。未設定 `SHELL` 時預設使用 `/bin/sh`。執行指令時，Deyrion 會將主機使用者的互動式 shell 新增的目錄追加到 PATH。Debian 等系統的登入設定若重設 PATH，這些目錄會被清除。
 
 <a name="requirements"></a>
 
@@ -31,7 +31,7 @@ Codex 支援這兩種方式。
 
 - 本機連線時，執行 AI 的電腦須使用 Windows（x64 或 ARM64）、macOS（Apple 晶片或 Intel）或 Linux（x64 或 ARM64）。Linux 發行版程式需要 glibc 2.35 或更新版本、OpenSSL 3.0 和 CA 憑證。Debian 12 和 Ubuntu 22.04 及更新版本可提供這些依賴。請用自己的使用者帳號執行 `deskway`。
 - 伺服器可提供與 AI 所在電腦相符的 `deskway` 程式。Linux 發行套件已包含這些程式。管理員也可按[自行架設第 5 步](self-hosting.md#5-ai-client-programs)手動提供。
-- 遠端電腦須執行目前版本的 Deskway Host。版本過舊時會顯示「Deskway Host 版本過舊，更新後即可使用 AI 控制。」
+- 遠端電腦須執行目前版本的 Deyrion Host。版本過舊時會顯示「Deyrion Host 版本過舊，更新後即可使用 AI 控制。」
 
 <a name="connect-an-ai-client-with-a-local-install"></a>
 
@@ -50,8 +50,8 @@ Codex 支援這兩種方式。
 ## 連接遠端應用程式
 
 1. 開啟「我的裝置」→「新增 AI 用戶端」→「遠端連線」，點選「複製 MCP 位址」。請保留這個以 `/mcp` 結尾的 HTTPS 位址，供日後連線使用。
-2. 將位址填入 AI 應用程式，從應用程式發起連線。應用程式會在瀏覽器中開啟 Deskway 的核准頁面，僅供這次登入使用。
-3. 在發起連線的電腦上，使用已登入 Deskway 的瀏覽器開啟核准頁面。核對「應用程式名稱」和「回呼位址」，再點選「核准」。如果頁面在未登入的瀏覽器中開啟，點選「複製頁面連結」，再用同一台電腦上已登入的瀏覽器開啟。點選「取消」可拒絕授權。
+2. 將位址填入 AI 應用程式，從應用程式發起連線。應用程式會在瀏覽器中開啟 Deyrion 的核准頁面，僅供這次登入使用。
+3. 在發起連線的電腦上，使用已登入 Deyrion 的瀏覽器開啟核准頁面。核對「應用程式名稱」和「回呼位址」，再點選「核准」。如果頁面在未登入的瀏覽器中開啟，點選「複製頁面連結」，再用同一台電腦上已登入的瀏覽器開啟。點選「取消」可拒絕授權。
 
 如果回呼位址是 `127.0.0.1:3123` 或 `[::1]:3123` 這類回送位址，瀏覽器會把核准結果送回同一台電腦上的程式。請只在發起連線的那台電腦上核准。
 
@@ -61,20 +61,20 @@ Codex 支援這兩種方式。
 
 ### 連線進度與診斷資訊
 
-開啟「我的裝置」→「新增 AI 用戶端」→「遠端連線」，在「連線進度」中查看 Deskway 為你的帳號記錄的最近一次連線。已登入的瀏覽器開啟有效的核准頁面時，Deskway 就會開始記錄。
+開啟「我的裝置」→「新增 AI 用戶端」→「遠端連線」，在「連線進度」中查看 Deyrion 為你的帳號記錄的最近一次連線。已登入的瀏覽器開啟有效的核准頁面時，Deyrion 就會開始記錄。
 
-| 進度 | Deskway 記錄的事件 |
+| 進度 | Deyrion 記錄的事件 |
 |---|---|
 | 等待核准 | 已登入的瀏覽器開啟了核准頁面。 |
-| 已核准 | Deskway 簽發了有效期限為 2 分鐘的登入碼。 |
-| 登入碼已過期 | Deskway 已簽發登入碼，但應用程式未在期限內用它換取權杖。 |
+| 已核准 | Deyrion 簽發了有效期限為 2 分鐘的登入碼。 |
+| 登入碼已過期 | Deyrion 已簽發登入碼，但應用程式未在期限內用它換取權杖。 |
 | 已登入 | 應用程式已用登入碼換取權杖。 |
-| 已連線 | Deskway 收到該應用程式送到 `/mcp` 的第一個通過驗證的要求。 |
+| 已連線 | Deyrion 收到該應用程式送到 `/mcp` 的第一個通過驗證的要求。 |
 | 已取消、失敗或要求已過期 | 核准遭取消、傳回錯誤，或核准要求已過期。 |
 
-Deskway 無法判斷瀏覽器在哪台電腦上開啟、是否有程式在監聽回呼，或應用程式是否探索到工具。進度紀錄存放在伺服器的記憶體中，重新啟動後會清空。
+Deyrion 無法判斷瀏覽器在哪台電腦上開啟、是否有程式在監聽回呼，或應用程式是否探索到工具。進度紀錄存放在伺服器的記憶體中，重新啟動後會清空。
 
-點選「複製診斷資訊」可複製 Deskway 的來源位址和 MCP 位址、連線階段、應用程式名稱、用戶端和瀏覽器的使用者代理、可取得的錯誤碼和說明、回呼的主機名稱和連接埠、回呼是否使用回送位址，以及 UTC 時間戳記。診斷資訊會省略核准連結、要求金鑰、回呼路徑和查詢參數、授權碼、OAuth 狀態值、權杖、Cookie、裝置金鑰和帳號密碼。
+點選「複製診斷資訊」可複製 Deyrion 的來源位址和 MCP 位址、連線階段、應用程式名稱、用戶端和瀏覽器的使用者代理、可取得的錯誤碼和說明、回呼的主機名稱和連接埠、回呼是否使用回送位址，以及 UTC 時間戳記。診斷資訊會省略核准連結、要求金鑰、回呼路徑和查詢參數、授權碼、OAuth 狀態值、權杖、Cookie、裝置金鑰和帳號密碼。
 
 OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項目。例如，`invalid_request` 可能指出要求重複送出了 `resource`。
 
@@ -82,10 +82,10 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 
 ### 用戶端設定說明
 
-- **Codex（本機安裝）**。安裝 `deskway` 並登入 Deskway 後，執行 `codex mcp add deskway -- /full/path/to/deskway mcp`。
+- **Codex（本機安裝）**。安裝 `deskway` 並登入 Deyrion 後，執行 `codex mcp add deskway -- /full/path/to/deskway mcp`。
 - **Codex（遠端連線）**。執行 `codex mcp add deskway --url https://desk.example.net/mcp`。若要重新發起登入，執行 `codex mcp login deskway`。
 - **Claude Code（遠端連線）**。執行 `claude mcp add --transport http deskway https://desk.example.net/mcp`。
-- **ChatGPT 網頁版**。使用 MCP 位址和 OAuth 新增自訂連接器或應用程式。如果需要選擇註冊方式，請選擇動態用戶端註冊（DCR）。Deskway 目前尚未支援 ChatGPT 的用戶端中繼資料文件（CIMD）。
+- **ChatGPT 網頁版**。使用 MCP 位址和 OAuth 新增自訂連接器或應用程式。如果需要選擇註冊方式，請選擇動態用戶端註冊（DCR）。Deyrion 目前尚未支援 ChatGPT 的用戶端中繼資料文件（CIMD）。
 
 <a name="manual-setup"></a>
 
@@ -127,7 +127,7 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 
 裝置指令是 `deskway call` 的簡寫，呼叫失敗時結束代碼為 1。以手機為例的完整流程，以及每個路徑指哪台機器，請參閱[裝置](devices.md#from-the-command-line)。
 
-預設情況下，使用同一個 Deskway 設定的 AI 用戶端會共用一個代理，並對每台正在使用的電腦共用一條連線。以 `--own-proxy` 啟動的閘道器使用自己的代理和連線。
+預設情況下，使用同一個 Deyrion 設定的 AI 用戶端會共用一個代理，並對每台正在使用的電腦共用一條連線。以 `--own-proxy` 啟動的閘道器使用自己的代理和連線。
 
 `deskway` 在 Windows 上將登入資訊保存在 `%LOCALAPPDATA%\Deskway\cli`，在 macOS 上保存在 `~/Library/Application Support/Deskway/cli`。在 Linux 上，若 `XDG_STATE_HOME` 是絕對路徑，則使用 `$XDG_STATE_HOME/deskway/cli`，否則使用 `~/.local/state/deskway/cli`。可透過 `DESKWAY_CLI_HOME` 指定其他目錄。在 Linux 上，狀態目錄權限為 `0700`，儲存未封裝裝置金鑰的 `device.json` 權限為 `0600`。
 
@@ -141,7 +141,7 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 deskway gateway --listen 127.0.0.1:8765
 ```
 
-閘道器在 `http://127.0.0.1:8765/mcp` 提供 Streamable HTTP，也可監聽 `[::1]`。任何本機程序都可存取監聽位址。開放遠端存取前，在閘道器前面架設提供身分驗證的 HTTPS 伺服器，在轉發前把請求體限制為 2 MiB。任何能存取閘道器的人都能以該已核准的 Deskway AI 用戶端身分操作。如果前端伺服器會保留公開的 Host 標頭，請設定 `--public-host mcp.example.net`，若 HTTPS 使用非預設連接埠也要寫上。請求若帶 Origin 標頭，其來源必須與請求的本機 HTTP 位址或所設定的公開 HTTPS 位址相符。
+閘道器在 `http://127.0.0.1:8765/mcp` 提供 Streamable HTTP，也可監聽 `[::1]`。任何本機程序都可存取監聽位址。開放遠端存取前，在閘道器前面架設提供身分驗證的 HTTPS 伺服器，在轉發前把請求體限制為 2 MiB。任何能存取閘道器的人都能以該已核准的 Deyrion AI 用戶端身分操作。如果前端伺服器會保留公開的 Host 標頭，請設定 `--public-host mcp.example.net`，若 HTTPS 使用非預設連接埠也要寫上。請求若帶 Origin 標頭，其來源必須與請求的本機 HTTP 位址或所設定的公開 HTTPS 位址相符。
 
 在 Linux 和 macOS 上，同一使用者執行的監督程式可透過 Unix 套接字連線。
 
@@ -152,7 +152,7 @@ deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
 
 套接字應使用絕對路徑。上級目錄須已存在、屬於閘道器使用者，且沒有授予組或其他使用者權限。在 macOS 上，該目錄也不能有延伸功能存取控制清單。閘道器以 `0600` 權限建立套接字。透過套接字向 `/mcp` 傳送 HTTP 請求。存取由 Unix 權限控制，該監聽介面不檢查 `Host` 和 `Origin`。Windows 不支援 `unix:` 形式。
 
-指定 `--own-proxy` 後，閘道器在同一程序內執行自己的代理。監督程式必須透過 stdin 管道啟動閘道器，並在閘道器需要執行期間保持唯一的寫入端開啟。關閉管道或退出會停止閘道器。在 Unix 上，`SIGTERM` 和 `SIGINT` 也會停止閘道器。正常退出時閘道器會移除套接字。套接字路徑已存在時啟動失敗。遇到 `SIGKILL` 等強制退出，監督程式必須先確認閘道器程序已經停止，刪除套接字檔案後再重新啟動。其他 Deskway 用戶端若需同時使用共享代理，請為閘道器設定單獨的設定目錄。
+指定 `--own-proxy` 後，閘道器在同一程序內執行自己的代理。監督程式必須透過 stdin 管道啟動閘道器，並在閘道器需要執行期間保持唯一的寫入端開啟。關閉管道或退出會停止閘道器。在 Unix 上，`SIGTERM` 和 `SIGINT` 也會停止閘道器。正常退出時閘道器會移除套接字。套接字路徑已存在時啟動失敗。遇到 `SIGKILL` 等強制退出，監督程式必須先確認閘道器程序已經停止，刪除套接字檔案後再重新啟動。其他 Deyrion 用戶端若需同時使用共享代理，請為閘道器設定單獨的設定目錄。
 
 閘道器開始提供 HTTP 服務時會在 stderr 寫入一行就緒訊息。TCP 使用 `Gateway listening at http://IP:PORT/mcp`，顯示實際繫結的位址與連接埠。Unix 套接字使用 `Gateway listening at unix:PATH`。啟動失敗會在 stderr 報錯並以非零狀態退出。`deskway logout` 清除設定的登入狀態，或閘道器的代理無法續期時，閘道器會釋放連線並在 stderr 報錯。登入失效時以狀態碼 3 退出。強制退出後，遠端電腦檢測到連線遺失時會釋放 AI 控制。
 
@@ -160,7 +160,7 @@ deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
 
 HTTP 閘道器採用無狀態傳輸。相同設定檔的 HTTP 請求共用一個呼叫端。每條 `deskway mcp` 連線有自己的呼叫端，即使多個視窗共用同一個代理。
 
-工具呼叫等待傳回時，電腦保留 AI 控制工作階段。連續 10 分鐘沒有工具呼叫、工具回應或隧道流量時，電腦會釋放它。共享代理也會在最後一個用戶端斷開連線，或呼叫 `release` 時釋放工作階段。閘道器提供與 `deskway mcp` 相同的工具註解。`copy_to`、`copy_from`、`tunnel`、`tunnel_list` 和 `tunnel_close` 使用執行 Deskway 的電腦上的路徑或連接埠，請透過 stdio 呼叫。
+工具呼叫等待傳回時，電腦保留 AI 控制工作階段。連續 10 分鐘沒有工具呼叫、工具回應或隧道流量時，電腦會釋放它。共享代理也會在最後一個用戶端斷開連線，或呼叫 `release` 時釋放工作階段。閘道器提供與 `deskway mcp` 相同的工具註解。`copy_to`、`copy_from`、`tunnel`、`tunnel_list` 和 `tunnel_close` 使用執行 Deyrion 的電腦上的路徑或連接埠，請透過 stdio 呼叫。
 
 CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英文顯示。
 
@@ -191,7 +191,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | `fs_stat`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 一般傳回較小的結果。耗時取決於檔案、目錄及儲存裝置。計算雜湊值要讀取整個檔案，遞迴刪除要遍歷目錄樹。 |
 | `clipboard_get`、`clipboard_set` | 讀取會傳回剪貼簿文字，可能超過上限。寫入只傳回簡短確認。 |
 | `windows`、`app_list`、`ui_tree` | 視窗、應用和輔助使用的清單可能超過上限。呼叫 `ui_tree` 時可減少層數或節點數。 |
-| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。在執行 Deskway App 的手機上，`app_open` 也會等 App 到前景，最多約 5 秒。 |
+| `window_act`、`app_open`、`app_quit`、`ui_act` | 執行操作，一般傳回較小的結果。`app_quit` 最多等待 5 秒。在執行 Deyrion App 的手機上，`app_open` 也會等 App 到前景，最多約 5 秒。 |
 | `app_install`、`app_uninstall` | 裝置完成後傳回較小的結果。App 較大時，耗時取決於裝置。 |
 | `logs` | 預設傳回最後 200 行，最多 5,000 行。結果超過上限時使用 `filter`，或減少 `lines`。 |
 | `notifications` | 清單隨顯示的通知增加。回覆或清除通知時傳回較小的結果。 |
@@ -202,7 +202,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 
 ## 重新安裝
 
-伺服器升級後，只有通訊協定版本變更才需要重新安裝本機 AI 用戶端。請在已登入的瀏覽器開啟「我的裝置 → 新增 AI 用戶端」，複製安裝提示詞，再交給 AI。重新安裝時，請保留目前的登入狀態與裝置金鑰，並在原路徑取代 Deskway。如果程式正在執行而鎖住檔案，請先在原資料夾內將舊檔案重新命名（例如改為 deskway.old.exe），再以原檔名儲存新程式。原有的 MCP 設定已指向該路徑。請從你信任的伺服器安裝。
+伺服器升級後，只有通訊協定版本變更才需要重新安裝本機 AI 用戶端。請在已登入的瀏覽器開啟「我的裝置 → 新增 AI 用戶端」，複製安裝提示詞，再交給 AI。重新安裝時，請保留目前的登入狀態與裝置金鑰，並在原路徑取代 Deyrion。如果程式正在執行而鎖住檔案，請先在原資料夾內將舊檔案重新命名（例如改為 deskway.old.exe），再以原檔名儲存新程式。原有的 MCP 設定已指向該路徑。請從你信任的伺服器安裝。
 
 <a name="tools"></a>
 
@@ -230,19 +230,19 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 | | `ui_act` | 基本 | 所有有螢幕的裝置 |
 | 指令 | `run` | 完整 | iOS 以外的所有裝置 |
 | 程式 | `proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` | 完整 | 主機 |
-| Deskway 終端機 | `terminal_list`、`terminal_read`、`terminal_write`、`terminal_open`、`terminal_rename`、`terminal_close` | 完整 | 主機 |
+| Deyrion 終端機 | `terminal_list`、`terminal_read`、`terminal_write`、`terminal_open`、`terminal_rename`、`terminal_close` | 完整 | 主機 |
 | 檔案 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 完整 | 全部 |
 | 剪貼簿 | `clipboard_get`、`clipboard_set` | 完整 | 所有有螢幕的裝置 |
 | 安裝 App | `app_install`、`app_uninstall` | 完整 | 手機 |
 | 日誌 | `logs` | 完整 | 手機 |
-| 通知 | `notifications`（列出、回覆、清除） | 完整 | 執行 Deskway App 的手機 |
+| 通知 | `notifications`（列出、回覆、清除） | 完整 | 執行 Deyrion App 的手機 |
 | 模擬器 | `virtual_devices`（列出、建立、啟動、停止、清除、刪除） | 完整 | 裝有 Xcode 的 Mac |
 | 網路 | `tunnel`（從執行 AI 的電腦存取裝置回送位址上的連接埠）、`tunnel_list`、`tunnel_close` | 完整 | 主機 |
 
-「主機」是自己執行 Deskway 的電腦和手機。「手機」包括手機、平板和模擬器。有些裝置缺少所屬類別的部分工具：
+「主機」是自己執行 Deyrion 的電腦和手機。「手機」包括手機、平板和模擬器。有些裝置缺少所屬類別的部分工具：
 
 - **Linux 電腦**安裝[虛擬桌面](install-host-linux.md#virtual-desktop-optional)後才有螢幕類工具。安裝前，`device_info` 會回報空的螢幕清單。對執行主機的使用者，`signed_in` 為 `true`。
-- **Deskway Android App** 不能讀取剪貼簿、結束 App、安裝 App 或讀取日誌。在 App 中允許「檔案」後，指令和檔案可以存取手機儲存空間，`device_info` 會以 `files` 提供該資料夾；允許之前只限 App 自己的資料夾。
+- **Deyrion Android App** 不能讀取剪貼簿、結束 App、安裝 App 或讀取日誌。在 App 中允許「檔案」後，指令和檔案可以存取手機儲存空間，`device_info` 會以 `files` 提供該資料夾；允許之前只限 App 自己的資料夾。
 - **iPhone 和 iPad 實機**沒有 `run`、檔案、剪貼簿和日誌工具。模擬器只缺 `run`。
 
 「基本」權限下，`app_open` 接受應用程式名稱或 `http`、`https` 網址；傳入路徑或引數需要「完整」。`app_install` 讀取的是提供該裝置的電腦上的檔案，因此那台電腦也需要「完整」權限。請先用 `copy_to` 把檔案複製過去。呼叫遭拒絕時，錯誤訊息和紀錄都會寫明原因：`ai_off`（未開啟 AI 控制）、`not_allowed`（權限等級不足）、`paused`（有人暫停了工作階段）或 `in_use`（有人正透過[另一筆項目](devices.md#two-entries-of-one-phone)使用這支手機）。
@@ -253,7 +253,7 @@ CLI 的用法、診斷資訊、閘道器的 JSON-RPC 錯誤及工具錯誤以英
 
 釋放 AI 控制工作階段後，程式仍會執行。呼叫發出後，如果在收到回應前斷開，結果可能不明。重連後先用 `proc_list` 查詢已經啟動的程式，再決定是否重試。用 `proc_read` 讀取輸出與退出程式碼。如果偏移超出末尾，工具會傳回空文字及目前的末尾偏移。
 
-Deskway 終端機是使用者在 Shell 視窗和瀏覽器中看得到的終端機，`run` 和 `proc_start` 啟動的程式不在其中。`terminal_list` 會列出這些終端機，並顯示使用者看到的編號與名稱。`terminal_read` 可讀取終端機目前的畫面，或從某個偏移開始讀取輸出，不會接手終端機。`terminal_write` 會在終端機中輸入，AI 用戶端就像使用者的裝置一樣持有該終端機。若有人正在使用，呼叫會傳回 `held`，加上 `take` 才會接手。對方會看到終端機已由該 AI 用戶端接手，也能用相同方式接手回去。若持有者在 10 秒內輸入過，還需要加上 `force`。工具說明會提醒 AI 用戶端：終端機被別人接手後，20 秒內不要搶回。AI 工作階段結束時，它持有的終端機會隨之釋出。
+Deyrion 終端機是使用者在 Shell 視窗和瀏覽器中看得到的終端機，`run` 和 `proc_start` 啟動的程式不在其中。`terminal_list` 會列出這些終端機，並顯示使用者看到的編號與名稱。`terminal_read` 可讀取終端機目前的畫面，或從某個偏移開始讀取輸出，不會接手終端機。`terminal_write` 會在終端機中輸入，AI 用戶端就像使用者的裝置一樣持有該終端機。若有人正在使用，呼叫會傳回 `held`，加上 `take` 才會接手。對方會看到終端機已由該 AI 用戶端接手，也能用相同方式接手回去。若持有者在 10 秒內輸入過，還需要加上 `force`。工具說明會提醒 AI 用戶端：終端機被別人接手後，20 秒內不要搶回。AI 工作階段結束時，它持有的終端機會隨之釋出。
 
 `terminal_open` 會開啟新的終端機，也可以用 `cwd` 指定資料夾。使用者會在自己的終端機清單中看到它，也能接手，適合想隨時查看或接著完成的工作，例如另開一個 AI 工作階段。AI 工作階段結束後，這個終端機仍會保持開啟。`terminal_rename` 可為終端機重新命名，不會接手。`terminal_close` 會結束終端機的 Shell 和其中執行的所有程式，`take` 與 `force` 的規則和 `terminal_write` 相同。電腦鎖定時無法使用這些工具，即使開啟「鎖定畫面時存取」也一樣。
 
@@ -265,7 +265,7 @@ Deskway 終端機是使用者在 Shell 視窗和瀏覽器中看得到的終端�
 |---|---|
 | 本機登入立即遭拒 | 在「新增 AI 用戶端」中再次點選「複製安裝提示詞」。接下來 10 分鐘內可以發起新的本機登入。 |
 | `timed out waiting for OAuth callback` | 查看「遠端連線」。如果已核准但登入碼已過期，請從應用程式重新發起連線，再到發起連線的電腦上用已登入的瀏覽器核准。 |
-| `invalid_client` 提到用戶端中繼資料文件 | 應用程式使用用戶端中繼資料文件（CIMD）表明身分。Deskway 無法取得該文件，或文件未列出 Deskway 接受的回呼位址。Deskway 接受 `https` 回呼，以及 `http://127.0.0.1` 或 `http://[::1]` 的本機回呼。`localhost` 回呼會略過。如果應用程式提供動態用戶端註冊（DCR），請改用該方式。 |
+| `invalid_client` 提到用戶端中繼資料文件 | 應用程式使用用戶端中繼資料文件（CIMD）表明身分。Deyrion 無法取得該文件，或文件未列出 Deyrion 接受的回呼位址。Deyrion 接受 `https` 回呼，以及 `http://127.0.0.1` 或 `http://[::1]` 的本機回呼。`localhost` 回呼會略過。如果應用程式提供動態用戶端註冊（DCR），請改用該方式。 |
 | `invalid_request` 指出 `resource` 重複 | 查看 `error_description`。授權要求只能送出一次 `resource`，值須為以 `/mcp` 結尾的完整 MCP 位址。如果應用程式已自動加入這個參數，請移除重複的設定。 |
 | SHA-256 不相符 | 先不要執行檔案。從伺服器重新下載一次。如果還是不一致，請聯絡伺服器管理員。 |
 | `devices` 能列出裝置，但呼叫遭拒絕並傳回 `ai_off` | 在「我的裝置」中這台裝置的名稱旁邊選擇 AI 權限。如果有人在電腦前停止了 AI 控制，在此處重新選擇。 |

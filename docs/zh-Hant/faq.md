@@ -2,19 +2,19 @@
 
 [English](../faq.md) · [简体中文](../zh-Hans/faq.md) · 繁體中文 · [日本語](../ja/faq.md) · [Deutsch](../de/faq.md) · [Español](../es/faq.md) · [Português (Brasil)](../pt-BR/faq.md)
 
-關於 Deskway 的常見問題與簡要回答。
+關於 Deyrion 的常見問題與簡要回答。
 
 <a name="is-deskway-free"></a>
 
-## Deskway 要付費嗎？
+## Deyrion 要付費嗎？
 
-Deskway 以 AGPL-3.0 開源，可免費使用。
+Deyrion 以 AGPL-3.0 開源，可免費使用。
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
 ## Claude Code 或 Codex 能操作它所在電腦以外的其他電腦嗎？
 
-可以。透過 MCP 接入 Deskway 後，它可以使用你帳號下每台已允許 AI 控制的電腦，以及這些電腦帶入的[手機、平板和模擬器](devices.md)。[AI 用戶端](ai-clients.md)
+可以。透過 MCP 接入 Deyrion 後，它可以使用你帳號下每台已允許 AI 控制的電腦，以及這些電腦帶入的[手機、平板和模擬器](devices.md)。[AI 用戶端](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -38,7 +38,7 @@ AI 控制預設關閉，需逐台裝置開啟並選擇權限等級。每個 AI �
 
 ## 需要網域或公開網路伺服器嗎？
 
-區域網路內可在 Windows 或 macOS 的 Deskway Host 選取「在這台電腦上執行本機服務」。如需開放外網連線，請參閱[自行架設](self-hosting.md#quick-install)。
+區域網路內可在 Windows 或 macOS 的 Deyrion Host 選取「在這台電腦上執行本機服務」。如需開放外網連線，請參閱[自行架設](self-hosting.md#quick-install)。
 
 如果裝置已加入同一個[虛擬區域網路](self-hosting.md#virtual-lan)，由受控電腦執行本機服務即可，不需要另外的伺服器。
 
@@ -52,13 +52,13 @@ AI 控制預設關閉，需逐台裝置開啟並選擇權限等級。每個 AI �
 
 ## 連線時需要安裝用戶端嗎？
 
-不需要。用手機、平板或電腦的瀏覽器開啟伺服器位址即可，也可以安裝為應用程式（PWA）。只有要遠端控制的電腦需要安裝 Deskway Host。
+不需要。用手機、平板或電腦的瀏覽器開啟伺服器位址即可，也可以安裝為應用程式（PWA）。只有要遠端控制的電腦需要安裝 Deyrion Host。
 
 <a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
 
 ## 能控制手機或模擬器嗎？
 
-可以。把它接到執行 Deskway Host 的電腦，再到「我的裝置」啟用。Android 手機也可以安裝 Deskway App，這樣就不需要電腦。[裝置](devices.md)
+可以。把它接到執行 Deyrion Host 的電腦，再到「我的裝置」啟用。Android 手機也可以安裝 Deyrion App，這樣就不需要電腦。[裝置](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -68,9 +68,9 @@ AI 控制預設關閉，需逐台裝置開啟並選擇權限等級。每個 AI �
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
-## Deskway 和 RustDesk 有什麼不同？
+## Deyrion 和 RustDesk 有什麼不同？
 
-Deskway 和 RustDesk 均可自行架設，Chrome 遠端桌面使用 Google 的服務。Deskway 原生提供 MCP，具備 AI 權限機制和操作紀錄。RustDesk 還能顯示 Linux 電腦原有的桌面。Deskway 在 Linux 上執行的是獨立的虛擬桌面。[完整比較](comparison.md)
+Deyrion 和 RustDesk 均可自行架設，Chrome 遠端桌面使用 Google 的服務。Deyrion 原生提供 MCP，具備 AI 權限機制和操作紀錄。RustDesk 還能顯示 Linux 電腦原有的桌面。Deyrion 在 Linux 上執行的是獨立的虛擬桌面。[完整比較](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 
@@ -82,4 +82,4 @@ Deskway 和 RustDesk 均可自行架設，Chrome 遠端桌面使用 Google 的�
 
 ## 電腦鎖定後為什麼要輸入密碼？
 
-預設情況下，電腦鎖定時使用終端機和檔案需要輸入目前登入使用者的系統密碼。在 Windows 和 macOS 上，可在 Deskway Host 中開啟「鎖定畫面時存取」省去這一步。詳見[建立工作階段](security.md#session-admission)。
+預設情況下，電腦鎖定時使用終端機和檔案需要輸入目前登入使用者的系統密碼。在 Windows 和 macOS 上，可在 Deyrion Host 中開啟「鎖定畫面時存取」省去這一步。詳見[建立工作階段](security.md#session-admission)。

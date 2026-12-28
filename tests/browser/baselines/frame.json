@@ -9,7 +9,7 @@
     ".app-bar-brand": [
       12,
       10,
-      91,
+      82,
       32
     ],
     ".tool-switch": [
@@ -72,7 +72,7 @@
     ".app-bar-brand": [
       12,
       4,
-      91,
+      82,
       32
     ],
     ".tool-switch": [
@@ -137,7 +137,7 @@
     ".app-bar-capsule": [
       12,
       7,
-      117,
+      108,
       38
     ],
     ".app-bar-notifications": [

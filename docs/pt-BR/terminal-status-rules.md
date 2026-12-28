@@ -2,12 +2,12 @@
 
 [English](../terminal-status-rules.md) · [简体中文](../zh-Hans/terminal-status-rules.md) · [繁體中文](../zh-Hant/terminal-status-rules.md) · [日本語](../ja/terminal-status-rules.md) · [Deutsch](../de/terminal-status-rules.md) · [Español](../es/terminal-status-rules.md) · Português (Brasil)
 
-O Deskway acompanha a saída recente, os sinais sonoros (bell) e as notificações de cada shell. Ele aceita
+O Deyrion acompanha a saída recente, os sinais sonoros (bell) e as notificações de cada shell. Ele aceita
 notificações de texto OSC 9 e OSC 777 `notify;title;body`. Sinais sonoros e notificações são limpos quando um
 controlador se conecta ao terminal ou quando o painel do terminal local recebe o foco.
 
 Um sinal sonoro ou uma notificação é um lembrete. O filtro Aguardando e o atalho para o próximo terminal aguardando incluem os terminais que precisam de entrada.
-O Codex pode continuar em execução enquanto uma pergunta está pendente. O Deskway mantém esse terminal em
+O Codex pode continuar em execução enquanto uma pergunta está pendente. O Deyrion mantém esse terminal em
 **Requer atenção** até que a pergunta seja respondida. Visualizar um terminal reconhece os alertas e os resultados não lidos.
 Isso não responde a perguntas nem concede permissões. **Requer atenção** reúne as esperas ativas
 e as falhas e conclusões não lidas, nessa ordem. A contagem abre a lista de todos os computadores.
@@ -38,7 +38,7 @@ ConPTY do Windows podem impedir que as respostas cheguem ao programa.
 ## Regras alternativas
 
 Uma regra de status acrescenta um estado `working`, `waiting` ou `done` quando um programa de terminal emite informações
-suficientes para identificar o andamento dele. Os arquivos de regras contêm JSON e não podem executar comandos. Os terminais do navegador e o Deskway Shell
+suficientes para identificar o andamento dele. Os arquivos de regras contêm JSON e não podem executar comandos. Os terminais do navegador e o Deyrion Shell
 mostram um anel de execução, uma marca de conclusão ou uma marca de atenção a partir desses estados. Consulte
 [Grupos de terminais](overview.md#terminal-groups) para ver os indicadores dos grupos e das linhas.
 
@@ -64,7 +64,7 @@ ordem de nome. Cada arquivo inválido é ignorado e registrado no log durante a 
 Os IDs das regras incorporadas `claude-code` e `codex` podem ser substituídos por padrões verificados
 localmente. No Claude Code, defina `preferredNotifChannel` como `iterm2` para receber notificações OSC 9.
 No Codex, ative `tui.notifications` para receber notificações no terminal. A entrega das notificações depende
-do programa e do foco do terminal. O Deskway lê os sinais que a CLI emite.
+do programa e do foco do terminal. O Deyrion lê os sinais que a CLI emite.
 
 A predefinição do Claude Code reconhece títulos rotativos, o retorno a um título de repouso conhecido após o
 trabalho e avisos explícitos de permissão e de entrada. A do Codex usa o indicador giratório de atividade, o aviso explícito Agent turn complete após o trabalho, os dois

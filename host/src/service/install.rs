@@ -570,7 +570,7 @@ fn register_uninstall(exe: &Path) -> Result<()> {
     let quoted = format!("\"{}\"", exe.display());
     set_string(UNINSTALL_KEY, "DisplayName", crate::product::NAME)?;
     set_string(UNINSTALL_KEY, "DisplayVersion", env!("CARGO_PKG_VERSION"))?;
-    set_string(UNINSTALL_KEY, "Publisher", "Deskway")?;
+    set_string(UNINSTALL_KEY, "Publisher", "Deyrion")?;
     set_string(UNINSTALL_KEY, "DisplayIcon", &format!("{quoted},0"))?;
     set_string(UNINSTALL_KEY, "InstallLocation", &program_dir().display().to_string())?;
     // Opens the uninstall window, which asks for administrator rights itself.
@@ -584,7 +584,11 @@ fn register_uninstall(exe: &Path) -> Result<()> {
 
 /// The Start menu entry for everyone on this computer, so the program can be found by searching.
 fn start_menu_link() -> PathBuf {
-    start_menu_dir().join(format!("{}.lnk", crate::product::NAME))
+    let dir = start_menu_dir();
+    // Reuse the installed shortcut on upgrade so pinned links still resolve.
+    let previous = dir.join("Deskway Host.lnk");
+    if previous.is_file() { return previous; }
+    dir.join(format!("{}.lnk", crate::product::NAME))
 }
 
 fn start_menu_dir() -> PathBuf {
@@ -896,8 +900,8 @@ fn release(files: &[PathBuf], keep: Option<u32>) {
     let spare: Vec<u32> = [Some(std::process::id()), keep].into_iter().flatten().collect();
     match super::files_in_use::close_holders(files, &spare) {
         Ok(0) => {}
-        Ok(n) => eprintln!("closed {n} programs using Deskway's files"),
-        Err(e) => eprintln!("cannot close the programs using Deskway's files: {e:#}"),
+        Ok(n) => eprintln!("closed {n} programs using Deyrion's files"),
+        Err(e) => eprintln!("cannot close the programs using Deyrion's files: {e:#}"),
     }
 }
 
@@ -1156,7 +1160,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
             name: OsString::from(NET_SERVICE),
             // Service names and descriptions stay English whatever the language: administrators
             // and tools read them, often far from this computer's own settings.
-            display_name: OsString::from("Deskway Network"),
+            display_name: OsString::from("Deyrion Network"),
             service_type: ServiceType::OWN_PROCESS,
             start_type: ServiceStartType::AutoStart,
             error_control: ServiceErrorControl::Normal,
@@ -1168,7 +1172,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
         };
         // Service configuration, privileges and data ACLs can now be partially updated on error.
         restart = false;
-        let net = create_or_update(&m, &net_info, "The networking part of Deskway, running under a low-privilege account.")?;
+        let net = create_or_update(&m, &net_info, "The networking part of Deyrion, running under a low-privilege account.")?;
         if let Some((_, _, stop)) = stops.iter_mut().find(|(name, _, _)| *name == NET_SERVICE) {
             stop.recovery_owed = false;
         }
@@ -1178,7 +1182,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
 
         let agent_info = ServiceInfo {
             name: OsString::from(AGENT_SERVICE),
-            display_name: OsString::from("Deskway Agent"),
+            display_name: OsString::from("Deyrion Agent"),
             service_type: ServiceType::OWN_PROCESS,
             start_type: ServiceStartType::AutoStart,
             error_control: ServiceErrorControl::Normal,
@@ -1188,7 +1192,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
             account_name: None, // LocalSystem
             account_password: None,
         };
-        let agent = create_or_update(&m, &agent_info, "Runs the Deskway panel and supports remote control while a Windows user is signed in. Does not use the network.")?;
+        let agent = create_or_update(&m, &agent_info, "Runs the Deyrion panel and supports remote control while a Windows user is signed in. Does not use the network.")?;
         if let Some((_, _, stop)) = stops.iter_mut().find(|(name, _, _)| *name == AGENT_SERVICE) {
             stop.recovery_owed = false;
         }
@@ -1202,11 +1206,11 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
         fresh_dir(&service_dir, &service_sddl()?)?;
         let runtime = stage_runtime(&dir, &exe)?;
         let mut info = ServiceInfo {
-            name: RUNTIME_SERVICE.into(), display_name: "Deskway Terminals".into(),
+            name: RUNTIME_SERVICE.into(), display_name: "Deyrion Terminals".into(),
             executable_path: runtime, launch_arguments: vec!["terminal-service".into()],
             ..agent_info
         };
-        let supervisor = create_or_update(&m, &info, "Keeps the signed-in user's terminal processes running during Deskway updates.");
+        let supervisor = create_or_update(&m, &info, "Keeps the signed-in user's terminal processes running during Deyrion updates.");
         if let Some(previous) = &mut previous {
             info.executable_path.clone_from(&previous.image);
             previous.supervisor = Some(info);
@@ -1229,8 +1233,8 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     if let Some(previous) = previous {
         return cleanup.and_then(|()| run_services(&m)).map_err(|error| {
             match previous.restore(&m) {
-                Ok(()) => error.context("restored previous Deskway programs"),
-                Err(rollback) => error.context(format!("restore previous Deskway programs: {rollback:#}")),
+                Ok(()) => error.context("restored previous Deyrion programs"),
+                Err(rollback) => error.context(format!("restore previous Deyrion programs: {rollback:#}")),
             }
         });
     }

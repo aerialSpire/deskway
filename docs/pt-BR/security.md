@@ -2,7 +2,7 @@
 
 [English](../security.md) · [简体中文](../zh-Hans/security.md) · [繁體中文](../zh-Hant/security.md) · [日本語](../ja/security.md) · [Deutsch](../de/security.md) · [Español](../es/security.md) · Português (Brasil)
 
-Como o Deskway protege contas, computadores, sessões e clientes de IA: derivação de chaves a partir da senha, admissão autenticada de sessões, revogação de acesso e os limites conhecidos do modelo de confiança.
+Como o Deyrion protege contas, computadores, sessões e clientes de IA: derivação de chaves a partir da senha, admissão autenticada de sessões, revogação de acesso e os limites conhecidos do modelo de confiança.
 
 <a name="accounts-and-computer-keys"></a>
 
@@ -29,7 +29,7 @@ a mídia e a entrada.
 **Meus dispositivos** pode revogar um login específico. Um computador acessível encerra todas as sessões de área de trabalho e de espaço de trabalho desse login e limpa as transferências preparadas. Uma sessão estabelecida pode continuar durante uma interrupção da sinalização. Ao reconectar, o computador verifica o status do registro, aplica as revogações e sincroniza a fila antes de aceitar novas sessões.
 
 No Windows, o acesso remoto também exige um painel conectado que pertença ao usuário conectado no
-console. Entre localmente e abra o painel do Deskway para restaurar o acesso. O serviço de rede
+console. Entre localmente e abra o painel do Deyrion para restaurar o acesso. O serviço de rede
 identifica o painel pela conta e pela sessão do Windows. Sair da conta ou perder o painel encerra todas as sessões
 remotas e retira novos acessos, prévias, status do sistema e leituras remotas de auditoria. Somente LocalSystem pode
 consultar a presença do painel no pipe da interface. Somente administradores e SYSTEM podem enviar ao serviço de rede
@@ -39,8 +39,8 @@ Um computador Windows ou macOS bloqueado ainda pode admitir uma conexão de espa
 senha do computador concede Terminal e Arquivos ao login autenticado do navegador para o bloqueio atual
 e o usuário do espaço de trabalho conectado, inclusive ao reconectar. O host mantém a verificação somente
 na memória. Ela expira ao desbloquear a tela, trocar de usuário ou sair da conta, ao parar o host, ao revogar o login,
-ao alterar a senha da conta Deskway ou quando o acesso remoto é desativado. Com **Acesso com a tela
-bloqueada** ativado no Deskway Host (a opção vem desativada por padrão), o host dispensa essa verificação para
+ao alterar a senha da conta Deyrion ou quando o acesso remoto é desativado. Com **Acesso com a tela
+bloqueada** ativado no Deyrion Host (a opção vem desativada por padrão), o host dispensa essa verificação para
 os navegadores admitidos do usuário do espaço de trabalho conectado. A área de trabalho continua bloqueada, e as sessões de IA
 não são afetadas.
 
@@ -78,7 +78,7 @@ nada. Um dispositivo que um computador oferece não aceita ninguém até essa pe
 não concede nada. O computador dá a esses dispositivos IDs de aparência aleatória e nunca envia ao servidor um número de
 série, UDID ou endereço.
 
-**Completo** em um computador equivale às permissões do usuário que executa o Deskway Host. Isso inclui qualquer servidor ADB e
+**Completo** em um computador equivale às permissões do usuário que executa o Deyrion Host. Isso inclui qualquer servidor ADB e
 o WebDriverAgent nesse computador. Por isso, **Completo** ali alcança os celulares conectados a ele, sejam quais forem as
 permissões deles. **Básico** pode usar qualquer coisa que esteja na tela, inclusive uma janela de terminal.
 
@@ -93,5 +93,5 @@ permissões deles. **Básico** pode usar qualquer coisa que esteja na tela, incl
 - Os nomes, tipos e estados dos dispositivos, as prévias de 480 pixels e os registros de auditoria da IA podem ser lidos pelo servidor. As provas de senha e as chaves dos computadores protegem a admissão de sessões, mas o servidor continua controlando o roteamento e pode interromper o acesso.
 - Enquanto o WebDriverAgent está em execução, qualquer programa nesse computador pode controlar o iPhone, o iPad ou o simulador por ele. Ele só escuta no loopback. O mesmo vale para um servidor ADB e os dispositivos Android conectados a ele.
 - No Windows, um administrador autoriza o login do Host. O instalador não é assinado.
-- Para enviar notificações, o servidor fica sabendo quais terminais aguardam uma resposta ou têm um resultado não lido, pelo ID, nunca pelo nome ou pela saída. Com **Também com o Deskway fechado** ativado, a notificação passa pelo serviço de push do navegador, que vê o endereço do servidor, o horário e uma mensagem criptografada para aquele navegador. O Web Push usa apenas os serviços push do Google, da Apple, da Mozilla e da Microsoft.
+- Para enviar notificações, o servidor fica sabendo quais terminais aguardam uma resposta ou têm um resultado não lido, pelo ID, nunca pelo nome ou pela saída. Com **Também com o Deyrion fechado** ativado, a notificação passa pelo serviço de push do navegador, que vê o endereço do servidor, o horário e uma mensagem criptografada para aquele navegador. O Web Push usa apenas os serviços push do Google, da Apple, da Mozilla e da Microsoft.
 - Se configurar um webhook, o servidor enviará o número e o estado do terminal ao endereço HTTPS público que você escolher. O nome e a saída do terminal ficam de fora. Proteja o arquivo de estado do servidor e os backups, pois contêm a URL do webhook e as chaves de push.

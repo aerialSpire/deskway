@@ -2,19 +2,19 @@
 
 [English](../faq.md) · [简体中文](../zh-Hans/faq.md) · [繁體中文](../zh-Hant/faq.md) · 日本語 · [Deutsch](../de/faq.md) · [Español](../es/faq.md) · [Português (Brasil)](../pt-BR/faq.md)
 
-Deskway についてよく寄せられる質問に、簡潔にお答えします。
+Deyrion についてよく寄せられる質問に、簡潔にお答えします。
 
 <a name="is-deskway-free"></a>
 
-## Deskway は無料ですか？
+## Deyrion は無料ですか？
 
-はい。Deskway は AGPL-3.0 のもとで公開されているオープンソースソフトウェアで、無料で使用できます。
+はい。Deyrion は AGPL-3.0 のもとで公開されているオープンソースソフトウェアで、無料で使用できます。
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
 ## Claude Code や Codex で、それ自体が動作しているコンピューター以外を操作できますか？
 
-はい。MCP で Deskway に接続すると、アカウント内で AI による操作が有効になっているすべてのコンピューターと、そこにつながる[スマートフォン、タブレット、エミュレーター、シミュレーター](devices.md)を使用できます。[AI クライアント](ai-clients.md)
+はい。MCP で Deyrion に接続すると、アカウント内で AI による操作が有効になっているすべてのコンピューターと、そこにつながる[スマートフォン、タブレット、エミュレーター、シミュレーター](devices.md)を使用できます。[AI クライアント](ai-clients.md)
 
 <a name="which-ai-clients-are-supported"></a>
 
@@ -38,7 +38,7 @@ AI による操作は、権限を選んでオンにするまで、すべての�
 
 ## ドメインや公開サーバーは必要ですか？
 
-ローカルネットワーク内で使う場合は、Windows または macOS の Deskway Host で **このコンピューターでローカルサービスを実行** を選択します。インターネット経由でアクセスする場合は、[セルフホスト](self-hosting.md#quick-install)を参照してください。
+ローカルネットワーク内で使う場合は、Windows または macOS の Deyrion Host で **このコンピューターでローカルサービスを実行** を選択します。インターネット経由でアクセスする場合は、[セルフホスト](self-hosting.md#quick-install)を参照してください。
 
 デバイスが同じ[仮想 LAN](self-hosting.md#virtual-lan) に参加していれば、別途サーバーを用意しなくても、操作対象のコンピューターでローカルサービスを実行できます。
 
@@ -52,13 +52,13 @@ AI による操作は、権限を選んでオンにするまで、すべての�
 
 ## 接続するためにアプリのインストールは必要ですか？
 
-いいえ。スマートフォン、タブレット、コンピューターのブラウザーでサーバーのアドレスを開くだけです。アプリ（PWA）としてのインストールは任意です。Deskway Host が必要なのは、操作対象のコンピューターだけです。
+いいえ。スマートフォン、タブレット、コンピューターのブラウザーでサーバーのアドレスを開くだけです。アプリ（PWA）としてのインストールは任意です。Deyrion Host が必要なのは、操作対象のコンピューターだけです。
 
 <a name="can-i-control-a-phone-an-emulator-or-a-simulator"></a>
 
 ## スマートフォンやエミュレーター、シミュレーターを操作できますか？
 
-はい。Deskway Host を実行しているコンピューターにつなぎ、**マイデバイス** でオンにします。Android スマートフォンなら Deskway アプリを入れることもでき、その場合コンピューターは不要です。[デバイス](devices.md)
+はい。Deyrion Host を実行しているコンピューターにつなぎ、**マイデバイス** でオンにします。Android スマートフォンなら Deyrion アプリを入れることもでき、その場合コンピューターは不要です。[デバイス](devices.md)
 
 <a name="where-does-the-data-go"></a>
 
@@ -68,9 +68,9 @@ AI による操作は、権限を選んでオンにするまで、すべての�
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 
-## Deskway と RustDesk の違いは何ですか？
+## Deyrion と RustDesk の違いは何ですか？
 
-Deskway と RustDesk はどちらもセルフホストできます。Chrome リモート デスクトップは Google のサービス上で動作します。Deskway は MCP を内蔵し、AI のアクセス制御とアクティビティログを備えています。RustDesk は、Linux コンピューターがもともと表示しているデスクトップも表示できます。Deskway が Linux で動かすのは、専用の仮想デスクトップです。[詳しい比較](comparison.md)
+Deyrion と RustDesk はどちらもセルフホストできます。Chrome リモート デスクトップは Google のサービス上で動作します。Deyrion は MCP を内蔵し、AI のアクセス制御とアクティビティログを備えています。RustDesk は、Linux コンピューターがもともと表示しているデスクトップも表示できます。Deyrion が Linux で動かすのは、専用の仮想デスクトップです。[詳しい比較](comparison.md)
 
 <a name="does-closing-a-tab-stop-a-command"></a>
 
@@ -82,4 +82,4 @@ Deskway と RustDesk はどちらもセルフホストできます。Chrome リ�
 
 ## ロック中のコンピューターでパスワードを求められるのはなぜですか？
 
-既定では、コンピューターがロックされている間、ターミナルとファイルを使うには、サインインしているユーザーのシステムパスワードが必要です。Windows と macOS では、Deskway Host の **ロック中のアクセス** でこの確認をオフにできます。[セッションの確立](security.md#session-admission)を参照してください。
+既定では、コンピューターがロックされている間、ターミナルとファイルを使うには、サインインしているユーザーのシステムパスワードが必要です。Windows と macOS では、Deyrion Host の **ロック中のアクセス** でこの確認をオフにできます。[セッションの確立](security.md#session-admission)を参照してください。

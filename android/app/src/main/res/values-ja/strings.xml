@@ -2,7 +2,7 @@
 <resources>
     <string name="channel_status">状態</string>
 
-    <string name="sign_in_title">Deskway サーバーにサインイン</string>
+    <string name="sign_in_title">Deyrion サーバーにサインイン</string>
     <string name="field_server">サーバーアドレス</string>
     <string name="field_user">アカウント</string>
     <string name="field_password">パスワード</string>
@@ -12,7 +12,13 @@
     <string name="action_sign_in">サインイン</string>
     <string name="sign_in_failed">サインインできませんでした</string>
     <string name="remote_access">リモートアクセス</string>
-    <string name="remote_access_hint">このアカウントのデバイスからの接続を許可します</string>
+    <string name="remote_access_hint">このアカウントの他のデバイスからこのスマートフォンに接続できます。知らない人から渡されたアカウントではオンにしないでください。</string>
+    <string name="access_question">このスマートフォンへのリモートアクセスを許可しますか？</string>
+    <string name="access_explanation">次のアカウントにサインインした人がこの端末に接続し、許可された機能を使えます。</string>
+    <string name="access_warning">知らない人から渡されたアカウントでは許可しないでください。返金や口座凍結の解除を理由に接続を求められたら、詐欺の可能性があります。</string>
+    <string name="access_failed">リモートアクセスの設定を確認できません。もう一度お試しください。</string>
+    <string name="access_later">今は許可しない</string>
+    <string name="access_allow">リモートアクセスを許可</string>
 
     <string name="status_online">オンライン</string>
     <string name="status_connecting">接続中…</string>
@@ -26,7 +32,7 @@
     <string name="licences">オープンソースライセンス</string>
 
     <string name="cap_interactive">操作</string>
-    <string name="cap_interactive_hint">タップ、ジェスチャー、文字入力、画面の移動。Deskway のユーザー補助サービスが必要です。</string>
+    <string name="cap_interactive_hint">タップ、ジェスチャー、文字入力、画面の移動。Deyrion のユーザー補助サービスが必要です。</string>
     <string name="cap_screenshots">スクリーンショット</string>
     <string name="cap_screenshots_hint">「操作」と一緒に使えるようになります。保護された画面は黒く表示されます。</string>
     <string name="cap_live">ライブ画面</string>
@@ -43,6 +49,6 @@
     <string name="bg_unlocked">画面ロックなし</string>
     <string name="bg_unlocked_hint">PIN やパスワードがあると、ロック中のスマートフォンは、誰かが本体で解除するまで操作できません。</string>
 
-    <string name="accessibility_label">Deskway の操作</string>
-    <string name="accessibility_description">Deskway ホストの実行中に限り、あなたの Deskway アカウントのデバイスが、タップ、文字入力、画面の移動、スクリーンショットの撮影、画面の内容の読み取りを行えるようにします。ここでいつでもオフにできます。</string>
+    <string name="accessibility_label">Deyrion の操作</string>
+    <string name="accessibility_description">Deyrion ホストの実行中に限り、あなたの Deyrion アカウントのデバイスが、タップ、文字入力、画面の移動、スクリーンショットの撮影、画面の内容の読み取りを行えるようにします。ここでいつでもオフにできます。</string>
 </resources>

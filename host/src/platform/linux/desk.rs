@@ -108,7 +108,7 @@ pub fn lock_screen() {}
 
 /// The service manager starts a Linux host (`deploy/systemd`), not the host itself.
 pub fn set_autostart(_: bool) -> anyhow::Result<()> {
-    anyhow::bail!("systemd starts Deskway Host on Linux: use systemctl enable or disable deskway-host")
+    anyhow::bail!("systemd starts Deyrion Host on Linux: use systemctl enable or disable deskway-host")
 }
 
 /// Received files go to the host user's Downloads folder.

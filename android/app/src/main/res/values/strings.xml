@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Deskway</string>
+    <string name="app_name" translatable="false">Deyrion</string>
     <string name="channel_status">Status</string>
 
-    <string name="sign_in_title">Sign in to your Deskway server</string>
+    <string name="sign_in_title">Sign in to your Deyrion server</string>
     <string name="field_server">Server address</string>
     <string name="field_user">Account</string>
     <string name="field_password">Password</string>
@@ -13,7 +13,13 @@
     <string name="action_sign_in">Sign in</string>
     <string name="sign_in_failed">Sign-in failed</string>
     <string name="remote_access">Remote access</string>
-    <string name="remote_access_hint">Allow devices of this account to connect</string>
+    <string name="remote_access_hint">Devices on this account can connect to your phone. Leave this off if a stranger gave you the account.</string>
+    <string name="access_question">Allow remote access to this phone?</string>
+    <string name="access_explanation">Anyone signed in to this account can connect to your phone and use the features you allow.</string>
+    <string name="access_warning">Decline if a stranger gave you this account. Requests for access to issue a refund or unfreeze an account are likely scams.</string>
+    <string name="access_failed">Could not confirm remote access settings. Try again.</string>
+    <string name="access_later">Not now</string>
+    <string name="access_allow">Allow remote access</string>
 
     <string name="status_online">Online</string>
     <string name="status_connecting">Connecting…</string>
@@ -27,7 +33,7 @@
     <string name="licences">Open-source licences</string>
 
     <string name="cap_interactive">Control</string>
-    <string name="cap_interactive_hint">Taps, gestures, typing and navigation. Needs the Deskway accessibility service.</string>
+    <string name="cap_interactive_hint">Taps, gestures, typing and navigation. Needs the Deyrion accessibility service.</string>
     <string name="cap_screenshots">Screenshots</string>
     <string name="cap_screenshots_hint">Comes with control. Protected screens stay black.</string>
     <string name="cap_live">Live view</string>
@@ -44,6 +50,6 @@
     <string name="bg_unlocked">No screen lock</string>
     <string name="bg_unlocked_hint">With a PIN or password, a locked phone can only be controlled after someone unlocks it.</string>
 
-    <string name="accessibility_label">Deskway control</string>
-    <string name="accessibility_description">Lets devices of your Deskway account tap, type, navigate, take screenshots and read what is on screen, only while the Deskway host runs. Turn it off here at any time.</string>
+    <string name="accessibility_label">Deyrion control</string>
+    <string name="accessibility_description">Lets devices of your Deyrion account tap, type, navigate, take screenshots and read what is on screen, only while the Deyrion host runs. Turn it off here at any time.</string>
 </resources>

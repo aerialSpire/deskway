@@ -27,7 +27,7 @@ el contenido multimedia y la entrada.
 **Mis dispositivos** permite revocar un inicio de sesión concreto. Un equipo accesible cierra todas las sesiones de escritorio y de espacio de trabajo de ese inicio de sesión y borra sus transferencias preparadas. Una sesión establecida puede continuar durante una interrupción de la señalización. Al reconectarse, el equipo comprueba su estado de registro, aplica las revocaciones y sincroniza su cola antes de aceptar sesiones nuevas.
 
 En Windows, el acceso remoto también requiere un panel conectado que pertenezca al usuario que tiene la sesión iniciada en la
-consola. Inicia sesión localmente y abre el panel de Deskway para restablecer el acceso. El servicio de red
+consola. Inicia sesión localmente y abre el panel de Deyrion para restablecer el acceso. El servicio de red
 identifica el panel por su cuenta y su sesión de Windows. Cerrar la sesión o perder el panel pone fin a todas las sesiones
 remotas y retira el acceso nuevo, las vistas previas, el estado del sistema y la lectura remota de la auditoría. Solo LocalSystem puede
 consultar la presencia del panel en la canalización de la interfaz de usuario. Solo los administradores y SYSTEM pueden enviar al servicio de red
@@ -37,8 +37,8 @@ Un equipo Windows o macOS bloqueado puede seguir admitiendo una conexión al esp
 contraseña del equipo concede Terminal y Archivos al inicio de sesión del navegador autenticado para el bloqueo actual
 y el usuario del espacio de trabajo con la sesión iniciada, también al reconectarse. El host conserva la verificación solo
 en memoria. Caduca al desbloquear la pantalla, al cambiar de usuario o cerrar la sesión, al detenerse el host, al revocarse el inicio de sesión,
-al cambiar la contraseña de la cuenta de Deskway o al desactivar el acceso remoto. Con **Acceso con el equipo
-bloqueado** activado en Deskway Host (desactivado de forma predeterminada), el host omite esta verificación para los
+al cambiar la contraseña de la cuenta de Deyrion o al desactivar el acceso remoto. Con **Acceso con el equipo
+bloqueado** activado en Deyrion Host (desactivado de forma predeterminada), el host omite esta verificación para los
 navegadores autorizados del usuario del espacio de trabajo con la sesión iniciada. El escritorio sigue bloqueado y las sesiones de IA
 no se ven afectadas.
 
@@ -76,7 +76,7 @@ activar nada. Un dispositivo que ofrece un equipo no admite a nadie hasta que ll
 dispositivo no concede nada. El equipo da a estos dispositivos ID de apariencia aleatoria y nunca envía al servidor un
 número de serie, un UDID ni una dirección.
 
-**Completo** en un equipo equivale a los permisos del usuario que ejecuta Deskway Host. Eso incluye cualquier servidor ADB y
+**Completo** en un equipo equivale a los permisos del usuario que ejecuta Deyrion Host. Eso incluye cualquier servidor ADB y
 WebDriverAgent de ese equipo, así que puede llegar a los teléfonos conectados a él, digan lo que digan sus propios
 interruptores. **Básico** puede usar cualquier cosa que esté en la pantalla, incluida una ventana de terminal.
 
@@ -91,5 +91,5 @@ interruptores. **Básico** puede usar cualquier cosa que esté en la pantalla, i
 - El servidor puede leer el nombre, el tipo y el estado de los dispositivos, las vistas previas de 480 píxeles y los registros de auditoría de IA. Las pruebas de contraseña y las claves de los equipos protegen la admisión de sesiones, pero el servidor sigue controlando el enrutamiento y puede interrumpir el acceso.
 - Mientras WebDriverAgent está en ejecución, cualquier programa de ese equipo puede controlar con él el iPhone, el iPad o el simulador. Solo escucha en la interfaz de bucle invertido. Lo mismo ocurre con un servidor ADB y los dispositivos Android conectados a él.
 - En Windows, un administrador autoriza el inicio de sesión del Host. El instalador no está firmado.
-- Para enviar notificaciones, el servidor sabe qué terminales esperan una respuesta o tienen un resultado sin leer, por su ID, nunca por su nombre ni por su salida. Con **También con Deskway cerrado** activado, la notificación pasa por el servicio push del navegador, que ve la dirección del servidor, la hora y un mensaje cifrado para ese navegador. Web Push solo usa los servicios push de Google, Apple, Mozilla y Microsoft.
+- Para enviar notificaciones, el servidor sabe qué terminales esperan una respuesta o tienen un resultado sin leer, por su ID, nunca por su nombre ni por su salida. Con **También con Deyrion cerrado** activado, la notificación pasa por el servicio push del navegador, que ve la dirección del servidor, la hora y un mensaje cifrado para ese navegador. Web Push solo usa los servicios push de Google, Apple, Mozilla y Microsoft.
 - Si configuras un webhook, el servidor envía el número y el estado del terminal a la dirección HTTPS pública que elijas. Omite el nombre y la salida del terminal. Protege el archivo de estado del servidor y sus copias de seguridad porque contienen la URL del webhook y las claves push.

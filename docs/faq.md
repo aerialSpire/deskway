@@ -2,15 +2,15 @@
 
 English · [简体中文](zh-Hans/faq.md) · [繁體中文](zh-Hant/faq.md) · [日本語](ja/faq.md) · [Deutsch](de/faq.md) · [Español](es/faq.md) · [Português (Brasil)](pt-BR/faq.md)
 
-Short answers to common questions about Deskway.
+Short answers to common questions about Deyrion.
 
-## Is Deskway free?
+## Is Deyrion free?
 
-Yes. Deskway is open source under AGPL-3.0 and free to use.
+Yes. Deyrion is open source under AGPL-3.0 and free to use.
 
 ## Can Claude Code or Codex control a computer other than the one it runs on?
 
-Yes. Connected to Deskway over MCP, it can use every computer on the account where AI control is on, and the [phones, tablets, emulators and simulators](devices.md) connected to one. [AI clients](ai-clients.md)
+Yes. Connected to Deyrion over MCP, it can use every computer on the account where AI control is on, and the [phones, tablets, emulators and simulators](devices.md) connected to one. [AI clients](ai-clients.md)
 
 ## Which AI clients are supported?
 
@@ -26,7 +26,7 @@ AI control is off on every device until it is turned on, at the level you choose
 
 ## Do I need a domain or a public server?
 
-For a local network, choose **Run a local service here** in Deskway Host on Windows or macOS. For public access, see [Self-hosting](self-hosting.md#quick-install).
+For a local network, choose **Run a local service here** in Deyrion Host on Windows or macOS. For public access, see [Self-hosting](self-hosting.md#quick-install).
 
 If the devices share a [virtual LAN](self-hosting.md#virtual-lan), the computer to be controlled can run the local service without a separate server.
 
@@ -36,19 +36,19 @@ An enrolled computer can be reached unattended while it is online and remote acc
 
 ## Do I need to install an app to connect?
 
-No. Open the server address in a browser on a phone, tablet or computer. Installing it as an app (PWA) is optional. Only the computers to be controlled need Deskway Host.
+No. Open the server address in a browser on a phone, tablet or computer. Installing it as an app (PWA) is optional. Only the computers to be controlled need Deyrion Host.
 
 ## Can I control a phone, an emulator or a simulator?
 
-Yes. Connect it to a computer running Deskway Host, then turn it on in **My devices**. An Android phone can also run the Deskway app and needs no computer then. [Devices](devices.md)
+Yes. Connect it to a computer running Deyrion Host, then turn it on in **My devices**. An Android phone can also run the Deyrion app and needs no computer then. [Devices](devices.md)
 
 ## Where does the data go?
 
 Screen, desktop sound and input are encrypted end to end. They go directly between the browser and the computer when the network allows, and otherwise through the self-hosted relay, which only forwards encrypted data. Local mode has no relay and needs a direct path, including over a virtual LAN. While an AI is in control, screenshots and command output go to the AI service in use.
 
-## How does Deskway differ from RustDesk?
+## How does Deyrion differ from RustDesk?
 
-Deskway and RustDesk can be self-hosted; Chrome Remote Desktop runs on Google's service. Deskway has MCP built in, with AI access control and an activity log. RustDesk also shows the desktop a Linux computer already has. On Linux, Deskway runs a virtual desktop of its own. [Full comparison](comparison.md)
+Deyrion and RustDesk can be self-hosted; Chrome Remote Desktop runs on Google's service. Deyrion has MCP built in, with AI access control and an activity log. RustDesk also shows the desktop a Linux computer already has. On Linux, Deyrion runs a virtual desktop of its own. [Full comparison](comparison.md)
 
 ## Does closing a tab stop a command?
 
@@ -56,4 +56,4 @@ No. Closing a pane or browser tab leaves the terminal running on the computer. R
 
 ## Why does a locked computer ask for a password?
 
-By default, Terminal and Files ask for the signed-in user's system password while the computer is locked. **Access while locked** in Deskway Host turns this check off on Windows and macOS. See [Session admission](security.md#session-admission).
+By default, Terminal and Files ask for the signed-in user's system password while the computer is locked. **Access while locked** in Deyrion Host turns this check off on Windows and macOS. See [Session admission](security.md#session-admission).

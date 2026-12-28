@@ -81,7 +81,8 @@ export function aiPicker(d, { named = false } = {}) {
     // Full chosen again gives the administrator rights it was turned on without.
     if (next === now && change.admin === admin) return;
     if (LEVELS.indexOf(next) < LEVELS.indexOf(now)) return void sign(d, change);
-    dialog(t('devices.aiOnTitle', { name: d.name }), t(change.admin ? 'devices.adminOnText' : 'access.aiOnText'),
+    const permissions = t(change.admin ? 'devices.adminOnText' : 'access.aiOnText');
+    dialog(t('devices.aiOnTitle', { name: d.name }), permissions + ' ' + t('access.aiData'),
       [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run: () => sign(d, change) }]);
   };
   return dropdown(`ai-level:${d.id}`, button, (item) => LEVELS.map((next) => item(

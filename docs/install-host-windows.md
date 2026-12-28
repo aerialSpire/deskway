@@ -1,21 +1,21 @@
-# Install Deskway Host on Windows
+# Install Deyrion Host on Windows
 
 English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md) · [日本語](ja/install-host-windows.md) · [Deutsch](de/install-host-windows.md) · [Español](es/install-host-windows.md) · [Português (Brasil)](pt-BR/install-host-windows.md)
 
-Deskway Host runs on the computer you want to control. After Windows starts, someone must sign in at
+Deyrion Host runs on the computer you want to control. After Windows starts, someone must sign in at
 the computer before it can be reached remotely. It stays reachable when that Windows session is locked
-and its Deskway Host panel is connected.
+and its Deyrion Host panel is connected.
 
 You need:
 
 - 64-bit Windows 10 or Windows 11 on an x64 processor.
 - An administrator account on that computer, for installing.
-- A Deskway server address, such as `https://desk.example.net`, and the account the computer
+- A Deyrion server address, such as `https://desk.example.net`, and the account the computer
   belongs to. See [Self-hosting](self-hosting.md) to run your own.
 
 ## 1. Download
 
-Open the [Releases page](https://github.com/aerialSpire/deskway/releases), pick the latest release, and download
+Open the [Releases page](https://github.com/aerialSpire/deyrion/releases), pick the latest release, and download
 **`DeskwayHost-Setup-windows-x64.exe`** from its **Assets** list. (The other `.exe` there,
 `deskway-windows-x64.exe`, is the AI client program, not the host.)
 
@@ -27,25 +27,25 @@ To build it yourself instead, see [Building from source](#building-from-source).
 
 ## 2. Install
 
-1. Run `DeskwayHost-Setup-windows-x64.exe`. The **Install Deskway Host** window opens.
+1. Run `DeskwayHost-Setup-windows-x64.exe`. The **Install Deyrion Host** window opens.
 2. Click **Install**. When Windows asks for administrator rights, click **Yes**.
 3. The installer installs and starts the system service, then shows **Installation complete**.
    Click **Done**.
 
-Deskway Host starts with Windows. Look for the dark tile with the glass phone and lens in the
+Deyrion Host starts with Windows. Look for the dark tile with the glass phone and lens in the
 notification area (system tray).
 
-If the panel disconnects, all remote sessions end. The Deskway agent tries up to three times to
-bring the panel back. If it still cannot connect, both Deskway services stop and the computer goes
-offline. The services can start again with Windows or when someone opens Deskway Host.
+If the panel disconnects, all remote sessions end. The Deyrion agent tries up to three times to
+bring the panel back. If it still cannot connect, both Deyrion services stop and the computer goes
+offline. The services can start again with Windows or when someone opens Deyrion Host.
 
-Choosing **Quit** from the tray icon asks whether to stop Deskway. Confirm and approve the Windows
+Choosing **Quit** from the tray icon asks whether to stop Deyrion. Confirm and approve the Windows
 administrator prompt to stop both services, close the panel and take the computer offline.
 
 ## 3. Sign in this computer
 
-The Deskway Host panel opens when installation finishes. To open it later, choose
-**Open Deskway Host** from the tray icon.
+The Deyrion Host panel opens when installation finishes. To open it later, choose
+**Open Deyrion Host** from the tray icon.
 
 1. Under **Sign in this computer**, enter the **Server address**, the **Account** and the
    **Password**, then click **Sign in**.
@@ -55,7 +55,7 @@ The Deskway Host panel opens when installation finishes. To open it later, choos
 3. The panel shows **Online**. The computer now appears in the browser's list of computers.
 
 When the on-screen strip shows remote control, hover over it or click its warning icon. Choose
-**Disable remote access**, then **Confirm**, to end remote sessions, keep Deskway shells running, and
+**Disable remote access**, then **Confirm**, to end remote sessions, keep Deyrion shells running, and
 stop programs started by AI clients.
 
 For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
@@ -85,7 +85,7 @@ Host out of the hub.
 
 ## Connect from a browser
 
-Sign in on the Deskway website with the account password and open the computer from the list. Use **My devices** to remove a login. If the computer shows **Sign in again on this computer**, sign in from the Host panel with the current password.
+Sign in on the Deyrion website with the account password and open the computer from the list. Use **My devices** to remove a login. If the computer shows **Sign in again on this computer**, sign in from the Host panel with the current password.
 
 ## Terminal and Files
 
@@ -99,16 +99,16 @@ Open **Terminal** on the computer’s page to choose a running shell or start on
 The [sidebar](overview.md#the-workspace) lists the computer's terminals; the tool icons at the top
 switch to Desktop and Files. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
-password. The screen stays locked. This device can reconnect with the same Deskway login
+password. The screen stays locked. This device can reconnect with the same Deyrion login
 without entering the password again until Windows is unlocked. Use
 the desktop to dismiss a secure prompt or unlock Windows itself. **Access while locked**, off by default, skips the password for admitted browsers of the signed-in user; the desktop stays locked and AI access is unchanged.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.
 A computer set to view only offers desktop viewing.
 
-### Deskway Shell
+### Deyrion Shell
 
-In the Host panel, choose **Open** in the **Terminal** row to use Deskway Shell. Use **+** to open a tab and the split shortcuts in **Settings** to
+In the Host panel, choose **Open** in the **Terminal** row to use Deyrion Shell. Use **+** to open a tab and the split shortcuts in **Settings** to
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
 
@@ -147,14 +147,14 @@ tabs when released.
 | Setting | What it does |
 |---|---|
 | **Start with Windows** | On by default. When off, the host doesn't run after a restart and shows as offline |
-| **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
+| **Keep this computer awake** | Requests that Windows prevent idle sleep while Deyrion Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
 | **Privacy mode** | Off by default. Covers every local display while a person is connected to Screen, Terminal, or Files. The controller can keep using them. AI-only sessions do not trigger the cover |
 | **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. To take it off the account, open its page from **My devices** and choose **Remove from account** from its menu |
 
-On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
+On battery below 15%, Deyrion releases the setting's keep-awake request. It requests keep-awake
 again on external power or at 15% or higher. Active sessions keep their own requests. On Modern
-Standby devices running on battery, Windows can end a keep-awake request on its own. Deskway
+Standby devices running on battery, Windows can end a keep-awake request on its own. Deyrion
 reissues it when external power returns.
 
 The person at the computer can always see when it is being controlled, and can end any session
@@ -179,12 +179,12 @@ offers **Update**. Sign-in details and allowed devices are kept.
 
 ## Uninstalling
 
-Run `DeskwayHost-Setup-windows-x64.exe` again, or use **Settings → Apps → Deskway Host → Uninstall**, then choose
+Run `DeskwayHost-Setup-windows-x64.exe` again, or use **Settings → Apps → Deyrion Host → Uninstall**, then choose
 **Uninstall**. The installer keeps this computer's sign-in details and allowed devices for a later
 reinstall unless you check the option to delete them.
 The uninstall dialog has its own **Also delete the local service data** checkbox for
 `%ProgramData%\Deskway\local-server\`.
-Uninstalling closes every Deskway terminal and the programs running in it. When terminals are open, the
+Uninstalling closes every Deyrion terminal and the programs running in it. When terminals are open, the
 uninstall dialog says how many.
 
 ## Building from source
@@ -201,7 +201,7 @@ it. When the program's file name contains "setup", it opens the installer.
 To include the local server, build `./cmd/deskway-server` with Go and set `DESKWAY_SERVER_EXE`
 to the absolute path of the resulting `deskway-server.exe` before building the Host.
 
-To try Deskway without installing the service, run `scripts\try-local.ps1`. It builds and starts
+To try Deyrion without installing the service, run `scripts\try-local.ps1`. It builds and starts
 a server and the host on one Windows computer. On the first run, open the link it prints and
 set up the admin account, then use that account to enroll the trial host.
 In the same PowerShell session, run `.\target\release\deskway-host.exe remote-access on` to
@@ -216,4 +216,4 @@ allow connections to the trial host.
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
 | **Sign in again on this computer** | Sign in locally with the current account password |
 | The account can't add more computers | Each account can have up to 10 computers. In **My devices**, open an unused computer's page and remove it from its menu |
-| The browser shows "Update required" | Update Deskway Host to the server's version |
+| The browser shows "Update required" | Update Deyrion Host to the server's version |

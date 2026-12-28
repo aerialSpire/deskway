@@ -116,13 +116,20 @@ test('AI control is one choice among four, asked about when it lets AI do more',
   // Full on a computer includes administrator rights, and says so before it is given.
   await activate(page, '.menu:popover-open [data-level=full]');
   await page.until(present('#dialog-root .dialog-actions .primary'), 'the question before AI');
-  assert.equal(await page.eval("document.querySelector('#dialog-root .dialog p').textContent"), words('devices.adminOnText'));
+  assert.equal(await page.eval("document.querySelector('#dialog-root .dialog p').textContent"),
+    words('devices.adminOnText') + ' ' + words('access.aiData'));
   await activate(page, '#dialog-root .dialog-actions .btn:not(.primary)');
   assert.deepEqual(await page.eval("requests.filter(([method]) => method !== 'GET')"), []);
   assert.equal(await says('work'), named('off'));
   // Less is not asked about, and shows only once the device has it.
   assert.deepEqual(await open('pixel'), [['off', null, 'false'], ['view', sub('view'), 'true'], ['basic', sub('basic'), 'false'], ['full', sub('full'), 'false']],
     'no administrator rights on a phone');
+  await activate(page, '.menu:popover-open [data-level=basic]');
+  await page.until(present('#dialog-root .dialog-actions .primary'), 'confirm higher phone access');
+  assert.equal(await page.eval("document.querySelector('#dialog-root .dialog p').textContent"),
+    words('access.aiOnText') + ' ' + words('access.aiData'));
+  await activate(page, '#dialog-root .dialog-actions .btn:not(.primary)');
+  await open('pixel');
   await activate(page, '.menu:popover-open [data-level=off]');
   await page.until(`document.querySelector('#dialog-root .dialog h2')?.textContent === ${lit(words('devices.notChanged'))}`, 'not changed');
   assert.equal(await says('pixel'), named('view'));

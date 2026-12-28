@@ -2,17 +2,17 @@
 
 English · [简体中文](zh-Hans/ai-clients.md) · [繁體中文](zh-Hant/ai-clients.md) · [日本語](ja/ai-clients.md) · [Deutsch](de/ai-clients.md) · [Español](es/ai-clients.md) · [Português (Brasil)](pt-BR/ai-clients.md)
 
-Deskway lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
+Deyrion lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
 use your [devices](devices.md) as tools: computers, phones, tablets, emulators and simulators.
 They can look at the screen, use the mouse, keyboard and touch, run commands, read and write
 files, and open and quit apps. Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
 Open **My devices → Add an AI client** and choose how the AI app connects.
 
-| Choice | Where Deskway runs | What to copy |
+| Choice | Where Deyrion runs | What to copy |
 |---|---|---|
 | **Local install** · MCP over stdio | Install `deskway` on the computer running your AI client. It signs in as one of your account's devices. | **Copy install prompt** |
-| **Remote connection** · MCP over HTTPS | Your Deskway server runs the client profile. An AI app that supports remote MCP connects directly over HTTPS. | **Copy MCP address** |
+| **Remote connection** · MCP over HTTPS | Your Deyrion server runs the client profile. An AI app that supports remote MCP connects directly over HTTPS. | **Copy MCP address** |
 
 Codex supports both choices.
 
@@ -41,7 +41,7 @@ at **Full** without them gets them when you choose **Full** again. On Windows th
 be an administrator. On a Mac, each use has to be confirmed at the Mac.
 Linux hosts run commands and file operations as the host user and refuse elevation.
 On Linux, `run` and `proc_start` with a command use `$SHELL -lc`. An interactive `proc_start`
-uses `$SHELL -l`. The default shell is `/bin/sh` when `SHELL` is unset. For commands, Deskway
+uses `$SHELL -l`. The default shell is `/bin/sh` when `SHELL` is unset. For commands, Deyrion
 appends the directories the host user's interactive shell adds to PATH. A login profile that
 resets PATH, as Debian's does, drops them.
 
@@ -53,8 +53,8 @@ resets PATH, as Debian's does, drops them.
   your own user.
 - Linux server releases include the AI client programs for Windows x64, macOS and Linux. A native Windows ARM64 program can be built separately. An administrator can
   supply their own files as described in [Self-hosting, step 5](self-hosting.md#5-ai-client-programs).
-- The computers to be controlled run a current version of Deskway Host. A computer with an older
-  version shows "This Deskway Host is too old for AI control. Update it to use AI control."
+- The computers to be controlled run a current version of Deyrion Host. A computer with an older
+  version shows "This Deyrion Host is too old for AI control. Update it to use AI control."
 
 ## Connect an AI client with a local install
 
@@ -76,9 +76,9 @@ system and the commands described below.
 
 1. Open **My devices → Add an AI client → Remote connection** and click **Copy MCP address**.
    The HTTPS address ending in `/mcp` is the address to keep for future connections.
-2. Enter that address in your AI app and start the connection there. The app opens a Deskway
+2. Enter that address in your AI app and start the connection there. The app opens a Deyrion
    approval page in your browser for this sign-in only.
-3. On the computer where you started the connection, use a browser signed in to Deskway. Check the application name and callback address before clicking **Approve**.
+3. On the computer where you started the connection, use a browser signed in to Deyrion. Check the application name and callback address before clicking **Approve**.
    If the page opens in a signed-out browser, use **Copy page link** to open it in a trusted
    browser on the same computer. Use **Cancel** to refuse access.
 
@@ -93,23 +93,23 @@ can connect up to 32 remote applications. For server setup, see
 
 ### Connection progress and diagnostics
 
-Open **My devices → Add an AI client → Remote connection** to see the latest attempt Deskway
+Open **My devices → Add an AI client → Remote connection** to see the latest attempt Deyrion
 recorded for your account. A signed-in browser visit to a live approval page starts the record.
 
-| Progress | What Deskway recorded |
+| Progress | What Deyrion recorded |
 |---|---|
 | Waiting for approval | A signed-in browser opened the approval page. |
-| Approved | Deskway issued a sign-in code valid for two minutes. |
-| Code expired | Deskway issued the code and the app did not exchange it in time. |
+| Approved | Deyrion issued a sign-in code valid for two minutes. |
+| Code expired | Deyrion issued the code and the app did not exchange it in time. |
 | Signed in | The app exchanged the code for a token. |
-| Connected | Deskway received the app's first authenticated request to `/mcp`. |
+| Connected | Deyrion received the app's first authenticated request to `/mcp`. |
 | Cancelled, failed or request expired | Approval was cancelled, returned an error, or the approval request expired. |
 
-Deskway cannot tell which computer opened the browser, whether a callback listener was running,
+Deyrion cannot tell which computer opened the browser, whether a callback listener was running,
 or whether the app discovered any tools. Progress lives in server memory and starts empty
 after the server restarts.
 
-**Copy diagnostics** includes the Deskway origin and MCP address, the stage, application name,
+**Copy diagnostics** includes the Deyrion origin and MCP address, the stage, application name,
 client and browser user agents, error code and explanation when available, callback host and
 port, whether it is loopback, and timestamps in UTC. It excludes the approval link, request key,
 callback path and query, authorization code, OAuth state, tokens, cookies, device keys, and
@@ -120,14 +120,14 @@ an `invalid_request` can report that `resource` was sent more than once.
 
 ### Client setup notes
 
-- **Codex, local.** After installing and signing in to Deskway, run
+- **Codex, local.** After installing and signing in to Deyrion, run
   `codex mcp add deskway -- /full/path/to/deskway mcp`.
 - **Codex, remote.** Run `codex mcp add deskway --url https://desk.example.net/mcp`.
   To start sign-in again, run `codex mcp login deskway`.
 - **Claude Code, remote.** Run
   `claude mcp add --transport http deskway https://desk.example.net/mcp`.
 - **ChatGPT on the web.** Add a custom connector or app with the MCP address and OAuth. If
-  asked how to register the client, choose dynamic client registration (DCR). Deskway does not
+  asked how to register the client, choose dynamic client registration (DCR). Deyrion does not
   yet work with ChatGPT's client metadata document (CIMD).
 
 ## Manual setup
@@ -176,7 +176,7 @@ The device commands are short forms of `deskway call` and exit with status 1 whe
 An example with a phone, and whose path each path is, is in
 [Devices](devices.md#from-the-command-line).
 
-By default, AI clients using the same Deskway profile share one proxy and one link to each
+By default, AI clients using the same Deyrion profile share one proxy and one link to each
 computer in use. A gateway started with `--own-proxy` has its own proxy and its own links.
 
 `deskway` keeps its sign-in in `%LOCALAPPDATA%\Deskway\cli` on Windows and
@@ -197,7 +197,7 @@ deskway gateway --listen 127.0.0.1:8765
 The gateway serves Streamable HTTP at `http://127.0.0.1:8765/mcp`. You can also listen on
 `[::1]`. Every local process can reach this listener. Put an authenticating HTTPS server in
 front of it before offering remote access and cap request bodies at 2 MiB before forwarding them.
-Anyone who can reach the gateway can act as that approved Deskway AI client. For a fronting
+Anyone who can reach the gateway can act as that approved Deyrion AI client. For a fronting
 server that preserves the public Host header, set `--public-host mcp.example.net` (include a
 nondefault HTTPS port if used). If a caller sends an Origin header, its origin must match the
 request's local HTTP or configured public HTTPS authority.
@@ -221,7 +221,7 @@ gateway to run. Closing the pipe or exiting stops the gateway. On Unix, `SIGTERM
 also stop it. The gateway removes its socket on orderly exit. Startup fails if the socket path
 already exists. After a forced exit such as `SIGKILL`, the supervisor must confirm that the
 gateway process has exited and remove the socket file before restarting it.
-Use a separate profile if other Deskway clients need their shared proxy at the same time.
+Use a separate profile if other Deyrion clients need their shared proxy at the same time.
 
 The gateway writes one readiness line to stderr when it begins serving HTTP. The form is
 `Gateway listening at http://IP:PORT/mcp` for TCP, with the actual bound address and port, or
@@ -246,7 +246,7 @@ The computer keeps an AI session while a tool call is awaiting its reply. That s
 after 10 minutes without a tool call, tool reply or tunnel traffic. The shared proxy also
 ends it when its last client disconnects or when you call `release`. The gateway offers
 the same tool annotations as `deskway mcp`. Use stdio for `copy_to`, `copy_from`, `tunnel`,
-`tunnel_list` and `tunnel_close`, which use paths or ports on the machine running Deskway.
+`tunnel_list` and `tunnel_close`, which use paths or ports on the machine running Deyrion.
 
 CLI usage and diagnostics, along with the gateway's JSON-RPC error messages and tool errors,
 are in English.
@@ -284,7 +284,7 @@ tools' own waits and outputs after that connection is ready.
 | `fs_stat`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Return small results in normal use. Filesystem time depends on the file, directory, and storage. Hashing reads the whole file and recursive deletion visits the tree. |
 | `clipboard_get`, `clipboard_set` | Reading returns the clipboard text, which can exceed the result limit. Writing returns a small acknowledgment. |
 | `windows`, `app_list`, `ui_tree` | Window, application and accessibility lists can exceed the limit. For `ui_tree`, ask for fewer levels or nodes. |
-| `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds, and `app_open` on a phone running the Deskway app too, until the app is in front. |
+| `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds, and `app_open` on a phone running the Deyrion app too, until the app is in front. |
 | `app_install`, `app_uninstall` | Return a small result once the device is done. A large app takes as long as the device needs. |
 | `logs` | The last 200 lines by default, 5,000 at most. Use `filter` and fewer `lines` when the result exceeds the limit. |
 | `notifications` | The list grows with the notifications shown. Answering or dismissing one returns a small result. |
@@ -295,7 +295,7 @@ tools' own waits and outputs after that connection is ready.
 
 Reinstall the local AI client only when a server upgrade changes the protocol version. In a
 signed-in browser, open **My devices → Add an AI client**, then copy the install prompt and
-give it to your AI again. Keep your sign-in and device key, and replace Deskway at its existing
+give it to your AI again. Keep your sign-in and device key, and replace Deyrion at its existing
 path. If the running program locks the file, rename the old file in place (for example to
 `deskway.old.exe`), then save the new one under the original name. The existing MCP entry
 already points to that path. Install or reinstall only from a server you trust.
@@ -326,22 +326,22 @@ devices, and in `missing_tools` the tools a device of its kind can have and this
 | | `ui_act` | Basic | all with a screen |
 | Commands | `run` | Full | all but iOS |
 | Programs | `proc_start`, `proc_write`, `proc_read`, `proc_kill`, `proc_list` | Full | hosts |
-| Deskway terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Full | hosts |
+| Deyrion terminals | `terminal_list`, `terminal_read`, `terminal_write`, `terminal_open`, `terminal_rename`, `terminal_close` | Full | hosts |
 | Files | `fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`, `fs_delete` | Full | all |
 | Clipboard | `clipboard_get`, `clipboard_set` | Full | all with a screen |
 | Install apps | `app_install`, `app_uninstall` | Full | phones |
 | Log | `logs` | Full | phones |
-| Notifications | `notifications` (list, reply, dismiss) | Full | phones running the Deskway app |
+| Notifications | `notifications` (list, reply, dismiss) | Full | phones running the Deyrion app |
 | Simulators | `virtual_devices` (list, create, start, stop, erase, delete) | Full | a Mac with Xcode |
 | Network | `tunnel` (reach a port on the device's loopback from the AI's machine), `tunnel_list`, `tunnel_close` | Full | hosts |
 
-Hosts are computers and phones that run Deskway themselves. Phones are phones, tablets, emulators
+Hosts are computers and phones that run Deyrion themselves. Phones are phones, tablets, emulators
 and simulators. Some devices lack a tool of their group:
 
 - **A Linux computer** has the tools for a screen once its
   [virtual desktop](install-host-linux.md#virtual-desktop-optional) is installed. Before that,
   `device_info` reports an empty display list. `signed_in` is `true` for the user running the host.
-- **The Deskway app for Android** can't read the clipboard, quit apps, install apps or read the
+- **The Deyrion app for Android** can't read the clipboard, quit apps, install apps or read the
   log. Its commands and files reach the phone's storage once **Files** is allowed in the app; until then,
   only the app's own folders. `device_info` names the folder as `files` while it is allowed.
 - **A real iPhone or iPad** has no `run`, file, clipboard or log tools. Simulators lack only `run`.
@@ -370,7 +370,7 @@ sent call's outcome unknown. After reconnecting, check `proc_list` for programs 
 before repeating work. Use `proc_read` for output and the exit code. An offset past the end
 returns empty text and the current end offset.
 
-Deskway terminals are the ones people see in the Shell window and in the browser. Programs
+Deyrion terminals are the ones people see in the Shell window and in the browser. Programs
 started with `run` and `proc_start` are not among them. `terminal_list` shows each terminal
 with the number and name people see. `terminal_read` returns its current screen or its output
 from an offset and does not take it. `terminal_write` types into it, and the AI client holds the
@@ -393,7 +393,7 @@ with Access while locked on.
 |---|---|
 | Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. New local sign-ins are accepted for ten minutes after copying. |
 | `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a signed-in browser. |
-| `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
+| `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deyrion couldn't fetch it, or it lists no callback Deyrion accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
 | `devices` lists a device but calls are refused with `ai_off` | Choose a level beside the device's name in **My devices**. If someone stopped AI control at the computer, choose one there again |

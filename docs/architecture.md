@@ -2,7 +2,7 @@
 
 English · [简体中文](zh-Hans/architecture.md) · [繁體中文](zh-Hant/architecture.md)
 
-This document describes how Deskway is built and the rules that every change follows. For what
+This document describes how Deyrion is built and the rules that every change follows. For what
 the product does, see [the overview](overview.md); for running it, see
 [self-hosting](self-hosting.md).
 
@@ -23,7 +23,7 @@ Every change follows these rules:
   every side against it.
 
 
-## Deskway Shell and unified browser views
+## Deyrion Shell and unified browser views
 
 The registry owns each PTY, the replay buffer, the current attachment and any local pane
 binding. Every local pane has its own bounded link and renderer. The Windows panel uses
@@ -139,7 +139,7 @@ recent folds per list, including groups absent from the current snapshot.
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Files, AI programs, files, clipboard text, apps and windows). The separate `DeskwayTerminals` service launches a `terminal-worker` as the same console user for browser and panel terminals. Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. An installed virtual desktop adds a supervisor process with Xvfb, Openbox, the input method and the Deskway Shell under it. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and AI sessions with its in-process workspace for commands, files and tunnels. An installed virtual desktop adds a supervisor process with Xvfb, Openbox, the input method and the Deyrion Shell under it. |
 | Android | The app (`android/`, Kotlin) and the host program it starts from its native library folder, joined by a local socket. The program does the sign-in, sessions, terminals and files, the app what needs Android: screen capture, input, notifications and the permission screens. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
@@ -198,7 +198,7 @@ peer/              what a WebRTC peer needs whatever it is for: net.rs, the netw
                    session's state machine, the same on both ends
 server/            the Host and CLI's server address, pinned root bootstrap and native TLS
                    for HTTP and WebSockets
-artifact/          third-party files Deskway does not ship: each pinned by version, URL and SHA-256,
+artifact/          third-party files Deyrion does not ship: each pinned by version, URL and SHA-256,
                    downloaded when first needed and checked before use
 adb/               Android devices through the ADB server on loopback: its protocol, shell, files, apps,
                    UI tree and log, and a scrcpy-server client for the screen and input
@@ -210,8 +210,8 @@ wda/               iPhones, iPads and simulators through WebDriverAgent: its cli
 
 ```
 main.rs            command line only
-product.rs         the program's name as people see it (Deskway Host), also for build.rs
-icon.rs            the shared Deskway phone-and-lens tiles and tray badges. build.rs
+product.rs         the program's name as people see it (Deyrion Host), also for build.rs
+icon.rs            the shared Deyrion phone-and-lens tiles and tray badges. build.rs
                    makes the Windows .ico, the mac-icon example draws the macOS iconset, and
                    the icon test writes and checks the browser and README PNGs
 config.rs          the host's config (host.json) and its local server root (host-ca.pem);
@@ -245,10 +245,10 @@ platform/
   linux/programs.rs process setup and enumeration on Linux
   linux/desk.rs     what the desk and the AI tools take from a Linux computer's virtual desktop
   linux/apps.rs, elements.rs  its windows, apps (EWMH, .desktop files) and controls (AT-SPI)
-  linux/desktop/    the optional virtual desktop: Xvfb, Openbox, the input method and the Deskway
+  linux/desktop/    the optional virtual desktop: Xvfb, Openbox, the input method and the Deyrion
                     Shell under one supervisor (`supervise`), capture, input and clipboard over X11
   linux/desktop/shell/  the Shell (`deskway-host desktop shell`): Dock, app and window search
-  android/         this phone when the Deskway app runs the host: bridge.rs and link.rs (messages to
+  android/         this phone when the Deyrion app runs the host: bridge.rs and link.rs (messages to
                    and from the app), device.rs (its Platform), workspace.rs, selftest.rs
   unix/programs.rs  login shell, process groups and pseudo-terminals on Linux and macOS
   unix/file_metadata.rs Unix ownership, mode, modification time and partial files
@@ -541,7 +541,7 @@ copy.rs            copy_to and copy_from, done on this side for any device with 
 
 ## AI control
 
-AI clients (Claude Code, Claude Desktop, Cursor and other MCP clients) use a Deskway computer as
+AI clients (Claude Code, Claude Desktop, Cursor and other MCP clients) use a Deyrion computer as
 a resource: they can see the screen, operate the interface, run commands, read and write files,
 and start and stop programs. The security rules are in [security.md](security.md) ("Devices",
 "AI clients at the computer"), and the messages in [protocol.md](protocol.md) ("AI sessions").
@@ -595,7 +595,7 @@ user running the Host can run `deskway-host remote-access on` from the computer.
 at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
 
 Turning the switch off closes admission, clears page bindings and ends all remote sessions with `remote_off`. It
-closes all Deskway terminals and stops programs started by AI clients. The Windows admin worker
+closes all Deyrion terminals and stops programs started by AI clients. The Windows admin worker
 runs only while both remote access and the AI administrator setting allow it.
 
 ### Rules the server enforces
@@ -692,7 +692,7 @@ shared MCP server uses the catalog's `local_only` flag to exclude `copy_to`, `co
 The tools are `device_info`, `audit_read`, `screenshot`, `wait_for`; input (`click`, `move`,
 `drag`, `gesture`, `scroll`, `key`, `type`, with coordinates in the pixels of the last screenshot);
 programs (`run`, `proc_start` in a terminal, `proc_write`, `proc_read`, `proc_kill`,
-`proc_list`); Deskway terminals (`terminal_list`, `terminal_read`, `terminal_write`,
+`proc_list`); Deyrion terminals (`terminal_list`, `terminal_read`, `terminal_write`,
 `terminal_open`, `terminal_rename`, `terminal_close`); files (`fs_list`, `fs_stat`, `fs_read`,
 `fs_write`, `fs_hash`, `fs_move`, `fs_delete`); clipboard text (`clipboard_get`,
 `clipboard_set`); `tunnel`; apps and windows (`windows`, `window_act`,
@@ -1070,12 +1070,12 @@ Windows and in the app on macOS.
 When the local service switch is on, the Host saves and applies sleep prevention and
 enables automatic startup. Both settings are locked in the panel until the service is stopped.
 
-The always-running part of Deskway (the network service on Windows, the app on macOS) requests
-keep-awake while the setting is on. On battery below 15%, Deskway releases the setting's request
+The always-running part of Deyrion (the network service on Windows, the app on macOS) requests
+keep-awake while the setting is on. On battery below 15%, Deyrion releases the setting's request
 and reapplies it on external power or at 15% or higher. The platform reads the power state on
 enable and when the OS reports a change. Turning the setting off unregisters the notifications.
-A failed read or registration is treated as external power. Deskway logs a registration failure
-once per enable. Deskway reissues the request when external power returns because Windows can end
+A failed read or registration is treated as external power. Deyrion logs a registration failure
+once per enable. Deyrion reissues the request when external power returns because Windows can end
 it on battery on Modern Standby devices. The display may still turn off, and the OS handles lid close.
 
 A desktop lease keeps the system and display awake, and an AI session keeps the system awake.

@@ -6,7 +6,7 @@ Each account has its own computers, browser logins and AI clients. The server op
 
 ## Sign in
 
-Open the invitation and set a password of at least eight characters containing letters and digits. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deskway Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
+Open the invitation and set a password of at least eight characters containing letters and digits. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deyrion Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
 
 Passwords can contain only characters defined in Unicode 15.0.
 

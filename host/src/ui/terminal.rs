@@ -220,7 +220,7 @@ impl TerminalWindow {
 
     pub fn new(target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: EventLoopProxy<UiEvent>, generation: u64) -> Result<Self> {
         let builder = WindowBuilder::new()
-            .with_title("Deskway Shell")
+            .with_title("Deyrion Shell")
             .with_visible(false)
             .with_inner_size(LogicalSize::new(800.0, 500.0))
             .with_min_inner_size(LogicalSize::new(Self::MIN_WIDTH, 480.0));

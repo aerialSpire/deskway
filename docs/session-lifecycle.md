@@ -171,21 +171,21 @@ Verifying the signed-in user's password grants access to every page and reconnec
 same authenticated browser login for that lock. A session without a login ID uses only its own
 verification. The host forgets the verification when the computer unlocks, the workspace user
 changes or signs out, or the host stops. Revoking a browser login withdraws its access, including
-on signaling reconnect. Changing the Deskway account password revokes the previous logins.
+on signaling reconnect. Changing the Deyrion account password revokes the previous logins.
 Turning off remote access withdraws workspace access for every login. With **Access while locked**
 on, which is off by default, admitted browsers of the signed-in user need no verification.
 Unlocking the computer locally restores access to its workspace. Paused transfers resume at
 the receiver's recorded offset. Linux has no workspace lock.
 
 On Windows, sign-out and fast user switching end the previous user's shells and discard their
-transfer record. While the console is temporarily detached, Deskway reports the retained sign-in
+transfer record. While the console is temporarily detached, Deyrion reports the retained sign-in
 as locked. When nobody is signed in, the card says so and offers Desktop. A Mac reports no
 workspace user while fast user switching takes the host app's session off the console.
 Logging out of macOS ends the host and its workspace. Before login the Mac appears offline.
 Auto-lock follows release of the desk seat. In view-only mode, the workspace card explains
 why Terminal and Files are unavailable.
 
-The host keeps Deskway terminals independently of browser sessions. Disconnecting, losing
+The host keeps Deyrion terminals independently of browser sessions. Disconnecting, losing
 the channel or switching terminals leaves the shell and its jobs running. The computer's
 page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
@@ -213,9 +213,9 @@ at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
-Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
+Deyrion Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
 contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed.
-Its groups start open. Deskway Shell, the workspace's sidebar and portrait home
+Its groups start open. Deyrion Shell, the workspace's sidebar and portrait home
 each remember which groups you fold. The host stores terminal order and applies it across these views.
 A pane heading or sidebar row can move a shell into a group at an insertion point or split an
 existing pane. The left and right thirds split horizontally. In the middle column, the top and
@@ -421,7 +421,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | B7 | The computer's network drops briefly | "The computer is offline for now; waiting for it to come back"; on `presence{online}` the page restarts | `connection.test.mjs::"B7 attached or presence…"`; `sessions_test.go::TestSessionsTellPagesTheirComputerWentAwayAndCameBack` |
 | B8 | The computer changes network | the restart rebinds its addresses; recovers | `peer::net::tests::a_restart_binds_new_addresses_and_closes_vanished_ones` |
 | B9 | The computer sleeps | `failed` after 30 s: "The computer is offline"; **Reconnect** once it is online | `connection.test.mjs::"B7 attached or presence…"` (the cause `host`) and `"B5 recover deadline…"` |
-| B10 | The computer or Deskway restarts / updates | its status no longer names the session: `bye{ended}` at once, "The computer restarted" with **Reconnect** | `sessions_test.go::TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence`; `connection.test.mjs::"B10 bye ended through the server…"`; e2e `host-restart.test.mjs` kills and restarts a Mac or Linux host after 4 s and 24 s |
+| B10 | The computer or Deyrion restarts / updates | its status no longer names the session: `bye{ended}` at once, "The computer restarted" with **Reconnect** | `sessions_test.go::TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence`; `connection.test.mjs::"B10 bye ended through the server…"`; e2e `host-restart.test.mjs` kills and restarts a Mac or Linux host after 4 s and 24 s |
 | B11 | The Windows agent restarts (the service lives) | the session goes on; capture resumes | none here: not changed by the lifecycle (platform::Remote reconnects the agent pipe) |
 | B12 | The computer ends it (signed out, its **Disconnect**, this device removed) | the reason; no automatic reconnect | `signal::tests::the_person_here_ends_the_session_with_its_reason`; e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer ends the session once…"` |
 | B14 | The server restarts / is unreachable, any time | the session goes on; both ends register again when it is back; nothing shown | `signaling_test.go::TestAttachAfterAServerRestart`, `TestSocketLossSendsNoBye`; e2e `lifecycle.test.mjs::"a server restart during a session…"` |

@@ -1,10 +1,10 @@
-# Deskway 與其他工具比較
+# Deyrion 與其他工具比較
 
 [English](../comparison.md) · [简体中文](../zh-Hans/comparison.md) · 繁體中文 · [日本語](../ja/comparison.md) · [Deutsch](../de/comparison.md) · [Español](../es/comparison.md) · [Português (Brasil)](../pt-BR/comparison.md)
 
-本頁比較 Deskway、RustDesk 和 Chrome 遠端桌面，依據各專案截至 2026 年 11 月的公開文件和程式碼儲存庫。Deskway 的功能見[概覽](overview.md)。其他兩款工具的出處列在表格下方。如有過時或有誤之處，請提交 issue 並附上出處連結。
+本頁比較 Deyrion、RustDesk 和 Chrome 遠端桌面，依據各專案截至 2026 年 11 月的公開文件和程式碼儲存庫。Deyrion 的功能見[概覽](overview.md)。其他兩款工具的出處列在表格下方。如有過時或有誤之處，請提交 issue 並附上出處連結。
 
-| | Deskway | RustDesk | Chrome 遠端桌面 |
+| | Deyrion | RustDesk | Chrome 遠端桌面 |
 |---|---|---|---|
 | 透過 MCP 進行 AI 遠端操作 | 內建 | 有社群專案，上游也有尚未合併的內建 MCP 提案 [1](#source-1) [2](#source-2) | 無 [6](#source-6) |
 | AI 權限管理 | 先核准各 AI 用戶端，再依裝置授權，分三個等級 | 上游提案尚未合併。社群專案最多提供權杖登入或逐項工具確認 [2](#source-2) [3](#source-3) | 無 [6](#source-6) |
@@ -14,7 +14,7 @@
 | 網頁端 | 由你自己的伺服器提供 | 達到規模門檻的 Server Pro 方案支援自行架設網頁端 [4](#source-4) | 由 Google 在 remotedesktop.google.com 提供 [6](#source-6) |
 | 帳號 | 由你自己的伺服器管理 | 使用裝置 ID 和密碼。Server Pro 支援使用者帳號、OIDC 單一登入和 LDAP [4](#source-4) | Google 帳號 [7](#source-7) |
 | 控制端 | 桌面和行動裝置上的瀏覽器 | 桌面、行動及網頁用戶端 [5](#source-5) | 電腦瀏覽器及行動應用程式 [6](#source-6) |
-| 被控端 | Windows、macOS、Linux（終端機、檔案及 AI 工具，可選裝虛擬桌面）；由電腦帶入的 Android、iPhone、iPad 及其模擬器；安裝 Deskway App 的 Android | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
+| 被控端 | Windows、macOS、Linux（終端機、檔案及 AI 工具，可選裝虛擬桌面）；由電腦帶入的 Android、iPhone、iPad 及其模擬器；安裝 Deyrion App 的 Android | Windows、macOS、Linux、Android [5](#source-5) | Windows、macOS、Linux [6](#source-6) |
 
 Chrome 遠端桌面的 AI 項標為「無」，表示其文件未列出相應功能。
 

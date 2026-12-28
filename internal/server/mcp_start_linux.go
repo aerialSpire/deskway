@@ -35,7 +35,7 @@ func (p *clientPrograms) checkRemoteMCP(ctx context.Context, root string) (strin
 	}
 	name := "deskway-linux-" + arch
 	if arch != "x64" && arch != "arm64" {
-		return "", errors.New("remote MCP requires the Linux x64 or ARM64 Deskway AI client")
+		return "", errors.New("remote MCP requires the Linux x64 or ARM64 Deyrion AI client")
 	}
 	f, err := p.open(name)
 	if err != nil {

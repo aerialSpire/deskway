@@ -129,10 +129,15 @@ test('a phone is turned on, let in, given an app, signed in with it and taken ba
     await act(name, { action: 'set_value', value });
   }
   await press('Sign in');
+  const remoteAllowed = () => JSON.parse(adb('shell', 'run-as', app, 'cat', 'files/host/host.json')).remote_access;
+  await orSay(until(async () => (await screen()).all.some((e) => e.name === 'Allow remote access'), 'the access question', 60));
+  assert.equal(remoteAllowed(), false, 'signing in alone must not allow remote access');
+  await press('Allow remote access');
+  await orSay(until(remoteAllowed, 'the phone to save remote access approval', 30));
   const itself = (test) => (d) => d.form === 'phone' && d.id !== found.id && test(d);
   const own = await orSay(page.device(itself((d) => d.online), 'the phone signed in by its app', 60));
   await page.setSwitch(own, { level: 'full' });
-  // Signed in is enough for programs. What looks at the screen says what the person has not allowed yet.
+  // With remote access on, programs can run. Screen access still needs separate permission.
   await until(async () => (await deskway('run', own.id, 'id')).code === 0, 'a program run by the phone\'s own host', 60);
   await refused('denied', 'call', own.id, 'windows');
   // The phone's files open once its person allows them in Android's settings: read, written over, moved and deleted there.

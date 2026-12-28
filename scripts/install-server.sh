@@ -21,7 +21,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='安裝、啟用並啟動 systemd 服務'
     enable_help='請執行 journalctl -u deskway.service 檢查錯誤，修正後執行 systemctl daemon-reload 與 systemctl enable --now deskway.service。'
     upgrade='升級已安裝的伺服器'
-    restart='重新啟動 Deskway 服務'
+    restart='重新啟動 Deyrion 服務'
     restart_help='請執行 journalctl -u deskway.service 檢查錯誤，修正後執行 systemctl restart deskway.service。'
     ready='請開啟'
     first_load='首次載入可能需要幾秒鐘，等待憑證簽發。'
@@ -51,7 +51,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='安装、启用并启动 systemd 服务'
     enable_help='请运行 journalctl -u deskway.service 检查错误，修正后运行 systemctl daemon-reload 和 systemctl enable --now deskway.service。'
     upgrade='升级已安装的服务器'
-    restart='重启 Deskway 服务'
+    restart='重启 Deyrion 服务'
     restart_help='请运行 journalctl -u deskway.service 检查错误，修正后运行 systemctl restart deskway.service。'
     ready='请打开'
     first_load='首次加载可能需要几秒钟，等待证书签发。'
@@ -81,7 +81,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='systemd サービスをインストール、有効化して起動'
     enable_help='journalctl -u deskway.service でエラーを確認して修正し、systemctl daemon-reload と systemctl enable --now deskway.service を実行してください。'
     upgrade='インストール済みのサーバーをアップグレード'
-    restart='Deskway サービスを再起動'
+    restart='Deyrion サービスを再起動'
     restart_help='journalctl -u deskway.service でエラーを確認して修正し、systemctl restart deskway.service を実行してください。'
     ready='アクセス先:'
     first_load='証明書の発行中は、初回の読み込みに数秒かかることがあります。'
@@ -111,7 +111,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='systemd-Dienst installieren, aktivieren und starten'
     enable_help='Prüfen Sie journalctl -u deskway.service, beheben Sie den Fehler und führen Sie dann systemctl daemon-reload und systemctl enable --now deskway.service aus.'
     upgrade='Installierten Server aktualisieren'
-    restart='Deskway-Dienst neu starten'
+    restart='Deyrion-Dienst neu starten'
     restart_help='Prüfen Sie journalctl -u deskway.service, beheben Sie den Fehler und führen Sie dann systemctl restart deskway.service aus.'
     ready='Öffnen Sie'
     first_load='Der erste Aufruf kann einige Sekunden dauern, während das Zertifikat ausgestellt wird.'
@@ -141,7 +141,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='Instalar, habilitar e iniciar el servicio de systemd'
     enable_help='Revisa journalctl -u deskway.service, corrige el error y ejecuta systemctl daemon-reload y systemctl enable --now deskway.service.'
     upgrade='Actualizar el servidor instalado'
-    restart='Reiniciar el servicio de Deskway'
+    restart='Reiniciar el servicio de Deyrion'
     restart_help='Revisa journalctl -u deskway.service, corrige el error y ejecuta systemctl restart deskway.service.'
     ready='Abre'
     first_load='La primera carga puede tardar unos segundos mientras se emite el certificado.'
@@ -171,7 +171,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='Instalar, habilitar e iniciar o serviço do systemd'
     enable_help='Verifique journalctl -u deskway.service, corrija o erro e execute systemctl daemon-reload e systemctl enable --now deskway.service.'
     upgrade='Atualizar o servidor instalado'
-    restart='Reiniciar o serviço do Deskway'
+    restart='Reiniciar o serviço do Deyrion'
     restart_help='Verifique journalctl -u deskway.service, corrija o erro e execute systemctl restart deskway.service.'
     ready='Abra'
     first_load='O primeiro carregamento pode levar alguns segundos enquanto o certificado é emitido.'
@@ -201,7 +201,7 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     install_unit='Install, enable and start the systemd service'
     enable_help='Check journalctl -u deskway.service, fix the error, then run systemctl daemon-reload and systemctl enable --now deskway.service.'
     upgrade='Upgrade the installed server'
-    restart='Restart the Deskway service'
+    restart='Restart the Deyrion service'
     restart_help='Check journalctl -u deskway.service, fix the error, then run systemctl restart deskway.service.'
     ready='Open'
     first_load='The first load can take a few seconds while the certificate is issued.'
@@ -337,7 +337,7 @@ download_release() {
   printf '%s\n' "$architecture $arch"
   case "$arch" in amd64|arm64) ;; *) die "$arch_help" ;; esac
 
-  releases=https://github.com/aerialSpire/deskway/releases
+  releases=https://github.com/aerialSpire/deyrion/releases
   if [ -n "$version" ]; then
     tag=$version
   else

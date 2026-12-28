@@ -2,12 +2,12 @@
 
 English · [简体中文](zh-Hans/terminal-status-rules.md) · [繁體中文](zh-Hant/terminal-status-rules.md) · [日本語](ja/terminal-status-rules.md) · [Deutsch](de/terminal-status-rules.md) · [Español](es/terminal-status-rules.md) · [Português (Brasil)](pt-BR/terminal-status-rules.md)
 
-Deskway tracks recent output, terminal bells, and notifications for every shell. It accepts
+Deyrion tracks recent output, terminal bells, and notifications for every shell. It accepts
 OSC 9 text notifications and OSC 777 `notify;title;body`. Bells and notifications clear when a
 controller attaches or the local terminal pane receives focus.
 
 A bell or notification is a reminder. The Waiting filter and the next-waiting shortcut include terminals that need input.
-Codex can keep running while a question is pending. Deskway includes that terminal in
+Codex can keep running while a question is pending. Deyrion includes that terminal in
 **Needs attention** until the question is answered. Viewing a terminal acknowledges alerts and unread results.
 It does not answer a question or grant permission. **Needs attention** combines live waits
 and unread failures and completions in that order. The count opens the cross-computer list.
@@ -19,7 +19,7 @@ Update both the host and server. Open **Notifications** from the main menu. Turn
 
 The Webhook receives only the terminal number and state. Waiting alerts take five seconds. Web Push and Webhook share the Waiting, Done and Failed switches. Each terminal sends at most one alert of each type every 30 seconds. Delivery is best effort without retries. Protect the server state file and backups because they contain the Webhook URL and push keys.
 
-Use a public HTTPS endpoint on port 443 that accepts a JSON POST without redirects. Choose **JSON** for `{"event":"waiting","terminal":2,"text":"Deskway · #2 · waiting"}` or **JSON · msg_type / content.text** for `{"msg_type":"text","content":{"text":"Deskway · #2 · waiting"}}`. Other events are `done`, `failed` and `test`. Tests omit the terminal number.
+Use a public HTTPS endpoint on port 443 that accepts a JSON POST without redirects. Choose **JSON** for `{"event":"waiting","terminal":2,"text":"Deyrion · #2 · waiting"}` or **JSON · msg_type / content.text** for `{"msg_type":"text","content":{"text":"Deyrion · #2 · waiting"}}`. Other events are `done`, `failed` and `test`. Tests omit the terminal number.
 
 ## Program reports
 
@@ -42,7 +42,7 @@ ConPTY versions can prevent replies from reaching the program.
 ## Fallback rules
 
 A status rule adds a `working`, `waiting`, or `done` state when a terminal program emits enough
-information to identify its progress. Rule files contain JSON and cannot execute commands. The browser's terminals and Deskway Shell
+information to identify its progress. Rule files contain JSON and cannot execute commands. The browser's terminals and Deyrion Shell
 show a working ring, a completion mark or an attention mark from these states. See
 [Terminal groups](overview.md#terminal-groups) for the group and row indicators.
 
@@ -66,7 +66,7 @@ filename order. Each invalid file is skipped and logged at startup.
 The embedded `claude-code` and `codex` rule IDs can be overridden with locally verified
 patterns. In Claude Code, set `preferredNotifChannel` to `iterm2` for OSC 9 notifications.
 In Codex, enable `tui.notifications` for terminal notifications. Notification delivery depends
-on the program and terminal focus. Deskway reads the signals that the CLI emits.
+on the program and terminal focus. Deyrion reads the signals that the CLI emits.
 
 The Claude Code preset recognizes rotating titles, a return to a known resting title after
 work, and explicit permission and input notices. Codex uses the activity spinner, the explicit Agent turn complete notice after work, both

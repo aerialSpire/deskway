@@ -1,24 +1,24 @@
-# Deskway Host unter Windows installieren
+# Deyrion Host unter Windows installieren
 
 [English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · [繁體中文](../zh-Hant/install-host-windows.md) · [日本語](../ja/install-host-windows.md) · Deutsch · [Español](../es/install-host-windows.md) · [Português (Brasil)](../pt-BR/install-host-windows.md)
 
-Deskway Host läuft auf dem Windows-Computer, den Sie fernsteuern möchten. Nach dem Start von
+Deyrion Host läuft auf dem Windows-Computer, den Sie fernsteuern möchten. Nach dem Start von
 Windows muss sich zunächst jemand am Computer anmelden, bevor er aus der Ferne erreichbar ist. Ist
-die Windows-Sitzung gesperrt, bleibt der Computer erreichbar, solange das Deskway-Host-Panel
+die Windows-Sitzung gesperrt, bleibt der Computer erreichbar, solange das Deyrion-Host-Panel
 verbunden ist.
 
 Sie benötigen:
 
 - 64-Bit-Windows 10 oder Windows 11 auf einem x64-Prozessor.
 - Ein Administratorkonto auf diesem Computer für die Installation.
-- Eine Deskway-Serveradresse, etwa `https://desk.example.net`, und das Konto, zu dem der Computer
+- Eine Deyrion-Serveradresse, etwa `https://desk.example.net`, und das Konto, zu dem der Computer
   gehört. Wie Sie einen eigenen Server betreiben, erfahren Sie unter [Selbst hosten](self-hosting.md).
 
 <a name="1-download"></a>
 
 ## 1. Herunterladen
 
-Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deskway/releases), wählen Sie das neueste Release und laden Sie
+Öffnen Sie die [Releases-Seite](https://github.com/aerialSpire/deyrion/releases), wählen Sie das neueste Release und laden Sie
 aus der Liste **Assets** die Datei **`DeskwayHost-Setup-windows-x64.exe`** herunter. (Die andere `.exe`-Datei dort,
 `deskway-windows-x64.exe`, ist das KI-Client-Programm, nicht der Host.)
 
@@ -32,20 +32,20 @@ Wenn Sie das Programm lieber selbst erstellen möchten, lesen Sie [Aus dem Quell
 
 ## 2. Installieren
 
-1. Führen Sie `DeskwayHost-Setup-windows-x64.exe` aus. Das Fenster **Deskway Host installieren** wird geöffnet.
+1. Führen Sie `DeskwayHost-Setup-windows-x64.exe` aus. Das Fenster **Deyrion Host installieren** wird geöffnet.
 2. Klicken Sie auf **Installieren**. Wenn Windows nach Administratorrechten fragt, klicken Sie auf **Ja**.
 3. Das Installationsprogramm installiert und startet den Systemdienst und zeigt anschließend
    **Installation abgeschlossen** an. Klicken Sie auf **Fertig**.
 
-Deskway Host startet mit Windows. Sie erkennen es im Infobereich der Taskleiste an der dunklen
+Deyrion Host startet mit Windows. Sie erkennen es im Infobereich der Taskleiste an der dunklen
 Kachel mit dem gläsernen Smartphone und der Lupe.
 
-Trennt sich das Panel, enden alle Remotesitzungen. Der Deskway-Agent versucht bis zu dreimal, das
-Panel wiederherzustellen. Gelingt die Verbindung weiterhin nicht, werden beide Deskway-Dienste
+Trennt sich das Panel, enden alle Remotesitzungen. Der Deyrion-Agent versucht bis zu dreimal, das
+Panel wiederherzustellen. Gelingt die Verbindung weiterhin nicht, werden beide Deyrion-Dienste
 beendet und der Computer geht offline. Die Dienste können mit Windows erneut starten oder wenn
-jemand Deskway Host öffnet.
+jemand Deyrion Host öffnet.
 
-Wenn Sie im Infobereichssymbol **Beenden** wählen, fragt Deskway, ob es beendet werden soll.
+Wenn Sie im Infobereichssymbol **Beenden** wählen, fragt Deyrion, ob es beendet werden soll.
 Bestätigen Sie und genehmigen Sie die Windows-Administratorabfrage, um beide Dienste zu beenden,
 das Panel zu schließen und den Computer offline zu schalten.
 
@@ -53,8 +53,8 @@ das Panel zu schließen und den Computer offline zu schalten.
 
 ## 3. Diesen Computer anmelden
 
-Nach Abschluss der Installation öffnet sich das Deskway-Host-Panel. Später öffnen Sie es über
-**Deskway Host öffnen** im Menü des Infobereichssymbols.
+Nach Abschluss der Installation öffnet sich das Deyrion-Host-Panel. Später öffnen Sie es über
+**Deyrion Host öffnen** im Menü des Infobereichssymbols.
 
 1. Geben Sie unter **Diesen Computer anmelden** die **Serveradresse**, das **Konto** und das
    **Passwort** ein und klicken Sie auf **Anmelden**.
@@ -66,7 +66,7 @@ Nach Abschluss der Installation öffnet sich das Deskway-Host-Panel. Später öf
 
 Wenn die Leiste am Bildschirm eine Fernsteuerung anzeigt, bewegen Sie den Mauszeiger darauf oder
 klicken Sie auf ihr Warnsymbol. Wählen Sie **Fernzugriff deaktivieren** und dann **Bestätigen**, um
-Remotesitzungen zu beenden, Deskway-Shells weiterlaufen zu lassen und von KI-Clients gestartete
+Remotesitzungen zu beenden, Deyrion-Shells weiterlaufen zu lassen und von KI-Clients gestartete
 Programme zu beenden.
 
 Für einen [lokalen Server](self-hosting.md#local-mode) wählen Sie ihn unter **In diesem Netzwerk gefunden**
@@ -101,7 +101,7 @@ die Administratorabfrage, um die Daten zu löschen und den Host vom Hub abzumeld
 
 ## Über den Browser verbinden
 
-Melden Sie sich mit dem Kontopasswort auf der Deskway-Website an und öffnen Sie den Computer aus
+Melden Sie sich mit dem Kontopasswort auf der Deyrion-Website an und öffnen Sie den Computer aus
 der Liste. Unter **Meine Geräte** können Sie eine Anmeldung entfernen. Zeigt der Computer den
 Hinweis **Melden Sie sich auf diesem Computer erneut an**, melden Sie sich im Host-Panel mit dem aktuellen Passwort an.
 
@@ -121,7 +121,7 @@ Tool-Symbole oben wechseln Sie zu Desktop und Dateien. Shell-Auswahl und Startor
 [Terminal](overview.md#terminal).
 Solange Windows gesperrt ist, öffnen Sie Terminal oder Dateien und geben das Passwort des
 angemeldeten Windows-Kontos ein. Der Bildschirm bleibt dabei gesperrt. Bis Windows entsperrt wird,
-kann sich dieses Gerät mit derselben Deskway-Anmeldung erneut verbinden, ohne das Passwort noch
+kann sich dieses Gerät mit derselben Deyrion-Anmeldung erneut verbinden, ohne das Passwort noch
 einmal einzugeben. Um eine Sicherheitsabfrage zu schließen oder Windows selbst zu entsperren,
 verwenden Sie den Desktop. **Zugriff im gesperrten Zustand** ist standardmäßig deaktiviert und überspringt
 die Passworteingabe für zugelassene Browser des angemeldeten Benutzers; der Desktop bleibt gesperrt, und
@@ -133,9 +133,9 @@ Ein Computer, der auf „Nur anzeigen“ eingestellt ist, bietet nur die Desktop
 
 <a name="deskway-shell"></a>
 
-### Deskway Shell
+### Deyrion Shell
 
-Wählen Sie im Host-Panel in der Zeile **Terminal** die Option **Öffnen**, um Deskway Shell zu verwenden.
+Wählen Sie im Host-Panel in der Zeile **Terminal** die Option **Öffnen**, um Deyrion Shell zu verwenden.
 Mit **+** öffnen Sie einen Tab, mit den Tastenkombinationen zum Teilen aus **Einstellungen** erstellen
 Sie Bereiche. Ziehen Sie eine Trennlinie, um die Größe von Bereichen zu ändern. In den Einstellungen
 finden Sie außerdem die installierten Festbreitenschriften und können die Textgröße anpassen,
@@ -165,7 +165,7 @@ teilen. Das linke und das rechte Drittel umfassen die volle Höhe des Bereichs. 
 Spalte teilen das obere und das untere Drittel oberhalb bzw. unterhalb. Die Vorschau zeigt
 **Links platzieren**, **Rechts platzieren**, **Oben platzieren** oder **Unten platzieren** an.
 Legen Sie eine Bereichsüberschrift in der Mitte eines anderen Bereichs im selben Tab ab, um mit
-**Positionen tauschen** die beiden Bereiche zu vertauschen. Wird ein Ablegen abgelehnt, nennt Deskway den Grund – etwa wenn eine
+**Positionen tauschen** die beiden Bereiche zu vertauschen. Wird ein Ablegen abgelehnt, nennt Deyrion den Grund – etwa wenn eine
 Zeile der Seitenleiste in der Mitte abgelegt oder ein Tausch über Tabs hinweg versucht wird.
 
 Fehler beim Öffnen oder Schließen erscheinen im betroffenen Bereich, zusammen mit **Erneut versuchen**
@@ -185,15 +185,15 @@ Sobald sie freigegeben werden, erscheinen sie wieder als neue Tabs.
 | Einstellung | Funktion |
 |---|---|
 | **Mit Windows starten** | Standardmäßig aktiviert. Ist die Option deaktiviert, läuft der Host nach einem Neustart nicht und wird als offline angezeigt |
-| **Diesen Computer aktiv halten** | Fordert Windows auf, den Energiesparmodus bei Inaktivität zu verhindern, solange Deskway Host läuft. Der Bildschirm kann sich dennoch ausschalten |
+| **Diesen Computer aktiv halten** | Fordert Windows auf, den Energiesparmodus bei Inaktivität zu verhindern, solange Deyrion Host läuft. Der Bildschirm kann sich dennoch ausschalten |
 | **Nach dem Trennen sperren** | Sperrt Windows, wenn eine Remotedesktopsitzung endet |
 | **Privatsphäremodus** | Standardmäßig deaktiviert. Verdeckt alle lokalen Bildschirme, solange eine Person mit Bildschirm, Terminal oder Dateien verbunden ist. Die steuernde Person kann diese weiter nutzen. Reine KI-Sitzungen lösen die Abdeckung nicht aus |
 | **Abmelden** | Beendet die Nutzung des Kontos auf diesem Computer. Eine erneute Anmeldung mit demselben Konto stellt den bisherigen Zustand wieder her. Um den Computer aus dem Konto zu entfernen, öffnen Sie seine Seite unter **Meine Geräte** und wählen im Menü **Aus dem Konto entfernen** |
 
-Sinkt der Akkustand im Akkubetrieb unter 15 %, gibt Deskway die Wach-Anforderung dieser Einstellung frei.
-Bei externer Stromversorgung oder ab 15 % Akkustand fordert Deskway sie erneut an. Aktive
+Sinkt der Akkustand im Akkubetrieb unter 15 %, gibt Deyrion die Wach-Anforderung dieser Einstellung frei.
+Bei externer Stromversorgung oder ab 15 % Akkustand fordert Deyrion sie erneut an. Aktive
 Sitzungen behalten ihre eigenen Anforderungen. Auf Geräten mit Modern Standby im Akkubetrieb kann
-Windows eine Wach-Anforderung von sich aus beenden. Deskway stellt sie erneut, sobald wieder externe
+Windows eine Wach-Anforderung von sich aus beenden. Deyrion stellt sie erneut, sobald wieder externe
 Stromversorgung anliegt.
 
 Die Person am Computer sieht jederzeit, wenn er gesteuert wird, und kann jede Sitzung über den
@@ -224,13 +224,13 @@ installierte Version und bietet **Aktualisieren** an. Anmeldedaten und zugelasse
 
 ## Deinstallieren
 
-Führen Sie `DeskwayHost-Setup-windows-x64.exe` erneut aus oder öffnen Sie **Einstellungen → Apps → Deskway Host → Deinstallieren**,
+Führen Sie `DeskwayHost-Setup-windows-x64.exe` erneut aus oder öffnen Sie **Einstellungen → Apps → Deyrion Host → Deinstallieren**,
 und wählen Sie dann **Deinstallieren**. Das Installationsprogramm behält die Anmeldedaten und
 zugelassenen Geräte dieses Computers für eine spätere Neuinstallation, sofern Sie nicht die Option
 zum Löschen aktivieren.
 Der Deinstallationsdialog hat ein eigenes Kontrollkästchen **Auch die Daten des lokalen Diensts löschen**
 für `%ProgramData%\Deskway\local-server\`.
-Die Deinstallation schließt alle Deskway-Terminals und die darin laufenden Programme. Sind Terminals geöffnet,
+Die Deinstallation schließt alle Deyrion-Terminals und die darin laufenden Programme. Sind Terminals geöffnet,
 nennt der Deinstallationsdialog ihre Anzahl.
 
 <a name="building-from-source"></a>
@@ -249,7 +249,7 @@ führen Sie sie aus. Enthält der Dateiname des Programms „setup“, startet e
 Um den lokalen Server einzubinden, erstellen Sie `./cmd/deskway-server` mit Go und setzen
 `DESKWAY_SERVER_EXE` auf den absoluten Pfad der resultierenden `deskway-server.exe`, bevor Sie den Host erstellen.
 
-Um Deskway ohne Installation des Diensts auszuprobieren, führen Sie `scripts\try-local.ps1` aus. Das
+Um Deyrion ohne Installation des Diensts auszuprobieren, führen Sie `scripts\try-local.ps1` aus. Das
 Skript erstellt und startet einen Server und den Host auf einem einzigen Windows-Computer. Öffnen Sie
 beim ersten Durchlauf den ausgegebenen Link, richten Sie das Administratorkonto ein und registrieren
 Sie mit diesem Konto den Test-Host.
@@ -267,4 +267,4 @@ um Verbindungen zum Test-Host zuzulassen.
 | Anmeldung scheitert mit falschem Passwort | Verwenden Sie das Passwort, das beim Einrichten oder Wiederherstellen des Kontos festgelegt wurde |
 | Hinweis **Melden Sie sich auf diesem Computer erneut an** | Melden Sie sich lokal mit dem aktuellen Kontopasswort an |
 | Das Konto kann keine weiteren Computer hinzufügen | Jedes Konto kann bis zu 10 Computer haben. Öffnen Sie unter **Meine Geräte** die Seite eines nicht mehr genutzten Computers und entfernen Sie ihn über dessen Menü |
-| Der Browser zeigt „Dieser Computer benötigt ein Update“ | Aktualisieren Sie Deskway Host auf die Version des Servers |
+| Der Browser zeigt „Dieser Computer benötigt ein Update“ | Aktualisieren Sie Deyrion Host auf die Version des Servers |

@@ -114,7 +114,7 @@ mod macos;
 pub use self::macos::*;
 
 #[cfg(all(target_os = "macos", not(any(target_arch = "aarch64", target_arch = "x86_64"))))]
-compile_error!("Deskway for macOS requires Apple silicon or 64-bit Intel");
+compile_error!("Deyrion for macOS requires Apple silicon or 64-bit Intel");
 
 /// The folder Files opens first and calls home: the person's own, or on a phone whose person allowed
 /// it the storage its apps share.

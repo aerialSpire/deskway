@@ -1,12 +1,12 @@
-# Deskway comparado a outras ferramentas
+# Deyrion comparado a outras ferramentas
 
 [English](../comparison.md) · [简体中文](../zh-Hans/comparison.md) · [繁體中文](../zh-Hant/comparison.md) · [日本語](../ja/comparison.md) · [Deutsch](../de/comparison.md) · [Español](../es/comparison.md) · Português (Brasil)
 
-Esta página compara o Deskway, o RustDesk e a Área de Trabalho Remota do Chrome, com base na documentação e nos repositórios públicos de cada projeto em
-novembro de 2026. Consulte a [visão geral do Deskway](overview.md) para conhecer os recursos do Deskway e as fontes abaixo para o RustDesk e a Área de Trabalho Remota do Chrome. Se algo aqui estiver
+Esta página compara o Deyrion, o RustDesk e a Área de Trabalho Remota do Chrome, com base na documentação e nos repositórios públicos de cada projeto em
+novembro de 2026. Consulte a [visão geral do Deyrion](overview.md) para conhecer os recursos do Deyrion e as fontes abaixo para o RustDesk e a Área de Trabalho Remota do Chrome. Se algo aqui estiver
 desatualizado ou incorreto, abra uma issue com um link para a fonte.
 
-| | Deskway | RustDesk | Área de Trabalho Remota do Chrome |
+| | Deyrion | RustDesk | Área de Trabalho Remota do Chrome |
 |---|---|---|---|
 | Controle por IA via MCP | Integrado | Projetos da comunidade; suporte integrado proposto em um pull request upstream ainda não incorporado [1](#source-1) [2](#source-2) | Não [6](#source-6) |
 | Controle de acesso da IA | Cada cliente de IA é aprovado e depois autorizado por dispositivo, em um de três níveis | Proposto no mesmo pull request não incorporado; os projetos da comunidade oferecem, no máximo, entrada por token ou confirmação por ferramenta [2](#source-2) [3](#source-3) | Não [6](#source-6) |
@@ -16,7 +16,7 @@ desatualizado ou incorreto, abra uma issue com um link para a fonte.
 | Cliente web | Fornecido pelo seu servidor | Cliente web auto-hospedado nos planos do Server Pro acima de determinado porte [4](#source-4) | Fornecido pelo Google em remotedesktop.google.com [6](#source-6) |
 | Contas | Gerenciadas no seu servidor | ID e senha do dispositivo; contas de usuário, logon único via OIDC e LDAP no Server Pro [4](#source-4) | Conta do Google [7](#source-7) |
 | Dispositivo de controle | Navegadores de desktop e de dispositivos móveis | Clientes de desktop, móveis e web [5](#source-5) | Navegador da web em um computador, apps para dispositivos móveis [6](#source-6) |
-| Dispositivos controlados | Windows, macOS, Linux (terminal, arquivos e ferramentas de IA, com uma área de trabalho virtual opcional); Android, iPhone, iPad e seus emuladores e simuladores por meio de um computador; Android com o app Deskway | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
+| Dispositivos controlados | Windows, macOS, Linux (terminal, arquivos e ferramentas de IA, com uma área de trabalho virtual opcional); Android, iPhone, iPad e seus emuladores e simuladores por meio de um computador; Android com o app Deyrion | Windows, macOS, Linux, Android [5](#source-5) | Windows, macOS, Linux [6](#source-6) |
 
 “Não” nas linhas sobre IA da Área de Trabalho Remota do Chrome significa que a documentação dela não descreve esse recurso.
 

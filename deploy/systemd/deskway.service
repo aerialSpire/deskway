@@ -1,5 +1,5 @@
 [Unit]
-Description=Deskway server
+Description=Deyrion server
 After=network-online.target
 Wants=network-online.target
 

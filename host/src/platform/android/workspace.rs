@@ -68,7 +68,7 @@ impl Requests {
 
 fn failure(why: Failure) -> WorkError {
     match why {
-        Failure::Unavailable => WorkError::new(Code::Denied, "the phone has not allowed this", "The person turns it on in the Deskway app on the phone (the line it lists for it)."),
+        Failure::Unavailable => WorkError::new(Code::Denied, "the phone has not allowed this", "The person turns it on in the Deyrion app on the phone (the line it lists for it)."),
         Failure::Protected => WorkError::new(Code::Denied, "the screen shows protected content", "Wait until the protected app or lock screen is gone."),
         Failure::Gone => WorkError::new(Code::NotFound, "that is no longer on screen", "Call ui_tree again: the screen has changed."),
         Failure::Failed => WorkError::new(Code::Failed, "the phone could not do it", "Take a screenshot to see why (a dialog may be in the way)."),
@@ -76,7 +76,7 @@ fn failure(why: Failure) -> WorkError {
 }
 
 fn unexpected(answer: AppMessage) -> WorkError {
-    WorkError::new(Code::Failed, format!("the app answered {answer:?}"), "Update the Deskway app and its host together.")
+    WorkError::new(Code::Failed, format!("the app answered {answer:?}"), "Update the Deyrion app and its host together.")
 }
 
 pub struct AppWorkspace {
@@ -136,7 +136,7 @@ impl AppWorkspace {
             std::thread::sleep(OPEN_POLL);
         }
         Err(WorkError::new(Code::Failed, format!("{package} did not come to the front"),
-            "Take a screenshot to see what is there. The phone may keep Deskway from opening apps: Xiaomi, Redmi and POCO phones do until the person allows it to open new windows while running in the background, in the phone's app settings."))
+            "Take a screenshot to see what is there. The phone may keep Deyrion from opening apps: Xiaomi, Redmi and POCO phones do until the person allows it to open new windows while running in the background, in the phone's app settings."))
     }
 
     fn windows(&self) -> Answer {

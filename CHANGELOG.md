@@ -1,12 +1,15 @@
 # Changelog
 
-Notable changes to Deskway are recorded here. The format follows
+Notable changes to Deyrion are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-**Upgrading.** This release uses protocol 18. Update the server, every Deskway Host and every AI
+Deskway is now **Deyrion**. Existing installations keep their settings. The `deskway` command,
+package filenames, service IDs and data directories keep their original names.
+
+**Upgrading.** This release uses protocol 18. Update the server, every Deyrion Host and every AI
 client together, and reinstall the AI clients with the install prompt. The server converts its saved
 state once when it starts and keeps the old file beside it as `state.json.format-2`. AI control that
 was on stays on, as **Full**. The AI tools `computers` and `computer_info` are now `devices` and
@@ -15,7 +18,7 @@ was on stays on, as **Full**. The AI tools `computers` and `computer_info` are n
 - A computer brings in the phones, tablets, emulators and simulators it can reach: Android over ADB,
   iPhones, iPads and iOS simulators over WebDriverAgent. Turn each one on in **My devices**, or let a
   computer turn on new ones of the kinds you choose. [Devices](docs/devices.md)
-- Deskway for Android makes a phone with Android 11 or later a device of its own, without root or a
+- Deyrion for Android makes a phone with Android 11 or later a device of its own, without root or a
   computer. The release has it as an unsigned APK to sign with your own key.
 - A Linux computer can run an optional virtual desktop with a Dock, an app and window search and
   Pinyin input. It opens in the browser, and AI clients get the tools for the screen, windows and apps.

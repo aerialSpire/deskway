@@ -1,10 +1,10 @@
-# Deskway for Android
+# Deyrion for Android
 
-An Android 11+ app that makes the phone a Deskway host: it signs in to your own Deskway server
+An Android 11+ app that makes the phone a Deyrion host: it signs in to your own Deyrion server
 as a device of its own (`os: android`) and is controlled from your other devices. No root, ADB,
 computer or developer options are needed.
 
-The app runs the Deskway host program (the same `host/` crate as on Linux, built for Android)
+The app runs the Deyrion host program (the same `host/` crate as on Linux, built for Android)
 from its native library folder, and talks to it over a local socket with a line-based JSON
 protocol (`bridge-contract.json`, `host/src/platform/android/bridge.rs`,
 `app/src/main/kotlin/com/deskway/host/bridge/Messages.kt`). The program does the sign-in, the
@@ -16,7 +16,7 @@ service), notifications (notification listener) and the permission screens.
 | What works | Needs |
 | --- | --- |
 | Online, terminal and AI file/program tools in the app's own folders | Signed in, host started |
-| Control (browser input, AI `click`/`type`/`key`/…): taps, gestures with several fingers, typing in any language, the phone's own, volume and media keys, editing keys and shortcuts in the field being edited | The Deskway accessibility service |
+| Control (browser input, AI `click`/`type`/`key`/…): taps, gestures with several fingers, typing in any language, the phone's own, volume and media keys, editing keys and shortcuts in the field being edited | The Deyrion accessibility service |
 | Screenshots, `ui_tree`/`ui_act`, `windows`, `app_open` | The accessibility service |
 | Live view (the browser's desk) | Screen recording consent; Android asks each time it starts |
 | `notifications` (list, reply, dismiss) | Notification access |

@@ -1,4 +1,4 @@
-// Command deskway-server runs the Deskway rendezvous server.
+// Command deskway-server runs the Deyrion rendezvous server.
 package main
 
 import (
@@ -354,7 +354,7 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 	flags.BoolVar(&o.local, "local", false, "use LAN HTTPS with a local CA, without STUN or TURN")
 	flags.StringVar(&o.guideAddr, "guide-listen", "", "local mode's plain HTTP certificate guide listen address")
 	flags.StringVar(&o.localName, "local-name", "", "local mode's advertised computer name (up to 40 characters; defaults to the hostname)")
-	flags.BoolVar(&o.supervised, "host-supervised", false, "local mode managed by Deskway Host over stdin and stdout")
+	flags.BoolVar(&o.supervised, "host-supervised", false, "local mode managed by Deyrion Host over stdin and stdout")
 	flags.BoolVar(&o.remoteMCP, "remote-mcp", false, "allow applications to connect to this server over MCP with OAuth")
 	flags.StringVar(&o.mcpOrigin, "mcp-public-url", "", "public HTTPS origin for remote MCP when the server cannot infer it")
 	flags.StringVar(&o.domain, "domain", "", "domain name; gets a Let's Encrypt certificate automatically (listen on :443)")
@@ -431,7 +431,7 @@ func remoteMCPCheckCommand(args []string) int {
 func adminLinkCommand(args []string, out io.Writer) int {
 	flags := flag.NewFlagSet("admin-link", flag.ExitOnError)
 	dataPath := flags.String("data", "deskway-data/state.json", "state file")
-	origin := flags.String("url", "", "Deskway HTTPS origin (HTTP is allowed on loopback)")
+	origin := flags.String("url", "", "Deyrion HTTPS origin (HTTP is allowed on loopback)")
 	ifNeeded := flags.Bool("if-needed", false, "issue a link only when the admin needs a password")
 	check := flags.Bool("check", false, "with -if-needed, report setup without issuing a link")
 	flags.Parse(args)
