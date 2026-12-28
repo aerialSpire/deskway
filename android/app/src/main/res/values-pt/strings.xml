@@ -16,6 +16,7 @@
     <string name="access_question">Permitir acesso remoto a este celular?</string>
     <string name="access_explanation">Quem entrar nesta conta poderá se conectar ao celular e usar os recursos que você autorizar.</string>
     <string name="access_warning">Se um desconhecido forneceu a conta, recuse. Pedidos de acesso remoto para emitir reembolsos ou desbloquear contas costumam ser golpes.</string>
+    <string name="access_failed">Não foi possível confirmar a configuração de acesso remoto. Tente novamente.</string>
     <string name="access_later">Agora não</string>
     <string name="access_allow">Permitir acesso remoto</string>
 

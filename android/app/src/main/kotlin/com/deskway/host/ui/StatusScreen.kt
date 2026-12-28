@@ -1,5 +1,6 @@
 package com.deskway.host.ui
 
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -99,8 +100,9 @@ fun StatusScreen(
     }
     fun setRemote(want: Boolean) {
         scope.launch {
-            val result = withContext(Dispatchers.IO) { HostProgram.run(context, listOf("remote-access", if (want) "on" else "off")) }
-            if (result.code == 0) remote = want
+            val confirmed = withContext(Dispatchers.IO) { HostProgram.setRemoteAccess(context, want) }
+            if (confirmed) remote = want
+            else Toast.makeText(context, R.string.access_failed, Toast.LENGTH_LONG).show()
         }
     }
     if (accessRequest != null) {
@@ -127,7 +129,7 @@ fun StatusScreen(
 fun AccessDialog(account: AccessRequest, onDismiss: () -> Unit, onAllow: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.access_question)) },
+        title = { Text(stringResource(if (account.failed) R.string.access_failed else R.string.access_question)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.access_explanation))

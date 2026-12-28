@@ -16,6 +16,7 @@
     <string name="access_question">允许远程访问此手机？</string>
     <string name="access_explanation">登录以下账号的其他人可以连接这台手机，使用你授权的功能。</string>
     <string name="access_warning">如果账号由陌生人提供，请勿允许。以退款、解冻账号为由要求远程访问，很可能是诈骗。</string>
+    <string name="access_failed">无法确认远程访问设置，请重试。</string>
     <string name="access_later">暂不允许</string>
     <string name="access_allow">允许远程访问</string>
 

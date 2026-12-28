@@ -213,7 +213,7 @@ The app makes an Android 11 or later phone a host of its own. It needs no root, 
    Keep the key: an update must be signed with the same one.
 2. Install the signed APK on the phone and open it.
 3. Sign in to your own Deyrion server with the account's name and password.
-4. Check the account and server. Choose **Allow remote access** to connect or **Not now** to stay signed in without allowing connections. You can change this under **Remote access**. Then allow the features you need:
+4. Check the account and server. Choose **Allow remote access** to connect or **Not now** to stay signed in without allowing connections. You can change this under **Remote access**. If the app cannot confirm your choice, the host stays stopped. Retry or choose **Not now** without signing in again. Then allow the features you need:
 
 | In the app | Android's permission | What it is for |
 |---|---|---|

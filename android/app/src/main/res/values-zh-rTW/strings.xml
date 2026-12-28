@@ -16,6 +16,7 @@
     <string name="access_question">允許遠端存取這支手機嗎？</string>
     <string name="access_explanation">登入以下帳號的其他人可以連線至這支手機，使用你授權的功能。</string>
     <string name="access_warning">如果帳號由陌生人提供，請勿允許。以退款、解除帳號凍結為由要求遠端存取，很可能是詐騙。</string>
+    <string name="access_failed">無法確認遠端存取設定，請重試。</string>
     <string name="access_later">暫不允許</string>
     <string name="access_allow">允許遠端存取</string>
 

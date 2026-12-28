@@ -168,7 +168,7 @@ Com o app, um celular com Android 11 ou posterior é um host por si só, sem roo
 1. Baixe `Deskway-android-unsigned.apk` em [Releases](https://github.com/aerialSpire/deskway/releases) e assine-o com a sua própria chave ([instruções](../../android/README.md#sign-a-release)). O Android só instala apps assinados. Guarde a chave: as atualizações precisam da mesma.
 2. Instale o APK assinado no celular e abra o app.
 3. Entre no seu servidor Deyrion com o nome e a senha da conta.
-4. Confira a conta e o servidor. Escolha **Permitir acesso remoto** ou **Agora não** para manter a sessão sem permitir conexões. Você pode mudar isso em **Acesso remoto**. Depois, permita os recursos necessários:
+4. Confira a conta e o servidor. Escolha **Permitir acesso remoto** ou **Agora não** para manter a sessão sem permitir conexões. Você pode mudar isso em **Acesso remoto**. Se o aplicativo não puder confirmar a configuração, o host continuará parado. Tente novamente ou escolha **Agora não** sem precisar entrar de novo. Depois, permita os recursos necessários:
 
 | No app | Permissão do Android | Para que serve |
 |---|---|---|

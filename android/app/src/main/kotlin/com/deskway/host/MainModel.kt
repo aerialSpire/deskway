@@ -23,7 +23,7 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     var signInError by mutableStateOf<String?>(null)
         private set
     // Only a new sign-in asks. Reopening an enrolled phone keeps the saved choice.
-    data class AccessRequest(val server: String, val user: String)
+    data class AccessRequest(val server: String, val user: String, val failed: Boolean = false)
     var accessRequest by mutableStateOf<AccessRequest?>(null)
         private set
 
@@ -33,12 +33,17 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
         signingIn = true
         viewModelScope.launch {
             // The host must read the person's choice on its first start.
-            if (allow) withContext(Dispatchers.IO) { HostProgram.run(app, listOf("remote-access", "on")) }
-            signingIn = false
-            if (accessRequest === request) {
-                accessRequest = null
-                HostService.start(app)
+            val confirmed = try {
+                withContext(Dispatchers.IO) {
+                    // An unsuccessful attempt may already have changed the file.
+                    (!allow && HostProgram.remoteAccess(app) == false) || HostProgram.setRemoteAccess(app, allow)
+                }
+            } finally {
+                signingIn = false
             }
+            if (accessRequest !== request) return@launch
+            accessRequest = if (confirmed) null else request.copy(failed = true)
+            if (confirmed) HostService.start(app)
         }
     }
 
@@ -48,7 +53,7 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs this phone in to the person's own Deskway server through the host program's `enroll`
+     * Signs this phone in to the person's own Deyrion server through the host program's `enroll`
      * (the same sign-in as every other host), with the password on its standard input.
      */
     fun signIn(server: String, user: String, password: String, name: String) {

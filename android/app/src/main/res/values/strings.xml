@@ -17,6 +17,7 @@
     <string name="access_question">Allow remote access to this phone?</string>
     <string name="access_explanation">Anyone signed in to this account can connect to your phone and use the features you allow.</string>
     <string name="access_warning">Decline if a stranger gave you this account. Requests for access to issue a refund or unfreeze an account are likely scams.</string>
+    <string name="access_failed">Could not confirm remote access settings. Try again.</string>
     <string name="access_later">Not now</string>
     <string name="access_allow">Allow remote access</string>
 

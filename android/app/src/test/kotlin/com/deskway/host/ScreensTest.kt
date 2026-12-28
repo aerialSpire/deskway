@@ -137,19 +137,25 @@ class ScreensTest {
 
     @Test
     fun remoteAccessRequiresAnExplicitChoiceAfterSignIn() {
-        val account = MainModel.AccessRequest("https://desk.example", "me")
+        var account by mutableStateOf(MainModel.AccessRequest("https://desk.example", "me"))
         val choices = mutableListOf<Boolean>()
         compose.setContent { Phone { AccessDialog(account, { choices.add(false) }, { choices.add(true) }) } }
         for (tag in LANGUAGES) {
             language = tag
+            account = account.copy(failed = false)
+            compose.onNodeWithText(words(R.string.access_question).single()).assertExists()
             compose.onNodeWithText(words(R.string.field_user).single() + "\n" + account.user).assertExists()
             compose.onNodeWithText(words(R.string.field_server).single() + "\n" + account.server).assertExists()
             compose.onNodeWithText(words(R.string.access_warning).single()).assertExists()
             choices.clear()
             compose.onNodeWithText(words(R.string.access_later).single()).performClick()
             compose.onNodeWithText(words(R.string.access_allow).single()).performClick()
+            account = account.copy(failed = true)
+            compose.onNodeWithText(words(R.string.access_failed).single()).assertExists()
+            compose.onNodeWithText(words(R.string.access_allow).single()).performClick()
+            compose.onNodeWithText(words(R.string.access_later).single()).performClick()
             compose.waitForIdle()
-            assertEquals(tag, listOf(false, true), choices)
+            assertEquals(tag, listOf(false, true, true, false), choices)
         }
     }
 

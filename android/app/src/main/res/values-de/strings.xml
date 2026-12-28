@@ -16,6 +16,7 @@
     <string name="access_question">Fernzugriff auf dieses Smartphone erlauben?</string>
     <string name="access_explanation">Wer bei diesem Konto angemeldet ist, kann sich mit diesem Smartphone verbinden und die freigegebenen Funktionen nutzen.</string>
     <string name="access_warning">Lehnen Sie ab, wenn eine fremde Person Ihnen das Konto gegeben hat. Fernzugriff für eine Erstattung oder Kontofreigabe ist oft Betrug.</string>
+    <string name="access_failed">Fernzugriff konnte nicht bestätigt werden. Bitte erneut versuchen.</string>
     <string name="access_later">Jetzt nicht</string>
     <string name="access_allow">Fernzugriff erlauben</string>
 
