@@ -18,6 +18,7 @@ system libraries and build tools.
 | Windows Host | THIRD-PARTY-NOTICES.txt in its installed program directory |
 | macOS Host | `Deskway.app/Contents/Resources/THIRD-PARTY-NOTICES.txt` |
 | Linux Host | In the archive, or `deskway-host licenses` |
+| Android app | Open the app's license screen for the Android library notices followed by the Host notices and source URL |
 | Linux server, including quick installs and upgrades | In the archive, or `deskway-server licenses` |
 | Server and local hub in a browser | **Source and licenses** on the sign-in page and in the account menu |
 | Server container | `/usr/share/doc/deskway`, the OCI source archive label, or the container command `licenses` |
