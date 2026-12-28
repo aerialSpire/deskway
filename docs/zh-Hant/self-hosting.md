@@ -66,11 +66,14 @@ Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 
 在使用 systemd 的 Debian 或 Ubuntu 伺服器上，將網域的 DNS A 記錄指向伺服器的公開 IPv4 位址，並[開放防火牆連接埠](#open-the-firewall)。安裝 `curl` 和 `ca-certificates` 後，把指令中的網域換成你自己的網域，在伺服器上執行。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
-安裝程式透過 DNS 查詢網域的公開 IPv4 位址供 TURN 使用，驗證發布封存檔，並檢查安裝後的服務是否正在執行。如果仍需要設定，安裝程式會輸出一次性管理員連結。請在 1 小時內開啟連結，按[首次登入](#7-first-sign-in-and-adding-people)操作。可加上 `--version TAG` 指定發行標籤。如果要從原始碼建置或自訂安裝，請參考[手動安裝](#install-by-hand)。如需允許應用直接連線伺服器的 MCP 位址，參閱[遠端 MCP](#remote-mcp)。
+安裝程式透過 DNS 查詢網域的公開 IPv4 位址供 TURN 使用，驗證發布封存檔，並檢查安裝後的服務是否正在執行。如果仍需要設定，安裝程式會輸出一次性管理員連結。請在 1 小時內開啟連結，按[首次登入](#7-first-sign-in-and-adding-people)操作。若需指定版本，請將 `--version` 後的 `"$tag"` 換成發行標籤。如果要從原始碼建置或自訂安裝，請參考[手動安裝](#install-by-hand)。如需允許應用直接連線伺服器的 MCP 位址，參閱[遠端 MCP](#remote-mcp)。
 
 以下是範例值，請替換成你的實際值。
 
@@ -422,11 +425,14 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 ### 自動升級
 
-重新執行安裝程式即可升級 systemd 安裝。安裝程式會驗證下載的檔案，並用新版程式檢查服務目前的狀態檔案，接著替換程式並重新啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。如果安裝程式無法判斷狀態檔案路徑，請[手動升級](#upgrade-by-hand)。加上 `--version TAG` 可指定發行版本。
+重新執行安裝程式即可升級 systemd 安裝。安裝程式會驗證下載的檔案，並用新版程式檢查服務目前的狀態檔案，接著替換程式並重新啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。如果安裝程式無法判斷狀態檔案路徑，請[手動升級](#upgrade-by-hand)。若需指定版本，請將 `--version` 後的 `"$tag"` 換成發行標籤。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>

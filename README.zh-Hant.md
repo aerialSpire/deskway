@@ -67,7 +67,11 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 1. **架設服務。** 若要開放外網連線，請將網域指向採用 systemd 的 Debian 或 Ubuntu 伺服器的公開 IPv4 位址，開放所需連接埠，並將下列指令中的網域替換為實際網域後執行。[公開網路架設](docs/zh-Hant/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   releases=https://github.com/aerialSpire/deyrion/releases &&
+     page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+     tag=${page##*/} &&
+     installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+     printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
    ```
 
    若只在區域網路內使用，可在 Windows 或 macOS 的 Deyrion Host 選擇「在這台電腦上執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)

@@ -67,7 +67,11 @@ Compatible con Claude Code, Codex, ChatGPT y otros clientes MCP.
 1. **Configura el servidor.** Para el acceso público, apunta el dominio a la dirección IPv4 pública de un servidor Debian o Ubuntu con systemd, abre los puertos necesarios, sustituye el dominio de ejemplo en el siguiente comando y ejecútalo. [Instalación pública](docs/es/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   releases=https://github.com/aerialSpire/deyrion/releases &&
+     page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+     tag=${page##*/} &&
+     installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+     printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
    ```
 
    Para el acceso en la red local, elige **Ejecutar un servicio local aquí** en Deyrion Host, en Windows o macOS. [Modo local](docs/es/self-hosting.md#local-mode)

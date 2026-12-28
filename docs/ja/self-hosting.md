@@ -62,11 +62,14 @@ Host と CLI は、それぞれの接続で固定（ピン留め）されたル�
 systemd を使用する Debian または Ubuntu で、ドメインの DNS A レコードをサーバーのパブリック IPv4 アドレスに向け、[ファイアウォールのポートを開放](#open-the-firewall)します。`curl` と `ca-certificates` をインストールしたうえで、ご自身のドメインを指定してサーバー上で次のコマンドを実行します。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
-インストーラーは、TURN 用にドメインのパブリック IPv4 アドレスを DNS で調べ、リリースアーカイブを検証し、インストールしたサービスが動作していることを確認します。セットアップが未完了の場合は、1 回限り有効な管理者リンクが表示されます。1 時間以内に開き、[初回のサインイン](#7-first-sign-in-and-adding-people)の手順に従ってください。`--version TAG` を付けると、タグでリリースを指定できます。ソースからビルドする場合やインストール内容をカスタマイズする場合は、[手動インストール](#install-by-hand)の手順を使います。アプリケーションからサーバーの MCP アドレスに直接接続できるようにするには、[リモート MCP](#remote-mcp) を参照してください。
+インストーラーは、TURN 用にドメインのパブリック IPv4 アドレスを DNS で調べ、リリースアーカイブを検証し、インストールしたサービスが動作していることを確認します。セットアップが未完了の場合は、1 回限り有効な管理者リンクが表示されます。1 時間以内に開き、[初回のサインイン](#7-first-sign-in-and-adding-people)の手順に従ってください。リリースを指定するには `--version` の後の `"$tag"` を目的のタグに置き換えます。ソースからビルドする場合やインストール内容をカスタマイズする場合は、[手動インストール](#install-by-hand)の手順を使います。アプリケーションからサーバーの MCP アドレスに直接接続できるようにするには、[リモート MCP](#remote-mcp) を参照してください。
 
 以下の例では次の値を使っています。ご自身の値に置き換えてください。
 
@@ -418,11 +421,14 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 ### 自動アップグレード
 
-systemd でインストールした場合は、インストーラーを再実行します。インストーラーはダウンロードを検証し、インストール済みのバイナリを置き換えて再起動する前に、設定済みの状態ファイルに対して新しいバイナリを実行します。チェックで互換性のない状態と報告された場合は、[新しい状態での移行](#fresh-state-cutover)に従ってください。インストーラーが状態ファイルのパスを特定できないユニットの場合は、[手動でアップグレード](#upgrade-by-hand)してください。リリースを指定するには `--version TAG` を付けます。
+systemd でインストールした場合は、インストーラーを再実行します。インストーラーはダウンロードを検証し、インストール済みのバイナリを置き換えて再起動する前に、設定済みの状態ファイルに対して新しいバイナリを実行します。チェックで互換性のない状態と報告された場合は、[新しい状態での移行](#fresh-state-cutover)に従ってください。インストーラーが状態ファイルのパスを特定できないユニットの場合は、[手動でアップグレード](#upgrade-by-hand)してください。リリースを指定するには `--version` の後の `"$tag"` を目的のタグに置き換えます。
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>

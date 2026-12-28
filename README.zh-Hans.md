@@ -67,7 +67,11 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 1. **部署服务。** 如需从公网访问，把域名指向采用 systemd 的 Debian 或 Ubuntu 服务器的公网 IPv4 地址，开放所需端口，并将下列命令中的域名替换为实际域名后运行。[公网部署](docs/zh-Hans/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   releases=https://github.com/aerialSpire/deyrion/releases &&
+     page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+     tag=${page##*/} &&
+     installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+     printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
    ```
 
    如需在局域网内使用，在 Windows 或 macOS 的 Deyrion Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)

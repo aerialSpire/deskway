@@ -114,15 +114,17 @@ IPv4-Adresse des Servers und [öffnen Sie die Firewall-Ports](#open-the-firewall
 `ca-certificates` installiert, führen Sie Folgendes mit Ihrer eigenen Domain auf dem Server aus.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 Das Installationsskript ermittelt für TURN die öffentliche IPv4-Adresse der Domain per DNS,
 verifiziert das Release-Archiv und prüft, ob der installierte Dienst läuft. Steht die Einrichtung
 noch aus, gibt es einen einmaligen Administratorlink aus. Öffnen Sie ihn innerhalb einer Stunde und
-folgen Sie [Erste Anmeldung](#7-first-sign-in-and-adding-people). Mit `--version TAG` wählen Sie ein
-Release anhand seines Tags. Um aus dem Quellcode zu erstellen oder die Installation anzupassen,
+folgen Sie [Erste Anmeldung](#7-first-sign-in-and-adding-people). Um ein bestimmtes Release zu wählen, ersetzen Sie `"$tag"` nach `--version` durch dessen Tag. Um aus dem Quellcode zu erstellen oder die Installation anzupassen,
 nutzen Sie die [manuelle Installation](#install-by-hand). Wie sich Anwendungen direkt mit der
 MCP-Adresse Ihres Servers verbinden können, beschreibt [Remote-MCP](#remote-mcp).
 
@@ -637,11 +639,14 @@ Download und führt die neue Binärdatei mit der konfigurierten Statusdatei aus,
 installierte Binärdatei ersetzt und den Dienst neu startet.
 Meldet die Prüfung einen inkompatiblen Status, folgen Sie dem [Umstieg auf einen neuen Status](#fresh-state-cutover).
 Für Units, deren Statuspfad das Installationsskript nicht ermitteln kann, führen Sie ein
-[manuelles Upgrade](#upgrade-by-hand) durch. Mit `--version TAG` wählen Sie ein Release.
+[manuelles Upgrade](#upgrade-by-hand) durch. Ersetzen Sie `"$tag"` nach `--version` durch das gewünschte Tag.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>

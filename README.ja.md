@@ -67,7 +67,11 @@ Claude Code、Codex、ChatGPT をはじめ、MCP に対応したクライアン�
 1. **サーバーをセットアップします。** インターネットから利用する場合は、systemd で動作する Debian または Ubuntu サーバーのパブリック IPv4 アドレスにドメインを向け、必要なポートを開放してから、次のコマンドの例のドメインを置き換えて実行します。[パブリック環境でのセットアップ](docs/ja/self-hosting.md#quick-install)
 
    ```sh
-   installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+   releases=https://github.com/aerialSpire/deyrion/releases &&
+     page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+     tag=${page##*/} &&
+     installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+     printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
    ```
 
    ローカルネットワーク内で利用する場合は、Windows または macOS の Deyrion Host で **このコンピューターでローカルサービスを実行** を選択します。[ローカルモード](docs/ja/self-hosting.md#local-mode)

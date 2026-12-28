@@ -104,14 +104,17 @@ público do servidor e [libere as portas no firewall](#open-the-firewall). Com `
 `ca-certificates` instalados, execute isto no servidor, com o seu próprio domínio.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 O instalador consulta no DNS o endereço IPv4 público do domínio para o TURN, verifica o pacote da
 versão e confirma que o serviço instalado está em execução. Se a configuração ainda estiver pendente, ele
 exibe um link de administrador de uso único. Abra-o em até uma hora e siga [Primeiro login](#7-first-sign-in-and-adding-people).
-Adicione `--version TAG` para escolher uma versão pela tag. Use a [instalação manual](#install-by-hand) para
+Substitua `"$tag"` após `--version` pela tag da versão desejada. Use a [instalação manual](#install-by-hand) para
 compilar a partir do código-fonte ou personalizar a instalação. Para permitir que aplicativos se conectem
 diretamente ao endereço MCP do seu servidor, consulte [MCP remoto](#remote-mcp).
 
@@ -607,11 +610,14 @@ Execute o instalador de novo em uma instalação com systemd. Ele verifica o dow
 binário com o arquivo de estado configurado antes de substituir o binário instalado e reiniciar.
 Se a verificação indicar um estado incompatível, siga a [migração para um estado novo](#fresh-state-cutover).
 Para unidades cujo caminho de estado o instalador não consegue identificar, [atualize manualmente](#upgrade-by-hand).
-Adicione `--version TAG` para escolher uma versão.
+Substitua `"$tag"` após `--version` pela tag da versão desejada.
 
 ```sh
-installer=$(curl -fsSL https://github.com/aerialSpire/deyrion/releases/latest/download/install-server.sh) &&
-  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
+releases=https://github.com/aerialSpire/deyrion/releases &&
+  page=$(curl -q -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest") &&
+  tag=${page##*/} &&
+  installer=$(curl -q -fsSL --proto '=https' "$releases/download/$tag/install-server.sh") &&
+  printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net --version "$tag"
 ```
 
 <a name="upgrade-by-hand"></a>
