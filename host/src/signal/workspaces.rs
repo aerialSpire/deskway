@@ -29,7 +29,7 @@ impl<T, const MAX: usize> Slots<T, MAX> {
     }
 
     pub fn start(&mut self, entry: Entry<T>) {
-        self.0.push(Current { entry, established: false, terminal: false, files: false });
+        self.0.push(Current { entry, established: false, terminal: false, files: false, here: false });
     }
 
     pub fn tools(&mut self, id: &str, terminal: bool, files: bool) -> bool {
@@ -39,10 +39,18 @@ impl<T, const MAX: usize> Slots<T, MAX> {
         true
     }
 
+    pub fn mark_here(&mut self, id: &str) -> bool {
+        self.0.iter_mut().find(|c| c.entry.id == id).is_some_and(|c| !std::mem::replace(&mut c.here, true))
+    }
+
+    pub fn is_here(&self, id: &str) -> bool {
+        self.0.iter().any(|c| c.entry.id == id && c.here)
+    }
+
     pub fn active_tools(&self, desk: Option<&str>) -> Vec<super::ToolUse> {
         self.0.iter().filter(|c| c.established && (c.terminal || c.files)).map(|c| super::ToolUse {
             id: c.entry.id.clone(), name: c.entry.name.clone(), desktop: desk == Some(c.entry.id.as_str()),
-            terminal: c.terminal, files: c.files,
+            terminal: c.terminal, files: c.files, here: c.here,
         }).collect()
     }
 

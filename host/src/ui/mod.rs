@@ -883,16 +883,17 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         // The indicator follows the controllers of this computer.
         let show_controller = |app: &App, indicator: &mut Option<Indicator>, target: &tao::event_loop::EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext| {
             let s = app.status.clone().unwrap_or_default();
-            if indicator.is_none() && (s.controller.is_some() || !s.tools.is_empty() || !s.ai_sessions.is_empty()) {
+            let (person, tools) = s.remote_people();
+            if indicator.is_none() && (person.is_some() || !tools.is_empty() || !s.ai_sessions.is_empty()) {
                 match Indicator::new(target, ctx, proxy.clone()) {
                     Ok(i) => *indicator = Some(i),
                     Err(e) => eprintln!("cannot show the on-screen indicator: {e}"),
                 }
             }
             if let Some(i) = indicator {
-                i.name = s.controller;
+                i.name = person;
                 i.ai = s.ai_sessions;
-                i.tools = s.tools;
+                i.tools = tools;
                 i.display = s.display;
                 i.note = s.note;
                 i.sync();

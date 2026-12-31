@@ -2,6 +2,7 @@
 //! STUN server sees through each, and a TURN relay per server. It keeps what it needs to find
 //! them all again when ICE restarts (`rebind`), as either end's network may have changed.
 
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use str0m::net::{Protocol, Receive, Transmit};
-use str0m::{Candidate, Input, Output, Rtc};
+use str0m::{Candidate, CandidateKind, Input, Output, Rtc};
 
 use crate::stun::{self, Probe};
 use crate::turn::{Relay, Transport, TurnServer};
@@ -100,6 +101,8 @@ pub struct Net<E> {
     tx: Sender<E>,
     all: Arc<AtomicBool>,
     send_guard: Option<SendGuard>,
+    /// The other end's relay addresses. A relay may run on this very computer (a local hub).
+    peer_relays: HashSet<SocketAddr>,
     #[cfg(feature = "test-loopback")]
     loopback: bool,
 }
@@ -121,7 +124,7 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         for c in sockets.iter().flat_map(|b| b.candidates.iter().cloned()) {
             rtc.add_local_candidate(c);
         }
-        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls, turn, generation: 0, direct, forced_relay, tx, all, send_guard: None,
+        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls, turn, generation: 0, direct, forced_relay, tx, all, send_guard: None, peer_relays: HashSet::new(),
             #[cfg(feature = "test-loopback")] loopback: false };
         net.resolve_stun()?;
         net.spawn_relays()?;
@@ -137,7 +140,7 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
             rtc.add_local_candidate(candidate.clone());
         }
         Ok(Self { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls: Vec::new(), turn: Vec::new(),
-            generation: 0, direct: false, forced_relay: None, tx, all, send_guard: None, loopback: true })
+            generation: 0, direct: false, forced_relay: None, tx, all, send_guard: None, peer_relays: HashSet::new(), loopback: true })
     }
 
     /// Bytes waiting to leave this computer: what the relays still hold (sockets hold nothing).
@@ -146,9 +149,15 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
     }
 
     /// A DTLS record on the selected direct path, with both endpoints on this machine.
-    /// ICE also sends checks to candidates it never selects. Those must not count.
+    /// ICE also sends checks to candidates it never selects. Those must not count, nor does
+    /// the other end's relay on this machine: whoever is behind it may be anywhere.
     pub fn carries_local_dtls(&self, t: &Transmit) -> bool {
-        crate::here::local_dtls(t.contents.first().copied(), t.source, t.destination.ip(), self.sockets.iter().map(|b| b.addr))
+        !self.peer_relays.contains(&t.destination) && crate::here::local_dtls(t.contents.first().copied(), t.source, t.destination.ip(), self.sockets.iter().map(|b| b.addr))
+    }
+
+    /// Notes the relay addresses in what the other end sent: an SDP or one trickled candidate.
+    pub fn learn_peer_relays(&mut self, sdp: &str) {
+        self.peer_relays.extend(relay_addresses(sdp));
     }
 
     /// Sends what str0m wants sent, from the socket or relay it names.
@@ -344,6 +353,13 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
     }
 }
 
+fn relay_addresses(sdp: &str) -> impl Iterator<Item = SocketAddr> + '_ {
+    sdp.lines()
+        .filter_map(|line| Candidate::from_sdp_string(line.strip_prefix("a=").unwrap_or(line)).ok())
+        .filter(|c| c.kind() == CandidateKind::Relayed)
+        .map(|c| c.addr())
+}
+
 fn filter_relays(mut servers: Vec<TurnServer>, forced: Option<&str>) -> Vec<TurnServer> {
     servers.retain(|server| forced.is_none_or(|f| f == "tls" || f == server.transport.name()));
     servers
@@ -382,6 +398,17 @@ mod tests {
         }
         for no in ["127.0.0.1", "0.0.0.0", "169.254.1.1", "::1", "::", "fe80::1", "ff02::1"] {
             assert!(!usable(&no.parse().unwrap()), "{no}");
+        }
+    }
+
+    #[test]
+    fn the_other_ends_relays_are_read_from_an_sdp_or_one_candidate() {
+        let relay = "candidate:1 1 udp 1023 192.0.2.1 50000 typ relay raddr 0.0.0.0 rport 0";
+        let host = "candidate:2 1 udp 2130706431 192.0.2.1 40000 typ host";
+        let sdp = format!("v=0\r\na={host}\r\na={relay}\r\n");
+        let at: SocketAddr = "192.0.2.1:50000".parse().unwrap();
+        for (text, want) in [(relay, vec![at]), (host, vec![]), (sdp.as_str(), vec![at]), ("", vec![])] {
+            assert_eq!(relay_addresses(text).collect::<Vec<_>>(), want, "{text}");
         }
     }
 

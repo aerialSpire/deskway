@@ -116,6 +116,8 @@ pub enum SessionUpdate {
     DeskHeld(String),
     DeskRelease(String),
     Tools { id: String, terminal: bool, files: bool },
+    /// The other end runs on this very computer.
+    Here(String),
     /// An AI client acts on this device's screen.
     AiActing(String),
     /// Where on this device's screen it acted.
@@ -512,6 +514,7 @@ impl<R: Role> Session<R> {
                 return Ok(());
             }
         };
+        net.learn_peer_relays(&offer);
         let fresh = net.rebind(rtc, Instant::now(), ice)?;
         match rtc.sdp_api().accept_offer(parsed) {
             Ok(a) => {
@@ -548,6 +551,7 @@ impl<R: Role> Session<R> {
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {
+                net.learn_peer_relays(&s);
                 // Browsers may send mDNS candidates, which are skipped: the other end still
                 // reaches this host's candidates and is learned as peer-reflexive.
                 if let Ok(c) = Candidate::from_sdp_string(s.strip_prefix("candidate:").map(|r| format!("candidate:{r}")).as_deref().unwrap_or(&s)) {
@@ -612,13 +616,14 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
         rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(b as u64));
     }
     #[cfg(not(test))]
-    let net = Net::start(&mut rtc, stun, turn, tx.clone())?;
+    let mut net = Net::start(&mut rtc, stun, turn, tx.clone())?;
     #[cfg(test)]
-    let net = {
+    let mut net = {
         let _ = (stun, turn);
         Net::loopback(&mut rtc, tx.clone())?
     };
 
+    net.learn_peer_relays(&sdp);
     let release = role.releaser();
     let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now(), lost_at: None };
     let mut s = Session { reported_here: false, id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
@@ -663,6 +668,7 @@ fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>
                 if !s.reported_here && net.carries_local_dtls(&t) {
                     let probe = format!("session:{}", s.id);
                     s.reported_here = s.out.send(signal_text(&Wire::Here { probe })).is_ok();
+                    let _ = s.peer.updates.send(SessionUpdate::Here(s.id.clone()));
                 }
                 net.transmit(&t);
             }
@@ -881,7 +887,7 @@ mod tests {
     ) -> Option<String> {
         use str0m::change::SdpAnswer;
         let (out, sent) = Waker::default().channel();
-        let (updates, _heard) = Waker::default().channel();
+        let (updates, heard) = Waker::default().channel();
         let (net_tx, net_rx) = channel::<NetEvent>();
         let mut rtc = Rtc::builder().set_dtls_cert(test_cert()).build(Instant::now());
         let mut net = Net::loopback(&mut rtc, net_tx).unwrap();
@@ -929,6 +935,7 @@ mod tests {
                     Output::Event(event) => {
                         if done(&mut rtc, event) {
                             assert!(reported_here, "the loopback session identified its peer");
+                            assert!(heard.try_iter().any(|u| u == SessionUpdate::Here("s1".into())), "the registry hears it too");
                             return None;
                         }
                     }

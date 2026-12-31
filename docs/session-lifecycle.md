@@ -262,10 +262,15 @@ A browser or AI client may be running on one of the account's own computers. The
 carries one `here` hint for the card, takeover question, clipboard, Files and terminal links.
 The mark never grants access or changes who can connect.
 
+The host's on-screen strip and border leave out a browser session that the direct path below
+places on this computer. AI clients always show, and so does any session the host cannot place.
+The panel and the tray icon still show every session.
+
 - **Direct session.** On each socket the page sends `locate{where: ["direct"]}` immediately.
   The host checks the direct WebRTC path it already uses. A DTLS record from a bound socket
   to an address of one of its own bound sockets identifies a local peer. ICE checks can go to
-  unselected candidates, so they do not count. Neither a relay allocation nor a shared public
+  unselected candidates, so they do not count. An address the peer offered as its relay does
+  not count either, as a local hub runs its relay on this computer. Neither a relay allocation nor a shared public
   address establishes locality. No additional listener or address disclosure is needed.
   The host reports `here{probe: "session:<id>"}` once. The server checks the current host and
   the session's computer, and applies the result only to the attached, opted-in page.
