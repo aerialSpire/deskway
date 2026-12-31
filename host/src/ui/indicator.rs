@@ -23,7 +23,8 @@ pub struct Indicator {
     view: WebView,
     border: Border,
     pub ready: bool,
-    /// The person controlling this computer (their device's name).
+    /// The person controlling this computer (their device's name), unless
+    /// they are known to be at it (`Status::remote_people`).
     pub name: Option<String>,
     pub ai: Vec<wire::types::Holder>,
     pub tools: Vec<crate::signal::ToolUse>,

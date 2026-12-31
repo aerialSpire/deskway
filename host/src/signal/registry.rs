@@ -74,6 +74,8 @@ pub(super) struct Current<T> {
     pub(super) established: bool,
     pub(super) terminal: bool,
     pub(super) files: bool,
+    /// The other end is known to run on this very computer.
+    pub(super) here: bool,
 }
 
 impl<T> Current<T> {
@@ -122,7 +124,7 @@ impl<T> Registry<T> {
 
     pub fn start(&mut self, entry: Entry<T>) -> DeskActivity {
         if self.get(&entry.id).is_none() {
-            self.current = Some(Current { entry, established: true, terminal: false, files: false });
+            self.current = Some(Current { entry, established: true, terminal: false, files: false, here: false });
             self.activity = DeskActivity::default();
             self.recovering = false;
         }

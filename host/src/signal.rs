@@ -70,6 +70,9 @@ pub struct ToolUse {
     pub desktop: bool,
     pub terminal: bool,
     pub files: bool,
+    /// Used from a browser known to run on this very computer.
+    #[serde(default)]
+    pub here: bool,
 }
 
 /// What the panel shows, wherever the host runs.
@@ -83,6 +86,8 @@ pub struct Status {
     /// Whether this computer accepts remote connections.
     pub remote_access: bool,
     pub controller: Option<String>,
+    /// The controller's browser is known to run on this very computer.
+    pub controller_here: bool,
     pub workspaces: Vec<types::Holder>,
     pub tools: Vec<ToolUse>,
     pub ai_sessions: Vec<types::Holder>,
@@ -125,6 +130,13 @@ pub struct Status {
 }
 
 impl Status {
+    /// Whom the on-screen strip names, besides AI clients: the desktop's controller and the
+    /// tools in use, without a person at this very computer.
+    #[cfg(desktop_host)]
+    pub fn remote_people(&self) -> (Option<String>, Vec<ToolUse>) {
+        (self.controller.clone().filter(|_| !self.controller_here), self.tools.iter().filter(|tool| !tool.here).cloned().collect())
+    }
+
     #[cfg(desktop_host)]
     pub fn project_terminals(&mut self, workspace: Option<(crate::session::terminal::registry::LocalTerminals, u64)>) {
         let terminals = workspace.map(|(local, user)| local.status(user));
@@ -573,6 +585,7 @@ impl Host {
             rtt: self.rtt,
             remote_access: self.remote_access,
             tools: self.workspaces.active_tools(self.sessions.desk.current().filter(|_| controller.is_some()).map(|e| e.id.as_str())),
+            controller_here: self.sessions.desk.current().is_some_and(|e| self.workspaces.is_here(&e.id)),
             controller,
             workspaces: self.workspaces.holders().filter(|holder| holder.established).collect(),
             ai_sessions: self.ai_holders().into_iter().filter(|holder| holder.established).collect(),
@@ -1382,6 +1395,10 @@ impl Host {
             SessionUpdate::DeskOpen { id, view, display, force } => self.open_desk(&id, view, display, force),
             SessionUpdate::Tools { id, terminal, files } => {
                 if self.workspaces.tools(&id, terminal, files) { self.report(); }
+            }
+            // An AI client's session is not among them: it shows wherever it runs.
+            SessionUpdate::Here(id) => {
+                if self.workspaces.mark_here(&id) { self.report(); }
             }
             SessionUpdate::AiActing(device) => self.on_ai_acting(device),
             SessionUpdate::AiMark(device, mark) => {
@@ -2909,6 +2926,36 @@ mod tests {
     }
 
     const CLAUDE: &str = "Q0xBVURF";
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn the_strip_leaves_out_only_people_known_to_be_at_this_computer() {
+        let mut t = Test::new("strip-here", true, true);
+        let _ai = t.seated(Seat::Ai, "ai", CLAUDE);
+        let mut handles = Vec::new();
+        for id in ["local", "remote"] {
+            let (tx, rx) = channel();
+            handles.push(rx);
+            t.host.workspaces.start(Entry {
+                id: id.into(), name: id.into(), user: "u".into(), controller: PHONE.into(), since: 0, page: id.into(), handle: tx,
+            });
+            t.host.on_update(SessionUpdate::Established(id.into()));
+            t.host.on_update(SessionUpdate::Tools { id: id.into(), terminal: true, files: false });
+        }
+        let shown = t.shown.clone();
+        let strip = || {
+            let status = shown.lock().unwrap().last().unwrap().clone();
+            let (person, tools) = status.remote_people();
+            (person, tools.into_iter().map(|tool| tool.id).collect::<Vec<_>>(), status.ai_sessions.len())
+        };
+        t.host.open_desk("local", desk_view(), None, false);
+        assert_eq!(strip(), (Some("local".into()), vec!["local".into(), "remote".into()], 1), "unknown counts as remote");
+        for id in ["local", "ai"] { t.host.on_update(SessionUpdate::Here(id.into())); }
+        assert_eq!(strip(), (None, vec!["remote".into()], 1), "an AI client on this computer still shows");
+        assert_eq!(shown.lock().unwrap().last().unwrap().controller.as_deref(), Some("local"), "the panel still names them");
+        t.host.open_desk("remote", desk_view(), None, true);
+        assert_eq!(strip().0.as_deref(), Some("remote"));
+    }
 
     #[cfg(desktop_host)]
     #[test]

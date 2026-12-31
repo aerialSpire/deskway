@@ -42,6 +42,8 @@ was on stays on, as **Full**. The AI tools `computers` and `computer_info` are n
 - Outside full screen, the desktop's picture starts below its toolbar, so the top of the remote screen is
   no longer covered.
 - Back returns to the terminal, folder or list that opened another tool, in portrait and landscape.
+- The on-screen strip no longer appears when you control a computer from a browser on that same computer.
+  It still shows AI clients, and anyone the computer cannot tell is there.
 
 ## [0.3.0] - 2026-12-22
 
