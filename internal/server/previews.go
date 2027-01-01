@@ -49,17 +49,25 @@ func (s *Server) syncThumbs(viewer *conn) {
 // The request is shared by previews and vitals, including hosts with no previews.
 func (s *Server) requestPreviewLocked(host *conn, now time.Time) {
 	id := host.deviceID
-	if host.version == 0 || now.Sub(s.asked[id]) < previewMaxAge || !s.anyWatcherLocked(id) {
+	if now.Sub(s.asked[id]) < previewMaxAge {
 		return
 	}
 	fresh := len(s.previews[id]) > 0
 	for _, p := range s.previews[id] {
 		fresh = fresh && now.Sub(p.at) < previewMaxAge
 	}
-	if fresh {
+	if !fresh {
+		s.askPreviewLocked(host, now)
+	}
+}
+
+// askPreviewLocked asks for what the overview shows, however lately it was asked: browsers may just
+// have been let in.
+func (s *Server) askPreviewLocked(host *conn, now time.Time) {
+	if host.version == 0 || host.remoteOff || !s.anyWatcherLocked(host.deviceID) {
 		return
 	}
-	s.asked[id] = now
+	s.asked[host.deviceID] = now
 	host.vitalsRequested = slices.Contains(host.caps, proto.CapVitals)
 	host.send(proto.Msg{Type: proto.TypeThumbs, On: true, Vitals: host.vitalsRequested})
 }
@@ -97,19 +105,20 @@ func validUsage(usage proto.Usage) bool {
 func (s *Server) forwardThumb(host *conn, proxied, data, screen string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.hosts[host.deviceID] != host {
+	if s.hosts[host.deviceID] != host || host.remoteOff {
 		return
 	}
 	device := host.deviceID
 	if proxied != "" {
-		// Only a device this host reports, and its account turned on.
+		// Only a device this host reports.
 		if host.proxiedByID(proxied) == nil {
 			return
 		}
-		if owner, _ := s.store.HostOwner(host.deviceID); !s.store.browserMayOpen(owner, proxied) {
-			return
-		}
 		device = proxied
+	}
+	// One taken before its switch closed is not kept either.
+	if owner, _ := s.store.HostOwner(host.deviceID); !s.store.browserMayOpen(owner, device) {
+		return
 	}
 	if s.previews[device] == nil {
 		s.previews[device] = map[string]preview{}

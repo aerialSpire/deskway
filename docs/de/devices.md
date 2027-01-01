@@ -40,6 +40,8 @@ Jedes Gerät hat eigene Schalter. Ein Browser des Kontos signiert sie, und der C
 
 Ein Computer und ein Smartphone mit der Deyrion-App lassen die Browser des Kontos zunächst zu. Das können Sie ausschalten. Ein Gerät an einem Computer lässt niemanden zu, bis Sie es erlauben.
 
+Den Browserzugriff schalten Sie auf der Seite des Geräts aus und wieder ein. Die KI-Steuerung ist davon unabhängig. Der Fernzugriff ist ein eigener Schalter am Computer oder Smartphone selbst: Er sperrt das Gerät für Browser und KI und lässt sich nur dort wieder einschalten. Solange einer der beiden Schalter aus ist, erhalten Browser vom Gerät weder Bild noch Auslastung, Terminalliste oder Benachrichtigungen. Die Seite des Geräts nennt den Schalter.
+
 Schalten Sie etwas aus oder senken Sie die Stufe, gilt das auch für offene Sitzungen ab dem nächsten Aufruf. Die Berechtigungen des Systems gelten weiterhin, etwa die Abfragen von Android und iOS oder die Datenschutzeinstellungen von macOS. Auf einem Computer arbeiten die KI-Tools mit den Rechten des Benutzers, der Deyrion Host ausführt. **Voll** reicht dort also so weit wie dieser Benutzer. Mit **Standard** lässt sich alles auf dem Bildschirm bedienen, auch ein Terminalfenster.
 
 Schalter aus der Zeit vor den Gerätefunktionen behalten ihren Umfang: Eine damals zugelassene KI-Steuerung ist jetzt **Voll**.

@@ -86,13 +86,13 @@ func (s *Server) handleKeySwitch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account, device := userOf(r), r.PathValue("id")
+	host, _ := s.store.HostOf(account, device)
+	was := s.store.browserMayOpen(account, device)
 	if err := s.store.setKeySwitch(account, browserOf(r), device, body.Grants, body.Switch); err != nil {
 		storeError(w, err)
 		return
 	}
-	if !body.Switch.Browser {
-		s.forgetPreviews(device)
-	}
+	s.browserSwitched(host, device, was, body.Switch.Browser)
 	s.pushKeyState(account)
 	s.broadcastDevices()
 	w.WriteHeader(http.StatusNoContent)

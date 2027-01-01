@@ -40,11 +40,11 @@ export const area = {
       await a.shot(`vitals-detail-${width}`, width, 1050);
       h.check(`detail at ${width}px: version uses the right edge of the status line below the title area`, await rightAligned('.heading > .computer-status .status'));
     }
-    h.check('the detail page has Terminal and Files, the vitals, then AI, in this order', await a.eval(`(() => {
+    h.check('the detail page has Terminal and Files, the vitals, browser access, then AI, in this order', await a.eval(`(() => {
       const card = document.querySelector('.vitals-card');
       return !!document.querySelector('.computer-actions') === ${actions}
         && (!${actions} || card.previousElementSibling?.matches('.computer-actions'))
-        && !!card.nextElementSibling?.matches('.detail-ai');
+        && !!card.nextElementSibling?.matches('.device-access') && !!card.nextElementSibling.nextElementSibling?.matches('.detail-ai');
     })()`));
 
     // A known CPU name overflows a phone gauge and fits on desktop. Keep it on live updates too.

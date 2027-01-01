@@ -38,6 +38,7 @@ import { filesTool } from '../../tools/files/tool.js';
 import { deviceTool } from '../../tools/device/view.js';
 import { DEVICE_TOOLS, deviceTools, isDeviceTool } from '../../models/device-tools.js';
 import { isComputer } from '../../models/device-kind.js';
+import { accessOff } from '../../models/device-access.js';
 import { linkProblem } from './notice.js';
 import { recentFolders } from '../../models/recent-folders.js';
 import { pageComputers } from '../../session/computers.js';
@@ -357,7 +358,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
 
   // The tools that look into a device, in its menus.
   const deviceToolItems = (d, item) => deviceTools(d).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: d.id }),
-    { leading: toolIcon(tool), disabled: !d.online || (isComputer(d) && noWorkspace(d)) }));
+    { leading: toolIcon(tool), disabled: !d.online || !!accessOff(d) || (isComputer(d) && noWorkspace(d)) }));
 
   function desktopItems(item) { return viewItems({ computer: selection() }, item); }
 
@@ -366,7 +367,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
     const d = state.devices.find(({ id }) => id === computer);
     const host = getComputer(computer);
     function view(tool, label) {
-      if (tool === 'desktop') return item(t(label), () => openDesktop(computer), { disabled: !d || noDesktop(d) });
+      if (tool === 'desktop') return item(t(label), () => openDesktop(computer), { disabled: !d || !!accessOff(d) || noDesktop(d) });
       if (row) return item(t(label), () => files.open(row), { disabled: !isReady(row) });
       const reason = !host || !d ? t('status.offline') : host.status.state !== 'ready' ? computerState(host.status, host)
         : !supportsWorkspace(d) ? t(tool === 'terminal' ? 'terminal.unavailable' : 'files.relayUnsupported') : null;
@@ -432,7 +433,7 @@ function workspacePage({ account, source, move, hidden = false, fromPage = false
       if (!d) return [];
       // A phone or tablet has its desktop only: no terminals or files (its caps say which).
       return [...TOOLS.filter((tool) => tool !== place.tool).map((tool) => item(toolName(tool), () => go({ type: 'open', tool, computer: id }),
-        { leading: toolIcon(tool), disabled: !d.online || (tool === 'desktop' ? noDesktop(d) : noWorkspace(d)) })),
+        { leading: toolIcon(tool), disabled: !d.online || !!accessOff(d) || (tool === 'desktop' ? noDesktop(d) : noWorkspace(d)) })),
       ...deviceToolItems(d, item),
       item(t('computer.details'), () => navigate('detail', id), { leading: svg(ICONS.info) }), menuSeparator(), ...computerItems(d, item)];
     } });

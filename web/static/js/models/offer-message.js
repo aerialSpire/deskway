@@ -1,9 +1,11 @@
 import { CAPS } from '../core/proto.js';
+import { ACCESS_OFF, accessOff } from './device-access.js';
 
 export function workspaceActions(d, t) {
   const notice = d.online ? workspaceNotice(d.workspace_access, t) : undefined;
-  if (d.caps?.includes(CAPS.DESK)) return { available: !!d.online };
-  const available = !!d.online && (!notice || d.workspace_access === 'locked');
+  const open = !!d.online && !accessOff(d);
+  if (d.caps?.includes(CAPS.DESK)) return { available: open };
+  const available = open && (!notice || d.workspace_access === 'locked');
   return { notice, available };
 }
 
@@ -29,7 +31,8 @@ export function offerMessage({ reason, established, cause, via }, { view, t }) {
       return { action: 'reconnect', title: t('session.failedTitle'), text: endedText('session.failedText') };
     case 'offline':
       return { action: 'reconnect', title: t('session.offlineTitle'), text: t(view === 'terminal' ? 'terminal.offline' : view === 'files' ? 'files.offline' : 'session.offlineText') };
-    case 'remote_off': return { title: t('session.endedTitle'), text: t('session.remoteOff') };
+    case 'remote_off': return { title: t(ACCESS_OFF.remote_off), text: t('session.remoteOff') };
+    case 'browser_off': return { title: t(ACCESS_OFF.browser_off), text: t('session.browserOff') };
     case 'panel_unavailable': return { title: t('session.endedTitle'), text: t('session.panelUnavailable') };
     case 'ended':
       // A server bye after establishment means the restarted computer no longer names the session.

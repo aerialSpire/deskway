@@ -3,6 +3,7 @@ import { agoText, t } from '../core/i18n.js';
 import { deviceIcon, ICONS, spinner } from './controls.js';
 import { busy, workspaceStatus } from '../session/workspace-state.js';
 import { offerMessage } from '../models/offer-message.js';
+import { ACCESS_OFF } from '../models/device-access.js';
 import { setAttr, setText, syncChildren } from './dom-update.js';
 import { progressMark } from './progress.js';
 import { pressTip } from './tip.js';
@@ -10,7 +11,7 @@ import { pressTip } from './tip.js';
 export const computerState = ({ state, reason }, { last_seen } = {}) => {
   if (state === 'offline' && last_seen) return t('status.offlineSince', { ago: agoText(last_seen) });
   if (state === 'blocked') {
-    const short = { old: 'update.required', auth: 'status.signInNeeded' }[reason];
+    const short = { old: 'update.required', auth: 'status.signInNeeded', ...ACCESS_OFF }[reason];
     if (short) return t(short);
     const notice = offerMessage({ reason }, { view: 'terminal', t });
     return notice?.text ?? notice?.title ?? t('session.cantConnect');

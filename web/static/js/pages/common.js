@@ -17,6 +17,7 @@ import { computerState, latency, stateMark, statusDot, statusFor } from '../ui/c
 import { pageComputers } from '../session/computers.js';
 import { pendingPicture } from '../ui/waiting.js';
 import { isProxied } from '../models/device-kind.js';
+import { ACCESS_OFF, accessOff } from '../models/device-access.js';
 import { linkedTo } from '../models/device-link.js';
 
 export const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
@@ -144,6 +145,7 @@ export function thumbPlaceholder(d) {
   if (needsComputerUpdate(d)) return 'update';
   if (PROBLEMS[d.problem]) return PROBLEMS[d.problem];
   if (!d.online) return 'thumb.none';
+  if (accessOff(d)) return ACCESS_OFF[accessOff(d)];
   if (noDesktop(d)) return 'thumb.noDesktop';
   return null;
 }

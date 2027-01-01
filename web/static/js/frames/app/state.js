@@ -8,6 +8,7 @@ import { closeDialogs, dialogOpen } from '../../ui/page-dialogs.js';
 import { Signal } from '../../core/proto.js';
 import { arrived } from '../transition.js';
 import { inWorkspace } from '../../models/device-kind.js';
+import { accessOff } from '../../models/device-access.js';
 
 export const state = {
   me: null,
@@ -40,6 +41,11 @@ export function setDevices(devices) {
   state.devices = devices.filter(inWorkspace);
   state.discovered = devices.filter((d) => !inWorkspace(d));
   state.devicesLoaded = true;
+  // Closed to browsers, a device shows no picture, not the last one either.
+  for (const { id } of devices.filter(accessOff)) {
+    delete state.thumbs[id];
+    for (const key of Object.keys(state.screenThumbs)) if (key.startsWith(`${id}|`)) delete state.screenThumbs[key];
+  }
   for (const notify of deviceObservers) notify(state.devices);
 }
 

@@ -42,7 +42,7 @@ function fakeEnvironment() {
 
 test('workspace status classifies every end reason and each presentation state', () => {
   const blocked = ['auth', 'nokey', 'old', 'forged', 'forbidden', 'permissions', 'no_user_session', 'panel_unavailable',
-    'user_changed', 'remote_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off'];
+    'user_changed', 'remote_off', 'browser_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off'];
   const page = ['unreachable', 'old', 'nokey', 'forged'];
   for (const end of [...REASONS, ...page]) {
     const state = blocked.includes(end) ? 'blocked' : end === 'offline' ? 'offline' : end === 'locked' ? 'locked' : 'failed';
@@ -63,6 +63,11 @@ test('workspace status classifies every end reason and each presentation state',
     [{ device: { online: false }, connection: 'recovering' }, { state: 'offline' }],
     [{ device: { online: true, version: PROTOCOL_VERSION - 1 } }, { state: 'blocked', reason: 'old' }],
     [{ device: { online: true, key_status: 'sign_in_again' } }, { state: 'blocked', reason: 'auth' }],
+    // Closed to browsers in the device list: said before any connection, and over one that is still up.
+    [{ device: { online: true, remote_off: true }, running: false }, { state: 'blocked', reason: 'remote_off' }],
+    [{ device: { online: true, ai: { browser: false } }, connection: 'active', access: {} }, { state: 'blocked', reason: 'browser_off' }],
+    [{ device: { online: true, ai: { browser: true } }, running: false }, { state: 'idle' }],
+    [{ device: { online: false, ai: { browser: false } } }, { state: 'offline' }],
     [{ connection: 'active', access: {}, health: { stale: true, rtt: 12, bars: 4 } }, { state: 'ready', stale: true }],
     // Kept connected is said with the link ready, and only then.
     [{ connection: 'active', access: {}, kept: true }, { state: 'ready', kept: true }],
@@ -153,6 +158,28 @@ test('a device is asked on its one connection: a computer once its workspace is 
     channel.open();
     channel.message({ t: 'answer', r: channel.sent[0].r, part: '{"result":[]}', more: false });
     assert.deepEqual(await again, []);
+    link.stop();
+  }
+});
+
+test('a link in use connects again by itself once browsers are let in again', () => {
+  for (const [reason, closed, opened] of [
+    ['browser_off', { ai: { browser: false } }, { ai: { browser: true } }],
+    ['remote_off', { remote_off: true }, {}],
+  ]) {
+    const env = fakeEnvironment();
+    const device = pc(reason);
+    const link = new WorkspaceLink({ device, deps: env.deps });
+    link.start();
+    link.updateDevice({ ...device, ...closed });
+    link.connection.end(reason);
+    link.retry();
+    assert.equal(link.connection, undefined, reason);
+    assert.deepEqual(link.status, { state: 'blocked', reason });
+    link.updateDevice({ ...device, ...opened });
+    assert.ok(link.connection, reason);
+    env.timers.advance(TIMING.showBusy);
+    assert.deepEqual(link.status, { state: 'connecting' });
     link.stop();
   }
 });

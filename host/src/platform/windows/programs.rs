@@ -655,7 +655,8 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
     use crate::platform::pty::PtyEvent;
     use std::time::{Duration, Instant};
 
-    let deadline = Instant::now() + Duration::from_secs(8);
+    // A busy CI machine has taken more than 8 seconds to start a shell.
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !String::from_utf8_lossy(output).contains(expected) {
         match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             Ok(PtyEvent::Bytes(bytes, _) | PtyEvent::History(bytes, ..)) => output.extend(bytes),

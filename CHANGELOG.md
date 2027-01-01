@@ -24,6 +24,8 @@ was on stays on, as **Full**. The AI tools `computers` and `computer_info` are n
   Pinyin input. It opens in the browser, and AI clients get the tools for the screen, windows and apps.
 - Every device has its own access: **Allow browser access**, and **Allow AI control** at the level
   **View**, **Basic** or **Full**. A change applies to open sessions at once.
+- A device closed to browsers, by **Allow browser access** or by remote access at the device itself, says
+  which switch is off and where to turn it on. Its picture, load, terminal list and notifications stop.
 - Link the two entries of one phone, choose which one is used first and let the other stand in while
   that one is offline.
 - Touch a phone's screen with several fingers, and use its Back, Home and Recents keys in the toolbar.

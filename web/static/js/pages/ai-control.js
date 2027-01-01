@@ -1,6 +1,6 @@
-// A device's access settings: AI control, one choice among four, beside its name in My devices, and with browser access
-// and what AI does there on the device's own page (aiCard). All of it is one signed switch (core/ai-grants.js,
-// setSwitch); each change signs it once.
+// A device's access settings: AI control, one choice among four, beside its name in My devices, and with what AI does
+// there on the device's own page (aiCard); and browser access, a setting of that page. All of it is one signed switch
+// (core/ai-grants.js, setSwitch); each change signs it once.
 import { h, svg } from '../core/dom.js';
 import { syncChildren } from '../ui/dom-update.js';
 import { t } from '../core/i18n.js';
@@ -20,7 +20,7 @@ const LEVELS = ['off', 'view', 'basic', 'full'];
 
 // Stopped at the computer: said in the card's title line, so the card keeps its size.
 const stoppedTag = (d) => d.ai?.state === 'stopped' && aiSupported(d) ? h('span', { class: 'tag warn' }, t('devices.aiStopped')) : null;
-const permissions = (d) => aiSupported(d) ? accessSettings(d) : note(t('devices.aiOld'));
+const permissions = (d) => aiSupported(d) ? settingRow(t('devices.allowAI'), null, aiPicker(d)) : note(t('devices.aiOld'));
 
 // AI on a device's page: who works there now, the access settings, the way to connect a client, and the record of what
 // AI did there (tools/ai/record.js, kept by the page).
@@ -55,11 +55,14 @@ async function sign(d, change) {
   }
 }
 
-function accessSettings(d) {
+export const allowBrowsers = (d) => sign(d, { browser: true });
+
+// Whether the account's browsers may open the device. AI control goes on by its own choice.
+export function browserAccess(d) {
   const { browser } = accessOf(d);
   const button = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(browser),
     'aria-label': `${t('access.browser')}: ${d.name}`, 'data-access-browser': d.id, 'data-keyboard-focus': true, onclick: () => sign(d, { browser: !browser }) }, h('span'));
-  return [settingRow(t('access.browser'), null, button), settingRow(t('devices.allowAI'), null, aiPicker(d))];
+  return settingRow(t('access.browser'), t('access.browserSub'), button);
 }
 
 // Administrator rights belong to Full, though the switch carries them apart: phones and Linux have none to give.

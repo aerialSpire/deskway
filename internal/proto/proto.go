@@ -127,6 +127,7 @@ type Device struct {
 	Displays json.RawMessage `json:"displays,omitempty"`
 	// The terminal that is running without a browser attached, while online.
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
+	RemoteOff       bool             `json:"remote_off,omitempty"` // switched off at its host: nobody reaches it
 	Terminals       []TerminalStatus `json:"terminals,omitempty"`
 	// The current socket's hello while online, or the last saved version while offline.
 	Version int      `json:"version,omitempty"`
@@ -371,8 +372,9 @@ type Msg struct {
 	Count      int             `json:"count,omitempty"`    // notify: terminals of the account needing attention now
 
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
-	Terminals       []TerminalStatus `json:"terminals,omitempty"` // status: all running browser terminals
-	Proxied         []ProxiedDevice  `json:"proxied,omitempty"`   // status: devices the host proxies
+	RemoteOff       bool             `json:"remote_off,omitempty"` // status: remote access is switched off at the host
+	Terminals       []TerminalStatus `json:"terminals,omitempty"`  // status: all running browser terminals
+	Proxied         []ProxiedDevice  `json:"proxied,omitempty"`    // status: devices the host proxies
 
 	Relays    *map[string]string `json:"relays,omitempty"` // relay-list: STUN addresses by ID; send even when empty
 	RelayRTTs map[string]int     `json:"rtts,omitempty"`   // relay-rtts: milliseconds by relay ID

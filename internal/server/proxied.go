@@ -260,6 +260,7 @@ func (s *Server) proxiedDevicesLocked(c *conn, records map[string]*ProxiedRecord
 		d := proto.Device{ID: id, Host: p.Host, Name: p.Name, OS: p.OS, Form: p.Form, Access: p.Access, Enabled: true, Link: s.store.linkView(id), AI: switchView(p.Switch)}
 		var holder *proto.Holder
 		if h := s.hosts[p.Host]; h != nil {
+			d.RemoteOff = h.remoteOff
 			if live := h.proxiedByID(id); live != nil {
 				d.Online, d.Problem, d.Caps, d.Tools, d.Displays = live.Online, live.Problem, live.Caps, live.Tools, live.Displays
 				holder = live.Holder

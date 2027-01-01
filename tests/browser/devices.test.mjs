@@ -152,6 +152,14 @@ test('AI control is one choice among four, asked about when it lets AI do more',
   assert.equal(await says('work'), words('access.level.off'));
   assert.equal(await page.eval("document.querySelector('[data-access-browser=work]').getAttribute('aria-checked')"), 'true',
     'a computer lets browsers in until its switch says otherwise');
+  // Closed by either switch, it shows why in place of its last picture, and offers no way in.
+  for (const [closed, why] of [[{ ai: { state: 'off', browser: false } }, 'session.browserOff'], [{ remote_off: true }, 'session.remoteOff']]) {
+    await page.eval(`import('/js/frames/app/state.js').then(({ state }) => { state.thumbs.work = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; })`);
+    await showDevices(page, [{ ...workstation, ...closed }, pixel]);
+    await openPage(page, 'detail', 'renderDetail', 'work');
+    assert.deepEqual(await page.eval(`[document.querySelector('.preview .thumb-inner').textContent, !!document.querySelector('.preview img, button.preview'),
+      [...document.querySelectorAll('.computer-actions .btn')].every((button) => button.disabled)]`), [words(why), false, true]);
+  }
   assert.deepEqual(page.errors, []);
 });
 

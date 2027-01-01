@@ -107,6 +107,10 @@ type conn struct {
 	// Why the browser workspace is unavailable, and the running terminals, from the latest status.
 	workspaceAccess string
 	terminals       []proto.TerminalStatus
+	// Hosts: remote access is switched off there, from the latest status; and whether browsers were
+	// just let in to one of its devices, whose previews are asked for once the host has taken that in.
+	remoteOff   bool
+	previewsDue bool
 	// Hosts: the devices it proxies, from its latest status. Guarded by Server.mu.
 	proxied []proto.ProxiedDevice
 	// Browsers and AI clients: where they run (locate), the id computers answer it and auditreq

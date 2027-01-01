@@ -48,6 +48,29 @@ func (s *Server) forgetHostLocked(id string) {
 	s.forgetWaitsLocked(id)
 }
 
+// closeOverviewLocked drops what browsers are shown of a device they may not open: its previews and,
+// of a host's own device, its load, its terminals and what they ask.
+func (s *Server) closeOverviewLocked(device string) {
+	s.clearPreviewsLocked(device)
+	if h := s.hosts[device]; h != nil {
+		h.vitals, h.vitalsRequested, h.terminals = nil, false, nil
+		// Once it is open again, the first status only records what its terminals ask.
+		delete(s.attention, device)
+		s.forgetWaitsLocked(device)
+	}
+}
+
+// browserSwitched follows a device's browser switch, before its host has taken it in.
+func (s *Server) browserSwitched(host, device string, was, now bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !now {
+		s.closeOverviewLocked(device)
+	} else if h := s.hosts[host]; h != nil && !was {
+		h.previewsDue = true
+	}
+}
+
 func (s *Server) clearPreviewsLocked(id string) {
 	delete(s.previews, id)
 	delete(s.asked, id)
@@ -83,7 +106,7 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 		d := &list[i]
 		if h := s.hosts[d.ID]; h != nil {
 			d.Online, d.Version, d.Caps = true, h.version, h.caps
-			d.Machine, d.Vitals = h.machine, h.vitals
+			d.Machine, d.Vitals, d.RemoteOff = h.machine, h.vitals, h.remoteOff
 			holders[i] = h.holder
 			if !c.ai {
 				d.Terminals = h.terminals
