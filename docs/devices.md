@@ -53,6 +53,11 @@ is also beside the device's name in **My devices**. Letting AI do more asks firs
 A computer, and a phone running the Deyrion app, lets the account's browsers in until you turn
 that off. A device reached through a computer lets nobody in until you allow it.
 
+Browser access is turned off and on again on the device's page. AI control is separate and goes on.
+Remote access is another switch, on the computer or phone itself: it closes the device to browsers and AI
+alike, and can only be turned on again there. While either is off, browsers get no picture, load,
+terminal list or notifications from the device, and its page says which switch it is.
+
 Turning a switch off or down applies to sessions already open, from their next call. The
 system's own permissions still apply: Android's and iOS's prompts, macOS privacy settings.
 On a computer, AI tools act with the rights of the user running Deyrion Host, so Full on a

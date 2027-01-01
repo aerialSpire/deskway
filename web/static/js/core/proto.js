@@ -40,7 +40,7 @@ export const CHANNEL = Object.freeze({
 
 const FORMAT = 's:text|html|image|files';
 // The one list of reasons a session ends or is refused for, on bye and on the control channel's end.
-export const REASONS = Object.freeze(['left', 'taken', 'ended', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
+export const REASONS = Object.freeze(['left', 'taken', 'ended', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'panel_unavailable', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off', 'browser_off']);
 const REASON = `s:${REASONS.join('|')}`;
 const HOST = 's:online|away';
 const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
@@ -61,7 +61,7 @@ export const TYPES = Object.freeze({
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
-  Device: { key_status: 's:ready|sign_in_again?', id: 's', host: 's', name: 's', os: 's', form: 's:computer|phone|tablet|emulator|simulator', access: 's:native|adb|wda', enabled: 'b?', problem: 's:unauthorized|offline|needs_setup|failed|indistinct?', link: 'DeviceLink?', auto_enable: '[s]?', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
+  Device: { key_status: 's:ready|sign_in_again?', id: 's', host: 's', name: 's', os: 's', form: 's:computer|phone|tablet|emulator|simulator', access: 's:native|adb|wda', enabled: 'b?', problem: 's:unauthorized|offline|needs_setup|failed|indistinct?', link: 'DeviceLink?', auto_enable: '[s]?', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', remote_off: 'b?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },

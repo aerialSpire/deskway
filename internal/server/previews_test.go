@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"os"
 	"reflect"
 	"testing"
@@ -226,5 +227,88 @@ func TestAProxiedDevicePreviewNeedsItsHostAndItsAccount(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// Closed by either switch, a host shows browsers nothing, not even what came before or is still on
+// its way; open again, its picture is asked for at once and nothing its terminals asked is told anew.
+func TestAHostClosedToBrowsersShowsThemNothingUntilItOpens(t *testing.T) {
+	f := newFixture(t)
+	me, _, account := f.me()
+	id, device := hexID(1), hexID(100)
+	host := f.onlineHost(account, id, phone(device, "Pixel"))
+	want(t, "enable", f.status(me, "PUT", "/api/devices/"+device, nil), http.StatusNoContent)
+	viewer := fakeConn(account, "b")
+	viewer.watching = true
+	f.s.mu.Lock()
+	f.s.clients[viewer] = true
+	host.version, host.caps = proto.Version, []string{proto.CapVitals}
+	f.s.mu.Unlock()
+
+	// What the host says: its terminals only while browsers may open it.
+	report := func(open, remoteOff bool) {
+		m := proto.Msg{}
+		if open {
+			m = attentionStatus(map[uint64]string{1: proto.AttentionDone})
+		}
+		m.Proxied, m.RemoteOff = []proto.ProxiedDevice{phone(device, "Pixel")}, remoteOff
+		f.s.onStatus(host, m)
+	}
+	sent := func(c *conn, kind string) (n int) {
+		for _, m := range got(c) {
+			if m.Type == kind {
+				n++
+			}
+		}
+		return n
+	}
+	counter := uint64(0)
+	for _, tc := range []struct {
+		name      string
+		set       func(open bool)
+		remoteOff bool
+	}{
+		{"browser access", func(open bool) {
+			counter++
+			body := map[string]any{"switch": switchFor(id, counter, "", open), "grants": []proto.KeyUpdate{}}
+			want(t, "switch", f.status(me, "POST", "/api/devices/"+id+"/switch", body), http.StatusNoContent)
+			report(open, false)
+		}, false},
+		{"remote access", func(open bool) { report(open, !open) }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report(true, false)
+			f.s.forwardThumb(host, "", "shown", "0")
+			f.s.mu.Lock()
+			host.vitals = &proto.Vitals{}
+			f.s.mu.Unlock()
+			if d := f.listFor(viewer)[id]; len(d.Terminals) != 1 || d.Vitals == nil || len(f.s.previews[id]) != 1 {
+				t.Fatalf("open: %+v", d)
+			}
+
+			tc.set(false)
+			got(viewer)
+			f.s.forwardThumb(host, "", "late", "0")
+			f.s.syncThumbs(viewer)
+			if n := sent(viewer, proto.TypeThumb); n != 0 || len(f.s.previews[id]) != 0 {
+				t.Fatalf("closed: %d previews sent, kept %v", n, f.s.previews[id])
+			}
+			list := f.listFor(viewer)
+			if d := list[id]; d.Terminals != nil || d.Vitals != nil || d.RemoteOff != tc.remoteOff || list[device].RemoteOff != tc.remoteOff {
+				t.Fatalf("closed: %+v", d)
+			}
+			if _, known := f.s.attention[id]; known {
+				t.Fatal("what its terminals asked is kept")
+			}
+
+			got(host)
+			tc.set(true)
+			if n := sent(host, proto.TypeThumbs); n != 1 {
+				t.Fatalf("open again: previews asked for %d times", n)
+			}
+			if d := f.listFor(viewer)[id]; len(d.Terminals) != 1 || d.RemoteOff {
+				t.Fatalf("open again: %+v", d)
+			}
+		})
 	}
 }

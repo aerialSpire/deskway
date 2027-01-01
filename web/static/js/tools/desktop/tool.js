@@ -6,6 +6,7 @@ import { ICONS } from '../../ui/controls.js';
 import { t } from '../../core/i18n.js';
 import { state, updateWatch } from '../../frames/app/state.js';
 import { computerRows } from '../../ui/computer-row.js';
+import { accessOff } from '../../models/device-access.js';
 import { offline } from '../../ui/computer-status.js';
 import { noDesktop, noWorkspace, thumbFor, thumbPlaceholder } from '../../pages/common.js';
 import { orderedDisplays, rememberDisplay } from './displays.js';
@@ -35,7 +36,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
   function drawWall() {
     screensFor(filter.shown().map(host => {
       const d = device(host.id);
-      const off = offline(host.status) || noDesktop(d);
+      const off = offline(host.status) || !!accessOff(d) || noDesktop(d);
       const screens = off ? [] : orderedDisplays(d.displays), placeholder = thumbPlaceholder(d);
       return { computer: { ...d, status: host.status }, off, content: { screens, placeholder },
         fields: [d.name, placeholder, ...screens.flatMap(s => [s.id, s.w, s.h, s.primary])] };
@@ -115,7 +116,7 @@ export function desktopTool({ source, filter, area, go, problem: linkProblem, dr
     slot: {
       // One display is the computer itself; several are named under it.
       items(computer) {
-        const d = device(computer.id), screens = d?.online && !noDesktop(d) ? orderedDisplays(d.displays) : [];
+        const d = device(computer.id), screens = d?.online && !accessOff(d) && !noDesktop(d) ? orderedDisplays(d.displays) : [];
         if (screens.length < 2) return [];
         const current = shown === computer.id && place.remote?.displays.choices().find((choice) => choice.current)?.id;
         return screens.map((screen, i) => ({ id: String(screen.id), name: t('display.name', { i: i + 1 }), icon: ICONS.screen, current: screen.id === current,

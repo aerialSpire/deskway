@@ -68,7 +68,7 @@ pub fn verify(
                 return Err(Reason::Auth);
             }
             if !enrollment.browser_allowed(device) {
-                return Err(Reason::RemoteOff);
+                return Err(Reason::BrowserOff);
             }
             pages.retain(|_, until| *until > now);
             if continued == "=" && !pages.contains_key(&(login.to_string(), page_proof.to_string())) {

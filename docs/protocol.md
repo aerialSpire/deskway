@@ -186,7 +186,7 @@ section lists its messages.
 - **Reasons** form a single list, used by both `bye` and the control channel's `end`: `left`,
   `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`, `sync_pending`, `forbidden`,
   `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `panel_unavailable`, `user_changed`,
-  `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
+  `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`, `browser_off`.
   Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
   A browser takes one of sixteen workspace slots, including while connecting. The same

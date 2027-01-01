@@ -435,6 +435,16 @@ impl Host {
         self.remote_refusal().is_none()
     }
 
+    /// Whether the switches, this computer's own and the account's, let browsers open it.
+    fn browsers_allowed(&self) -> bool {
+        self.remote_access && self.cfg.enrollment.as_ref().is_none_or(|enrollment| enrollment.browser_allowed(&self.cfg.id))
+    }
+
+    /// Whether browsers may see its screen and load in the device list now.
+    fn overview_allowed(&self) -> bool {
+        self.remote_enabled() && self.browsers_allowed()
+    }
+
     #[cfg(windows)]
     fn refresh_presence(&mut self, console: Option<u32>, workspace: Option<(WorkspaceState, Option<WorkspaceIdentity>)>, panels: Option<Vec<WorkspaceIdentity>>) {
         let was_open = self.remote_enabled();
@@ -780,10 +790,11 @@ impl Host {
         let ai_sessions = self.ai_holders();
         let mut ai_input: Vec<_> = self.ai_acted.keys().cloned().collect();
         ai_input.sort_unstable();
-        let terminals = self.terminal.as_ref().map(Terminals::status);
+        // Only browsers are shown the terminals.
+        let terminals = self.terminal.as_ref().filter(|_| self.browsers_allowed()).map(Terminals::status);
         self.attention = self.terminal.as_ref().map(Terminals::attention).unwrap_or_default();
         let workspaces = self.workspaces.holders().collect();
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_levels: self.ai_levels(), ai_input, terminals, workspace_access: self.workspace_access(), proxied: self.proxied_status() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai_sessions, workspaces, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_levels: self.ai_levels(), ai_input, terminals, workspace_access: self.workspace_access(), remote_off: !self.remote_access, proxied: self.proxied_status() })
     }
 
     /// The proxied devices as the status reports them, each with the session holding its screen.
@@ -875,7 +886,7 @@ impl Host {
     /// Ends the browser sessions of devices whose switch no longer lets browsers in.
     fn enforce_browser_access(&mut self) {
         let Some(enrollment) = self.cfg.enrollment.clone() else { return };
-        self.retire_sessions(Reason::RemoteOff, |host, seat, entry| {
+        self.retire_sessions(Reason::BrowserOff, |host, seat, entry| {
             seat.is_none() && !enrollment.browser_allowed(host.session_device(&entry.id))
         });
     }
@@ -1531,7 +1542,7 @@ impl Host {
             other => other,
         };
         match e {
-            PlatformEvent::Thumbnail { display, jpeg } if self.remote_enabled() => {
+            PlatformEvent::Thumbnail { display, jpeg } if self.overview_allowed() => {
                 if let Some(ws) = ws {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(&jpeg.0);
@@ -2018,7 +2029,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             if !matches!(result, Err(TryRecvError::Empty)) {
                 host.sampling = None;
                 // A sample from an old connection must never be sent on its replacement.
-                if std::mem::take(&mut sampling_here) && host.remote_enabled() {
+                if std::mem::take(&mut sampling_here) && host.overview_allowed() {
                     if let Ok(Some(sample)) = result {
                         ws.send(WsMessage::text(serde_json::to_string(&sample.message())?))?;
                     }
@@ -2026,7 +2037,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             }
         }
         // If a worker survived a reconnect, wait for it before sampling for this socket.
-        if sample_requested && !host.remote_enabled() {
+        if sample_requested && !host.overview_allowed() {
             sample_requested = false;
         }
         if sample_requested && host.sampling.is_none() {
@@ -3284,7 +3295,7 @@ mod tests {
         }).collect::<Vec<_>>();
 
         let first = port.plug();
-        assert_eq!(offer(&mut t, "a", 1), Some(json!("remote_off")), "found, but not turned on");
+        assert_eq!(offer(&mut t, "a", 1), Some(json!("browser_off")), "found, but not turned on");
         let on = switch(&t, 1, true);
         t.host.on_key_sync(on);
         for (session, page) in [("a", 1), ("b", 2)] {
@@ -3467,15 +3478,27 @@ mod tests {
     fn turning_browser_access_off_ends_open_sessions() {
         let mut t = Test::new("browser-off", true, true);
         let desk = t.holding(PHONE);
-        let mut enrollment = t.host.cfg.enrollment.clone().unwrap();
-        enrollment.set_browser("H1", 1, false);
-        let authority = LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() };
-        t.host.on_key_sync(KeySync::Finished(t.host.key_revision, enrollment, Ok((KeyStatus::Ready, authority))));
-        assert!(matches!(desk.try_iter().last(), Some(SessionEvent::End(End { reason: Reason::RemoteOff, .. }))));
+        t.host.terminal = Some(Terminals::with_test_terminals("desk", t.host.updates_tx.clone()));
+        let switch = |t: &mut Test, counter: u64, on: bool| {
+            let mut enrollment = t.host.cfg.enrollment.clone().unwrap();
+            enrollment.set_browser("H1", counter, on);
+            let authority = LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() };
+            t.host.on_key_sync(KeySync::Finished(t.host.key_revision, enrollment, Ok((KeyStatus::Ready, authority))));
+        };
+        switch(&mut t, 1, false);
+        assert!(matches!(desk.try_iter().last(), Some(SessionEvent::End(End { reason: Reason::BrowserOff, .. }))));
         assert!(t.host.workspaces.entries().next().is_none() && t.host.sessions.desk.current().is_none());
         t.calls.0.lock().unwrap().clear();
         t.host.on_message(&json!({ "type": "thumbs", "on": true }).to_string());
         assert!(t.calls.0.lock().unwrap().is_empty(), "no previews of it either");
+        assert!(!t.host.overview_allowed(), "nor its load");
+        t.host.replaced.clear();
+        for (counter, on) in [(2, false), (3, true)] {
+            switch(&mut t, counter, on);
+            let sent = t.sent();
+            let status = statuses(&sent)[0];
+            assert_eq!((status.get("terminals").is_some(), status.get("remote_off")), (on, None), "its terminals are for browsers alone");
+        }
     }
 
     #[test]
@@ -3606,6 +3629,10 @@ mod tests {
         }
         assert!(t.sent().is_empty());
         assert!(!t.shown.lock().unwrap().last().unwrap().remote_access);
+        t.host.replaced.clear();
+        t.host.status_changed();
+        let sent = t.sent();
+        assert_eq!((&statuses(&sent)[0]["remote_off"], statuses(&sent)[0].get("terminals")), (&json!(true), None));
 
         t.host.on_control(Control::SetRemoteAccess(true));
         assert!(t.shown.lock().unwrap().last().unwrap().remote_access);

@@ -40,6 +40,8 @@ Cada dispositivo tem as próprias permissões. Um navegador da conta as assina, 
 
 Um computador e um celular com o app Deyrion já começam aceitando os navegadores da conta. Você pode desativar isso. Um dispositivo conectado a um computador não aceita ninguém até você permitir.
 
+O acesso pelo navegador é desativado e reativado na página do dispositivo e não afeta o controle por IA. O acesso remoto é outro controle, no próprio computador ou celular: ele fecha o dispositivo para navegadores e IA e só pode ser reativado ali. Enquanto um dos dois estiver desativado, os navegadores não recebem do dispositivo imagem, carga, lista de terminais nem notificações, e a página dele informa qual é.
+
 Quando você desativa uma permissão ou reduz o nível, a mudança vale também para as sessões abertas, a partir da próxima chamada. As permissões do próprio sistema continuam necessárias, como os avisos do Android e do iOS e os ajustes de privacidade do macOS. Em um computador, as ferramentas de IA agem com as permissões do usuário que executa o Deyrion Host. Por isso, **Completo** alcança tudo o que esse usuário pode acessar. **Básico** pode usar qualquer coisa que esteja na tela, inclusive uma janela de terminal.
 
 Permissões definidas antes de existirem os dispositivos mantêm o alcance que tinham: o controle por IA que estava ativado agora é **Completo**.

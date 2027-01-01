@@ -5,6 +5,7 @@ import { ConnectionStats } from './connection-stats.js';
 import { WorkspaceChannel } from './workspace-channel.js';
 import { Inspector } from './inspect.js';
 import { StallWatch } from './stall-watch.js';
+import { accessOff } from '../models/device-access.js';
 import { busy, pathHealth, pathProgress, retryable, retryDelay, sameStatus, TIMING, workspaceStatus } from './workspace-state.js';
 
 export const supportsWorkspace = (device) => !!device.caps?.includes(CAPS.WORKSPACE);
@@ -87,10 +88,11 @@ export class WorkspaceLink {
   }
 
   updateDevice(device) {
-    const wasOnline = this.device.online;
+    const wasOnline = this.device.online, wasOff = accessOff(this.device);
     this.device = device;
     if (!device.online) this.clearRetry();
-    else if (!wasOnline && (this.endReason === 'offline' || this.canRetry)) {
+    // Browsers let in again: what it was refused for before is over.
+    else if (wasOff && !accessOff(device) || !wasOnline && (this.endReason === 'offline' || this.canRetry)) {
       this.attempt = 0;
       this.endReason = undefined;
     }

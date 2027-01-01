@@ -40,6 +40,8 @@ Cada dispositivo tiene sus propios interruptores. Un navegador de la cuenta los 
 
 Un equipo y un teléfono con la aplicación Deyrion admiten desde el principio los navegadores de la cuenta. Puedes desactivarlo. Un dispositivo conectado a un equipo no admite a nadie hasta que lo permitas.
 
+El acceso desde el navegador se desactiva y se vuelve a activar en la página del dispositivo, y no afecta al control por IA. El acceso remoto es otro interruptor, en el propio equipo o teléfono: cierra el dispositivo tanto a los navegadores como a la IA y solo se puede volver a activar allí. Mientras uno de los dos esté desactivado, los navegadores no reciben del dispositivo imagen, carga, lista de terminales ni notificaciones, y su página indica cuál es.
+
 Si desactivas un permiso o bajas el nivel, el cambio se aplica a las sesiones abiertas desde la siguiente llamada. Los permisos del propio sistema siguen siendo necesarios, como los avisos de Android e iOS o los ajustes de privacidad de macOS. En un equipo, las herramientas de IA actúan con los permisos del usuario que ejecuta Deyrion Host, así que **Completo** alcanza todo lo que ese usuario puede tocar. **Básico** puede usar cualquier cosa que esté en la pantalla, incluida una ventana de terminal.
 
 Los permisos configurados antes de que existieran los dispositivos conservan su alcance: el control por IA que estaba activado es ahora **Completo**.

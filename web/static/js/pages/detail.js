@@ -17,7 +17,8 @@ import { workspaceActions } from '../models/offer-message.js';
 import { chosenDisplay, rememberDisplay, orderedDisplays } from '../tools/desktop/displays.js';
 import { CAPS } from '../core/proto.js';
 import { vitalsBars } from '../ui/vitals.js';
-import { aiCard } from './ai-control.js';
+import { aiCard, browserAccess } from './ai-control.js';
+import { ACCESS_OFF } from '../models/device-access.js';
 import { aiRecord } from '../tools/ai/record.js';
 import { pendingPicture, relabelPending, waitingCard } from '../ui/waiting.js';
 import { isHandheld, isProxied } from '../models/device-kind.js';
@@ -54,6 +55,7 @@ export function renderDetail() {
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
+    h('div', { class: 'list device-access' }, browserAccess(d)),
   ];
   // The record belongs to this computer, even when a placeholder replaces its preview.
   const previous = $app.firstElementChild;
@@ -138,7 +140,8 @@ function previewFor(d, previous) {
 }
 
 // Words with room for more than on a card.
-const PLACEHOLDERS = { 'thumb.none': 'detail.offline', 'thumb.noDesktop': 'session.noDesktop' };
+const PLACEHOLDERS = { 'thumb.none': 'detail.offline', 'thumb.noDesktop': 'session.noDesktop',
+  [ACCESS_OFF.remote_off]: 'session.remoteOff', [ACCESS_OFF.browser_off]: 'session.browserOff' };
 
 function drawPreview(d, placeholder, clickable, displays, chosen) {
   // Without a picture the hint is not seen but keeps its room, one line or two, and the words take the picture's place.

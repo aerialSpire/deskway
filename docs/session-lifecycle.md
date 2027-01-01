@@ -87,7 +87,7 @@ pause input and transfers immediately while the status waits out a short interru
 | `reconnecting` | The link is recovering or waiting to rebuild. The label appears after 300 ms and clears directly to `ready` when the link recovers. ICE gets 30 s on the same peer before admitting a new peer. The first rebuild waits 1 s, then 2, 5, 10 and 30 s, then 30 s between attempts. |
 | `offline` | Signaling reports the computer offline. Retries stop until it returns. Kept links and links in use connect when it comes back. |
 | `locked` | The workspace is locked. The state can carry the account for the password form. |
-| `blocked` | The reason identifies an action needed at a computer or with the login, including updates, permissions, lack of a user session, capacity, remote access disabled or a failed proof. No automatic retry runs. |
+| `blocked` | The reason identifies an action needed at a computer or with the login, including updates, permissions, lack of a user session, capacity, remote access or browser access switched off, or a failed proof. The device list names a switch that is off before any attempt, and a link in use connects once it is on again. Otherwise no automatic retry runs. |
 | `failed` | The link gave up. Retry starts another attempt on demand. |
 | Path sampling | On visible pages, each active peer reads local WebRTC counters every second. Latency is the median of the last 10 s, published at most once every 2 s. A signal bar changes after two published readings cross its bound. |
 | Stale latency | No received packet or STUN answer for 4 s, or for 2 s while input is awaiting acknowledgement. The old value is hidden. Idle browsers check the path about every 2.5 s. |
@@ -300,7 +300,8 @@ The panel and the tray icon still show every session.
 The reasons on the wire form a single list in `proto/messages.json`, used by both `bye` and the
 control channel's `end`: `left`, `taken`, `ended`, `failed`, `gone`, `offline`, `auth`,
 `sync_pending`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`,
-`no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
+`no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`,
+`browser_off`.
 The workspace says them in the tool's place (`frames/workspace/notice.js` and the desktop tool), with
 connection end messages in `models/offer-message.js`. The page also has its own reasons, which never travel on the wire:
 missing sign-in keys, an unreachable server, an older Host, and failed answer verification

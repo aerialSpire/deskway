@@ -2,6 +2,7 @@
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { CAPS } from '../core/proto.js';
+import { accessOff } from '../models/device-access.js';
 import { tipText } from './tip.js';
 import { PENDING } from './waiting.js';
 
@@ -55,7 +56,7 @@ function cpuModel(machine) {
 }
 
 export function vitalsBars(d, { detail = false } = {}) {
-  const unavailable = !d.online;
+  const unavailable = !d.online || !!accessOff(d);
   // Capabilities are only sent for the live connection; a computer that never connected has none.
   const supportsVitals = d.caps?.includes(CAPS.VITALS) ?? !!d.version;
   if (detail && (unavailable ? !supportsVitals : !d.vitals)) return null;

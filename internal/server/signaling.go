@@ -498,6 +498,19 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			s.clearPreviewsLocked(device)
 		}
 	}
+	reopened := c.previewsDue || c.remoteOff && !m.RemoteOff
+	c.remoteOff, c.previewsDue = m.RemoteOff, false
+	if c.remoteOff {
+		for i := range proxied {
+			s.closeOverviewLocked(proxied[i].ID)
+		}
+	}
+	if owner, _ := s.store.HostOwner(c.deviceID); c.remoteOff || !s.store.browserMayOpen(owner, c.deviceID) {
+		s.closeOverviewLocked(c.deviceID)
+	}
+	if reopened {
+		s.askPreviewLocked(c, time.Now())
+	}
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":
 		c.workspaceAccess = m.WorkspaceAccess

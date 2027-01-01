@@ -595,7 +595,9 @@ user running the Host can run `deskway-host remote-access on` from the computer.
 at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
 
 Turning the switch off closes admission, clears page bindings and ends all remote sessions with `remote_off`. It
-closes all Deyrion terminals and stops programs started by AI clients. The Windows admin worker
+stops programs started by AI clients and leaves the terminals running. The Host reports the switch in `status`
+(`remote_off`), so the server drops its previews and the device list says so. While either this switch or the
+device's browser switch is off, browsers get no previews, load, terminal list or notifications from the computer. The Windows admin worker
 runs only while both remote access and the AI administrator setting allow it.
 
 ### Rules the server enforces

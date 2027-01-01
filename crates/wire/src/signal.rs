@@ -38,6 +38,9 @@ wire_enum! {
             "terminals" terminals: Option<Vec<TerminalStatus>>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "workspace_access" workspace_access: Option<Reason>,
+            /// Remote access is switched off at this host.
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            "remote_off" remote_off: bool,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             "proxied" proxied: Vec<ProxiedDevice>,
         },

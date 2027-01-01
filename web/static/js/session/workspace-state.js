@@ -1,4 +1,5 @@
 import { LATENCY_BARS_MS, PROTOCOL_VERSION } from '../core/proto.js';
+import { accessOff } from '../models/device-access.js';
 
 export const TIMING = Object.freeze({
   sample: 1_000,       // Read local WebRTC counters once a second.
@@ -21,7 +22,7 @@ export const TIMING = Object.freeze({
 });
 
 const blocked = new Set(['auth', 'nokey', 'old', 'forged', 'forbidden', 'permissions', 'no_user_session',
-  'panel_unavailable', 'user_changed', 'remote_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off']);
+  'panel_unavailable', 'user_changed', 'remote_off', 'browser_off', 'full', 'no_desktop', 'no_terminal', 'view_only', 'denied', 'ai_off']);
 
 export const retryable = (reason) => reason === 'failed' || reason === 'gone';
 export const retryDelay = (attempt) => TIMING.retry[Math.min(attempt, TIMING.retry.length - 1)];
@@ -35,6 +36,8 @@ export function workspaceStatus({ device, running, connection, end, ended, acces
   if (version && version < PROTOCOL_VERSION) return Object.freeze(refusal('old'));
   if (!online || end === 'offline') return Object.freeze({ state: 'offline' });
   if (key_status === 'sign_in_again') return Object.freeze(refusal('auth'));
+  const off = accessOff(device);
+  if (off) return Object.freeze(refusal(off));
   if (!running || (!connection && !end && !retrying)) return Object.freeze({ state: 'idle' });
   if (blocked.has(end) || end === 'locked') return Object.freeze(refusal(end));
   if (end && !retrying) return Object.freeze({ state: 'failed', reason: end, ...(ended && { ended }) });

@@ -22,6 +22,7 @@ const on = (level, ...names) => ({ state: 'on', level, browser: true, admin: lev
 const AI = [{ state: 'off', browser: true }, on('view'), on('basic'), on('full'), { state: 'stopped', browser: true }];
 const PROBLEMS = ['unauthorized', 'needs_setup', 'failed', 'indistinct'].map((problem) => ({ ...unreached, problem }));
 const WORKING = [on('full'), on('full', 'Claude'), on('full', 'Claude Code on the workstation upstairs'), on('full', 'Claude', 'Codex', 'Gemini')];
+const CLOSED = [{ remote_off: true, vitals: undefined }, { ai: { state: 'off', browser: false }, vitals: undefined }];
 const several = [screen(2560, 1440), screen(1080, 1920, { id: '1', x: 2560, primary: false })];
 
 // The page, the device it is of, and the devices in each state; the first is what the others are compared with.
@@ -31,6 +32,10 @@ const SCENES = [
   ['devices', null, 'a phone\'s problem', [{}, ...PROBLEMS].map((state) => [computer(), other, phone(state)])],
   ['devices', null, 'a phone turned on', [{}, { enabled: false }, { enabled: false, ...PROBLEMS[3] }].map((state) => [computer(), other, phone(state)])],
   ['detail', 'a', 'the AI choice', AI.map((ai) => [computer({ ai }), other])],
+  ['devices', null, 'closed to browsers', [{}, ...CLOSED].map((state) => [computer(state), other, phone(state)])],
+  ['detail', 'a', 'closed to browsers', [{}, ...CLOSED].map((state) => [computer(state), other])],
+  ['detail', 'p', 'closed to browsers', [{}, ...CLOSED].map((state) => [computer(), phone(state)])],
+  ['list', null, 'closed to browsers', [{}, ...CLOSED].map((state) => [computer(state), other, phone(state)])],
   ['detail', 'a', 'AI clients at work', WORKING.map((ai) => [computer({ ai }), other])],
   ['detail', 'a', 'the computer\'s state', [{}, offline, { ...offline, version: PROTOCOL_VERSION - 1 }, { displays: [] }, { caps: ['workspace', 'vitals'] }].map((state) => [computer(state), other])],
   ['detail', 'a', 'the state of one with several displays', [{}, offline].map((state) => [computer({ displays: several, ...state }), other])],
