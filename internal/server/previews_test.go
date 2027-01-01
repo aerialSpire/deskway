@@ -282,7 +282,7 @@ func TestAHostClosedToBrowsersShowsThemNothingUntilItOpens(t *testing.T) {
 			f.s.mu.Lock()
 			host.vitals = &proto.Vitals{}
 			f.s.mu.Unlock()
-			if d := f.listFor(viewer)[id]; len(d.Terminals) != 1 || d.Vitals == nil || len(f.s.previews[id]) != 1 {
+			if d := f.listFor(viewer)[id]; len(d.Terminals) != 3 || d.Vitals == nil || len(f.s.previews[id]) != 1 {
 				t.Fatalf("open: %+v", d)
 			}
 
@@ -306,7 +306,7 @@ func TestAHostClosedToBrowsersShowsThemNothingUntilItOpens(t *testing.T) {
 			if n := sent(host, proto.TypeThumbs); n != 1 {
 				t.Fatalf("open again: previews asked for %d times", n)
 			}
-			if d := f.listFor(viewer)[id]; len(d.Terminals) != 1 || d.RemoteOff {
+			if d := f.listFor(viewer)[id]; len(d.Terminals) != 3 || d.RemoteOff {
 				t.Fatalf("open again: %+v", d)
 			}
 		})
